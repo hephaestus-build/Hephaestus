@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.workspace;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -11,9 +12,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceStatusFixture;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +42,9 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
     @Mock
     private AsyncTaskExecutor monitoringExecutor;
 
+    @Mock
+    private WorkspaceSummaryQuery workspaces;
+
     private GitHubWorkspaceProvisioningAdapter adapter;
 
     @BeforeEach
@@ -51,7 +56,8 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 dataSyncTrigger,
                 monitoringExecutor,
-                mock());
+                mock(),
+                workspaces);
     }
 
     @Test
@@ -95,13 +101,34 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
     }
 
     @Test
+    void unknownStatusAllowsInitialSyncWithoutResumingTheWorkspace() {
+        when(workspaces.findStateByInstallationId(INSTALLATION_ID))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(11L, "acme", "ACTIVE", true)));
+
+        adapter.onInstallationSyncRequested(INSTALLATION_ID, false);
+
+        verifyNoInteractions(installationLifecycle);
+        verify(monitoringExecutor).execute(any(Runnable.class));
+    }
+
+    @Test
+    void unknownStatusCannotRestartASuspendedWorkspace() {
+        when(workspaces.findStateByInstallationId(INSTALLATION_ID))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(11L, "acme", "SUSPENDED", false)));
+
+        adapter.onInstallationSyncRequested(INSTALLATION_ID, false);
+
+        verifyNoInteractions(installationLifecycle, monitoringExecutor);
+    }
+
+    @Test
     void staleActivationCannotRestartWorkForAPurgedWorkspace() {
         Workspace workspace = new Workspace();
         workspace.setId(11L);
         WorkspaceStatusFixture.markPurged(workspace);
         when(installationLifecycle.resumeForInstallation(INSTALLATION_ID)).thenReturn(Optional.of(workspace));
 
-        adapter.onInstallationActivated(INSTALLATION_ID);
+        adapter.onInstallationSyncRequested(INSTALLATION_ID, true);
 
         verifyNoInteractions(dataSyncTrigger, monitoringExecutor);
     }

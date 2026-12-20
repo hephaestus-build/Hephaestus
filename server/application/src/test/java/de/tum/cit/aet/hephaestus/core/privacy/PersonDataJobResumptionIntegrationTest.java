@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -18,8 +20,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -68,7 +68,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private PersonDataWriteFence fence;
 
     @Autowired
-    private IssuedJwtRepository tokens;
+    private AccountDeletion accountDeletion;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -150,8 +150,9 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         suppression,
                         fence,
-                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc)),
-                tokens,
+                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
+                        mock(AdministratorWorkspaceHold.class)),
+                accountDeletion,
                 transactions,
                 mapper,
                 jdbc,

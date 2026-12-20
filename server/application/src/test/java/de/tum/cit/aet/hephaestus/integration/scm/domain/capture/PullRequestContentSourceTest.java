@@ -14,29 +14,13 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
-import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange.ChangeType;
@@ -59,8 +43,24 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -1016,11 +1016,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             });
             var mapper = new JsonMapper();
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-            var builder = new WorkspaceContextBuilder(
-                    List.of(),
-                    List.of(owner),
-                    registry,
-                    new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
+            var builder = new ItemEvidenceCapture(
+                    List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
             var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
@@ -1106,11 +1103,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             when(registry.requireSource(DIFF)).thenReturn(catalog.requireSource(DIFF));
             when(registry.isSourceUsePermitted(CORE, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                     .thenReturn(true);
-            var builder = new WorkspaceContextBuilder(
-                    List.of(),
-                    List.of(owner),
-                    registry,
-                    new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
+            var builder = new ItemEvidenceCapture(
+                    List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
             var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())

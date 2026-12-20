@@ -9,8 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceControllerAdvice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Tag;

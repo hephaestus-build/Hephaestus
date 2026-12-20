@@ -5,6 +5,10 @@ const filename = "src/components/Panel.tsx";
 ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 	valid: [
 		{ filename: "src/hooks/use-query.ts", code: "type Query = {isError:boolean}" },
+		...["hooks/use-query.ts", "lib/query.ts"].map((file) => ({
+			filename: `src/areas/accounts/${file}`,
+			code: "type Query = {isError:boolean}",
+		})),
 		{ filename: "src/components/ui/toggle.tsx", code: "interface Props {isPending:boolean}" },
 		{
 			filename,
@@ -38,6 +42,11 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 			code: `interface Props { readonly ${name}?: boolean }`,
 			errors: [{ messageId: "flat" }],
 		})),
+		{
+			filename: "/repo/webapp/src/areas/accounts/settings/Panel.tsx",
+			code: "interface Props { isPending: boolean }",
+			errors: [{ messageId: "flat" }],
+		},
 		{
 			filename,
 			code: 'type Props = { "isError": boolean } | { isSubmitting: boolean }',

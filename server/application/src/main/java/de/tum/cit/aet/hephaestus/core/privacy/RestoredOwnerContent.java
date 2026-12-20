@@ -79,10 +79,17 @@ final class RestoredOwnerContent {
             List<PersonDataRecovery.MessageDeletion> deletedMessages,
             List<PersonDataRecovery.ConversationDeletion> deletedConversations,
             Set<UUID> recordIds) {
-        for (var message : deletedMessages) messages.deleteAgain(message.workspaceId(), message.entryId());
+        // A deletion also takes derived answers. It must see the question before an edit redacts it.
+        for (var message : deletedMessages)
+            if (message.beforeRevision() == null) messages.deleteAgain(message.workspaceId(), message.entryId());
         for (var deletion : deletedConversations)
             conversations.deleteAgain(
                     deletion.workspaceId(), deletion.accountId(), deletion.through(), deletion.entryIds());
+        for (var message : deletedMessages) {
+            @Nullable Long beforeRevision = message.beforeRevision();
+            if (beforeRevision != null)
+                messages.eraseBeforeRevision(message.workspaceId(), message.entryId(), beforeRevision);
+        }
         if (recordIds.isEmpty()) return;
 
         // The manifest has goal IDs only. The owning adapter checks them under each account's row policy.

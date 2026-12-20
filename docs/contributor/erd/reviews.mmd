@@ -1,0 +1,397 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    GrowthPoint {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        VARCHAR(64) canonical_item_key UK
+        VARCHAR(96) comparability_class
+        VARCHAR(160) identity_key UK "NOT NULL"
+        VARCHAR(16) made_by "NOT NULL"
+        DATE occurred_week
+        UUID origin_instance_id UK
+        UUID origin_portable_id UK
+        VARCHAR(16) outcome
+        UUID portable_id UK "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        BIGINT work_ref FK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    PersonEvidenceCopy {
+        UUID id PK,UK
+        UUID job_id "NOT NULL"
+        VARCHAR(24) state "NOT NULL"
+        JSONB payload "NOT NULL"
+        BIGINT workspace_id UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    Problem {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID result_id FK,UK "NOT NULL"
+        INTEGER position UK "NOT NULL"
+        VARCHAR(64) key UK
+        VARCHAR(16) severity "NOT NULL"
+        VARCHAR(255) summary "NOT NULL"
+        TEXT explanation "NOT NULL"
+        JSONB citations "NOT NULL"
+        JSONB basis
+        TEXT next_step
+        TEXT identity
+    }
+
+    ProblemLineage {
+        UUID id PK
+        UUID prior_problem_id FK,UK
+        UUID prior_result_id FK "NOT NULL"
+        UUID problem_id FK,UK
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        UUID result_id FK,UK "NOT NULL"
+        VARCHAR(16) comparison "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    Result {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        BIGINT practice_version_id FK
+        BIGINT item_id FK,UK "NOT NULL"
+        TEXT item_version
+        BIGINT person_account_id FK,UK
+        VARCHAR(24) outcome "NOT NULL"
+        VARCHAR(16) severity
+        VARCHAR(255) summary
+        TEXT explanation
+        JSONB evidence
+        JSONB example
+        JSONB coverage
+        SMALLINT evidence_version "NOT NULL"
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        VARCHAR(24) end_reason
+        ARRAY source_kinds
+        UUID lineage_setup_id
+    }
+
+    ResultMark {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID result_id FK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(500) reason "NOT NULL"
+        BIGINT created_by_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT removed_by_id FK
+        TIMESTAMPTZ removed_at
+        VARCHAR(500) removal_reason
+    }
+
+    Review {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(8) kind "NOT NULL"
+        TEXT item_version
+        TEXT base_version
+        VARCHAR(16) origin "NOT NULL"
+        UUID event_id FK
+        UUID batch_id FK
+        BIGINT requested_by_id FK
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(48) stop_reason
+        NUMERIC(18,6) budget_usd
+        BIGINT rollout_revision "NOT NULL"
+        TIMESTAMPTZ ordered_at "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ admitted_at
+        TIMESTAMPTZ completed_at
+        TIMESTAMPTZ public_review_at
+        JSONB report
+        JSONB inventory_receipt
+        UUID request_key UK
+        VARCHAR(64) request_digest
+        JSONB checks "NOT NULL"
+        BOOLEAN cancel_requested "NOT NULL"
+        UUID setup_id FK
+        VARCHAR(24) version_kind
+        VARCHAR(16) audience
+        UUID audience_team_id
+        VARCHAR(16) feedback_producer
+        TIMESTAMPTZ sealed_at
+        UUID lineage_setup_id
+    }
+
+    ReviewAttemptInput {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID job_id FK,UK "NOT NULL"
+        INTEGER attempt UK "NOT NULL"
+        UUID run_id UK "NOT NULL"
+        VARCHAR(1024) path UK "NOT NULL"
+        VARCHAR(64) sha256 "NOT NULL"
+        VARCHAR(9) permissions "NOT NULL"
+        BYTEA content "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    ReviewBatch {
+        UUID id PK,UK
+        BIGINT version "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) kind "NOT NULL"
+        VARCHAR(16) origin "NOT NULL"
+        UUID schedule_id FK
+        TIMESTAMPTZ from_at
+        TIMESTAMPTZ to_at
+        VARCHAR(24) status "NOT NULL"
+        VARCHAR(32) pause_reason
+        NUMERIC(18,6) budget_usd
+        INTEGER estimated_items "NOT NULL"
+        NUMERIC(12,4) estimated_cost_usd
+        BIGINT cursor_item_id FK
+        INTEGER submitted_count "NOT NULL"
+        INTEGER skipped_count "NOT NULL"
+        INTEGER failed_count "NOT NULL"
+        BIGINT requested_by_account_id FK
+        BIGINT confirmed_by_account_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ finished_at
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    ReviewBatchTarget {
+        UUID batch_id PK,FK,UK
+        BIGINT item_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    ReviewCompositionBasi {
+        UUID job_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        INTEGER admission_attempt "NOT NULL"
+        VARCHAR(64) admission_digest
+        VARCHAR(64) basis_digest "NOT NULL"
+        INTEGER basis_version "NOT NULL"
+        UUID copy_id "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        JSONB payload "NOT NULL"
+        JSONB copies "NOT NULL"
+        JSONB tools "NOT NULL"
+    }
+
+    ReviewItem {
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id PK,FK,UK
+        BIGINT practice_id PK,FK,UK
+        BIGINT item_id PK,FK,UK
+        TEXT item_version
+        VARCHAR(16) state "NOT NULL"
+        UUID result_id FK
+        UUID job_id FK
+        TIMESTAMPTZ attempted_at
+        VARCHAR(128) reason
+        JSONB detail
+        INTEGER staged_attempt
+        JSONB staged_payload
+    }
+
+    ReviewItemCopiedIdentity {
+        BIGINT id PK
+        BIGINT item_id FK "NOT NULL"
+        BIGINT practice_id FK "NOT NULL"
+        VARCHAR(1024) provider_origin "NOT NULL"
+        VARCHAR(16) provider_type "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        VARCHAR(255) subject "NOT NULL"
+        VARCHAR(255) team_id
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    ReviewJob {
+        UUID id PK,UK
+        UUID review_id FK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ submitted_at "NOT NULL"
+        VARCHAR(20) status "NOT NULL"
+        VARCHAR(16) processing_status "NOT NULL"
+        VARCHAR(32) trace_id "NOT NULL"
+        JSONB input "NOT NULL"
+        JSONB config_snapshot "NOT NULL"
+        JSONB capture
+        JSONB output
+        INTEGER exit_code
+        TEXT error_message
+        VARCHAR(32) cancellation_reason
+        TIMESTAMPTZ conversation_prepared_at
+        TIMESTAMPTZ practice_page_prepared_at
+        VARCHAR(64) public_review_digest
+        INTEGER admission_attempt
+        VARCHAR(64) admission_digest
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ execution_started_at
+        TIMESTAMPTZ completed_at
+        UUID run_id FK,UK "NOT NULL"
+        UUID scan_call_lease
+        TIMESTAMPTZ scan_call_until
+        UUID handed_off_run_id FK,UK
+        TIMESTAMPTZ admitted_at
+        BIGINT call_pool_id
+        VARCHAR(16) feedback_producer
+        VARCHAR(32) feedback_producer_reason
+    }
+
+    ReviewJobScriptRun {
+        UUID job_id PK,FK
+        INTEGER attempt PK
+        BIGINT practice_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT practice_version_id FK "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(16) script_kind "NOT NULL"
+        VARCHAR(32) stop_reason
+        JSONB calls
+        TIMESTAMPTZ finished_at "NOT NULL"
+        VARCHAR(500) error
+        INTEGER duration_ms
+    }
+
+    ReviewPractice {
+        UUID review_id PK,FK,UK
+        BIGINT practice_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT practice_version_id FK
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(48) reason
+        INTEGER items_listed
+        BOOLEAN listing_complete
+        JSONB capture_decision
+        JSONB method
+        VARCHAR(16) sealed_feedback_mode
+        VARCHAR(8) level "NOT NULL"
+    }
+
+    ReviewSchedule {
+        UUID id PK,UK
+        BIGINT version "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) kind UK "NOT NULL"
+        VARCHAR(16) cadence "NOT NULL"
+        INTEGER lookback_days
+        NUMERIC(18,6) budget_usd
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ next_run_at "NOT NULL"
+        TIMESTAMPTZ last_run_at
+        BIGINT created_by_account_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    TeamResult {
+        UUID result_id PK,FK,UK
+        UUID team_id UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    AgentRun["AgentRun · Agent Runs"]
+    Item["Item · Work"]
+    ItemEvent["ItemEvent · Work"]
+    Membership["Membership · Workspaces"]
+    Practice["Practice · Practices"]
+    PracticeVersion["PracticeVersion · Practices"]
+    ReviewSetup["ReviewSetup · Workspaces"]
+    Workspace["Workspace · Workspaces"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Problem ||--|| ProblemLineage : has
+    ReviewJob ||--|| ReviewCompositionBasi : reviewed
+    AgentRun ||--|| ReviewJob : handed_off_run_id
+    AgentRun ||--|| ReviewJob : run_id
+    Result ||--|| TeamResult : has
+
+    %% One-to-Many relationships
+    Account ||--o{ GrowthPoint : has
+    Item ||--o{ GrowthPoint : references
+    Workspace ||--o{ GrowthPoint : has
+    Result ||--o{ Problem : has
+    Workspace ||--o{ Problem : has
+    Problem ||--o{ ProblemLineage : has
+    Result ||--o{ ProblemLineage : prior_result_id
+    Result ||--o{ ProblemLineage : result_id
+    Membership ||--o{ Result : references
+    Item ||--o{ Result : has
+    Practice ||--o{ Result : has
+    Review ||--o{ Result : has
+    PracticeVersion ||--o{ Result : has
+    Workspace ||--o{ Result : has
+    Account ||--o{ ResultMark : created_by_id
+    Account ||--o{ ResultMark : removed_by_id
+    Result ||--o{ ResultMark : has
+    Workspace ||--o{ ResultMark : has
+    ReviewBatch ||--o{ Review : reviewed
+    ItemEvent ||--o{ Review : reviewed
+    Item ||--o{ Review : reviewed
+    Account ||--o{ Review : reviewed
+    ReviewSetup ||--o{ Review : reviewed
+    Workspace ||--o{ Review : reviewed
+    ReviewJob ||--o{ ReviewAttemptInput : reviewed
+    Workspace ||--o{ ReviewAttemptInput : reviewed
+    Account ||--o{ ReviewBatch : confirmed_by_account_id
+    Item ||--o{ ReviewBatch : reviewed
+    Account ||--o{ ReviewBatch : requested_by_account_id
+    ReviewSchedule ||--o{ ReviewBatch : reviewed
+    Workspace ||--o{ ReviewBatch : reviewed
+    Workspace ||--o{ ReviewCompositionBasi : reviewed
+    Item ||--o{ ReviewItem : reviewed
+    ReviewJob ||--o{ ReviewItem : reviewed
+    ReviewPractice ||--o{ ReviewItem : reviewed
+    Result ||--o{ ReviewItem : reviewed
+    Workspace ||--o{ ReviewItem : reviewed
+    ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
+    Review ||--o{ ReviewJob : reviewed
+    Workspace ||--o{ ReviewJob : reviewed
+    ReviewJob ||--o{ ReviewJobScriptRun : reviewed
+    PracticeVersion ||--o{ ReviewJobScriptRun : reviewed
+    Workspace ||--o{ ReviewJobScriptRun : reviewed
+    Practice ||--o{ ReviewPractice : reviewed
+    Review ||--o{ ReviewPractice : reviewed
+    PracticeVersion ||--o{ ReviewPractice : reviewed
+    Workspace ||--o{ ReviewPractice : reviewed
+    Account ||--o{ ReviewSchedule : reviewed
+    Workspace ||--o{ ReviewSchedule : reviewed
+
+    %% Many-to-Many relationships
+    ReviewBatch }o--o{ ReviewBatchTarget : reviewed
+    Item }o--o{ ReviewBatchTarget : reviewed
+    Workspace }o--o{ ReviewBatchTarget : reviewed
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class AgentRun referenceEntity
+    class Item referenceEntity
+    class ItemEvent referenceEntity
+    class Membership referenceEntity
+    class Practice referenceEntity
+    class PracticeVersion referenceEntity
+    class ReviewSetup referenceEntity
+    class Workspace referenceEntity

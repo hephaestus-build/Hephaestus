@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceProperties;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

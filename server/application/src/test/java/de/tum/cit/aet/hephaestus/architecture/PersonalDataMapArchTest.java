@@ -129,8 +129,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "basis_edge",
             // Which advice revision an attempt read: ids, no words and no person. A row goes with the revision.
             "basis_advice_edge",
-            // Which mirrored document an attempt's archive file held: ids and a file name, no words and no person. A
-            // row goes with its turn, so a person's erasure deletes it with their conversations.
+            // Sources of an attempt (documents, repositories and team work). Only ids, paths and revisions are
+            // stored. A person's erasure deletes these rows with the turns in their conversations.
             "basis_source_edge",
             "commit_pull_request",
             "connection",
@@ -209,7 +209,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Protect the integrity of adopted resources against unresolved provider removals and authorization exchanges",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}

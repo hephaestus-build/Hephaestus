@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftController;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = PracticeDraftController.class, method = "proposals")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class ListPracticeProposalsTool implements McpTool {
+public class ListPracticeProposalsTool implements McpTool {
 
-    static final int PAGE_SIZE = 40;
+    public static final int PAGE_SIZE = 40;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
@@ -93,7 +93,7 @@ class ListPracticeProposalsTool implements McpTool {
     }
 
     /** One page of the proposals. A page past the end is empty and has no more. */
-    static Result page(List<Proposal> rows, int page) {
+    public static Result page(List<Proposal> rows, int page) {
         int from = (int) Math.min((long) page * PAGE_SIZE, rows.size());
         int to = Math.min(from + PAGE_SIZE, rows.size());
         return new Result(rows.subList(from, to), page, to < rows.size());
@@ -110,9 +110,9 @@ class ListPracticeProposalsTool implements McpTool {
                 proposal.ownTrialId() == null ? null : proposal.ownTrialId().toString());
     }
 
-    record Result(List<Proposal> proposals, int page, boolean hasMore) {}
+    public record Result(List<Proposal> proposals, int page, boolean hasMore) {}
 
-    record Proposal(
+    public record Proposal(
             String slug,
             String state,
             int versionNumber,

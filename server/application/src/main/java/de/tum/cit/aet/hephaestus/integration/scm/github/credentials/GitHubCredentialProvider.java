@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.credentials;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * (installation identity only; actual installation token is minted by
  * {@link GitHubTokenRefresher}),
  * {@code GitHubPatConfig} → {@link ApiCredentialProvider.BearerToken} (decrypted from
- * the per-row credential blob via {@link de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader}).
+ * the per-row credential blob via {@link de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader}).
  *
  * <p>Returns {@link Optional#empty()} when no Connection exists, the Connection is not
  * ACTIVE, the persisted config is not a GitHub variant, or the PAT row has no credential

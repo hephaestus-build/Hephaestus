@@ -28,7 +28,7 @@ import { ALL_PRACTICE_GROUPS_LEVEL, REVIEWS_LEVEL } from "./practice-profile-sea
 export interface PracticeProfilePageHeaderProps {
 	/**
 	 * The newest review of the reader's work, which the chip beside the title describes and which
-	 * opens the reviews of their work; absent while none has run, when the chip says so instead.
+	 * opens the reviews of their work. Absent until a review records an observation.
 	 */
 	latestReview?: ProfileReviewRef;
 	/**
@@ -81,7 +81,7 @@ const STANDING_INFO = (
 			lines={[
 				{
 					term: "The ring",
-					text: "counts your practices by standing. Gray means nothing to judge yet.",
+					text: "counts your practices by standing. Gray means no standing yet.",
 				},
 				{
 					term: "A practice",
@@ -193,7 +193,7 @@ function LatestReviewChip({ review, activeReview }: LatestReviewChipProps) {
 		return (
 			<Badge variant="muted">
 				<HistoryIcon aria-hidden />
-				No review yet
+				No review recorded yet
 			</Badge>
 		);
 	}

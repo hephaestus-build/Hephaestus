@@ -3,16 +3,16 @@
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-dark.png#gh-dark-mode-only">
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-light.png#gh-light-mode-only">
   </h1>
-  <!-- The tagline, the category line, the hero line and the lead: docs/contributor/practice-feedback-language.mdx § Tagline and lead. -->
-  <p><strong>Get better at the work you already do.</strong></p>
-  <p>An open-source AI mentor for learning through real project work</p>
-  <p>Start with software engineering: get feedback on pull requests and issues, see what it is based on, and decide what to try next.</p>
+  <!-- The headline, the tagline, the lead and the scope line: docs/contributor/practice-feedback-language.mdx § Tagline and lead. -->
+  <h3>Your personal AI mentor.</h3>
+  <p><strong>Get better at the work you already do.</strong> Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next.</p>
+  <p>Open source, from the Technical University of Munich. Works with GitHub and GitLab today.</p>
 
   <p>
-    <a href="https://hephaestus.build"><strong>App</strong></a> ·
+    <a href="https://docs.hephaestus.build/user/practice-feedback-example"><strong>See a worked example</strong></a> ·
     <a href="https://docs.hephaestus.build/"><strong>Docs</strong></a> ·
-    <a href="https://docs.hephaestus.build/admin/kubernetes"><strong>Self-host</strong></a> ·
-    <a href="https://github.com/hephaestus-build/Hephaestus/discussions"><strong>Discussions</strong></a>
+    <a href="https://docs.hephaestus.build/admin/first-steps"><strong>Self-host</strong></a> ·
+    <a href="#contributing"><strong>Contribute</strong></a>
   </p>
   <p>
     <a href="https://github.com/hephaestus-build/Hephaestus/releases"><img alt="Latest Hephaestus release" height="20" src="https://img.shields.io/github/v/tag/hephaestus-build/Hephaestus?sort=semver&amp;include_prereleases&amp;label=release"></a>
@@ -20,18 +20,26 @@
     <a href="https://scorecard.dev/viewer/?uri=github.com/hephaestus-build/Hephaestus"><img alt="Hephaestus OpenSSF Scorecard report" height="20" src="https://img.shields.io/ossf-scorecard/github.com/hephaestus-build/Hephaestus?label=OpenSSF%20Scorecard&amp;style=flat"></a>
     <a href="./LICENSE"><img alt="MIT license" height="20" src="https://img.shields.io/github/license/hephaestus-build/Hephaestus?style=flat"></a>
   </p>
+  <p><a href="./FOUNDATIONS.md"><strong>Foundations</strong></a>: the purpose of Hephaestus and the principles behind it.</p>
 </div>
 
-A pull request fixes how a web shop rounds discounts, but adds no test that would catch the bug again.
-[See an example](https://docs.hephaestus.build/user/practice-feedback-example) of the feedback that Hephaestus gives on it.
+## See it on one change
 
-Developers grow by doing real work and getting feedback from people who know the craft: senior developers, reviewers, teachers and team leads.
-Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
-You can ask about the feedback in a conversation.
+A pull request fixes how a web shop rounds discounts, but adds no test.
+Hephaestus checks it against a practice, a way of working that the team agreed on: **Include tests with the change**.
+It cites the two lines of the cart total that changed, and says that no test checks a discounted total.
+Its next step: add a test that takes 15% off 9.99 and expects 8.49.
+The author adds the test, and the next review finds it.
 
-Feedback is about your work, without scores, grades or ranks.
-AI writes it and can make mistakes, so check it against your work.
-See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
+[Follow this example](https://docs.hephaestus.build/user/practice-feedback-example). The shop and the pull request are made up, and you do not need to sign in.
+
+Other practices cover writing an issue someone can act on, reviewing a change, or handling failure.
+Hephaestus ships a catalog of practices, and a team can write its own.
+
+<div align="center">
+  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
+  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
+</div>
 
 ## How it works
 
@@ -42,61 +50,48 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 2. **It gives feedback on your team's practices.**
    When a review finds a problem it can point to in your work, it can suggest a next step.
    Feedback can appear on your work, on your Practice profile, or in a conversation.
-3. **It helps you take the next step.**
-   Ask Hephaestus why, ask for an example, or disagree.
-   Your Practice profile shows recurring feedback and what is going well.
+3. **You decide what to do.**
+   Fix the work, ask Hephaestus why, ask for an example, or disagree.
+   Your Practice profile keeps recurring feedback and what is going well, so you can find it again.
 
-<div align="center">
-  <img alt="One change through a project: an issue, a pull request, a review and the merge, each with example feedback from Hephaestus." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
-  <img alt="One change through a project: an issue, a pull request, a review and the merge, each with example feedback from Hephaestus." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
-</div>
+Feedback is about your work, without scores, grades or ranks.
+AI writes it and can make mistakes, so check it against the evidence it cites.
+
+Each member chooses which AI may answer their questions to Hephaestus: **In-house**, **Cloud**, or **No AI**.
+**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that their organization declares a cloud provider runs.
+Hephaestus does not review the work of a member who chose **No AI**.
+See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 
 <div align="center">
   <img alt="Practice profile: four practices in three groups, and one feedback card that says reviewers cannot see how to check a change." src="./docs/public/img/user/practice-profile/overview.dark.webp#gh-dark-mode-only" width="1024">
   <img alt="Practice profile: four practices in three groups, and one feedback card that says reviewers cannot see how to check a change." src="./docs/public/img/user/practice-profile/overview.light.webp#gh-light-mode-only" width="1024">
 </div>
 
-## Who it is for
+## Ways to use it
 
-- **Developers:** get feedback on your own work, see what is going well, and ask why.
-  Ask your team for its Hephaestus address, sign in there, then follow [Getting started](https://docs.hephaestus.build/user/getting-started).
-- **Team leads and mentors:** choose the practices your team values.
-  Hephaestus adds feedback on everyday work alongside the guidance you give.
-- **Educators:** use a workspace for a course or a project team.
-  A workspace admin chooses the practices you teach and can approve comments before they post.
-  [Set up your workspace](https://docs.hephaestus.build/user/workspace) shows how.
+- **Learners and developers:** your course or team sets Hephaestus up.
+  Ask them for its address, sign in there, then follow [Getting started](https://docs.hephaestus.build/user/getting-started).
+- **Educators and team leads:** use a workspace for a course or a project team.
+  The workspace admin chooses the practices and decides whether feedback also posts on the work.
+  [Set up a workspace](https://docs.hephaestus.build/user/workspace) shows how.
+- **Admins and self-hosters:** you need one Linux host or a Kubernetes cluster, and an AI provider.
+  You also need a GitHub App, or a GitLab instance: gitlab.com or self-managed.
+  [First steps](https://docs.hephaestus.build/admin/first-steps) takes you from a login provider and the first admin to the first practice review.
+  [Install on one host (k3s)](https://docs.hephaestus.build/admin/k3s) and the [Helm chart guide](https://docs.hephaestus.build/admin/kubernetes) cover the installation.
 - **Researchers:** Hephaestus is the research platform for a study at TUM.
-  Participants choose separately whether to allow research use of their data.
-  The study asks whether and how AI-generated feedback improves how developers apply engineering practices.
-  [Run a research program](https://docs.hephaestus.build/admin/research-program) explains the setup.
-- **Admins and self-hosters:** install the signed Helm chart on one Linux host or an existing Kubernetes cluster.
-  [First steps](https://docs.hephaestus.build/admin/first-steps) sets up sign-in, a repository, and a review model.
+  [Project origins](#project-origins) says what is studied and what is not evidence yet.
 
-## Why an AI mentor
+## What connects today
 
-Developers learn engineering practices by doing the work and getting feedback on it, and the people who give that feedback have little time.
-A [2022 study](https://doi.org/10.1145/3540250.3549167) of 37 Apache projects found that only about a quarter of pull requests got a comment that explained why.
-Hephaestus adds feedback on everyday work alongside the guidance that reviewers and mentors give.
+| Source | What Hephaestus does with it | Who sets it up |
+| --- | --- | --- |
+| GitHub | Reviews pull requests, issues and code | The instance operator creates a GitHub App |
+| GitLab, gitlab.com or self-managed | Reviews merge requests, issues and code | The instance operator turns it on |
+| Slack | Conversations in direct messages, and monitored channels | The instance operator, then a workspace admin. For direct messages, each member links their own Slack account |
+| Outline | Reads selected collections during reviews | The instance operator, then a workspace admin |
+| Chrome extension | Shows your practice review beside the work | Your instance allows it |
 
-## Features
-
-- **Your Team’s Practices**: Start from the catalog or write your own.
-  Each practice describes what good work looks like.
-  The catalog covers scoping, issues, reviews, testing, security, version control, and recorded decisions.
-- **Feedback on Your Work**: Feedback can appear on your work, on your Practice profile, or in a conversation.
-  By default, a workspace admin approves each feedback comment before it posts.
-  By default, no comment posts after the work is merged or closed.
-  Workspace admins can let eligible comments post automatically, or turn off new feedback for a practice.
-- **Practice Profile**: Your Practice profile shows recurring feedback and what is going well in your reviewed work.
-  It appears when your workspace reviews practices.
-- **Ask Hephaestus**: Ask why, ask for an example, or disagree, in the web app.
-  When your workspace uses Slack, you can also ask in a direct message from your linked account.
-  Hephaestus answers when your workspace has a model that fits your AI choice.
-- **Built for Growth**: You decide what to do with each piece of feedback: fix the work, ask why, or disagree.
-- **Connected Services**: Connect GitHub or GitLab for repository work.
-  Add Slack for conversations and team channels, or Outline for team documents.
-  Each member chooses which AI handles their reviews and answers: **In-house**, **Cloud**, or **No AI**.
-  The [model provider guide](https://docs.hephaestus.build/admin/ai-providers) lists the supported services.
+[What connects to a workspace](https://docs.hephaestus.build/user/integrations#what-connects-to-a-workspace) has the details.
 
 [MIT](./LICENSE) ·
 [Helm chart](https://docs.hephaestus.build/admin/kubernetes) ·
@@ -114,10 +109,11 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
 
 ## Get started
 
-- **Run your own deployment:** on one Linux host, `k3s-install.sh` installs k3s and the Helm chart.
-  See [Install on one host (k3s)](https://docs.hephaestus.build/admin/k3s).
+- **Run your own deployment:** do stages 1 and 2 of the [first steps](https://docs.hephaestus.build/admin/first-steps) first.
+  They set up a login provider and the first admin.
+  Then install. On one Linux host, `k3s-install.sh` installs k3s and the Helm chart ([Install on one host (k3s)](https://docs.hephaestus.build/admin/k3s)).
   On a Kubernetes cluster, install the [Helm chart](https://docs.hephaestus.build/admin/kubernetes#install).
-  Then follow the [first steps](https://docs.hephaestus.build/admin/first-steps).
+  After the install, continue the first steps at stage 3.
 - **Sign in to an existing deployment:** if your team already has a workspace, sign in at its address.
   The [user guide](https://docs.hephaestus.build/user/overview) explains what you see.
 - **Upgrade:** read the release notes and the [upgrade guide](https://docs.hephaestus.build/admin/upgrade).
@@ -137,14 +133,19 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
 ## Contributing
 
 Contributions are welcome.
-[CONTRIBUTING.md](./CONTRIBUTING.md) explains project setup, change proposals, quality checks, pull requests, and what to expect from triage.
+The server is Java with Spring Boot, the web app is React and TypeScript, and the docs are MDX.
+Pick an issue labelled [good first issue](https://github.com/hephaestus-build/Hephaestus/labels/good%20first%20issue) or [help wanted](https://github.com/hephaestus-build/Hephaestus/labels/help%20wanted), then set up the project with the [local development guide](https://docs.hephaestus.build/contributor/local-development).
+[CONTRIBUTING.md](./CONTRIBUTING.md) explains change proposals, quality checks, pull requests, and what to expect from triage.
 The [Code of Conduct](./CODE_OF_CONDUCT.md) governs participation in the project.
 
 ## Project origins
 
 Developed at the Technical University of Munich.
-There, Hephaestus is the research platform for a study of whether and how AI-generated feedback improves developers' application of engineering practices.
-[Applied Education Technologies](https://aet.cit.tum.de/) maintains Hephaestus under the [MIT license](./LICENSE).
+There, Hephaestus is the research platform for a study of whether and how AI-generated feedback improves how developers apply engineering practices.
+No study results are published yet, and Hephaestus makes no claim that it improves learning.
+The [Applied Education Technologies](https://aet.cit.tum.de/) group maintains it under the [MIT license](./LICENSE).
+To cite Hephaestus, use [CITATION.cff](./CITATION.cff).
+
 Its name comes from the Greek god of the forge.
 In Plato's myth, someone stole the god's craft from his workshop and gave it to people.
 This let them make things for themselves.

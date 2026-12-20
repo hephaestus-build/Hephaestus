@@ -1,0 +1,873 @@
+package de.tum.cit.aet.hephaestus.agentruns.run;
+
+import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.authority.AuthorizationStamp;
+import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The one lease model of agent work: enqueue, claim, renew, requeue, end and cancel. Every method joins the caller's
+ * transaction, so the domain row and its run move together or not at all.
+ */
+@Service
+@NamedInterface(name = "runs", propagate = false)
+public class AgentRuns {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);
+
+    /**
+     * How long no claim takes a deferred run ({@link #defer}). It does not grow: the runs that wait for one pool would
+     * then try it at different rates, and the newest would take its room first.
+     */
+    static final Duration DEFER_WAIT = Duration.ofSeconds(5);
+
+    /** The longest wait before a requeued run is offered again. */
+    static final Duration BACKOFF_CAP = Duration.ofMinutes(15);
+
+    private static final long BACKOFF_OFFSET_SECONDS = 15;
+    private static final double BACKOFF_JITTER = 0.10;
+
+    /** A claim waits for seconds when the fleet is idle and for an hour when it is behind; the default has no tail. */
+    private static final Duration[] CLAIM_WAIT_BOUNDS = {
+        Duration.ofSeconds(1),
+        Duration.ofSeconds(5),
+        Duration.ofSeconds(30),
+        Duration.ofMinutes(1),
+        Duration.ofMinutes(5),
+        Duration.ofMinutes(15),
+        Duration.ofHours(1)
+    };
+
+    private final AgentRunRepository runs;
+    private final AgentCapacityProperties capacity;
+    private final MeterRegistry meters;
+    private final AuthorityGenerations generations;
+    private final AgentRunTiming timing;
+
+    private @Nullable EvaluationObservations evaluation;
+
+    @Autowired(required = false)
+    void observeEvaluation(EvaluationObservations observer) {
+        evaluation = observer;
+    }
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
+    AgentRuns(
+            AgentRunRepository runs,
+            AgentCapacityProperties capacity,
+            MeterRegistry meters,
+            AuthorityGenerations generations,
+            AgentRunTiming timing) {
+        this.runs = runs;
+        this.capacity = capacity;
+        this.meters = meters;
+        this.generations = generations;
+        this.timing = timing;
+        // Registered at start, so a percentile over a band that has had no claim yet reads a series.
+        for (AgentRunKind kind : AgentRunKind.values())
+            for (AgentRunBand band : AgentRunBand.values()) claimWait(kind, tag(band));
+        for (AgentRunKind kind : AgentRunKind.values())
+            for (Deferral reason : Deferral.values()) deferred(tag(kind), reason);
+    }
+
+    /** The capacity numbers that leases and their kinds' attempt budgets follow. */
+    public AgentCapacityProperties capacity() {
+        return capacity;
+    }
+
+    /** The in-flight review work of the single server, including feedback composition. */
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("Single-server shutdown counts leased reviews across workspaces")
+    public int leasedReviews() {
+        return runs.countLeased(AgentRunKind.REVIEW.name()) + runs.countLeased(AgentRunKind.REVIEW_COMPOSE.name());
+    }
+
+    /**
+     * Queues an instance report draft with a deadline that bounds its queue wait and every claim. It belongs to no
+     * workspace, so it carries no workspace authority: its stamp is generation 0, and no boundary rechecks it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef enqueueReportDraft(String subject, Duration executionWindow) {
+        return insert(
+                AgentRunRef.INSTANCE_SCOPE,
+                AgentRunKind.DRAFT_REPORT,
+                AgentRunBand.BACKGROUND,
+                subject,
+                new AuthorizationStamp(0),
+                0,
+                0,
+                null,
+                Duration.ZERO,
+                executionWindow,
+                null);
+    }
+
+    /**
+     * Queues a new run of a subject. Claimers hear of it after the transaction commits. The run carries the workspace's
+     * authorization generation as the caller's transaction reads it now ({@link AuthorityGenerations#stamp}).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef enqueue(
+            long workspaceId,
+            AgentRunKind kind,
+            AgentRunBand band,
+            String concurrencyKey,
+            @Nullable Duration startWithin) {
+        return insert(
+                workspaceId,
+                kind,
+                band,
+                concurrencyKey,
+                generations.stamp(workspaceId),
+                0,
+                0,
+                startWithin,
+                Duration.ZERO,
+                null,
+                null);
+    }
+
+    /**
+     * Queues the run that continues work whose earlier run ended. Its epochs go on from {@code lastEpoch}, so the
+     * claims of a piece of work keep distinct numbers across its runs. A charged continuation spends one attempt more
+     * than the ended run had spent: it is a retry of the same work, so the work's retry limit bounds how often it
+     * continues. A free one continues work that a cause outside it stopped, such as a provider outage. Every
+     * continuation keeps the ended run's authorization stamp: it is the same work, under the same authority.
+     *
+     * @param startWithin how long the successor may wait for its first claim; null keeps the ended run's bound
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef continueAfter(
+            AgentRunRef ended,
+            int lastEpoch,
+            Charge charge,
+            Duration delay,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
+        AgentRun previous = ended(ended);
+        return insert(
+                previous.getWorkspaceId(),
+                previous.getKind(),
+                previous.getBand(),
+                previous.getConcurrencyKey(),
+                previous.getAuthorizationStamp(),
+                Math.max(lastEpoch, previous.getLeaseEpoch()),
+                previous.getAttempt() + (charge == Charge.SPEND ? 1 : 0),
+                startWithin(previous, startWithin),
+                delay,
+                executionWindow,
+                null);
+    }
+
+    /**
+     * Queues the next step of work whose earlier run ended, as a run of another kind: a review's composition after its
+     * measurement. Its epochs go on from {@code lastEpoch}, as a continuation's do. It is no retry, so it spends no
+     * attempt: the work's attempts count across both steps.
+     *
+     * @param startWithin how long the run may wait for its first claim; null for no bound
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef continueAs(
+            AgentRunRef ended,
+            int lastEpoch,
+            AgentRunKind kind,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
+        AgentRun previous = ended(ended);
+        if (previous.getKind() == kind) throw new IllegalArgumentException("A run of the same kind continues it");
+        return insert(
+                previous.getWorkspaceId(),
+                kind,
+                previous.getBand(),
+                previous.getConcurrencyKey(),
+                previous.getAuthorizationStamp(),
+                Math.max(lastEpoch, previous.getLeaseEpoch()),
+                previous.getAttempt(),
+                startWithin,
+                Duration.ZERO,
+                executionWindow,
+                null);
+    }
+
+    /**
+     * Queues completed work again because something asks for it now, such as the repair of a review's delivered
+     * feedback. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
+     * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
+     *
+     * @param startWithin how long the run may wait for its first claim; null keeps the bound of an ended run of the same
+     *     kind, and sets none for another kind
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef resume(
+            AgentRunRef ended,
+            int lastEpoch,
+            AgentRunKind kind,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
+        AgentRun previous = ended(ended);
+        boolean again = previous.getKind() == kind;
+        return insert(
+                previous.getWorkspaceId(),
+                kind,
+                previous.getBand(),
+                previous.getConcurrencyKey(),
+                generations.stamp(previous.getWorkspaceId()),
+                Math.max(lastEpoch, previous.getLeaseEpoch()),
+                previous.getAttempt() + (again ? 1 : 0),
+                again ? startWithin(previous, startWithin) : startWithin,
+                Duration.ZERO,
+                executionWindow,
+                null);
+    }
+
+    /**
+     * Replaces an expired lease and settles its open calls. The caller relinks the domain in this same transaction.
+     * The conditional end is the fence winner; a renewal or another reaper rolls the whole continuation back.
+     *
+     * @param startWithin how long the successor may wait for its first claim; null keeps the ended run's bound
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef continueExpired(
+            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
+        if (runs.endExpiredForContinuation(fence.runId(), fence.workspaceId(), fence.epoch(), timing.read()) != 1)
+            throw new StaleRunException(fence);
+        return continueEnded(fence, delay, executionWindow, startWithin);
+    }
+
+    /**
+     * {@link #continueExpired} for a run whose deadline passed: it ends as {@link AgentRunStopReason#DEADLINE}, spends
+     * its attempt, and its successor continues the work under a deadline of its own.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef continueOverdue(
+            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
+        if (runs.endExpired(
+                        fence.runId(),
+                        fence.workspaceId(),
+                        fence.epoch(),
+                        AgentRunStopReason.DEADLINE.name(),
+                        timing.read())
+                != 1) throw new StaleRunException(fence);
+        return continueEnded(fence, delay, executionWindow, startWithin);
+    }
+
+    private AgentRunRef continueEnded(
+            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
+        int calls = runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch());
+        TransactionCallbacks.afterCommit(() -> settled(calls));
+        AgentRun previous = ended(fence.run());
+        observeRun(fence, EvaluationObservations.RunState.ENDED, previous.getStopReason());
+        return insert(
+                previous.getWorkspaceId(),
+                previous.getKind(),
+                previous.getBand(),
+                previous.getConcurrencyKey(),
+                previous.getAuthorizationStamp(),
+                previous.getLeaseEpoch(),
+                previous.getAttempt(),
+                startWithin(previous, startWithin),
+                delay,
+                executionWindow,
+                previous.getKind() == AgentRunKind.REVIEW_COMPOSE ? previous.getStartedAt() : null);
+    }
+
+    /** A change to public history ends the current plan. The same lease can now start a new one. */
+    @Transactional
+    public void restartCompositionPlan(AgentRunFence fence) {
+        if (runs.restartCompositionPlan(fence.runId(), fence.workspaceId(), fence.epoch()) != 1)
+            throw new StaleRunException(fence);
+    }
+
+    /** The successor's start bound: the one given, or else the ended run's. */
+    private static @Nullable Duration startWithin(AgentRun previous, @Nullable Duration given) {
+        if (given != null) return given;
+        return previous.getStartWithinSeconds() == null ? null : Duration.ofSeconds(previous.getStartWithinSeconds());
+    }
+
+    private AgentRun ended(AgentRunRef ended) {
+        AgentRun previous = runs.findByRef(ended.id(), ended.workspaceId())
+                .orElseThrow(() -> new IllegalStateException("The run to continue does not exist"));
+        // The native end keeps domain entities managed. Refresh only this run before inspecting its state.
+        Objects.requireNonNull(entityManager).refresh(previous);
+        if (previous.getState() != AgentRunState.ENDED)
+            throw new IllegalStateException("Only an ended run is continued");
+        return previous;
+    }
+
+    private AgentRunRef insert(
+            long workspaceId,
+            AgentRunKind kind,
+            AgentRunBand band,
+            String concurrencyKey,
+            AuthorizationStamp stamp,
+            int epoch,
+            int spent,
+            @Nullable Duration startWithin,
+            Duration delay,
+            @Nullable Duration executionWindow,
+            @Nullable Instant firstClaim) {
+        var run = new AgentRun(
+                UUID.randomUUID(),
+                workspaceId,
+                kind,
+                band,
+                concurrencyKey,
+                stamp,
+                epoch,
+                spent,
+                runs.databaseClock(),
+                startWithin,
+                delay,
+                executionWindow);
+        run.inheritFirstClaim(firstClaim);
+        return saveQueued(run);
+    }
+
+    private AgentRunRef saveQueued(AgentRun run) {
+        runs.save(run);
+        wake(run.getKind());
+        return run.ref();
+    }
+
+    /**
+     * Leases the next run of these kinds that the claim order offers, or none.
+     *
+     * @param excluded runs this claimer already declined in this round
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AgentRunLease> claim(Set<AgentRunKind> kinds, Collection<UUID> excluded) {
+        return claimNext(kinds, excluded);
+    }
+
+    private Optional<AgentRunLease> claimNext(Set<AgentRunKind> kinds, Collection<UUID> excluded) {
+        if (kinds.isEmpty()) return Optional.empty();
+        // Only the oldest queued run of a subject is offered, and a claim skips a locked one, so two claims never lease
+        // two runs of one subject; the partial unique index on the leased subject refuses it if they did.
+        return runs.claim(
+                        kinds.stream().map(Enum::name).toList(),
+                        excluded,
+                        capacity.leaseTtl().toSeconds(),
+                        capacity.turnLeaseTtl().toSeconds(),
+                        capacity.bandAging().toSeconds(),
+                        timing.read())
+                .map(this::leased);
+    }
+
+    /**
+     * Leases the next run of one kind that the claim order offers, unless {@code cap} runs of the kind are leased
+     * already. Concurrent claims of the kind take one lock in turn, so the cap holds across workers.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AgentRunLease> claimCapped(AgentRunKind kind, int cap) {
+        runs.lockKindClaims(kind.conversation() ? AgentRunKind.TURN.name() : kind.name());
+        if (countLeased(kind) >= cap) return Optional.empty();
+        return claimNext(Set.of(kind), List.of());
+    }
+
+    private long countLeased(AgentRunKind kind) {
+        return kind.conversation()
+                ? runs.countLeased(AgentRunKind.TURN.name()) + runs.countLeased(AgentRunKind.DIGEST.name())
+                : runs.countLeased(kind.name());
+    }
+
+    /**
+     * Leases the next run of these kinds of one subject, for the sandbox that serves only that subject, or none. The
+     * same queue order and rule of one leased run apply within the subject as for {@link #claim}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AgentRunLease> claimSubject(long workspaceId, String concurrencyKey, Set<AgentRunKind> kinds) {
+        if (kinds.isEmpty()) return Optional.empty();
+        Set<AgentRunKind> offered = kinds;
+        Integer turnCap = capacity.turns();
+        if (kinds.stream().anyMatch(AgentRunKind::conversation)
+                && turnCap != null
+                && (!runs.tryLockKindClaims(AgentRunKind.TURN.name()) || countLeased(AgentRunKind.TURN) >= turnCap)) {
+            offered = EnumSet.copyOf(kinds);
+            offered.removeIf(AgentRunKind::conversation);
+            if (offered.isEmpty()) return Optional.empty();
+        }
+        return runs.claimSubject(
+                        workspaceId,
+                        concurrencyKey,
+                        offered.stream().map(Enum::name).toList(),
+                        capacity.leaseTtl().toSeconds(),
+                        capacity.turnLeaseTtl().toSeconds(),
+                        timing.read())
+                .map(this::leased);
+    }
+
+    /** A queued run that its sandbox claims next. */
+    @NamedInterface(name = "runs", propagate = false)
+    public record DueRun(AgentRunRef run, AgentRunKind kind, String concurrencyKey) {}
+
+    /**
+     * The queued runs of these kinds that a claim would offer next, in the claim's order: at most {@code limit}, after
+     * the first {@code offset}. It leases nothing: the dispatch starts their sandboxes, and each sandbox claims its own
+     * run.
+     */
+    @Transactional(readOnly = true)
+    public List<DueRun> due(Set<AgentRunKind> kinds, int offset, int limit) {
+        if (kinds.isEmpty() || limit <= 0) return List.of();
+        return runs
+                .findDue(
+                        kinds.stream().map(AgentRunKind::name).toList(),
+                        offset,
+                        limit,
+                        capacity.bandAging().toSeconds(),
+                        timing.read())
+                .stream()
+                .map(row -> new DueRun(
+                        new AgentRunRef(row.getId(), row.getWorkspaceId()),
+                        AgentRunKind.valueOf(row.getKind()),
+                        row.getConcurrencyKey()))
+                .toList();
+    }
+
+    /**
+     * The queued runs of these kinds and subjects that a claim would offer now, in no order. A run of a subject key in
+     * another of these workspaces may come back too; the caller matches each run to its own subject.
+     */
+    @Transactional(readOnly = true)
+    public List<DueRun> dueOf(Set<AgentRunKind> kinds, Collection<Long> workspaceIds, Collection<String> subjectKeys) {
+        if (kinds.isEmpty() || workspaceIds.isEmpty() || subjectKeys.isEmpty()) return List.of();
+        return runs
+                .findDueOfSubjects(
+                        kinds.stream().map(AgentRunKind::name).toList(), workspaceIds, subjectKeys, timing.read())
+                .stream()
+                .map(row -> new DueRun(
+                        new AgentRunRef(row.getId(), row.getWorkspaceId()),
+                        AgentRunKind.valueOf(row.getKind()),
+                        row.getConcurrencyKey()))
+                .toList();
+    }
+
+    /** The run of a workspace, in whatever state; locks nothing. */
+    @Transactional(readOnly = true)
+    public Optional<AgentRun> find(AgentRunRef run) {
+        return runs.findByRef(run.id(), run.workspaceId());
+    }
+
+    /** What the run's row says, for a caller outside Agent Runs; locks nothing. */
+    @Transactional(readOnly = true)
+    public Optional<AgentRunFacts> facts(AgentRunRef run) {
+        return runs.findByRef(run.id(), run.workspaceId()).map(AgentRunFacts::of);
+    }
+
+    /** Whether the run waits on a hold now, as its row says. */
+    public boolean isHeld(AgentRunRef run) {
+        return runs.isHeld(run.id(), run.workspaceId());
+    }
+
+    /** Extends the lease; empty when the holder no longer holds it, after which it must not write. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> renew(AgentRunFence fence) {
+        return runs.renew(
+                fence.runId(),
+                fence.workspaceId(),
+                fence.epoch(),
+                capacity.leaseTtl().toSeconds(),
+                capacity.turnLeaseTtl().toSeconds(),
+                timing.read());
+    }
+
+    /** The clock that bounds conversation work, including work replayed at a scenario time. */
+    public Instant conversationDeadlineClock() {
+        Instant replayNow = timing.replayNow();
+        return replayNow != null ? replayNow : runs.databaseClock();
+    }
+
+    /** The time the lease was taken, on the scenario clock during a replay. */
+    public Instant conversationWorkStart(Instant leasedAt) {
+        return Objects.requireNonNullElse(timing.replayNow(), leasedAt);
+    }
+
+    /**
+     * Puts the run back in the queue. A charged requeue spends one attempt and waits the backoff of the attempts spent.
+     * The model calls that the claim left open are settled with it.
+     *
+     * @param hold why it waits beyond a retry's backoff, or {@code null}
+     * @return whether the holder still held the run
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean requeue(AgentRunFence fence, Charge charge, Duration delay, @Nullable AgentRunHold hold) {
+        int spent = charge == Charge.SPEND ? 1 : 0;
+        boolean requeued = runs.requeue(
+                        fence.runId(),
+                        fence.workspaceId(),
+                        fence.epoch(),
+                        spent,
+                        seconds(delay),
+                        hold == null ? null : hold.name())
+                == 1;
+        if (requeued) {
+            settled(runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch()));
+            wake(fence);
+            observeRun(fence, EvaluationObservations.RunState.REQUEUED, hold);
+        }
+        return requeued;
+    }
+
+    /** Why a claim could not start its run now. */
+    @NamedInterface(name = "runs", propagate = false)
+    public enum Deferral {
+        /** A lifecycle write holds the run's domain row. */
+        LOCKED,
+        /** The model's pool has no room for the run. */
+        MODEL_POOL
+    }
+
+    /**
+     * Puts back a run that its claim cannot start now, and spends nothing. The run stays due since its {@code
+     * available_at}: it keeps its place in the claim order, and the run gauges count its wait. No claim takes it again
+     * for {@link #DEFER_WAIT}. The model calls that the claim left open are settled with it.
+     *
+     * @return whether the holder still held the run
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean defer(AgentRunFence fence, Deferral reason) {
+        return defer(fence, reason, null);
+    }
+
+    /** Keeps a review's ready time while its pool refuses it, and returns the sandbox to dispatch. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deferReviewForPool(AgentRunFence fence) {
+        defer(fence, Deferral.MODEL_POOL, AgentRunHold.MODEL_POOL);
+    }
+
+    private boolean defer(AgentRunFence fence, Deferral reason, @Nullable AgentRunHold hold) {
+        var deferred = runs.defer(
+                fence.runId(),
+                fence.workspaceId(),
+                fence.epoch(),
+                DEFER_WAIT.toSeconds(),
+                hold == null ? null : hold.name());
+        if (deferred.isEmpty()) return false;
+        settled(runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch()));
+        if (hold != null) wake(AgentRunKind.REVIEW);
+        observeRun(fence, EvaluationObservations.RunState.REQUEUED, reason);
+        var row = deferred.get();
+        TransactionCallbacks.afterCommit(() -> {
+            deferred(row.getKind().toLowerCase(Locale.ROOT), reason).increment();
+            log.atInfo()
+                    .addKeyValue("event.name", "agent.run.deferred")
+                    .addKeyValue(StructuredLogKeys.RUN_ID, fence.runId())
+                    .addKeyValue(StructuredLogKeys.RUN_EPOCH, fence.epoch())
+                    .addKeyValue(StructuredLogKeys.SUBJECT_KEY, row.getConcurrencyKey())
+                    .addKeyValue(StructuredLogKeys.WORKSPACE_ID, fence.workspaceId())
+                    .addKeyValue("run.kind", row.getKind())
+                    .addKeyValue("run.deferral.reason", tag(reason))
+                    .addKeyValue("run.due_seconds", Math.round(row.getDueSeconds()))
+                    .log("A claim could not start its run, so the run waits and keeps its place");
+        });
+        return true;
+    }
+
+    private Counter deferred(String kind, Deferral reason) {
+        return Counter.builder(AgentMetrics.AGENT_RUN_DEFERRED)
+                .description("Claims that could not start their run and deferred it")
+                .tag("kind", kind)
+                .tag("reason", tag(reason))
+                .register(meters);
+    }
+
+    /**
+     * Ends the run for its holder, and settles the model calls that the claim left open. A holder whose domain end
+     * already ended the run under the same claim, as a turn's end does, reads {@link EndOutcome#ALREADY_ENDED}: its end
+     * arrived twice, not late.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public EndOutcome end(AgentRunFence fence, AgentRunStopReason reason) {
+        if (reason == AgentRunStopReason.ATTEMPTS_EXHAUSTED || reason == AgentRunStopReason.NOT_STARTED)
+            throw new IllegalArgumentException("Only the run reaper ends work with this reason");
+        if (runs.end(fence.runId(), fence.workspaceId(), fence.epoch(), reason.name()) == 1) {
+            settled(runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch()));
+            observeRun(fence, EvaluationObservations.RunState.ENDED, reason);
+            return EndOutcome.ENDED;
+        }
+        return runs.endedBy(fence.runId(), fence.workspaceId(), fence.epoch(), reason.name())
+                ? EndOutcome.ALREADY_ENDED
+                : EndOutcome.STALE;
+    }
+
+    /** How a holder's end came out. */
+    @NamedInterface(name = "runs", propagate = false)
+    public enum EndOutcome {
+        /** This call ended the run. */
+        ENDED,
+        /** The holder's claim had already ended the run: the call repeats an end. */
+        ALREADY_ENDED,
+        /** The holder no longer held the run; it must not write. */
+        STALE
+    }
+
+    /**
+     * Brings the run's deadline forward to {@code by}, or sets it when it had none. A deadline never moves later, so a
+     * holder cannot outlive what bounded it. A leased run is renewed only until then, and the reaper ends it there.
+     *
+     * @return whether the run was still open
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean endBy(AgentRunRef run, Instant by) {
+        return runs.endBy(run.id(), run.workspaceId(), by) == 1;
+    }
+
+    /**
+     * {@link #endBy} for the claim that still holds the run. A claim that lost its run moves no deadline: a requeued
+     * review or turn starts its next claim without one. A composition keeps the deadline of its first claim.
+     *
+     * @return whether the claim still holds the run
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean limit(AgentRunFence claim, Instant by) {
+        return runs.limit(claim.runId(), claim.workspaceId(), claim.epoch(), by) == 1;
+    }
+
+    /**
+     * Moves the workspace's queued runs of a kind from one subject to another, as when two subjects merge. A leased run
+     * keeps its subject until it ends.
+     *
+     * @return how many runs moved
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int moveQueued(long workspaceId, AgentRunKind kind, String from, String to) {
+        return runs.moveQueued(workspaceId, kind.name(), from, to);
+    }
+
+    /**
+     * Ends the run for someone other than its holder, and settles the model calls it left open. A holder's next fenced
+     * write then changes nothing.
+     *
+     * @return whether the run was still open
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean cancel(AgentRunRef run) {
+        return cancelInTransaction(run);
+    }
+
+    private boolean cancelInTransaction(AgentRunRef run) {
+        if (runs.cancel(run.id(), run.workspaceId()) != 1) return false;
+        settled(runs.settleOpenCallsOfRun(run.id(), run.workspaceId()));
+        if (evaluation != null)
+            evaluation.record(new EvaluationObservations.Run(
+                    run.workspaceId(),
+                    run.id(),
+                    0,
+                    EvaluationObservations.RunState.ENDED,
+                    AgentRunStopReason.CANCELLED));
+        return true;
+    }
+
+    /**
+     * Ends these runs for someone other than their holders, as a fleet-wide capacity verdict does, and settles the model
+     * calls they left open; how many ended.
+     */
+    @WorkspaceAgnostic("A fleet-wide verdict ends the runs it selected in every workspace")
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int cancelAll(Collection<UUID> runIds) {
+        if (runIds.isEmpty()) return 0;
+        int cancelled = runs.cancelAll(runIds);
+        settled(runs.settleOpenCallsOfRuns(runIds));
+        return cancelled;
+    }
+
+    private void observeRun(AgentRunFence fence, EvaluationObservations.RunState state, @Nullable Enum<?> reason) {
+        if (evaluation != null)
+            evaluation.record(
+                    new EvaluationObservations.Run(fence.workspaceId(), fence.runId(), fence.epoch(), state, reason));
+    }
+
+    /** Counts the calls that a claim's end settled without a measurement. */
+    private void settled(int calls) {
+        if (calls > 0) meters.counter(AgentMetrics.LLM_USAGE_UNVERIFIABLE).increment(calls);
+    }
+
+    /** Holds a queued run for {@code reason}, and offers it again no earlier than {@code delay} from now. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(AgentRunRef run, AgentRunHold reason, Duration delay) {
+        return runs.hold(run.id(), run.workspaceId(), reason.name(), seconds(delay)) == 1;
+    }
+
+    /**
+     * Offers now every queued run of the workspace that {@code reason} held, of every kind: the cause was lifted. A
+     * retry's backoff is no hold, so it keeps its wait.
+     *
+     * @return how many runs were released
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int releaseHolds(long workspaceId, AgentRunHold reason) {
+        List<String> released = runs.releaseHolds(workspaceId, reason.name());
+        released.stream().distinct().map(AgentRunKind::valueOf).forEach(this::wake);
+        return released.size();
+    }
+
+    /**
+     * Holds the lease until the caller's transaction ends, so no requeue, end or reap can take it meanwhile. Every
+     * fenced domain write calls this first.
+     *
+     * @throws StaleRunException when {@code fence} no longer holds the run
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireCurrent(AgentRunFence fence) {
+        if (runs.lockCurrent(fence.runId(), fence.workspaceId(), fence.epoch()).isEmpty())
+            throw new StaleRunException(fence);
+    }
+
+    /** Whether the claim numbered {@code epoch} holds {@code run} now; never for an epoch before the first claim. */
+    @Transactional(readOnly = true)
+    public boolean isCurrent(AgentRunRef run, int epoch) {
+        return epoch >= 1
+                && runs.findCurrent(run.id(), run.workspaceId(), epoch).isPresent();
+    }
+
+    /** Admits a handoff before its deadline and holds its run for settlement. The caller already locked the turn. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockConversationHandoff(AgentRunFence fence) {
+        var held = runs.lockConversationHandoff(fence.runId(), fence.workspaceId(), fence.epoch());
+        if (held.isEmpty()) return false;
+        var run = held.orElseThrow();
+        Instant now = runs.databaseClock();
+        Instant workNow = Objects.requireNonNullElse(timing.replayNow(), now);
+        Instant deadline = run.getDeadline();
+        return run.getLeasedUntil().isAfter(now) && (deadline == null || deadline.isAfter(workNow));
+    }
+
+    /** Deletes an ended run that no domain row points to any more, as after {@link #continueAfter}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void retire(AgentRunRef ended) {
+        runs.deleteEnded(ended.id(), ended.workspaceId());
+    }
+
+    /** Deletes ended runs whose domain rows retention deleted; a run that is not ended stays. */
+    @WorkspaceAgnostic("Retention deletes the ended runs of the domain rows it deleted, in every workspace")
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int retireAll(Collection<UUID> runIds) {
+        if (runIds.isEmpty()) return 0;
+        return runs.deleteAllEndedById(runIds);
+    }
+
+    /**
+     * Deletes these runs of the workspace whatever their state, after an erasure deleted the domain rows that pointed
+     * to them: no row is left for a run to drive, and a holder's next fenced write finds its run gone.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int forget(long workspaceId, Collection<UUID> runIds) {
+        if (runIds.isEmpty()) return 0;
+        return runs.deleteAllInWorkspace(workspaceId, runIds);
+    }
+
+    /** Deletes the workspace's runs, after the domain rows that point to them. */
+    @Transactional
+    public int deleteWorkspace(long workspaceId) {
+        return runs.deleteAllByWorkspaceId(workspaceId);
+    }
+
+    /** The wait before the next offer of a run that spent {@code spentAttempts}, with jitter. */
+    public static Duration backoff(int spentAttempts) {
+        return backoff(spentAttempts, ThreadLocalRandom.current());
+    }
+
+    static Duration backoff(int spentAttempts, RandomGenerator random) {
+        // Clamped before the power: n^4 overflows a long for a large attempt count.
+        long n = Math.min(Math.max(0, spentAttempts), 1000);
+        long base = n * n * n * n + BACKOFF_OFFSET_SECONDS;
+        double jitter = 1.0 + (random.nextDouble() * 2.0 - 1.0) * BACKOFF_JITTER;
+        // Jittered before the cap, so the upward leg cannot pass it.
+        long seconds = Math.min(Math.round(base * jitter), BACKOFF_CAP.toSeconds());
+        return Duration.ofSeconds(Math.max(1, seconds));
+    }
+
+    /** Whether a requeue spends one of the kind's attempts. */
+    @NamedInterface(name = "runs", propagate = false)
+    public enum Charge {
+        SPEND,
+        FREE
+    }
+
+    private void wake(AgentRunFence fence) {
+        runs.findByRef(fence.runId(), fence.workspaceId()).ifPresent(run -> wake(run.getKind()));
+    }
+
+    private void wake(AgentRunKind kind) {
+        runs.notifyQueued(AgentRunNotifications.CHANNEL, kind.name());
+    }
+
+    private static long seconds(Duration delay) {
+        return Math.max(0, delay.toSeconds());
+    }
+
+    /**
+     * The lease of a claimed row, and its wait from {@code available_at}, recorded once the claim's transaction has
+     * committed: a claim that rolls back leased nothing. A requeued run waits from its new {@code available_at}.
+     */
+    private AgentRunLease leased(AgentRunRepository.LeaseRow row) {
+        Duration waited = Duration.ofNanos((long) (Math.max(0, row.getWaitedSeconds()) * 1_000_000_000));
+        Timer wait = claimWait(AgentRunKind.valueOf(row.getKind()), tag(AgentRunBand.valueOf(row.getBand())));
+        TransactionCallbacks.afterCommit(() -> wait.record(waited));
+        if (evaluation != null)
+            evaluation.record(new EvaluationObservations.Run(
+                    row.getWorkspaceId(),
+                    row.getId(),
+                    row.getLeaseEpoch(),
+                    EvaluationObservations.RunState.STARTED,
+                    null));
+        return lease(row);
+    }
+
+    private Timer claimWait(AgentRunKind kind, String band) {
+        return Timer.builder(AgentMetrics.AGENT_RUN_CLAIM_WAIT)
+                .description("Time from a run's available_at to its claim, after the claim committed")
+                .tag("kind", tag(kind))
+                .tag("band", band)
+                .serviceLevelObjectives(CLAIM_WAIT_BOUNDS)
+                .register(meters);
+    }
+
+    /** The value of a meter label for a kind, band or hold; the labels are closed and hold no run id. */
+    static String tag(Enum<?> value) {
+        return value.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static AgentRunLease lease(AgentRunRepository.LeaseRow row) {
+        return new AgentRunLease(
+                row.getId(),
+                row.getWorkspaceId(),
+                AgentRunKind.valueOf(row.getKind()),
+                row.getConcurrencyKey(),
+                row.getAttempt(),
+                row.getLeaseEpoch(),
+                row.getLeasedAt(),
+                row.getLeasedUntil(),
+                row.getDeadline());
+    }
+}

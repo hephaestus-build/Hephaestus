@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Objects;

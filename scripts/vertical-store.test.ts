@@ -16,6 +16,7 @@ const directory = `${BASELINE_DIRECTORY}/`;
 const bypasses = `${directory}workspace-agnostic-bypasses.txt`;
 const reads = `${directory}legacy-native-table-reads.txt`;
 const keys = `${directory}legacy-foreign-keys.txt`;
+const splitKeys = `${directory}split-foreign-keys.txt`;
 const providers = `${directory}provider-coupling.txt`;
 const schedules = `${directory}domain-schedules.txt`;
 const dead = `${directory}dead-stores.txt`;
@@ -47,6 +48,7 @@ const before = new Map([
 		`${DEBT_MARKER}\naccount ${old} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of core x3\n`,
 	],
 	[keys, `${DEBT_MARKER}\nfk: person (core) -> team (workspace)\n`],
+	[splitKeys, `${DEBT_MARKER}\nsplit: team (workspace) -> person (core)${reason}\n`],
 	[frozen, `${DEBT_MARKER}\n# scope: projected\naccounts.Reader -> reviews.Other\n`],
 	[privateScm, `${DEBT_MARKER}\naccount.Reader -> workspace.Team$State${reason}\n`],
 	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> core.auth.Person$Nested${reason}\n`],
@@ -62,6 +64,7 @@ const expected = new Map([
 		`${DEBT_MARKER}\naccounts ${moved} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of accounts x3\n`,
 	],
 	[keys, `${DEBT_MARKER}\nfk: person (accounts) -> team (workspace)\n`],
+	[splitKeys, `${DEBT_MARKER}\nsplit: team (workspace) -> person (accounts)${reason}\n`],
 	[privateScm, `${DEBT_MARKER}\naccounts.Reader -> workspace.Team$State${reason}\n`],
 	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> accounts.core.auth.Person$Nested${reason}\n`],
 ]);
@@ -141,6 +144,19 @@ void test("unknown types, ambiguous table owners and duplicate projected entries
 	assert.throws(() => plan("pilot", conflict), /Unresolved table owner/u);
 });
 
+void test("a list cannot keep the old name of a moved type, without the marker or in a short form", () => {
+	const list = `${directory}readers.txt`;
+	for (const body of [
+		`${old} | why`,
+		`account.Reader#find`,
+		`${DEBT_MARKER}\naccount.Reader | why`,
+	]) {
+		assert.throws(() => plan("pilot", new Map(before).set(list, body)), /still names/u, body);
+	}
+	const allowed = `# ${old}\nReader#find | account.Reader read it\nworkspace.Team`;
+	assert.deepEqual(plan("pilot", new Map(before).set(list, allowed)).names.blocked, []);
+});
+
 void test("the shrink-only gate compares projected keys individually, including counts on each end", () => {
 	const projected = expected.get(reads);
 	assert.ok(projected !== undefined);
@@ -171,6 +187,19 @@ void test("a CRLF checkout and an LF index project the same store and still reje
 	assert.equal(prove(lf, checkout, plan("pilot", lf)).ok, false);
 });
 
+void test("an unchanged CRLF store passes proof without a recipe edit", () => {
+	const source = before.get(frozen);
+	assert.ok(source !== undefined);
+	const crlf = source.replaceAll("\n", "\r\n");
+	const input = new Map(before).set(frozen, crlf);
+	const output = new Map(after).set(frozen, crlf);
+	const pilot = plan("pilot", input);
+	assert.equal(pilot.names.edits.has(frozen), false);
+	assert.ok(prove(input, output, pilot).ok);
+	output.set(frozen, crlf.replace("reviews.Other", "reviews.Replacement"));
+	assert.equal(prove(input, output, pilot).ok, false);
+});
+
 void test("the gate requires the source to disappear and its mapped destination to arrive", (t) => {
 	mkdirSync(".context", { recursive: true });
 	const cwd = mkdtempSync(path.resolve(".context", "store-"));
@@ -189,6 +218,10 @@ void test("the gate requires the source to disappear and its mapped destination 
 	writeFileSync(unrelated, "class UnmappedFile {}");
 	git("add", "server");
 	const base = git("write-tree");
+	assert.equal(
+		git("show", `${base}:${bypasses}`),
+		before.get(bypasses)?.replaceAll("\r\n", "\n").trim(),
+	);
 	rmSync(unrelated);
 	writeChanges(cwd, before, after, move.external);
 	assert.deepEqual(projectedBaselines(cwd, base), expected);
@@ -250,4 +283,118 @@ void test("only explicit native table assignments survive without a mapped entit
 			/Unresolved table owner/u,
 		);
 	}
+});
+
+const tableOwners = `${testRoot}architecture/TableOwners.java`;
+const agentDescriptor = `${main}agent/package-info.java`;
+const nativeOwner = '"workspace_agent_binding", "agent"';
+const nativeSource = `package ${root}.architecture;
+
+import java.util.Map;
+
+class TableOwners {
+    static final Map<String, String> NATIVE_TABLES = Map.of(
+            ${nativeOwner},
+            "other", "core");
+    String unrelated = "agent";
+}
+`;
+const nativeFiles = new Map([
+	[agentDescriptor, `@org.springframework.modulith.ApplicationModule\npackage ${root}.agent;\n`],
+	[tableOwners, nativeSource],
+]);
+
+void test("native ownership follows the module descriptor even without a baseline", () => {
+	const planned = plan("all", nativeFiles);
+	const projected = nativeSource.replace(nativeOwner, '"workspace_agent_binding", "agentruns"');
+	assert.deepEqual(planned.names.blocked, []);
+	assert.ok(planned.names.edits.has(tableOwners));
+	assert.match(recipe(planned), /workspace_agent_binding.*agentruns/u);
+	const result = new Map([
+		[
+			`${main}agentruns/package-info.java`,
+			(nativeFiles.get(agentDescriptor) ?? "").replace(".agent;", ".agentruns;"),
+		],
+		[tableOwners, projected],
+	]);
+	const proof = prove(nativeFiles, result, planned);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+	assert.deepEqual(plan("all", result).names.edits, new Map());
+	for (const mutant of [
+		nativeSource,
+		projected.replace("agentruns", "mentor"),
+		projected.replace('"other", "core"', '"other", "core", "extra", "agentruns"'),
+		projected.replace('unrelated = "agent"', 'unrelated = "agentruns"'),
+	]) {
+		planned.names.edits.set(tableOwners, new Map([[nativeSource, mutant]]));
+		assert.equal(prove(nativeFiles, new Map(result).set(tableOwners, mutant), planned).ok, false);
+	}
+});
+
+void test("native reads and foreign keys use the same owner without granting a new exception", () => {
+	const stored = `${DEBT_MARKER}\naccount ${old} reads workspace_agent_binding of agent x2${reason}\n`;
+	const foreign = `${DEBT_MARKER}\nfk: workspace_agent_binding (agent) -> other (core)\n`;
+	const files = new Map([...nativeFiles, ...before]).set(reads, stored).set(keys, foreign);
+	const planned = plan("agentruns", files);
+	assert.throws(
+		() => projectStores(files, planned.paths, () => `package ${root}.agentruns;`),
+		/Unresolved native table owner/u,
+	);
+	const projected = projectStores(files, planned.paths);
+	assert.equal(projected.get(reads), stored.replace("of agent", "of agentruns"));
+	assert.equal(projected.get(keys), foreign.replace("(agent)", "(agentruns)"));
+	for (const mutant of [
+		`${nativeOwner}, "workspace_agent_binding", "core"`,
+		'"workspace_agent_binding", OWNER',
+	]) {
+		assert.throws(
+			() =>
+				plan(
+					"all",
+					new Map(nativeFiles).set(tableOwners, nativeSource.replace(nativeOwner, mutant)),
+				),
+			/native table/u,
+		);
+	}
+});
+
+void test("a native table follows its declaration independently of the selected types", () => {
+	const source = nativeSource.replace('"other", "core"', '"other", "account"');
+	const files = new Map(nativeFiles)
+		.set(tableOwners, source)
+		.set(`${main}account/package-info.java`, `@ApplicationModule\npackage ${root}.account;\n`)
+		.set(
+			`${main}agent/composer/Example.java`,
+			`package ${root}.agent.composer;\nclass Example {}\n`,
+		);
+	const split = plan("mentor", files);
+	assert.equal(split.paths.size, 1);
+	assert.equal(split.names.edits.has(tableOwners), false);
+	const pilot = plan("pilot", files);
+	assert.equal(
+		pilot.names.edits.get(tableOwners)?.get(source),
+		source.replace('"other", "account"', '"other", "accounts"'),
+	);
+});
+
+void test("table reads and foreign keys follow the owner of a retired child", () => {
+	const files = new Map([
+		[`${main}conversation/package-info.java`, "@ApplicationModule\n"],
+		[`${main}conversation/Turn.java`, '@Table(name = "turn") class Turn {}'],
+		[`${main}activity/package-info.java`, "@ApplicationModule\n"],
+		[`${main}activity/Event.java`, '@Table(name = "event") class Event {}'],
+		[reads, `${DEBT_MARKER}\nactivity ${root}.activity.Event reads turn of conversation x2\n`],
+		[keys, `${DEBT_MARKER}\nfk: event (activity) -> turn (conversation)\n`],
+	]);
+	const { paths } = plan("all", files);
+	const planned = projectStores(files, paths);
+	assert.equal(
+		planned.get(reads),
+		`${DEBT_MARKER}\nwork ${root}.work.activity.Event reads turn of mentor x2\n`,
+	);
+	assert.equal(planned.get(keys), `${DEBT_MARKER}\nfk: event (work) -> turn (mentor)\n`);
+	assert.deepEqual(
+		projectStores(files, paths, () => '@NamedInterface("contract")'),
+		planned,
+	);
 });

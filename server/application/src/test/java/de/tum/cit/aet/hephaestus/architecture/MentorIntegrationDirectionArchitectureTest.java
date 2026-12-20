@@ -14,11 +14,11 @@ class MentorIntegrationDirectionArchitectureTest extends HephaestusArchitectureT
     @Test
     void shouldKeepTheMentorFreeOfIntegrationTypes() {
         noClasses()
-                .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor..")
+                .that(MentoringModules.CODE)
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.integration..")
+                .resideInAPackage(
+                        "de.tum.cit.aet.hephaestus.[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..")
                 .because("a provider reaches the mentor only through a port in mentor.spi")
                 .check(classes);
     }

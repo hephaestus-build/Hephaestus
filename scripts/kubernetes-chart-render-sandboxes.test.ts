@@ -504,7 +504,10 @@ await test("practice reviews run exactly when the sandboxes run, with the instal
 		const volume = amount(String(get(cache, "emptyDir", "sizeLimit")));
 		const loads =
 			Number(envValue(server, "HEPHAESTUS_CONVERSATION_TURN_CAPACITY") ?? 0) > 0
-				? javaCapacityConstant("agent/conversation/sandbox/TurnContextLoads.java", "LOADS_AT_ONCE")
+				? javaCapacityConstant(
+						"mentor/agent/conversation/sandbox/TurnContextLoads.java",
+						"LOADS_AT_ONCE",
+					)
 				: 0;
 		const snapshots =
 			(Number(envValue(server, "SANDBOX_MAX_CONCURRENT")) + loads) *
@@ -576,6 +579,7 @@ await test("auto requires an operator budget and explicit counts validate a supp
 await test("auto is the largest turn count whose rendered steady and drained-upgrade requests fit", () => {
 	const backup = {
 		postgresql: {
+			majorVersion: 19,
 			backup: {
 				enabled: true,
 				clientTlsSecret: "backup-tls",
@@ -662,6 +666,7 @@ await test("the node reserve table of docs/admin/sizing.mdx is what the single-n
 	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
 	const backup = {
 		postgresql: {
+			majorVersion: 19,
 			backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 		},
 	};
@@ -707,6 +712,7 @@ await test("a backup Pod never preempts, and every role and Job of the release o
 		{
 			postgresql: {
 				metrics: { enabled: true },
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},
@@ -771,6 +777,7 @@ await test("the single-node profile's requests, one upgrade beside them and its 
 		sandboxLayer,
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},
@@ -951,6 +958,7 @@ await test("the small profile fits its declared budget at steady state and the d
 		...layersFor("small"),
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},

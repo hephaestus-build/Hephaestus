@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

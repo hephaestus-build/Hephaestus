@@ -50,14 +50,18 @@ class FeedbackCopiedIdentitiesMigrationTest {
             );
             """;
 
-    /** Review, result, job and feedback number n belong together. Two problems of one result are two basis rows. */
+    /**
+     * Review, result, job and feedback number n belong together. Two problems of one result are two basis rows.
+     * Workspace 10 has more people than one part of the bit array holds. Numbers above 20 belong to workspace 11.
+     */
     private static final String ROWS = """
-            INSERT INTO result SELECT id(n), 10, timestamptz '2026-11-01' + n * interval '1 day' FROM generate_series(1, 6) n;
-            INSERT INTO review_item SELECT 10, id(n), 1, n, id(n), id(n) FROM generate_series(1, 6) n;
+            INSERT INTO result SELECT id(n), 10, timestamptz '2026-11-01' + n * interval '1 day' FROM generate_series(1, 14) n;
+            INSERT INTO review_item SELECT 10, id(n), 1, n, id(n), id(n) FROM generate_series(1, 14) n;
             UPDATE review_item SET job_id = NULL WHERE review_id = id(3);
             INSERT INTO feedback SELECT id(n), 10, id(n), timestamptz '2026-11-01' + n * interval '1 day'
-                FROM generate_series(1, 6) n;
+                FROM generate_series(1, 14) n;
             INSERT INTO feedback_basis SELECT id(n), id(n), 10 FROM generate_series(1, 5) n, generate_series(1, 2);
+            INSERT INTO feedback_basis VALUES (id(14), id(6), 10);
             INSERT INTO person_evidence_copy VALUES
                 (id(1), 10, 'READY', '{"identities":[
                     {"providerType":"GITHUB","providerOrigin":"https://github.com","subject":"42","teamId":null},
@@ -71,11 +75,25 @@ class FeedbackCopiedIdentitiesMigrationTest {
                     {"providerType":"GITHUB","providerOrigin":"https://github.com","subject":"erased"}]}'),
                 (id(5), 10, 'READY', '{}'),
                 (id(6), 10, 'READY', '{"identities":[
-                    {"providerType":"GITLAB","providerOrigin":"https://gitlab.com","subject":"9"}]}');
+                    {"providerType":"GITLAB","providerOrigin":"https://gitlab.com","subject":"9"}]}'),
+                (id(7), 10, 'READY', jsonb_build_object('copiedJobs', jsonb_build_array(id(2)))),
+                (id(8), 10, 'READY', jsonb_build_object('copiedJobs', jsonb_build_array(id(4), id(7), id(9)))),
+                (id(9), 10, 'READY', jsonb_build_object('copiedJobs', jsonb_build_array(id(8)))),
+                (id(10), 10, 'READY', jsonb_build_object('identities', (SELECT jsonb_agg(jsonb_build_object(
+                    'providerType', 'GITHUB', 'providerOrigin', 'https://github.com', 'subject', 'many-' || p))
+                    FROM generate_series(1, 70) p))),
+                (id(11), 10, 'READY', jsonb_build_object('copiedJobs', jsonb_build_array(id(10)))),
+                (id(12), 10, 'READY', jsonb_build_object('copiedJobs', jsonb_build_array(id(99)))),
+                (id(14), 10, 'READY', '{}');
             INSERT INTO review_item_copied_identity VALUES
                 (10, id(1), 1, 1, 'GITHUB', 'https://github.com', '42', NULL),
                 (10, id(5), 1, 5, 'GITHUB', 'https://github.com', 'later', NULL),
-                (11, id(1), 1, 1, 'GITHUB', 'https://github.com', 'other-workspace', NULL);
+                (11, id(1), 1, 1, 'GITHUB', 'https://github.com', 'other-workspace', NULL),
+                (11, id(22), 1, 22, 'GITHUB', 'https://github.com', 'other-earlier', NULL),
+                (11, id(22), 1, 22, 'GITHUB', 'https://github.com', '42', NULL);
+            INSERT INTO result SELECT id(n), 11, '2026-11-01' FROM generate_series(21, 22) n;
+            INSERT INTO review_item VALUES (11, id(21), 1, 21, id(21), id(1)), (11, id(22), 1, 22, id(22), NULL);
+            INSERT INTO feedback SELECT id(n), 11, id(n), '2026-11-02' FROM generate_series(21, 22) n;
             """;
 
     @Test
@@ -98,13 +116,25 @@ class FeedbackCopiedIdentitiesMigrationTest {
                 statement.execute("DELETE FROM databasechangelog WHERE id = '1797273898461-6'");
                 connection.commit();
                 liquibase.update(contexts, labels);
+                assertThat(column(connection, "SELECT id FROM databasechangelog WHERE id = '1797273898461-6'"))
+                        .as("the second run applied the change set again")
+                        .hasSize(1);
+                // A database that ran the statement of 1.0.0-rc.30 has its checksum, and stays valid.
+                statement.execute("UPDATE databasechangelog SET md5sum = '9:6e988581073d4e40b8de9b3b9d6ebdac'"
+                        + " WHERE id = '1797273898461-6'");
+                connection.commit();
+                liquibase.validate();
+                liquibase.update(contexts, labels);
 
                 assertThat(column(connection, """
-                        SELECT right(feedback_id::text, 1) || ' ' || provider_type || ' ' || subject || ' '
-                            || COALESCE(team_id, '-') FROM feedback_copied_identity ORDER BY 1
+                        SELECT right(feedback_id::text, 2)::int || ' ' || provider_type || ' ' || subject || ' '
+                            || COALESCE(team_id, '-') FROM feedback_copied_identity
+                        WHERE feedback_id NOT IN (id(10), id(11)) ORDER BY feedback_id, provider_type, subject
                         """))
                         .as("1 and 6: own receipts; 2: the receipt of a copied job; 3: no job; 4: an erased receipt;"
-                                + " 5: a receipt without people")
+                                + " 5: a receipt without people; 7: two copies back; 8 and 9 copied each other and an erased"
+                                + " receipt; 12: a copied job without a receipt; 13: its own job has no receipt; 14: the"
+                                + " receipt of a result that it cites; 21 and 22: only people of their own workspace")
                         .containsExactly(
                                 "1 GITHUB 42 -",
                                 "1 SLACK U7 T1",
@@ -112,7 +142,30 @@ class FeedbackCopiedIdentitiesMigrationTest {
                                 "2 SLACK U7 T1",
                                 "3 GITHUB 42 -",
                                 "4 GITHUB 42 -",
-                                "6 GITLAB 9 -");
+                                "6 GITLAB 9 -",
+                                "7 GITHUB 42 -",
+                                "7 SLACK U7 T1",
+                                "8 GITHUB 42 -",
+                                "8 GITHUB later -",
+                                "8 SLACK U7 T1",
+                                "9 GITHUB 42 -",
+                                "9 GITHUB later -",
+                                "9 SLACK U7 T1",
+                                "12 GITHUB 42 -",
+                                "12 GITHUB later -",
+                                "13 GITHUB 42 -",
+                                "13 GITHUB later -",
+                                "14 GITLAB 9 -",
+                                "21 GITHUB other-workspace -",
+                                "22 GITHUB 42 -",
+                                "22 GITHUB other-earlier -");
+                assertThat(column(connection, """
+                        SELECT right(feedback_id::text, 2) || ' ' || count(*) || ' '
+                            || count(DISTINCT subject) FILTER (WHERE subject LIKE 'many-%') FROM feedback_copied_identity
+                        WHERE feedback_id IN (id(10), id(11)) GROUP BY feedback_id ORDER BY feedback_id
+                        """))
+                        .as("10: each of 70 people once; 11: the same people, behind a copied job")
+                        .containsExactly("10 70 70", "11 70 70");
                 assertThat(column(connection, "SELECT id::text FROM feedback WHERE copied_identities_recorded"))
                         .isEmpty();
 

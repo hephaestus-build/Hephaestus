@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.TokenRefresher;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.Capability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SubjectParser;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TokenRefresher;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubjectParser;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

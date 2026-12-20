@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 
 export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
-	/** A GitHub workspace can be suspended by GitHub, which then also resumes it. */
+	/** GitHub can suspend the app independently of an admin. */
 	github: boolean;
 	resuming: boolean;
 	/** Why the last resume failed, in the server's words. */
@@ -41,8 +41,8 @@ export function SuspendedWorkspaceCard({
 					</p>
 					{github && (
 						<p>
-							If GitHub suspended the Hephaestus app, unsuspend it in GitHub. The workspace then
-							resumes by itself, and Hephaestus refuses a resume here until then.
+							If GitHub suspended the Hephaestus app, unsuspend it in GitHub first. If an admin also
+							suspended the workspace, resume it here.
 						</p>
 					)}
 				</div>

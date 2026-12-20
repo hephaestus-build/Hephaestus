@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;

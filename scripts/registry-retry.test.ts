@@ -41,6 +41,8 @@ await test("a changed digest, a refused login or a cancelled read is not repeate
 		"ERROR: digest mismatch",
 		"failed commit on ref: unexpected digest sha256:1 not found, expected sha256:2",
 		"ERROR: unauthorized: authentication required",
+		// A count in a scanner's progress line is no HTTP 5xx.
+		"2026-12-19T08:07:13Z\tINFO\tNumber of language-specific files\tnum=512\nFATAL\tno space left on device",
 	]) {
 		assert.equal(isTransientRegistryFailure(failure(stderr)), false, stderr);
 	}

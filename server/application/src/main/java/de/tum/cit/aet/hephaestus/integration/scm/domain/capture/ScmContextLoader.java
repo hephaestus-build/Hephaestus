@@ -1,17 +1,18 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContextLoadException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckoutException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.integration.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ContextLoadException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ContextLoader;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Loads a repository of the workspace into Hephaestus's context folder, at {@code repos/<host>/<full path>/}: a checkout at
  * the resolved ref, with the Git history that the ref reaches and no credential ({@link RepositoryCheckouts}). The
  * workspace sees a repository only when its connection is active, it monitors the repository, and no team hides it
- * from contributions. Every other repository, of this or another workspace, gets the same refusal.
+ * from contributions. Of those, a developer can list, name and load only the ones that {@link RepositoryReadAccess}
+ * confirms they may read. Every other repository, of this or another workspace, gets the same refusal.
  */
 @Component
 @ConditionalOnServerRole
@@ -49,6 +51,12 @@ public class ScmContextLoader implements ContextLoader {
 
     static final int LISTED_PULL_REQUESTS = 10;
 
+    static final String CONFIRMED_ONLY = "Only repositories that this developer is confirmed to read are listed, so the"
+            + " workspace can have more.";
+
+    static final String NONE_CONFIRMED = "No repository can be loaded now: access to this workspace's repositories is"
+            + " not confirmed for this developer. The workspace does have repositories.";
+
     private static final Pattern REVIEW_REF = Pattern.compile("(pull|merge-request)/[1-9][0-9]{0,8}");
 
     private final RepositoryCheckouts checkouts;
@@ -57,6 +65,7 @@ public class ScmContextLoader implements ContextLoader {
     private final PullRequestRepository pullRequests;
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository authoredWork;
+    private final RepositoryReadAccess access;
 
     /** Repositories the situation names, and authored pull requests it looks at to rank them. */
     static final int SITUATION_REPOSITORIES = 5;
@@ -86,13 +95,19 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     public String index(long workspaceId, long accountId) {
         Optional<String> host = host(workspaceId);
-        List<Repository> visible = visible(workspaceId);
-        if (host.isEmpty() || visible.isEmpty() || !checkouts.enabled()) {
+        List<Repository> permitted = permitted(workspaceId);
+        if (host.isEmpty() || permitted.isEmpty() || !checkouts.enabled()) {
             return "";
+        }
+        List<Repository> visible = readable(workspaceId, accountId, permitted);
+        if (visible.isEmpty()) {
+            return "## repos/\n\n" + NONE_CONFIRMED + "\n";
         }
         String review = review(visible.getFirst().getProvider().kind());
         StringBuilder section = new StringBuilder("## repos/\n\n")
-                .append("Repositories that `load_context` loads here, with their Git history. A load without a ref")
+                .append("Repositories that `load_context` loads here, with their Git history. ")
+                .append(CONFIRMED_ONLY)
+                .append(" A load without a ref")
                 .append(" takes the default branch. Add `@<branch>`, `@<commit sha>`");
         if (review != null) {
             section.append(" or `@").append(review).append("/<number>`");
@@ -141,7 +156,7 @@ public class ScmContextLoader implements ContextLoader {
     @Transactional(readOnly = true)
     public String situation(long workspaceId, long accountId) {
         Optional<String> host = host(workspaceId);
-        List<Repository> visible = visible(workspaceId);
+        List<Repository> visible = readable(workspaceId, accountId, permitted(workspaceId));
         if (host.isEmpty() || visible.isEmpty() || !checkouts.enabled()) {
             return "";
         }
@@ -200,7 +215,7 @@ public class ScmContextLoader implements ContextLoader {
         if (!host(workspaceId).map(parsed.host()::equals).orElse(false)) {
             throw notVisible(path);
         }
-        Repository repository = visible(workspaceId).stream()
+        Repository repository = readable(workspaceId, accountId, permitted(workspaceId)).stream()
                 .filter(candidate -> candidate.getNameWithOwner().equals(parsed.repository()))
                 .findFirst()
                 .orElseThrow(() -> notVisible(path));
@@ -289,10 +304,19 @@ public class ScmContextLoader implements ContextLoader {
     }
 
     /** The repositories the workspace may read: monitored on an active connection, and hidden by no team. */
-    private List<Repository> visible(long workspaceId) {
+    private List<Repository> permitted(long workspaceId) {
         Set<Long> hidden = Set.copyOf(teamRepositorySettings.findHiddenRepositoryIdsByWorkspace(workspaceId));
         return preparer.permittedRepositories(workspaceId).stream()
                 .filter(repository -> !hidden.contains(repository.getId()))
+                .toList();
+    }
+
+    /** Those of {@code permitted} that the developer is confirmed to read: a load brings everyone's work with it. */
+    private List<Repository> readable(long workspaceId, long accountId, List<Repository> permitted) {
+        Set<Long> confirmed = access.confirmedForAll(
+                workspaceId, permitted.stream().map(Repository::getId).toList(), () -> List.of(accountId));
+        return permitted.stream()
+                .filter(repository -> confirmed.contains(repository.getId()))
                 .toList();
     }
 
@@ -324,9 +348,9 @@ public class ScmContextLoader implements ContextLoader {
         return new ContextLoadException(ContextLoadException.Code.NOT_VISIBLE, notVisibleText(path));
     }
 
-    /** One text for every repository the workspace cannot load, so that none can be told apart. */
+    /** One text for every repository the developer cannot load here, so that none can be told apart. */
     private static String notVisibleText(String path) {
-        return "No repository at " + path + " that this workspace can load. INDEX.md lists the repositories you can"
+        return "No repository at " + path + " that you can load here. INDEX.md lists the repositories you can"
                 + " load.";
     }
 }

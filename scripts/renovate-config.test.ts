@@ -50,7 +50,21 @@ void test("CI tool updates pair every release tag with its asset digest and deri
 		);
 	}
 
-	for (const id of ["cosign", "grype", "pack", "syft", "trivy"]) {
+	for (const id of [
+		"cosign",
+		"gateway-api",
+		"grype",
+		"jscpd",
+		"k3d",
+		"kind",
+		"kubeconform",
+		"oasdiff",
+		"pack",
+		"ripgrep",
+		"shellcheck",
+		"syft",
+		"trivy",
+	]) {
 		const content = await readFile(`.github/ci-tools/${id}.json`, "utf8");
 		let matches: { content: string; groups: Record<string, string> }[] = [{ content, groups: {} }];
 		for (const pattern of patterns) {
@@ -73,12 +87,15 @@ void test("CI tool updates pair every release tag with its asset digest and deri
 			const { currentValue, currentDigest, depName, depType } = match.groups;
 			assert.equal(depName, parsed.githubRelease);
 			assert.ok(isSet(currentValue) && isSet(currentDigest) && isSet(depType));
-			assert.match(currentValue, /^v\d+\.\d+\.\d+$/u);
+			assert.match(currentValue, /^v?\d+\.\d+\.\d+$/u);
+			const prefix = currentValue.startsWith("v") ? "v" : "";
 			const before = selectCiToolPin(id, parsed, depType);
 			assert.equal(currentDigest, before.sha256);
 			updated = updated.replace(
 				match.content,
-				match.content.replace(currentValue, "v99.2.3").replace(currentDigest, "a".repeat(64)),
+				match.content
+					.replace(currentValue, `${prefix}99.2.3`)
+					.replace(currentDigest, "a".repeat(64)),
 			);
 		}
 		const next = parseJson(updated);
@@ -87,15 +104,47 @@ void test("CI tool updates pair every release tag with its asset digest and deri
 			const platform = match.groups.depType;
 			assert.ok(isSet(platform));
 			const pin = selectCiToolPin(id, next, platform);
+			const prefix = match.groups.currentValue?.startsWith("v") === true ? "v" : "";
 			assert.equal(pin.version, "99.2.3");
 			assert.equal(pin.sha256, "a".repeat(64));
 			assert.equal(
 				pin.url,
-				`https://github.com/${String(parsed.githubRelease)}/releases/download/v99.2.3/${pin.name}`,
+				`https://github.com/${String(parsed.githubRelease)}/releases/download/${prefix}99.2.3/${pin.name}`,
 			);
 			assert.ok(!pin.name.includes("{version}"));
+			assert.ok(!(pin.member ?? "").includes("{version}"));
 		}
 	}
+});
+
+void test("Renovate tracks every CI tool pin except the ones that follow another pin", async () => {
+	assert.ok(Array.isArray(config.customManagers));
+	const patterns = config.customManagers
+		.filter(isRecord)
+		.flatMap((manager) => strings(manager.managerFilePatterns) ?? []);
+	const files = await readdir(".github/ci-tools");
+	const untracked = files.filter(
+		(name) =>
+			!patterns.some((pattern) =>
+				new RegExp(pattern.slice(1, -1), "u").test(`.github/ci-tools/${name}`),
+			),
+	);
+	// The buildpack names its downloads, and the bootstrap Cosign must not move with the Cosign it verifies.
+	assert.deepEqual(
+		untracked.filter((name) => !name.startsWith("buildpack-")),
+		["cosign-bootstrap.json"],
+	);
+});
+
+void test("a tool whose checksum a maintainer moves does not hold the other CI updates", () => {
+	assert.ok(Array.isArray(config.packageRules));
+	const rules = config.packageRules.filter(isRecord);
+	const index = rules.findIndex(
+		(rule) => strings(rule.matchFileNames)?.includes(".github/ci-tools/helm.json") === true,
+	);
+	assert.equal(rules[index]?.groupName, null);
+	assert.ok(index > rules.findIndex((rule) => rule.groupName === "CI and build tooling"));
+	assert.match(String(rules[index].prBodyNotes), /Replace each SHA-256/u);
 });
 
 void test("automated CI tool digests retain independent verification before merge", () => {
@@ -121,7 +170,7 @@ void test("a partial CI tool update fails closed on every platform", async () =>
 	const parsed = parseJson(await readFile(".github/ci-tools/trivy.json", "utf8"));
 	assert.ok(isRecord(parsed) && isRecord(parsed.assets));
 	assert.ok(isRecord(parsed.assets["linux-x64"]));
-	parsed.assets["linux-x64"].version = "v0.76.2";
+	parsed.assets["linux-x64"].version = "v0.77.0";
 	assert.throws(() => selectCiToolPin("trivy", parsed, "linux-arm64"), /same release tag/u);
 });
 
@@ -129,21 +178,21 @@ void test("an asset update moves Trivy's URL, archive name and SHA-256 together"
 	const parsed = parseJson(await readFile(".github/ci-tools/trivy.json", "utf8"));
 	assert.ok(isRecord(parsed) && isRecord(parsed.assets));
 	const digests: Record<string, string> = {
-		"linux-x64": "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf",
-		"linux-arm64": "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3",
+		"linux-x64": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
+		"linux-arm64": "fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595",
 	};
 	for (const [platform, asset] of Object.entries(parsed.assets)) {
 		assert.ok(isRecord(asset));
-		asset.version = "v0.76.2";
+		asset.version = "v0.77.0";
 		asset.sha256 = digests[platform];
 	}
 	const pin = selectCiToolPin("trivy", parsed, "linux-x64");
-	assert.equal(pin.name, "trivy_0.76.2_Linux-64bit.tar.gz");
+	assert.equal(pin.name, "trivy_0.77.0_Linux-64bit.tar.gz");
 	assert.equal(
 		pin.url,
-		"https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz",
+		"https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz",
 	);
-	assert.equal(pin.sha256, "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf");
+	assert.equal(pin.sha256, "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6");
 });
 
 void test("Gradle artifact updates use the repository JDK and retain human checksum review", async () => {
@@ -193,26 +242,14 @@ const RELEASE_TAG_DATASOURCES = new Set(["github-releases", "github-tags"]);
 void test("Renovate creates bounded update PRs without a manual dispatch queue", () => {
 	assert.ok(extensions.includes("config:best-practices"));
 	assert.ok(!extensions.includes(":dependencyDashboardApproval"));
-	// One weekly batch per group keeps at most two dependency pull requests in the merge queue.
-	assert.deepEqual(config.schedule, ["before 7am on monday"]);
+	// The hosted app starts jobs at its own times, so a window of a few hours can pass without a job.
+	assert.equal(config.timezone, "UTC");
+	assert.deepEqual(config.schedule, ["* * * * 1"]);
 	assert.ok(isRecord(config.lockFileMaintenance));
 	assert.deepEqual(config.lockFileMaintenance.schedule, config.schedule);
-	// The practice-runtime rule asks for approval on its package file; the lock refresh spans every
-	// file, so the last rule exempts it, or the weekly refresh would wait on the dashboard.
-	assert.ok(Array.isArray(config.packageRules));
-	const lockRules = config.packageRules
-		.filter(isRecord)
-		.filter(
-			(rule) =>
-				Array.isArray(rule.matchUpdateTypes) &&
-				rule.matchUpdateTypes.includes("lockFileMaintenance"),
-		);
-	assert.equal(lockRules.length, 1);
-	assert.equal(lockRules[0]?.dependencyDashboardApproval, false);
-	assert.equal(config.packageRules.at(-1), lockRules[0]);
 	assert.equal(config.prHourlyLimit, 2);
 	assert.equal(config.prConcurrentLimit, 2);
-	assert.equal(config.branchConcurrentLimit, 2);
+	assert.equal(config.branchConcurrentLimit, 4);
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
 	for (const [updateType, currentVersion] of [
@@ -373,16 +410,46 @@ void test("what the chart and the release image set ship moves as its own group"
 	);
 });
 
+void test("the advisory snapshot moves alone, at once and only to new digests of its databases", () => {
+	assert.ok(Array.isArray(config.packageRules));
+	const rules = config.packageRules.filter(isRecord);
+	// Renovate merges every matching rule in order, so the last one that sets a field wins.
+	const effective = (updateType: string) => {
+		const merged: Record<string, unknown> = {};
+		for (const rule of rules) {
+			if (
+				strings(rule.matchFileNames)?.includes("security/advisory-database.json") === true &&
+				(rule.matchUpdateTypes === undefined ||
+					strings(rule.matchUpdateTypes)?.includes(updateType) === true)
+			) {
+				Object.assign(merged, rule);
+			}
+		}
+		return merged;
+	};
+	const digest = effective("digest");
+	assert.equal(digest.minimumReleaseAge, "0 days");
+	// Both databases move in one pull request, so the images are judged once.
+	assert.equal(digest.groupName, "advisory snapshot");
+	assert.equal(rules.filter((rule) => rule.groupName === "advisory snapshot").length, 1);
+	assert.notEqual(digest.enabled, false);
+	for (const updateType of ["major", "minor", "patch"]) {
+		assert.equal(effective(updateType).enabled, false, updateType);
+	}
+});
+
 void test("updates that need a port or a workflow decision wait for a maintainer on the dashboard", () => {
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
 	const gated = (match: (rule: Record<string, unknown>) => boolean) =>
 		rules.some((rule) => rule.dependencyDashboardApproval === true && match(rule));
+	// Without the dependency types, the approval also holds the pnpm pin's group and the lock refresh.
 	assert.ok(
 		gated(
 			(rule) =>
-				Array.isArray(rule.matchFileNames) &&
-				rule.matchFileNames.includes("docker/agents/practice-scripts/package.json"),
+				strings(rule.matchFileNames)?.includes("docker/agents/practice-scripts/package.json") ===
+					true &&
+				strings(rule.matchDepTypes)?.toSorted().join(" ") === "dependencies devDependencies",
 		),
 	);
 	assert.ok(
@@ -417,6 +484,40 @@ void test("vulnerability remediation bypasses normal update latency", () => {
 		groupName: null,
 		labels: ["security", "dependencies"],
 	});
+});
+
+void test("an image on the Docker Hub mirror is looked up on Docker Hub, which lists every tag", () => {
+	assert.deepEqual(config.registryAliases, { "mirror.gcr.io": "docker.io" });
+});
+
+void test("a newer gVisor date is a minor update, not a major one", () => {
+	assert.ok(Array.isArray(config.customManagers));
+	const versioning = config.customManagers
+		.filter(isRecord)
+		.find((manager) => manager.depNameTemplate === "google/gvisor")?.versioningTemplate;
+	assert.ok(typeof versioning === "string" && versioning.startsWith("regex:"));
+	const groups = new RegExp(versioning.slice("regex:".length), "u").exec("20261102.0")?.groups;
+	assert.deepEqual({ ...groups }, { minor: "20261102", patch: "0" });
+});
+
+void test("a Dockerfile version pin can name its package repository", () => {
+	assert.ok(Array.isArray(config.customManagers));
+	const [pattern] =
+		strings(
+			config.customManagers
+				.filter(isRecord)
+				.find((manager) => manager.description === "Track Dockerfile ARG version pins")
+				?.matchStrings,
+		) ?? [];
+	assert.ok(pattern !== undefined);
+	const url =
+		"https://apt.postgresql.org/pub/repos/apt?suite=trixie-pgdg&components=main&binaryArch=amd64";
+	const pin = new RegExp(pattern, "u").exec(
+		`# renovate: datasource=deb depName=postgresql-19-partman versioning=deb registryUrl=${url}\nARG PARTMAN_VERSION=5.5.1-1.pgdg13+1`,
+	)?.groups;
+	assert.equal(pin?.registryUrl, url);
+	assert.equal(pin.versioning, "deb");
+	assert.equal(pin.currentValue, "5.5.1-1.pgdg13+1");
 });
 
 /** The keys a package rule selects on. */
@@ -562,12 +663,22 @@ void test("every custom manager reads every file it claims to read", async () =>
 			"Track CI tool release tags and asset checksums together",
 			[
 				".github/ci-tools/cosign.json",
+				".github/ci-tools/gateway-api.json",
 				".github/ci-tools/grype.json",
+				".github/ci-tools/jscpd.json",
+				".github/ci-tools/k3d.json",
+				".github/ci-tools/kind.json",
+				".github/ci-tools/kubeconform.json",
+				".github/ci-tools/oasdiff.json",
 				".github/ci-tools/pack.json",
+				".github/ci-tools/ripgrep.json",
+				".github/ci-tools/shellcheck.json",
 				".github/ci-tools/syft.json",
 				".github/ci-tools/trivy.json",
 			],
 		],
+		["Track the Helm release", [".github/ci-tools/helm.json"]],
+		["Track the OpenAPI Generator release", [".github/ci-tools/openapi-generator-cli.json"]],
 		["Track the Zizmor CLI version", [".github/workflows/cicd.yml"]],
 		["Track the buildpacks run image", [".github/workflows/cicd.yml"]],
 		[
@@ -577,6 +688,14 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track the Node.js pin in devEngines", ["package.json"]],
 		["Track the pnpm pin in devEngines", ["package.json"]],
 		["Track release image tags and digests", ["security/release-images.json"]],
+		[
+			"Track the advisory snapshot that pull requests and merge groups scan against",
+			["security/advisory-database.json"],
+		],
+		[
+			"Track the Grype database of the advisory snapshot, whose digest is its URL with the checksum",
+			["security/advisory-database.json"],
+		],
 		["Track the isolated Semgrep scanner image", [".github/workflows/semgrep.yml"]],
 		["Track the image that the pinned Scorecard action runs", [".github/workflows/scorecard.yml"]],
 		["Track the TruffleHog scanner image", [".github/workflows/ci-security-scan.yml"]],

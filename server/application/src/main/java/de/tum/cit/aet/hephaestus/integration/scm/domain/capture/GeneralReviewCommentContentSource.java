@@ -3,25 +3,26 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 import static de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -134,7 +135,7 @@ public class GeneralReviewCommentContentSource {
 
             ArrayNode commentArray = objectMapper.createArrayNode();
             for (IssueComment c : comments) {
-                commentArray.add(toComment(c, c.getBody()));
+                commentArray.add(toComment(c, Objects.requireNonNull(c.getBody())));
             }
             ObjectNode root = objectMapper.createObjectNode();
             root.set("comments", commentArray);

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import org.junit.jupiter.api.Test;
 
 class ScmItemDescriptorTest extends BaseUnitTest {

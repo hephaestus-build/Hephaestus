@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredIssueCommentLookup;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import java.net.URI;
 import java.util.HashMap;

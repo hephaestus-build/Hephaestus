@@ -1,0 +1,90 @@
+package de.tum.cit.aet.hephaestus.mentor.agent.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+
+class DefaultConversationReadinessQueryTest extends BaseUnitTest {
+
+    @Mock
+    private RunModelRoutes routes;
+
+    @Mock
+    private WorkspaceRepository workspaceRepository;
+
+    private DefaultConversationReadinessQuery query;
+
+    @BeforeEach
+    void setUp() {
+        Workspace workspace = new Workspace();
+        workspace.resume();
+        when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
+        query = new DefaultConversationReadinessQuery(routes, WorkspacePortFixtures.queries(workspaceRepository));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IN_HOUSE, true", "CLOUD, true", "UNDECLARED, false"})
+    void shouldReportReadyOnlyForARouteThatCanAnswerSomeone(DataHandlingTier tier, boolean expected) {
+        when(routes.route(1L, RunModelUse.CONVERSATION, null))
+                .thenReturn(Optional.of(new ModelRoute(1L, 10L, UsageFundingSource.INSTANCE, tier, ModelTarget.NONE)));
+
+        assertThat(query.isReady(1L)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldNotReportReadyWithoutARoute() {
+        when(routes.route(1L, RunModelUse.CONVERSATION, null)).thenReturn(Optional.empty());
+
+        assertThat(query.isReady(1L)).isFalse();
+    }
+
+    @Test
+    void shouldNotReportReadyWithoutLookingAtRoutesWhenWorkspaceIsSuspended() {
+        Workspace workspace = new Workspace();
+        workspace.suspend();
+        when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
+
+        assertThat(query.isReady(1L)).isFalse();
+        verifyNoInteractions(routes);
+    }
+
+    @Test
+    void shouldNotReportReadyWhenWorkspaceIsMissing() {
+        when(workspaceRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThat(query.isReady(1L)).isFalse();
+        verifyNoInteractions(routes);
+    }
+
+    @Test
+    void shouldFailClosedWhenWorkspaceCannotBeRead() {
+        when(workspaceRepository.findById(1L)).thenThrow(new IllegalStateException("database unavailable"));
+
+        assertThat(query.isReady(1L)).isFalse();
+    }
+
+    @Test
+    void shouldFailClosedWhenTheRouteCannotBeRead() {
+        when(routes.route(1L, RunModelUse.CONVERSATION, null))
+                .thenThrow(new IllegalStateException("database unavailable"));
+
+        assertThat(query.isReady(1L)).isFalse();
+    }
+}

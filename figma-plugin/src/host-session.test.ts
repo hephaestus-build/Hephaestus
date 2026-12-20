@@ -1906,6 +1906,9 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 		render() {
 			/* These tests read the view. */
 		},
+		reviewed() {
+			/* These tests do not read the file's relaunch button. */
+		},
 		reloadTeams() {
 			/* These tests set the teams. */
 		},

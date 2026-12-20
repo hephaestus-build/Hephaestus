@@ -3,10 +3,11 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.graphql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.core.TransientFailures;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,7 +20,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 /** GitHub's throttle signal must reach the classification through the GraphQL transport, headers included. */
 @Tag("unit")
@@ -50,6 +55,20 @@ class GitHubGraphQlThrottleTransportTest {
                 .as("the transport hands a throttle back at once instead of retrying it blindly")
                 .isEqualTo(1);
         return classifier.classifyWithDetails(thrown);
+    }
+
+    @Test
+    void shouldGiveUpOnAServerErrorAsAnOutageThatCanPass() {
+        StepVerifier.withVirtualTime(() -> HttpGraphQlClient.create(WebClient.builder()
+                                .filter(GitHubGraphQlConfig.retryFilter())
+                                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY)
+                                        .build()))
+                                .build())
+                        .document("query { viewer { login } }")
+                        .execute())
+                .thenAwait(Duration.ofMinutes(10))
+                .verifyErrorSatisfies(failure ->
+                        assertThat(TransientFailures.isTransient(failure)).isTrue());
     }
 
     @Test

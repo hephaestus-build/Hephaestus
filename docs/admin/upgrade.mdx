@@ -202,6 +202,7 @@ Do these steps before phase 1.
    Check that the app can read `event_publication` and `workspace`.
 2. Install the PostgreSQL client of the source server's major version on the host.
    On Ubuntu 26.04 with PostgreSQL 18, run `sudo apt-get install -y --no-install-recommends postgresql-client-18`.
+   For PostgreSQL 19, install `postgresql-client-19` from the [PostgreSQL apt repository](https://www.postgresql.org/download/linux/ubuntu/).
    Hephaestus tested `postgresql-client-18` and `libpq5` 18.6-0ubuntu0.26.04.1 with `postgresql-client-common` 290ubuntu1.
 3. Rehearse the [host-side restore](#restore-the-final-logical-archive) on an isolated staging installation.
 4. Run the pre-stop [erasure check](#check-for-erasure-requests) if the target migration requires it.
@@ -485,7 +486,7 @@ Repeat the quiet check after that writer stops.
      with_tunnel app_sql -At -F $'\t' -f row-counts.sql > row-counts.tsv
      started=$(date -u +%FT%TZ)
      with_tunnel admin_pg pg_dump "$pg_host dbname=$database" \
-       --no-password --format=custom --file=final.dump
+       --no-password --format=custom --compress=zstd --file=final.dump
      ended=$(date -u +%FT%TZ)
      test -s final.dump
      chmod 600 final.dump
@@ -553,6 +554,27 @@ Before you start, rehearse this procedure on an isolated staging installation.
 
    If `replacement.txt` already exists after an interruption, [resume the replacement](#resume-an-interrupted-database-replacement).
    For a new replacement, [check for erasures before recovery](#check-for-erasures-before-recovery).
+
+   The archive can hold grants to the [diagnosis login](./monitoring#give-read-access-for-diagnosis), and a new cluster does not have that role.
+   The restore then stops. This block creates the role without a login, if the archive needs it:
+
+   ```bash
+   (
+     set +x
+     set -euo pipefail
+     umask 077
+     cd -- "$work"
+     pg_restore --schema-only --file=schema.sql final.dump
+     grep -q ' TO hephaestus_reader;$' schema.sql || exit 0
+     with_tunnel admin_pg psql -X -w -v ON_ERROR_STOP=1 "$pg_host dbname=$maintenance_database" -f - <<'SQL'
+   SELECT 'CREATE ROLE hephaestus_reader NOLOGIN NOINHERIT'
+   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'hephaestus_reader')
+   \gexec
+   SQL
+   )
+   ```
+
+   To let a person sign in again, run `database-reader.sh` after the restore.
 2. Verify the SHA-256.
    Check that the archive names the selected database.
    Do both checks before you change the live database.
@@ -746,9 +768,10 @@ The rebuild runs in phase 2, when PostgreSQL restarts with the target image.
 Until it ends, PostgreSQL is not ready, and the migration Job waits.
 A restore of a backup that the earlier image wrote gets the same rebuild at its first start.
 
-The time grows with the size of the database.
+The time grows with the size of the indexes.
 In a test with 2 CPUs and 2 GiB of memory, a database of 6 GB with 3 GB of indexes took 81 seconds.
-A slower disk takes longer.
+In the test of the upgrade to PostgreSQL 19, a cluster of 50 MiB with 14 MiB of indexes took 2 seconds.
+A production database has larger indexes and can take much longer. A slower disk also takes longer.
 
 The chart gives a starting PostgreSQL 1 hour (`postgresql.startupMinutes`).
 For a longer rebuild, raise it before phase 2.
@@ -797,6 +820,14 @@ ALTER DATABASE :"DBNAME" REFRESH COLLATION VERSION;
 SQL
 ```
 
+An earlier release can start again on a cluster whose indexes a later image rebuilt, for example after an automatic Helm rollback.
+It then writes into these indexes with its own sort order, and only logs a collation warning.
+A later image cannot detect this, because the recorded version is its own.
+
+To repair such a cluster, stop the server. After the target image runs again, run the block above for every database of the bundled PostgreSQL before a server starts.
+Use `kubectl exec --stdin` in the PostgreSQL Pod for its `psql` command.
+If the `REINDEX` reports a duplicate key, restore the final restore point instead.
+
 Do not refresh a version before the `REINDEX` of that database.
 A refresh removes the warning, and it does not rebuild an index.
 
@@ -809,6 +840,11 @@ On a pull-based host, follow the reconciler's procedure instead. It names the st
 
 The target PostgreSQL then accepted no connection, and no migration ran.
 Since the final restore point, only indexes changed.
+
+If this window also [upgraded PostgreSQL to 19](#upgrade-the-bundled-postgresql-to-19), do not do the steps below.
+The previous image cannot run on that volume, and phase 2 of that window has no migration Job.
+Keep the server stopped, save the PostgreSQL log with `--previous`, and follow [Return to PostgreSQL 18](#return-to-postgresql-18).
+
 The checks of [If migration fails](#if-migration-fails) need a database that answers, so use this order.
 Set `migration_job` and `previous_revision` as that procedure describes.
 
@@ -841,6 +877,565 @@ Set `migration_job` and `previous_revision` as that procedure describes.
    Do not start the server or a migration before the restore passes.
 5. [Check for erasures before recovery](#check-for-erasures-before-recovery).
 6. Restore the data as step 7 of [If migration fails](#if-migration-fails) describes, and continue with that procedure.
+
+## Upgrade the bundled PostgreSQL to 19
+
+Hephaestus runs on PostgreSQL 18 and 19. Hephaestus 1.0.0 requires PostgreSQL 19.
+The bundled PostgreSQL image runs the major version of the cluster on its volume.
+A new image never upgrades an existing cluster by itself. An empty volume gets PostgreSQL 19.
+For an external PostgreSQL, see [External database](./external-database).
+
+[ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md) gives the reasons.
+
+Two chart values control the upgrade:
+
+| Value | Effect |
+| --- | --- |
+| `postgresql.majorVersion` | The major version that runs. Empty keeps the major version of the cluster on the volume. This value alone never moves an existing cluster: the active major version keeps running. |
+| `postgresql.upgradeMode` | Upgrades an 18 cluster to 19 in this apply. `copy` leaves the 18 cluster unchanged and needs free space of about its size. `link` needs little free space. |
+
+Set `postgresql.upgradeMode` only for the upgrade, and never in your site values.
+The chart refuses it without `server.stopped=true` and `postgresql.majorVersion=19`.
+
+:::caution[CAUTION: No return to the 18 cluster after a link]
+After a link upgrade, PostgreSQL 19 and the 18 cluster share their data files.
+After PostgreSQL 19 starts, the 18 cluster can never start again.
+The only way back is a restore of the final archive of the upgrade window.
+:::
+
+:::caution[CAUTION: The image of the new release rebuilds the indexes]
+An image can have another glibc than the image before it.
+It then [rebuilds the indexes](./upgrade#index-rebuild) at its first start, also on PostgreSQL 18.
+After that, an earlier release with another glibc must not run on this cluster.
+Thus, each way back below undoes the upgrade without a start of PostgreSQL by the new release.
+If the new release already started the 18 cluster, the way back to the earlier release is a restore.
+:::
+
+With `postgresql.backup.enabled`, set `postgresql.majorVersion` to the major version that runs.
+pgBackRest reads the data directory of that major version.
+The stanza Job of each apply records the cluster that runs in the repository.
+Do these steps after the upgrade, and again after each return to PostgreSQL 18:
+
+1. Make sure that the stanza Job of the revision is `Complete`. Until then, PostgreSQL cannot archive its WAL.
+2. [Take a full backup](./backup-restore#take-a-backup-now). An earlier backup cannot restore the cluster that runs now.
+
+After a link, a restore of an earlier backup would write into files that PostgreSQL 19 uses. The restore Job of this release refuses it. The Job of an earlier release does not, so do not use it on such a volume.
+First, stop PostgreSQL and move both clusters aside, as [Return to PostgreSQL 18](#return-to-postgresql-18) describes for a link.
+
+### Check the free space
+
+The upgrade writes on the file system of the PostgreSQL volume.
+On one host with k3s, the volume, the images and the final archive are all on the host's root file system.
+A volume claim does not limit the space that the local-path storage class uses.
+The kubelet evicts Pods when less than 15 % of the file system that holds the images is free (`imagefs.available`).
+
+Do this check before you stop anything. It needs the running PostgreSQL 18.
+It also stops the window if `pg_upgrade` would refuse a database of the cluster because it allows no connections.
+An earlier [restore of a final archive](#restore-the-final-logical-archive) leaves such a database with the prefix `heph_failed_` or `heph_partial_`.
+Drop it before the window, with the approval of the owner of the data.
+If you must keep it, take an archive of it first.
+
+The check reads the live sizes from PostgreSQL and counts these items:
+
+| Item | Size |
+| --- | --- |
+| Other writes of the window | The unpacked images that the host has not pulled yet, and the growth of the database in the migration of the release |
+| Final archive | The database without its indexes, multiplied by the ratio that your rehearsal measured |
+| Link upgrade | 256 MiB for each database except `postgres`, `template0` and `template1`. The upgrade writes new catalogs, WAL, and a dump of the schema and statistics for each one. |
+| Copy upgrade | The size of the cluster without its WAL, plus 10 %, and the same 256 MiB for each database |
+| Index rebuild at the first start of PostgreSQL 19 | The size of the indexes of all databases. After a link, the 18 cluster keeps the old index files. After a copy, the largest index plus 10 % for its sort files. |
+| WAL of the index rebuild, only with `postgresql.backup.enabled` | The size of all indexes. The archive accepts the WAL of PostgreSQL 19 only after the rebuild. |
+| WAL of PostgreSQL 19 | `max_wal_size` |
+| Return after a link, with the old clusters kept | A new PostgreSQL 18 cluster without its WAL, its largest index plus 10 %, and `max_wal_size` |
+| Floor that must stay free | 15 % of the file system |
+
+Set `release` to the Helm release name. Set `namespace` to the release namespace.
+
+1. Find the unpacked size of the images that the host has not pulled yet.
+   Add the growth of the database that your rehearsal of the migration measured.
+   The check refuses to run without this number.
+2. Get `hephaestus-postgres-upgrade-space.sh` from the k3s bundle of the release ([Get the release files](./k3s#1-get-the-release-files)).
+3. Run the check with the numbers of your rehearsal. Without a measured ratio, leave out `--dump-percent`:
+
+   ```bash
+   sh hephaestus-postgres-upgrade-space.sh --namespace "$namespace" --release "$release" --mode link \
+     --dump-percent <measured ratio> --pending-mib <images and migration growth>
+   ```
+
+   If you cannot run commands in the PostgreSQL Pod, read the eight sizes and the number of databases another way, and give them with `--sizes`.
+   The header of the script names them in order. The sizes are in KiB.
+   Then make sure yourself that each database except `template0` allows connections.
+
+4. Record the output. Require the line `GO` and the exit code 0.
+
+:::caution[CAUTION: Abort rule]
+If the check says `NO-GO` or fails, do not stop any role, and do not start the window.
+Free the missing space first, then run the check again.
+Do not plan to delete the old clusters in the window: they can hold the only copy of the newest writes.
+:::
+
+For example, a 100 GiB file system has 40 GiB free. The cluster has one database besides `postgres`, `template0` and `template1`. It has 10 GiB without its WAL, and 4 GiB of that are indexes.
+An archive of 6 GiB and a link leave 40 − 6 − 0.25 − 4 − 1 = 28.75 GiB after the upgrade.
+With a largest index of 1 GiB, the return leaves 28.75 − 10 − 1.1 − 1 = 16.65 GiB. This is above the floor of 15 GiB.
+
+The init container checks the space of the selected mode again, and refuses to leave less than 15 % free.
+It does not count the index rebuild and the later WAL of PostgreSQL 19, because only a running server knows their sizes.
+Thus, the init container does not replace this check.
+
+The kubelet removes unused images before the disk reaches that floor. On the one-host install, it starts at 75 % use.
+While the server is stopped, the images of both releases can be unused.
+Make sure that the host can pull both releases from the registry during the window.
+
+### Rehearse the upgrade
+
+Rehearse the whole window of [Do the upgrade](#do-the-upgrade) on a staging installation with the same values and a copy of the production data.
+The space check needs these numbers from the rehearsal:
+
+1. **The archive ratio.** Divide the size of `final.dump` by the first line of the space check, the database without its indexes.
+   Round the percentage up. Use it as `--dump-percent` for production.
+   The space check rounds to 0.01 GiB. For a database below 1 GiB, do not use this ratio. Keep the default of 100.
+2. **The space of the link.** Read `the upgrade took up to <size> MiB of free space` in the log of `postgresql-upgrade`.
+   The same line names the reserve. If the upgrade took more than the reserve, do not upgrade production, and report it.
+   The size comes from the free space of the file system, so other writes at the same time also count.
+
+3. **The growth of the migration.** Run this query on PostgreSQL 19 before phase 3, and again after the migration Job is `Complete`.
+   The growth includes new indexes. Add it to `--pending-mib` for production:
+
+   ```sql
+   SELECT pg_size_pretty(pg_database_size(current_database())) AS database,
+     pg_size_pretty(sum(pg_relation_size(indexrelid))) AS indexes,
+     pg_size_pretty(pg_database_size(current_database()) - sum(pg_relation_size(indexrelid))) AS without_indexes
+   FROM pg_index;
+   ```
+
+If the staging data is not a copy of the production data, each number is only an estimate for production.
+Then add a margin that you choose and record.
+
+Rehearse the return after a link too, because it takes the longest time.
+
+### Do the upgrade
+
+The upgrade of the cluster and the new release share one stopped window with one restore point.
+The restore point is the final archive: the data of the earlier release, taken on PostgreSQL 18.
+Each way back ends with the earlier release on PostgreSQL 18.
+
+The window follows [Stopped schema upgrades](#stopped-schema-upgrades), with one more phase.
+Each phase is a separate `helm upgrade` with that phase's chart, profile and site values:
+
+| Phase | Chart | `migration.enabled` | `server.stopped` | `postgresql.majorVersion` | `postgresql.upgradeMode` |
+| --- | --- | --- | --- | --- | --- |
+| 1. Stop the server | Earlier release | `false` | `true` | As before | None |
+| 2. Upgrade PostgreSQL | New release | `false` | `true` | `19` | `link` or `copy` |
+| 3. Migrate | New release | `true` | `true` | `19` | The mode of phase 2 |
+| 4. Start the server | New release | `true` | `false` | `19` | None |
+
+Do not combine phases 2 and 3. The migration Job could then start on PostgreSQL 18 before its Pod stops.
+Phase 3 keeps the mode, so PostgreSQL does not restart below the migration. The mode has no effect after the upgrade.
+
+If the new release already runs on PostgreSQL 18, use its chart in phase 1 too. Phase 3 then has no migration to apply.
+
+[Rehearse the upgrade](#rehearse-the-upgrade) first.
+Before phase 1, pull the images of the new release and do the [space check](#check-the-free-space). It must say `GO`.
+
+Set `release` to the Helm release name. Set `namespace` to the release namespace.
+Read the name of the PostgreSQL StatefulSet:
+
+```bash
+postgres_statefulset=$(kubectl --namespace "$namespace" get statefulset \
+  -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql" \
+  -o jsonpath='{.items[0].metadata.name}')
+```
+
+Make sure that PostgreSQL can move and delete the directory of its cluster.
+The way back after a link and the removal of the old cluster need this:
+
+```bash
+kubectl --namespace "$namespace" exec "$postgres_statefulset-0" -c postgresql -- \
+  sh -c 'test -w /var/lib/postgresql/18 && echo "PostgreSQL can move 18"'
+```
+
+If the line is missing, another user owns that directory. This occurs on volumes that are a directory on the host.
+Then change its owner on the host before the window. Do not change the files in it. PostgreSQL keeps running:
+
+```bash
+volume=$(kubectl --namespace "$namespace" get pvc "data-$postgres_statefulset-0" -o jsonpath='{.spec.volumeName}')
+directory=$(kubectl get pv "$volume" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}')
+test -d "$directory/18/docker" && sudo chown 999 "$directory/18"
+```
+
+Run the first command again, and require its line.
+
+1. Pause deployment automation that can change the release.
+2. Do phase 1. The downtime starts here.
+   Remove the remaining sandbox workloads, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
+3. Take the final archive from PostgreSQL 18.
+   Follow [Take a logical restore point without backups](#take-a-logical-restore-point-without-backups) to its end.
+   Keep the restore directory `$work` on the host, outside the volume.
+   Keep it until you no longer need a return to PostgreSQL 18.
+4. PostgreSQL 18 still runs. Do the space check again with the same numbers, but with `--dump-percent 0`, because the archive now exists.
+   If it does not say `GO`, do not upgrade. Start the earlier release again with its own values.
+5. Do phase 2.
+   PostgreSQL restarts. Its init container `postgresql-upgrade` upgrades the cluster before PostgreSQL starts.
+   If the old Pod stays in `Terminating`, [never force its deletion](#run-a-command-on-the-postgresql-volume).
+   Before you restart its machine, make sure that this Pod is still the old one:
+   `kubectl --namespace "$namespace" get pod "$postgres_statefulset-0" -o jsonpath='{.metadata.deletionTimestamp}'`.
+   If it prints no time, the Pod is new and upgrades the cluster. Do not restart the machine, and do step 6.
+6. Read the log of the upgrade:
+   `kubectl --namespace "$namespace" logs "$postgres_statefulset-0" -c postgresql-upgrade --follow`.
+   Require the lines `PostgreSQL 19 is active` and `done in`.
+   If the init container ran again after that, require `nothing to upgrade (active 19`.
+   If it fails before the line `PostgreSQL 19 is active`, go to [If the upgrade fails](#if-the-upgrade-fails).
+   After that line, do not use that section: Kubernetes starts the Pod again on PostgreSQL 19.
+   To go back then, use [Return to PostgreSQL 18](#return-to-postgresql-18).
+7. Wait for PostgreSQL:
+   `kubectl --namespace "$namespace" rollout status "statefulset/$postgres_statefulset" --timeout=30m`.
+   Make sure that the PostgreSQL log says `running PostgreSQL 19`.
+   Compare the row counts with the receipt of the final archive, before the migration changes them.
+   Use the `app_sql` function of [Check for erasure requests](#check-for-erasure-requests):
+
+   ```bash
+   (
+     set -euo pipefail
+     cd -- "$work"
+     with_tunnel app_sql -At -F $'\t' -f row-counts.sql > upgraded-row-counts.tsv
+     grep -E '^(event_publication|person_data_request|workspace)'$'\t' receipt.txt > expected-row-counts.tsv
+     cmp expected-row-counts.tsv upgraded-row-counts.tsv
+   )
+   ```
+
+8. Do phase 3. Require the migration Job to be `Complete`, as steps 5 to 7 of [Stopped schema upgrades](#stopped-schema-upgrades) describe.
+   If the migration fails, do steps 1 to 5 of [If migration fails](#if-migration-fails) to save the evidence.
+   Then follow [Return to PostgreSQL 18](#return-to-postgresql-18).
+   Do not roll back to the revision of phase 1.
+   After a link, its image cannot start the cluster.
+   After a copy, its image starts the old 18 cluster. PostgreSQL 19 then refuses to start on its copy.
+9. Add `postgresql.majorVersion: 19` to your site values. Do not add `postgresql.upgradeMode`.
+10. Do phase 4. PostgreSQL restarts once more without its init container.
+    Require readiness, authenticated reads, a practice review and a conversation.
+11. Resume deployment automation with the site values of step 9.
+12. The old cluster stays on the volume. After a copy, it keeps its full size.
+    When you no longer need a return to PostgreSQL 18, delete it. PostgreSQL 19 keeps running:
+
+    ```bash
+    kubectl --namespace "$namespace" exec "$postgres_statefulset-0" -c postgresql -- \
+      sh -c 'cd /var/lib/postgresql && test "$(cat hephaestus-major)" = 19 && test -s 19/docker/PG_VERSION && rm -rf 18'
+    ```
+
+### Run a command on the PostgreSQL volume
+
+Each way back runs commands of the new image on the volume while PostgreSQL is stopped.
+Define this helper while the PostgreSQL Pod still exists, because it reads the image from the Pod.
+It uses `jq`. It saves the image and a directory name in the restore directory `$work`.
+If you lose the shell, set `namespace`, `postgres_statefulset` and `work` again, and run the block again:
+
+```bash
+if [ ! -s "$work/volume.txt" ]; then
+  postgres_image=$(kubectl --namespace "$namespace" get pod "$postgres_statefulset-0" \
+    -o jsonpath='{.spec.containers[?(@.name=="postgresql")].image}') && [ -n "$postgres_image" ] &&
+    printf '%s\n%s\n' "$postgres_image" "failed-$(date -u +%Y%m%dT%H%M%SZ)" > "$work/volume.txt"
+fi
+{ read -r postgres_image; read -r aside; } < "$work/volume.txt"
+printf 'directory: %s\nimage: %s\n' "$aside" "$postgres_image"
+on_volume() (
+  set -euo pipefail
+  kubectl --namespace "$namespace" delete pod postgresql-on-volume --ignore-not-found
+  kubectl --namespace "$namespace" run postgresql-on-volume --rm --attach --restart=Never \
+    --image="$postgres_image" --overrides="$(jq -n --arg image "$postgres_image" \
+      --arg claim "data-$postgres_statefulset-0" --arg script "$1" --arg aside "$aside" '{spec: {
+        securityContext: {runAsUser: 999, runAsGroup: 999, runAsNonRoot: true,
+          seccompProfile: {type: "RuntimeDefault"}},
+        containers: [{name: "postgresql-on-volume", image: $image,
+          command: ["sh", "-c", ("set -eu; cd /var/lib/postgresql; " + $script)],
+          args: [$aside],
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true,
+            capabilities: {drop: ["ALL"]}},
+          volumeMounts: [{name: "data", mountPath: "/var/lib/postgresql"}]}],
+        volumes: [{name: "data", persistentVolumeClaim: {claimName: $claim}}]}}')"
+)
+```
+
+Require a directory name and the PostgreSQL image of the new release in the output.
+After a rollback to phase 1, the Pod can name the image of the earlier release. That image cannot run these commands.
+Then read the image from `helm get manifest "$release" --namespace "$namespace" --revision <phase-2 revision>`, and write it in the first line of `$work/volume.txt`.
+Run the block again.
+
+Stop PostgreSQL before you use the helper. This deletes the StatefulSet, and the volume and its claim stay:
+
+```bash
+kubectl --namespace "$namespace" delete statefulset "$postgres_statefulset" --ignore-not-found
+kubectl --namespace "$namespace" wait --for=delete "pod/$postgres_statefulset-0" --timeout=10m
+```
+
+:::caution[CAUTION: Two servers on one volume]
+Never force the deletion of the PostgreSQL Pod with `--force` or `--grace-period=0`.
+Kubernetes then forgets the Pod, but its PostgreSQL can still run.
+A second PostgreSQL on the same volume destroys the data.
+:::
+
+If the wait ends with a timeout, the Pod hangs. Do not use `on_volume`, and do not apply a release:
+
+1. Read the end of the PostgreSQL log, the events of the Pod and the state of its node:
+
+   ```bash
+   kubectl --namespace "$namespace" logs "$postgres_statefulset-0" -c postgresql --tail=20
+   kubectl --namespace "$namespace" describe pod "$postgres_statefulset-0"
+   kubectl get nodes
+   ```
+
+2. If the log says that PostgreSQL is shutting down, it can still write its last checkpoint.
+   Run the `wait` command once more before you restart a machine. If it succeeds, continue with the procedure.
+3. Restart the machine of that node. The restart ends PostgreSQL, and Kubernetes then removes the Pod.
+   PostgreSQL recovers from this at its next start.
+
+   The restart stops every Pod on that node. On a one-node installation, this is all of Hephaestus.
+   If the cluster has other nodes and other workloads run on this one, drain it first.
+   The selector leaves the PostgreSQL Pod out, because the drain would wait for it:
+
+   ```bash
+   kubectl drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=10m \
+     --pod-selector='app.kubernetes.io/component!=postgresql'
+   ```
+
+   After the restart, run `kubectl uncordon <node>`.
+4. Run the `wait` command again. Continue only if it succeeds.
+5. If the machine does not start again, keep the Pod, and repair the machine first.
+   If you cannot repair it, [restore a backup](./backup-restore#recover-the-live-installation) on another machine.
+
+### If the upgrade fails
+
+The log of `postgresql-upgrade` says that PostgreSQL 18 is unchanged.
+It gives the reason, or names the directory of the `pg_upgrade` logs on the volume, `/var/lib/postgresql/upgrade-logs`.
+That directory keeps the logs of the last attempt only.
+
+An interruption, for example a restart of the node, needs no step.
+Kubernetes runs the init container again. It starts PostgreSQL 18 once to recover it, stops it, and continues with the upgrade.
+Use the steps below only if the log of the last attempt ends with one of these messages:
+
+- `the upgrade failed, and PostgreSQL 18 is unchanged`
+- `the <mode> upgrade needs <size> MiB`: the volume has too little free space.
+- `did not stop cleanly`: the recovery did not succeed, or the cluster is a restored backup that never started.
+  If the log also says `lock file "postmaster.pid" is empty`, a kill came while PostgreSQL created that file.
+  After step 2 below, remove the empty file: `on_volume 'test -s 18/docker/postmaster.pid || rm -f 18/docker/postmaster.pid'`.
+- `still wait for the archive`: the archive did not take all WAL files before PostgreSQL 18 stopped.
+  Step 4 below starts the cluster with the earlier release, which archives them.
+  [Repair the archive](./production-operations-runbook#alert-response) before you repeat the window.
+  If you turned the archive off on purpose, there is nothing to repair. PostgreSQL 18 removes these files when it stops.
+  They stay only if you set `wal_keep_size` or use a replication slot. Remove that setting or slot first.
+
+If the log says that the PostgreSQL 18 cluster `is not complete`, a restore did not end.
+Go to [If PostgreSQL refuses the volume](#if-postgresql-refuses-the-volume).
+
+1. Keep the server stopped. Save the log of the init container.
+   If the Helm command of the upgrade still waits, interrupt it once and wait for its end.
+2. [Define `on_volume` and stop PostgreSQL](#run-a-command-on-the-postgresql-volume).
+3. Undo the upgrade. No PostgreSQL starts:
+
+   ```bash
+   on_volume 'export HEPHAESTUS_POSTGRES_MAJOR=18 HEPHAESTUS_POSTGRES_UPGRADE_MODE=return
+     upgrade-cluster.sh
+     test -s 18/docker/global/pg_control && echo "PostgreSQL 18 is complete"'
+   ```
+
+   Require the line `PostgreSQL 18 is complete`.
+   A link upgrade can stop before its end, for example when the node restarts.
+   The output then also says `the unfinished link upgrade is undone`.
+   Do not apply an earlier release before this step: an earlier image cannot undo an unfinished link.
+4. Roll back to the revision of phase 1: `helm rollback "$release" <phase-1 revision> --namespace "$namespace"`.
+   Helm creates the StatefulSet again, and the earlier release starts its PostgreSQL 18. The server stays stopped.
+5. Compare the row counts with the receipt, as in step 7 of [Do the upgrade](#do-the-upgrade).
+   To repeat the window, remove the cause and keep the server stopped.
+   The final archive stays valid, because no server ran after it.
+   Then do steps 4 to 12 of [Do the upgrade](#do-the-upgrade) again.
+   In that case, do not do the next steps of this procedure.
+6. Apply the earlier release with `server.stopped=false` and its own values. Its migration Job has no change to apply.
+7. With `postgresql.backup.enabled`, [take a full backup](./backup-restore#take-a-backup-now).
+   `pg_upgrade` starts PostgreSQL 18 without its archive, so the archive can have a gap.
+8. Find the cause in the saved log or in the `pg_upgrade` logs before you try again.
+
+### If PostgreSQL refuses the volume
+
+PostgreSQL stops at its start if it cannot tell which cluster of the volume is current, or if a restore did not end.
+It changes nothing, and its log gives the reason.
+
+1. Keep the server stopped, and save the PostgreSQL log.
+2. [Define `on_volume` and stop PostgreSQL](#run-a-command-on-the-postgresql-volume).
+3. Read the record of the active major version and the state of each cluster:
+
+   ```bash
+   on_volume 'echo "record: $(cat hephaestus-major 2>/dev/null || echo none)"
+     for major in 18 19; do
+       echo "== $major"; ls "$major/docker" 2>/dev/null || continue
+       "/usr/lib/postgresql/$major/bin/pg_controldata" -D "$major/docker" |
+         grep "^Database cluster state:" || echo "not complete"
+     done'
+   ```
+
+   The current cluster is the one that holds the newest writes of the server.
+   Do not decide from the time of the latest checkpoint in `pg_controldata`: each start and stop of PostgreSQL changes it, also without a write.
+   Use `helm history "$release" --namespace "$namespace"` and your records.
+   Find on which major version a server last ran (`server.stopped=false`):
+
+   - If `19/docker` has the file `hephaestus-linked`, 18 is part of it. The current cluster is 19.
+   - If a server ran on 19, and no server ran on 18 after the upgrade, the current cluster is 19.
+   - If no server ran on 19, the current cluster is 18.
+   - If servers ran on both after the upgrade, each cluster holds writes that the other does not have.
+     Stop, and let the owner of the data decide.
+   - If you are not sure, stop, and ask the owner of the data. A start of the wrong cluster hides the newest writes.
+4. Do the step for the message:
+
+   | Message | Step |
+   | --- | --- |
+   | `records PostgreSQL <major> as active, but holds no cluster of it` | If someone moved that cluster aside, move it back. If the directory holds the files of the other major version after a restore, move it aside. Then record the current cluster. If the restore overwrote the current cluster, a record is not enough: [restore a backup](./backup-restore#recover-the-live-installation) of it. |
+   | `but no record of the active one` | Record the current cluster. |
+   | `holds files but no complete cluster` | A restore or a first start did not end. Move the directory aside, and [restore a backup](./backup-restore#recover-the-live-installation) before PostgreSQL starts. Without a restore, the image initializes an empty cluster. |
+   | `is a copy of an older state of the PostgreSQL 18 cluster` | PostgreSQL 18 ran after the copy. If the current cluster is 18, record it. If it is 19, also after a restore of 19 from a backup, move 18 aside. |
+   | `cluster is not complete` | Repeat the restore of that cluster. |
+
+   To record the current cluster, set `major` to its major version, `18` or `19`:
+
+   ```bash
+   on_volume "echo $major >hephaestus-major.tmp && mv hephaestus-major.tmp hephaestus-major && sync && cat hephaestus-major"
+   ```
+
+   To move one cluster aside, set `major` to its major version. Each move gets its own directory, and nothing is deleted:
+
+   ```bash
+   on_volume "to=aside-$major-$(date -u +%Y%m%dT%H%M%SZ); mkdir \$to && mv $major \$to/ && ls -d \$to/*"
+   ```
+
+   If `mv` says `Permission denied`, change the owner of that directory on the host, as [Do the upgrade](#do-the-upgrade) describes before step 1.
+
+5. Apply the release of the current cluster, with `server.stopped=true`, `migration.enabled=false` and without `postgresql.upgradeMode`:
+
+   - For 19: the new release, with `postgresql.majorVersion=19`.
+   - For 18: the release that last ran on that cluster. Another release can have another glibc, which makes its indexes invalid.
+     If its chart supports PostgreSQL 19, add `postgresql.majorVersion=18`.
+     Otherwise, remove that value from your site values, because the earlier chart refuses it.
+     With `postgresql.backup.enabled`, also upgrade the stanza, as step 2 after a copy in [Return to PostgreSQL 18](#return-to-postgresql-18) describes.
+     Otherwise, the WAL fills the volume.
+6. Require the expected major version, and check the newest data before you start the server:
+
+   ```bash
+   kubectl --namespace "$namespace" exec "$postgres_statefulset-0" -c postgresql -- \
+     sh -c 'exec psql -Atc "SHOW server_version" -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+   ```
+
+### Return to PostgreSQL 18
+
+:::caution[CAUTION: Lost writes and erased data]
+The 18 cluster and the final archive hold the data of the earlier release. They do not contain later writes.
+A restore of the final archive can also bring back data that was erased after the window.
+Account for each erasure after the window before you open access again.
+:::
+
+Use this procedure after the log of the upgrade said `PostgreSQL 19 is active`.
+
+1. Keep deployment automation paused.
+   Apply the new release with `server.stopped=true`, `migration.enabled=false`, `postgresql.majorVersion=19` and without `postgresql.upgradeMode`.
+   If the server is already stopped, you do not need this apply.
+   If `helm status "$release" --namespace "$namespace"` says `pending-upgrade`, roll back to the revision of phase 2, not of phase 1.
+2. If a server started on PostgreSQL 19, find the erasures after the window while PostgreSQL 19 still runs.
+   Do steps 1 to 3 of [Check for erasures before recovery](#check-for-erasures-before-recovery).
+   Save the rows in `$work`, with the other erasures that the restricted incident record names.
+   Do not do its other steps: this procedure returns and then reapplies these erasures.
+   The return loses the writes of that server. Get the explicit approval of the owner of the data before you continue.
+
+   If no server started after the final archive, no erasure followed it, and you do not need this step.
+3. [Define `on_volume` and stop PostgreSQL](#run-a-command-on-the-postgresql-volume).
+
+After a **copy**, the 18 cluster is as the earlier release left it:
+
+1. Go back to it. Require the line `returned to the PostgreSQL 18 cluster`, or `nothing to return from (active 18)` if you run it again:
+
+   ```bash
+   on_volume 'export HEPHAESTUS_POSTGRES_MAJOR=18 HEPHAESTUS_POSTGRES_UPGRADE_MODE=return; upgrade-cluster.sh'
+   ```
+
+   If it says that the PostgreSQL 18 cluster `is not complete`, a later restore of it did not end.
+   Do the steps for a link below instead.
+
+2. Apply the earlier release with `server.stopped=true`, `migration.enabled=false` and its own values.
+   If its chart supports PostgreSQL 19, add `postgresql.majorVersion=18`.
+   Otherwise, remove that value from your site values, because the earlier chart refuses it.
+
+   With `postgresql.backup.enabled`, the stanza Job of this apply fails, because an earlier chart does not upgrade the stanza.
+   A Helm command that waits for Jobs then reports a failure. Continue, and never use `--rollback-on-failure` here.
+   Until you upgrade the stanza, PostgreSQL cannot archive its WAL, and the WAL fills the volume.
+   When PostgreSQL 18 is ready, do it yourself:
+
+   ```bash
+   kubectl --namespace "$namespace" exec "$postgres_statefulset-0" -c postgresql -- \
+     pgbackrest --stanza=hephaestus stanza-upgrade
+   ```
+
+3. If you found an erasure after the window, [reapply the erasures](./erasure-recovery).
+4. Apply the earlier release with `server.stopped=false` and the same values.
+
+The PostgreSQL 19 copy stays on the volume.
+A later upgrade moves it to `/var/lib/postgresql/superseded/19-<time>`. Delete that directory when you no longer need it.
+
+After a **link**, the 18 cluster never starts again.
+The way back is a new PostgreSQL 18 cluster and a restore of the final archive:
+
+1. In the restore directory, verify the final archive: `sha256sum --check final.dump.sha256`.
+2. Move both clusters aside on the volume.
+   The record of the active major version, `hephaestus-major`, moves with them.
+   The move changes no file in the clusters. You can run the block again after an interruption:
+
+   ```bash
+   on_volume 'mkdir -p "$0"; for entry in 18 19 hephaestus-major; do [ ! -e "$entry" ] || mv "$entry" "$0"/; done; ls "$0"; du -sh "$0"; df -h .'
+   ```
+
+   Require `18`, `19` and `hephaestus-major` in the listing.
+   If `mv` says `Permission denied`, change the owner of that directory on the host, as [Do the upgrade](#do-the-upgrade) describes before step 1.
+   Then run the block again.
+3. Make sure that the file system holds the restore.
+   From the free space, subtract the three `way back` items that the space check printed.
+   The result must stay above 15 % of the file system.
+   The check before the window already counted this space.
+
+   After a copy, these three items are 0.00 GiB, and the check did not count this space.
+   Subtract these items of the same output instead:
+
+   - `copy upgrade`, which is the size of the 18 cluster without its WAL and a reserve
+   - `temporary files of its largest index, plus 10 %`
+   - `WAL of PostgreSQL 19 (max_wal_size)`
+
+   If the space is missing now, stop, and find what filled it.
+
+   The deletion of the clusters that you moved aside is the last resort.
+   They hold the only copy of the writes after the window.
+   Get the explicit approval of the owner of the data before you run this command:
+
+   ```bash
+   on_volume 'test -d "$0"; rm -rf "/var/lib/postgresql/$0"; df -h .'
+   ```
+
+4. Apply the earlier release with `server.stopped=true` and `migration.enabled=true`.
+   If its chart supports PostgreSQL 19, add `postgresql.majorVersion=18`.
+   Otherwise, remove that value from your site values, because the earlier chart refuses it.
+   The image initializes a new PostgreSQL 18 cluster.
+   The migration Job creates the database roles and migrates the empty database.
+   Wait for the Job to be `Complete`.
+
+   With `postgresql.backup.enabled`, the stanza Job of this apply fails, because an earlier chart does not upgrade the stanza.
+   A Helm command that waits for Jobs then reports a failure. Continue, and never use `--rollback-on-failure` here.
+   Until you upgrade the stanza, PostgreSQL cannot archive its WAL, and the WAL fills the volume.
+   When PostgreSQL 18 is ready, do it yourself:
+
+   ```bash
+   kubectl --namespace "$namespace" exec "$postgres_statefulset-0" -c postgresql -- \
+     pgbackrest --stanza=hephaestus stanza-upgrade
+   ```
+
+5. Follow [Restore the final logical archive](#restore-the-final-logical-archive).
+   Use the saved rows of your erasure check. Do not repeat that check on the empty database.
+   The procedure keeps the empty database under another name and restores the final archive.
+6. If you found an erasure after the window, [reapply the erasures](./erasure-recovery) before you open access.
+7. Apply the earlier release with `server.stopped=false` and the values of step 4.
+
+The procedure retains the empty database as `heph_failed_<time>`.
+Drop it before you upgrade PostgreSQL again, because `pg_upgrade` refuses it.
 
 ## Change a volume size
 
@@ -939,6 +1534,9 @@ On a pull-based host, follow the reconciler's procedure instead. It adds its own
 
 - A host that follows releases: [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover).
 - A host that follows commits: [Recover a host that follows commits](./pull-based-deployment#recover-a-host-that-follows-commits).
+
+If this window also [upgraded PostgreSQL to 19](#upgrade-the-bundled-postgresql-to-19), do steps 1 to 5 here.
+Then follow [Return to PostgreSQL 18](#return-to-postgresql-18) instead of steps 6 and 7, because the previous image cannot run on that volume.
 
 If PostgreSQL did not become ready because of an index rebuild, follow [If the index rebuild fails](#if-the-index-rebuild-fails) instead.
 

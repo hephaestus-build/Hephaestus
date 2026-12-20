@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.outline.identity;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

@@ -47,7 +47,9 @@ const REVIEW_TO_DO: GetStartedSetupRow = {
 	status: "to-do",
 	summary: (
 		<>
-			<span className="block font-medium text-foreground">No review of your work yet</span>
+			<span className="block font-medium text-foreground">
+				No review recorded for your work yet
+			</span>
 			Hephaestus reviews your work against the practices that Acme chose.
 		</>
 	),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.metrics.GitLabMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -7,6 +8,7 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,6 +26,17 @@ import org.springframework.stereotype.Component;
 public class GitLabItemIdentity {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabItemIdentity.class);
+
+    /** A stored note can only be changed through its own parent. Entity equality checks the table and row ID. */
+    public static boolean refusesNote(long noteId, @Nullable Issue parent, @Nullable Issue storedParent) {
+        if (storedParent == null) {
+            log.warn("Skipped GitLab note: reason=missingParent, noteId={}", noteId);
+            return true;
+        }
+        if (Objects.equals(parent, storedParent)) return false;
+        log.warn("Skipped GitLab note: reason=belongsToAnotherParent, noteId={}", noteId);
+        return true;
+    }
 
     /** Where an item was refused: the closed values of the {@code path} tag. */
     public enum Path {

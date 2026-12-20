@@ -17,7 +17,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { asArray, asRecord, asString, isRecord, parseJson, readJsonFile } from "./json.ts";
-import { output, run } from "./process.ts";
+import { output } from "./process.ts";
+import { retryRegistryRead } from "./registry.ts";
 import { syftImageArguments } from "./syft.ts";
 
 /** The Trivy result type of the appended findings. */
@@ -28,7 +29,7 @@ export const JAVA_IMAGES: Readonly<Record<string, string>> = {
 	server: ".github/ci-tools/buildpack-liberica-jre.json",
 };
 
-/** A Grype database older than this fails the scan instead of judging against stale advisories. */
+/** The newest Grype database fails the scan when it is older than this: its advisories are stale. */
 const GRYPE_DATABASE_MAX_AGE = "48h";
 
 export interface JvmPackage {
@@ -362,11 +363,12 @@ export function withJvmResults(
 
 // `setup-release-security-tools` downloads the database once per job. A scan never downloads it, and
 // refuses a database past the freshness bound. Only `grype sbom:` checks that bound, so it runs before
-// `grype db search` on the same database.
+// `grype db search` on the same database. The setup turns the bound off for a job that reads the pinned
+// snapshot, which is older by design (ADR 0190).
 const GRYPE_ENVIRONMENT = {
 	GRYPE_CHECK_FOR_APP_UPDATE: "false",
 	GRYPE_DB_AUTO_UPDATE: "false",
-	GRYPE_DB_VALIDATE_AGE: "true",
+	GRYPE_DB_VALIDATE_AGE: process.env.GRYPE_DB_VALIDATE_AGE ?? "true",
 	GRYPE_DB_MAX_ALLOWED_BUILT_AGE: GRYPE_DATABASE_MAX_AGE,
 };
 
@@ -379,6 +381,8 @@ export interface JvmScan {
 	readonly report: string;
 	/** Whether the image was built from this checkout, so its JRE must be the pinned one. */
 	readonly pinned: boolean;
+	/** The wait between two reads of the image, for a test. */
+	readonly wait?: (milliseconds: number) => Promise<unknown>;
 }
 
 export async function scanJvmRuntime(options: JvmScan): Promise<JvmPackage[]> {
@@ -394,16 +398,21 @@ export async function scanJvmRuntime(options: JvmScan): Promise<JvmPackage[]> {
 
 async function scanInto(scratch: string, options: JvmScan): Promise<JvmPackage[]> {
 	const sbom = path.join(scratch, "jvm.syft.json");
-	await run("syft", [
-		...syftImageArguments(options.reference, options.platform),
-		"--override-default-catalogers",
-		"java-jvm-cataloger",
-		// The shared configuration adds the file catalogers, which read every file; this scan needs none.
-		"--select-catalogers",
-		"-file",
-		"-o",
-		`syft-json=${sbom}`,
-	]);
+	await retryRegistryRead(
+		options.reference,
+		async () =>
+			output("syft", [
+				...syftImageArguments(options.reference, options.platform),
+				"--override-default-catalogers",
+				"java-jvm-cataloger",
+				// The shared configuration adds the file catalogers, which read every file; this scan needs none.
+				"--select-catalogers",
+				"-file",
+				"-o",
+				`syft-json=${sbom}`,
+			]),
+		options.wait,
+	);
 	const packages = jvmPackages(await readJsonFile(sbom));
 	const pin = JAVA_IMAGES[options.image];
 	const pinnedVersion =

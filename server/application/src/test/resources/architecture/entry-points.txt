@@ -1,13 +1,10 @@
 # debt: shrink-only
 # Types outside provider adapters with entry point or scheduler names. Remove a line when its type goes.
-de.tum.cit.aet.hephaestus.agent.scan.ScanDriver | This driver advances existing scans across multiple passes.
-de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateFetchScheduler | The exchange rate cache needs a daily refresh and a startup check.
+de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanDriver | This driver advances existing scans across multiple passes.
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateFetchScheduler | The exchange rate cache needs a daily refresh and a startup check.
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventIntake | Provider admission must join the verified receiver transaction.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake | Verified events enter the mentor through this transaction boundary.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake | A sealed review needs an event bound to its reviewed account.
 de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress | Transports share this port for verified events.
-de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake | This port records the reviewed account event in the seal transaction.
-de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake | Team reviews use a separate audience in the seal transaction.
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchDriver | The driver advances running batches independently of review creation.
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler | This scheduler owns the existing review cadence.
-de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler | Review setups have an independent cadence and enable switch.
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchDriver | The driver advances running batches independently of review creation.
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler | This scheduler owns the existing review cadence.

@@ -6,6 +6,7 @@ import { client } from "@/api/client.gen";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
+import { usePublicExamplePath } from "@/lib/use-public-example-path";
 import { RouteError } from "@/runtime/errors/RouteError";
 import { installPageIdle } from "@/runtime/page-idle";
 import { installPreloadErrorReload } from "@/runtime/preload-error";
@@ -15,9 +16,10 @@ import { useUpdateNotice } from "@/runtime/use-update-notice";
 import "./styles.css";
 
 import { applyStateChangingHeaders } from "@/runtime/auth/auth-client";
-import { AuthProvider, useAuth } from "@/runtime/auth/AuthContext";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { registerTabUnmount } from "@/runtime/auth/guard";
 import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
+import { RouteAuthProvider } from "@/runtime/auth/RouteAuthProvider";
 import { handlePossibleSessionExpiry } from "@/runtime/auth/session-expiry";
 import { SessionKeepAlive } from "@/runtime/auth/use-session-keep-alive";
 import {
@@ -82,22 +84,23 @@ declare module "@tanstack/react-router" {
 	}
 }
 
-function WrappedRouterProvider() {
-	useUpdateNotice();
+function WrappedRouterProvider({ publicExample }: { publicExample: boolean }) {
+	useUpdateNotice(!publicExample);
 	const auth = useAuth();
 	return <RouterProvider router={router} context={{ ...TanstackQuery.getContext(), auth }} />;
 }
 
 function Root() {
+	const publicExample = usePublicExamplePath(router.history);
 	return (
 		<TanstackQuery.Provider>
-			<AuthProvider>
-				<SessionKeepAlive />
+			<RouteAuthProvider history={router.history}>
+				{!publicExample && <SessionKeepAlive />}
 				<ThemeProvider>
-					<WrappedRouterProvider />
+					<WrappedRouterProvider publicExample={publicExample} />
 					<TanstackDevtools router={router} />
 				</ThemeProvider>
-			</AuthProvider>
+			</RouteAuthProvider>
 		</TanstackQuery.Provider>
 	);
 }

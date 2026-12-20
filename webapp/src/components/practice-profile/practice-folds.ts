@@ -12,18 +12,19 @@ import {
 } from "@/components/practice-vocabulary/practice-group-standing-defs";
 import { LOOKBACK_DAYS } from "@/components/practice-vocabulary/practice-trend-presentation";
 
-// The server reads only this window, so every sentence names it: older evidence does not count.
+// The server reads only this window, so every sentence names it: older evidence does not count. A hidden
+// result does not count either, so no sentence says what every review found or that none reviewed the work.
 const WINDOW = `in the last ${LOOKBACK_DAYS} days`;
 
 export const NEVER_APPLIED = {
-	description: `Every review ${WINDOW} found that this practice did not apply to your work. This is not a gap: it gets a standing once a piece of work calls for it.`,
+	description: `This practice has no standing from your work ${WINDOW}. The observations that count say that it did not apply to your work. This is not a gap.`,
 	/** The sentence behind one folded group's badge. */
-	oneGroupDescription: `Every review ${WINDOW} found that the practices of this group did not apply to your work. This is not a gap.`,
+	oneGroupDescription: `This group has no standing from your work ${WINDOW}. The observations that count say that its practices did not apply to your work. This is not a gap.`,
 } as const;
 
 /**
  * The one fold of practices or groups without a standing, in the reader's words. A developer does
- * not need to tell "did not apply" from "not reviewed yet": both mean no review has settled a
+ * not need to tell "did not apply" from "not reviewed yet": both mean that nothing that counts settled a
  * standing, so both read "No standing yet", as the page's counts say it. The badge's sentence keeps
  * why, for a reader who asks. Admin surfaces keep both.
  */
@@ -31,10 +32,10 @@ export const NO_STANDING_YET = {
 	label: "No standing yet",
 	practiceLabel: "Practices with no standing yet",
 	groupLabel: "Practice groups with no standing yet",
-	practiceDescription: `No review ${WINDOW} has given these practices a standing in your work. This is not a gap.`,
-	groupDescription: `No review ${WINDOW} has given a practice of these groups a standing in your work. This is not a gap: open a group to see why.`,
+	practiceDescription: `These practices have no standing from your work ${WINDOW}. This is not a gap.`,
+	groupDescription: `These groups have no standing from your work ${WINDOW}. This is not a gap: open a group to see why.`,
 	/** The sentence behind one group's badge when none of its practices has a standing. */
-	oneGroupDescription: `No review ${WINDOW} has given a practice of this group a standing in your work. This is not a gap.`,
+	oneGroupDescription: `This group has no standing from your work ${WINDOW}. This is not a gap.`,
 } as const;
 
 /** The badge of a practice or group without a standing; its sentence says why, per row. */
@@ -48,7 +49,7 @@ export const NO_STANDING_YET_DEF: StatusDef = {
 export const isNeverApplied = (practice: PracticeStanding): boolean =>
 	practice.standing === "NO_OPPORTUNITY" && practice.doesNotApplyOnly;
 
-/** No review has settled a standing on the practice: it did not apply, or nobody reviewed it. */
+/** Nothing that counts settled a standing on the practice: it did not apply, or no result counts. */
 export const hasNoStandingYet = (practice: Pick<PracticeStanding, "standing">): boolean =>
 	!isSettledStanding(practice.standing);
 

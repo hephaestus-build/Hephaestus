@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckoutException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitCloneUrl;
@@ -12,6 +10,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;

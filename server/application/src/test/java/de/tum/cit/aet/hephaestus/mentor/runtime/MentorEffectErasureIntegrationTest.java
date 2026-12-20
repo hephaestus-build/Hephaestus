@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -166,6 +166,27 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", "retract:" + answer))
                 .isEqualTo(1);
+    }
+
+    /** A deleted question keeps a reply that is too old, so it must not stand in for the person's erasure. */
+    @Test
+    void shouldStillRemoveAPostThatADeletedQuestionKept() {
+        UUID request = request("PERSONAL", null);
+        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        settle(answer, "DELIVERED", "1700000001.000300", null);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(member);
+            effects.retractQuestion(member, request);
+        });
+        UUID kept = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM mentor_effect WHERE retracts_effect_id = ?", UUID.class, answer));
+        settle(kept, "REFUSED", null, "TOO_OLD");
+
+        UUID erasing = retractOf(erasure.retractForErasure(member), answer);
+
+        assertThat(row(erasing)).containsEntry("retract_reason", "ERASURE").containsEntry("outcome", null);
+        assertThat(erasure.of(List.of(new EffectRef(answer))))
+                .containsEntry(new EffectRef(answer), new RetractOutcome(RetractOutcome.Code.PENDING, null));
     }
 
     @Test

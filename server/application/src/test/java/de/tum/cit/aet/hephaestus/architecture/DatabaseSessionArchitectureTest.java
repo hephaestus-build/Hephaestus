@@ -24,11 +24,11 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /** Each opens one {@code LISTEN} session of its own, outside the pool. */
     private static final Set<String> LISTENERS = Set.of(
-            "de.tum.cit.aet.hephaestus.agent.adapter.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.agent.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agent.run.AgentRunNotifications",
-            "de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.integration.core.sync.push.SyncPushService");
+            "de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolNotifications",
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
+            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
+            "de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncPushService");
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(

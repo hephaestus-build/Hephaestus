@@ -46,7 +46,8 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
     void agentDoesNotDependOnIntegrationConsumer() {
         noClasses()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.agent..")
+                .resideInAPackage(
+                        "de.tum.cit.aet.hephaestus.[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("de.tum.cit.aet.hephaestus.integration.core.consumer..")

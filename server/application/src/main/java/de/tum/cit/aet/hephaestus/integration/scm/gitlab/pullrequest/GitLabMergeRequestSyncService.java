@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -17,9 +14,13 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstan
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -145,6 +146,7 @@ public class GitLabMergeRequestSyncService {
         int page = 0;
         boolean rateLimitAborted = false;
         boolean errorAborted = false;
+        boolean retryFailed = false;
         boolean capped = false;
         int reportedTotalCount = -1;
 
@@ -243,11 +245,22 @@ public class GitLabMergeRequestSyncService {
                     } catch (ConcurrencyFailureException conflict) {
                         throw conflict;
                     } catch (Exception e) {
-                        log.warn(
-                                "Error processing merge request: projectPath={}, mrIid={}",
-                                safeProjectPath,
-                                mrNode.get("iid"),
-                                e);
+                        if (e instanceof RefusedReviewRetry.Failed) retryFailed = true;
+                        if (RefusedReviewRetry.refused(e)) {
+                            log.atWarn()
+                                    .addKeyValue("event.name", "integration.mirror.write.refused")
+                                    .addKeyValue("error.type", "erased_reviewer")
+                                    .addKeyValue("integration.scope.id", scopeId)
+                                    .addKeyValue("repository.id", repository.getId())
+                                    .addKeyValue("merge_request.number", String.valueOf(mrNode.get("iid")))
+                                    .log("Merge request sync refused the review of an erased reviewer");
+                        } else {
+                            log.warn(
+                                    "Error processing merge request: projectPath={}, mrIid={}",
+                                    safeProjectPath,
+                                    mrNode.get("iid"),
+                                    e);
+                        }
                         totalSkipped++;
                     }
                 }
@@ -312,6 +325,10 @@ public class GitLabMergeRequestSyncService {
             result = SyncResult.abortedError(totalSynced);
         } else if (rateLimitAborted) {
             result = SyncResult.abortedRateLimit(totalSynced);
+        } else if (retryFailed) {
+            // Not complete, and no cursor, also for a capped list: either would let the watermark pass a merge request
+            // or a discussion that this pass did not store.
+            result = SyncResult.abortedError(totalSynced);
         } else if (capped) {
             // Not complete: the watermark must not move past the merge requests this pass did not reach. A merge
             // request whose discussion was read in part stays marked partial on its own row, so the window resumes.
@@ -657,12 +674,11 @@ public class GitLabMergeRequestSyncService {
                 headPipeline,
                 closingIssueNumbers,
                 approvalRows);
-        GitLabItemWrite<PullRequest> write = admission
-                .write(
+        GitLabItemWrite<PullRequest> write = RefusedReviewRetry.run(() -> admission.write(
                         read,
                         () -> mergeRequestProcessor.processFromSync(
                                 syncData,
-                                ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt)))
+                                ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt))))
                 .orElse(null);
         // A refused merge request is not synced and has no discussions to read: its number holds another one.
         PullRequest pr = write instanceof GitLabItemWrite.Stored<PullRequest> stored ? stored.item() : null;
@@ -679,8 +695,8 @@ public class GitLabMergeRequestSyncService {
                                 fields.state()))) {
             try {
                 discussionSyncService.syncDiscussionsForMergeRequest(scopeId, repository, iid, pr, read);
-            } catch (ConcurrencyFailureException conflict) {
-                throw conflict;
+            } catch (ConcurrencyFailureException | RefusedReviewRetry.Failed incomplete) {
+                throw incomplete;
             } catch (Exception e) {
                 log.error("Discussion sync failed for MR: context={}", mrContext, e);
             }

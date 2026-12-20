@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
+import jakarta.persistence.criteria.CriteriaQuery;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,6 +72,10 @@ final class TeamAudienceReaderFixtures {
 
         long count() {
             return jdbc.sql("SELECT count(*) FROM feedback").query(Long.class).single();
+        }
+
+        static void criteria(CriteriaQuery<Result> query) {
+            query.select(query.from(Result.class));
         }
     }
 

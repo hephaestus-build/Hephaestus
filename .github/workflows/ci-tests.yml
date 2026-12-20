@@ -30,11 +30,21 @@ on:
         description: "Whether the numbered integration shards run (docs/contributor/ci-cd.mdx § Full integration status)"
         required: true
         type: string
+      light_tier:
+        description: "Whether a stacked layer runs the light tier, which runs Unit alone (docs/contributor/ci-cd.mdx § Light tier for stacked layers)"
+        required: false
+        type: string
+        default: "false"
       draft_tier:
         description: "Whether a draft runs the draft tier, which skips every integration shard (docs/contributor/ci-cd.mdx § Draft tier)"
         required: false
         type: string
         default: "false"
+      verified_legs:
+        description: "The JSON list of legs that the draft run of this merge commit passed, which skip here"
+        required: false
+        type: string
+        default: "[]"
 
 permissions: {}
 
@@ -47,11 +57,12 @@ env:
 jobs:
   server-verification:
     name: Unit
-    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true'
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true' && !contains(inputs.verified_legs, '"Server tests / Unit"')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       TEST_TIER: unit
@@ -111,11 +122,12 @@ jobs:
 
   server-architecture:
     name: Architecture
-    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true'
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true' && inputs.light_tier != 'true' && !contains(inputs.verified_legs, '"Server tests / Architecture"')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       TEST_TIER: architecture
@@ -123,11 +135,12 @@ jobs:
 
   server-integration:
     name: Integration (review)
-    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.draft_tier != 'true'
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "review"
@@ -211,6 +224,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "1"
@@ -223,6 +237,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "2"
@@ -235,6 +250,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "3"
@@ -247,6 +263,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "4"
@@ -259,6 +276,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "5"
@@ -271,6 +289,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "6"
@@ -283,6 +302,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "7"
@@ -295,6 +315,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "8"

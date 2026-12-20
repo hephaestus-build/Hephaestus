@@ -327,6 +327,8 @@ public class GitLabNoteSyncService {
                 createdAt,
                 updatedAt);
 
-        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null;
+        // Handled, not skipped: the writer withholds an erased person's note.
+        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null
+                || issueCommentProcessor.isErasedAuthor(syncData, providerId);
     }
 }

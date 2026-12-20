@@ -547,6 +547,19 @@ matchExpressions:
 {{- toJson $storage -}}
 {{- end -}}
 
+{{/*
+The data directory of the bundled cluster's major, where the image keeps it (docker/postgres/postgres-major.sh).
+The image selects the major from the volume at each start. pgBackRest needs the directory before that, so backups
+need postgresql.majorVersion.
+*/}}
+{{- define "hephaestus.postgresqlDataDirectory" -}}
+{{- $major := .Values.postgresql.majorVersion -}}
+{{- if not $major -}}
+{{- fail "postgresql.backup.enabled needs postgresql.majorVersion, the PostgreSQL major of the bundled cluster: pgBackRest reads that major's data directory (docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19)" -}}
+{{- end -}}
+{{- printf "/var/lib/postgresql/%d/docker" (int $major) -}}
+{{- end -}}
+
 {{/* The pgBackRest repository, as deploy/postgresql/pgbackrest.conf has it, on the configured bucket. */}}
 {{- define "hephaestus.backup.repository" -}}
 {{- $s3 := .Values.postgresql.backup.s3 -}}

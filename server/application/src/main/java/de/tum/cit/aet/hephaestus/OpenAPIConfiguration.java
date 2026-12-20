@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.OpenWireCode;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.workspace.validation.WorkspaceSlugValidator;
+import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Contact;
@@ -311,7 +311,7 @@ public class OpenAPIConfiguration {
         var properties = problem.getProperties();
         if (properties != null) {
             properties.remove("properties");
-            // RFC 9457 makes it a URI reference, and Spring fills a missing instance with the request path.
+            // RFC 9457 makes it a URI reference. A problem has one only when the error sets it.
             Schema<?> instance = properties.get("instance");
             if (instance != null) instance.setFormat("uri-reference");
         }

@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitLabTokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService.CredentialFence;
+import de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabTokenMetadata;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.CredentialFence;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenRotationClient;

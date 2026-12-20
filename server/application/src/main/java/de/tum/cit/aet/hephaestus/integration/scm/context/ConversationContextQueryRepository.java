@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationUserCounts;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -12,6 +10,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedRev
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationUserCounts;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -28,6 +28,10 @@ import org.springframework.stereotype.Repository;
  * workspace hides from contributions, by the developer's exact provider actors ({@code :userIds}), and not
  * tombstoned. The monitor matches by path alone, so the provider predicate keeps a same-path project on another
  * instance out.
+ *
+ * <p>Work that someone else authored comes only from {@code :confirmed} repositories, which
+ * {@link de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess} confirms that the developer may read. The
+ * developer's own work needs no confirmation: the stored copy cannot prove that their access ended.
  */
 @Repository
 public interface ConversationContextQueryRepository extends JpaRepository<User, Long> {
@@ -49,7 +53,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
      * Each bucket counts the complete verified actor set without adding per-identity totals.
      */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.integration.core.spi.ConversationUserCounts(
+        SELECT new de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationUserCounts(
             COALESCE((SELECT COUNT(DISTINCT p1)
                 FROM PullRequest p1
                 JOIN RepositoryToMonitor rtm1 ON rtm1.nameWithOwner = p1.repository.nameWithOwner
@@ -70,8 +74,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND p2.repository.provider.id = :providerId
         """ + NOT_HIDDEN + "p2.repository)" + """
                   AND p2.isMerged = true
-                  AND p2.mergedAt > :weekAgo
-                  AND p2.mergedAt <= :now), 0L),
+                  AND p2.mergedAt > :#{#weeks.weekAgo()}
+                  AND p2.mergedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT p3)
                 FROM PullRequest p3
                 JOIN RepositoryToMonitor rtm3 ON rtm3.nameWithOwner = p3.repository.nameWithOwner
@@ -83,8 +87,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + NOT_HIDDEN
             + "p3.repository)" + """
                   AND p3.isMerged = true
-                  AND p3.mergedAt > :twoWeeksAgo
-                  AND p3.mergedAt <= :weekAgo), 0L),
+                  AND p3.mergedAt > :#{#weeks.twoWeeksAgo()}
+                  AND p3.mergedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT i)
                 FROM Issue i
                 JOIN RepositoryToMonitor rtmi ON rtmi.nameWithOwner = i.repository.nameWithOwner
@@ -104,10 +108,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND r1.pullRequest.deletedAt IS NULL
                   AND rtmr1.workspace.id = :workspaceId
                   AND r1.pullRequest.repository.provider.id = :providerId
+                  AND r1.pullRequest.repository.id IN :confirmed
         """ + NOT_HIDDEN + "r1.pullRequest.repository)"
             + """
-                  AND r1.submittedAt > :weekAgo
-                  AND r1.submittedAt <= :now), 0L),
+                  AND r1.submittedAt > :#{#weeks.weekAgo()}
+                  AND r1.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT r2)
                 FROM PullRequestReview r2
                 JOIN RepositoryToMonitor rtmr2 ON rtmr2.nameWithOwner = r2.pullRequest.repository.nameWithOwner
@@ -116,9 +121,10 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND r2.pullRequest.deletedAt IS NULL
                   AND rtmr2.workspace.id = :workspaceId
                   AND r2.pullRequest.repository.provider.id = :providerId
+                  AND r2.pullRequest.repository.id IN :confirmed
         """ + NOT_HIDDEN + "r2.pullRequest.repository)" + """
-                  AND r2.submittedAt > :twoWeeksAgo
-                  AND r2.submittedAt <= :weekAgo), 0L),
+                  AND r2.submittedAt > :#{#weeks.twoWeeksAgo()}
+                  AND r2.submittedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT r3)
                 FROM PullRequestReview r3
                 JOIN RepositoryToMonitor rtmr3 ON rtmr3.nameWithOwner = r3.pullRequest.repository.nameWithOwner
@@ -128,8 +134,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmr3.workspace.id = :workspaceId
                   AND r3.pullRequest.repository.provider.id = :providerId
         """ + NOT_HIDDEN + "r3.pullRequest.repository)" + """
-                  AND r3.submittedAt > :weekAgo
-                  AND r3.submittedAt <= :now), 0L),
+                  AND r3.submittedAt > :#{#weeks.weekAgo()}
+                  AND r3.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT work)
                 FROM PullRequest work
                 JOIN RepositoryToMonitor rtmpr ON rtmpr.nameWithOwner = work.repository.nameWithOwner
@@ -140,6 +146,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND work.isDraft = false
                   AND rtmpr.workspace.id = :workspaceId
                   AND work.repository.provider.id = :providerId
+                  AND work.repository.id IN :confirmed
         """
             + NOT_HIDDEN + "work.repository)" + """
                   AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State.OPEN
@@ -166,9 +173,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
             @Param("userIds") Collection<Long> userIds,
-            @Param("twoWeeksAgo") Instant twoWeeksAgo,
-            @Param("weekAgo") Instant weekAgo,
-            @Param("now") Instant now);
+            @Param("confirmed") Collection<Long> confirmed,
+            @Param("weeks") Weeks weeks);
+
+    /** The bounds of the last week and the one before it. */
+    record Weeks(Instant twoWeeksAgo, Instant weekAgo, Instant now) {}
 
     /**
      * Open issues assigned to the user, most recent first, with their repository, milestone and labels.
@@ -192,6 +201,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND i.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
           AND i.repository.provider.id = :providerId
+          AND (i.repository.id IN :confirmed OR i.author.id IN :userIds)
         """ + NOT_HIDDEN + "i.repository)" + """
           AND i.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State.OPEN
         ORDER BY i.createdAt DESC, i.id DESC
@@ -199,14 +209,15 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<Issue> findAssignedOpenIssues(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
-            @Param("userIds") Collection<Long> userIds);
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed);
 
     /**
      * Open, ready PRs that ask the user directly for a review they still owe ({@link RequestedReviewer#AWAITING_REVIEW}),
      * including those Activity shows as covered by other reviewers; a request to one of the user's teams is not one.
      */
     @Query("""
-        SELECT DISTINCT new de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery$RequestedReview(
+        SELECT DISTINCT new de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery$RequestedReview(
             work.id,work.number,work.title,work.htmlUrl,author.login,repository.nameWithOwner,work.createdAt)
         FROM PullRequest work
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = work.repository.nameWithOwner
@@ -219,6 +230,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND work.isDraft = false
           AND rtm.workspace.id = :workspaceId
           AND work.repository.provider.id = :providerId
+          AND work.repository.id IN :confirmed
         """ + NOT_HIDDEN + "work.repository)" + """
           AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State.OPEN
           AND
@@ -228,7 +240,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<ConversationWorkQuery.RequestedReview> findPendingReviewRequestPrs(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
-            @Param("userIds") Collection<Long> userIds);
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed);
 
     /**
      * The developer's own authored pull requests, most recently active first — the work itself, so Hephaestus has a
@@ -323,7 +336,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
      * The issues the provider records {@code pullRequestId} as closing — GitHub's closing references, GitLab's
      * closes-issues — under the same scope as {@link #findAuthoredPullRequestOnInstance}. Only issues of the pull
      * request's own repository that are not tombstoned, lowest number first; a caller passes its cap plus one to
-     * learn whether more exist.
+     * learn whether more exist. An issue of someone else needs a confirmed repository.
      */
     @Query("""
         SELECT DISTINCT i
@@ -337,6 +350,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
           AND r.provider.id = :providerId
+          AND (r.id IN :confirmed OR i.author.id IN :userIds)
         """ + NOT_HIDDEN + "r)" + """
           AND TYPE(i) = Issue
           AND i.repository = p.repository
@@ -347,6 +361,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             @Param("workspaceId") Long workspaceId,
             @Param("userIds") Collection<Long> userIds,
             @Param("providerId") Long providerId,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("pullRequestId") Long pullRequestId,
             Pageable page);
 
@@ -441,12 +456,13 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND i.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
           AND r.provider.id = :providerId
-          AND (i.author.id IN :userIds OR assignee.id IN :userIds)
+          AND (i.author.id IN :userIds OR (assignee.id IN :userIds AND r.id IN :confirmed))
         """ + NOT_HIDDEN + "r)")
     List<Issue> findOwnIssueOnInstance(
             @Param("workspaceId") Long workspaceId,
             @Param("userIds") Collection<Long> userIds,
             @Param("providerId") Long providerId,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("issueId") Long issueId);
 
     /**
@@ -464,12 +480,15 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
           AND p.repository.provider.id = :providerId
+          AND (p.repository.id IN :confirmed OR p.author.id IN :userIds)
         """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY p.createdAt DESC, p.id DESC
         """)
     List<PullRequest> findPullRequestsClosingIssue(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -481,6 +500,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND r.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
           AND repo.provider.id = :providerId
+          AND (repo.id IN :confirmed OR r.author.id IN :userIds)
         """ + NOT_HIDDEN + "repo)" + """
         ORDER BY r.number ASC, r.id ASC
         """;
@@ -506,6 +526,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<Issue> findParentInScope(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -521,6 +543,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<Issue> findSubIssuesInScope(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -539,6 +563,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<Issue> findBlockersInScope(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -557,6 +583,8 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<Issue> findBlockedInScope(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -622,6 +650,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND r.submittedAt >= :since
           AND rtm.workspace.id = :workspaceId
           AND pr.repository.provider.id = :providerId
+          AND pr.repository.id IN :confirmed
         """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY r.submittedAt DESC, r.id DESC
         """)
@@ -629,6 +658,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
             @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("since") Instant since,
             Pageable page);
 
@@ -645,6 +675,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND c.createdAt >= :since
           AND rtm.workspace.id = :workspaceId
           AND i.repository.provider.id = :providerId
+          AND (i.repository.id IN :confirmed OR i.author.id IN :userIds)
         """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
         """)
@@ -652,6 +683,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
             @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("since") Instant since,
             Pageable page);
 
@@ -668,6 +700,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND c.createdAt >= :since
           AND rtm.workspace.id = :workspaceId
           AND pr.repository.provider.id = :providerId
+          AND (pr.repository.id IN :confirmed OR pr.author.id IN :userIds)
         """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
         """)
@@ -675,6 +708,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
             @Param("userIds") Collection<Long> userIds,
+            @Param("confirmed") Collection<Long> confirmed,
             @Param("since") Instant since,
             Pageable page);
 

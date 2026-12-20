@@ -1,15 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.slack.events;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
-import de.tum.cit.aet.hephaestus.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.TransientFailures;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -22,7 +12,17 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackInteractiveRep
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRejectedException;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationReadinessQuery;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

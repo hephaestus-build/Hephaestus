@@ -140,10 +140,7 @@ export const Empty = meta.story({
 	},
 });
 
-/**
- * Scrolling up brings the end button, and it takes the reader back to the end. Anyone who scrolls
- * with the wheel, the touch screen or the keyboard lets go of the row that the view held.
- */
+/** Scrolling up brings the end button, and it takes the reader back to the end. */
 export const ScrollToEnd = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -157,7 +154,6 @@ export const ScrollToEnd = meta.story({
 			await expect(button).not.toHaveAttribute("data-visible");
 		});
 		await expect(button).toHaveAttribute("inert");
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await waitFor(async () => {
 			await expect(button).toHaveAttribute("data-visible");
@@ -252,13 +248,13 @@ export const ScrollingUpFromAShortAnswer = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		const answer = await canvas.findByText("A short answer");
 		await viewHeldStill(viewport);
-		const room = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]");
+		const room = viewport.querySelector<HTMLElement>("[data-slot=message-log-room]");
 		await expect(room?.offsetHeight ?? 0).toBeGreaterThan(40);
 		const bottomOf = (element: HTMLElement) =>
 			element.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top;
 		await expect(bottomOf(answer)).toBeLessThan(viewport.clientHeight);
-		// A little up: the answer is still whole in view.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+		// A little up: the answer is still whole in view. The scroll comes with no wheel, touch or key, as
+		// a focus move or find in page does, and it still lets go of the question.
 		viewport.scrollTop -= 20;
 		await viewHeldStill(viewport);
 		await expect(bottomOf(answer)).toBeLessThan(viewport.clientHeight);
@@ -275,11 +271,70 @@ export const ScrollingUpFromAShortAnswer = meta.story({
 		await expect(bottomOf(answer)).toBeLessThan(viewport.clientHeight);
 		await expect(button).not.toHaveAttribute("data-visible");
 		// Far up: the answer is out of view.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -600, bubbles: true }));
 		viewport.scrollTop -= 600;
 		await waitFor(async () => {
 			await expect(button).toHaveAttribute("data-visible");
 		});
+	},
+});
+
+function LateLayoutAbove() {
+	const [sent, setSent] = useState(false);
+	const [grown, setGrown] = useState<"none" | "far" | "peek">("none");
+	const heightOf = (id: string) =>
+		(id === "m-2" && grown !== "none") || (id === "m-29" && grown === "peek") ? "h-48" : undefined;
+	const rows: Row[] = [
+		...rowsOf(30).map((row) => ({ ...row, height: heightOf(row.id) })),
+		...(sent
+			? [
+					{ id: "question", text: "A question", anchor: true },
+					{ id: "answer", text: "An answer", height: "h-8" },
+				]
+			: []),
+	];
+	return (
+		<div className="flex h-full flex-col">
+			<div className="flex gap-2">
+				<Button variant="outline" onClick={() => setSent(true)}>
+					Send
+				</Button>
+				<Button variant="outline" onClick={() => setGrown("far")}>
+					Grow a row far above
+				</Button>
+				<Button variant="outline" onClick={() => setGrown("peek")}>
+					Grow the row above
+				</Button>
+			</div>
+			<div className="min-h-0 flex-1">
+				<Scroller rows={rows} />
+			</div>
+		</div>
+	);
+}
+
+/**
+ * A row above the held question changes height, as an image that loads late does. The browser's scroll
+ * anchoring keeps the view still with a scroll of its own, and the question stays held: when the row
+ * right above it grows next, the view puts the question back near the top.
+ */
+export const LateLayoutAboveKeepsTheQuestion = meta.story({
+	render: () => <LateLayoutAbove />,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(viewport);
+		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		const question = await canvas.findByText("A question");
+		await viewHeldStill(viewport);
+		const held = offsetOf(question, viewport);
+		await expect(held).toBeCloseTo(PEEK, -1);
+		const scrolled = viewport.scrollTop;
+		await userEvent.click(canvas.getByRole("button", { name: "Grow a row far above" }));
+		await viewHeldStill(viewport);
+		await expect(viewport.scrollTop).toBeGreaterThan(scrolled);
+		await expect(Math.abs(offsetOf(question, viewport) - held)).toBeLessThanOrEqual(1);
+		await userEvent.click(canvas.getByRole("button", { name: "Grow the row above" }));
+		await viewHeldStill(viewport);
+		await expect(Math.abs(offsetOf(question, viewport) - held)).toBeLessThanOrEqual(1);
 	},
 });
 
@@ -299,7 +354,6 @@ export const ScrollToEndUnderReducedMotion = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		await viewHeldStill(viewport);
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		const button = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
 		await waitFor(async () => {
@@ -334,7 +388,6 @@ export const OlderRowsKeepPlace = meta.story({
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const row = canvas.getByText("Message m 24");
 		await viewHeldStill(viewport);
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
 		viewport.scrollTop -= 100;
 		await nextFrame();
 		await viewHeldStill(viewport);
@@ -378,6 +431,87 @@ export const ScrollsToAMessage = meta.story({
 		const row = canvas.getByText("Message m 10");
 		await waitFor(async () => {
 			await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
+		});
+	},
+});
+
+function RowsArriveLater() {
+	const [loaded, setLoaded] = useState(false);
+	return (
+		<div className="flex h-full flex-col">
+			<MessageScrollerProvider anchorPeek={PEEK}>
+				<div className="flex gap-2">
+					<JumpToRow />
+					<Button variant="outline" onClick={() => setLoaded(true)}>
+						Load
+					</Button>
+				</div>
+				<div className="min-h-0 flex-1">
+					<MessageScroller>
+						<MessageScrollerViewport aria-label="Messages">
+							<Rows rows={loaded ? rowsOf(30) : []} />
+						</MessageScrollerViewport>
+					</MessageScroller>
+				</div>
+			</MessageScrollerProvider>
+		</div>
+	);
+}
+
+/** Asked before its row is there, as a link opens before the first page, the jump waits for the row. */
+export const ScrollsToAMessageThatArrivesLater = meta.story({
+	render: () => <RowsArriveLater />,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await userEvent.click(canvas.getByRole("button", { name: "Go to 10" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Load" }));
+		const row = await canvas.findByText("Message m 10");
+		await viewHeldStill(viewport);
+		await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
+	},
+});
+
+function ListMountsAgain() {
+	const [list, setList] = useState<"short" | "hidden" | "long">("short");
+	return (
+		<div className="flex h-full flex-col">
+			<MessageScrollerProvider anchorPeek={PEEK}>
+				<div className="flex gap-2">
+					<JumpToRow />
+					<Button variant="outline" onClick={() => setList("hidden")}>
+						Hide
+					</Button>
+					<Button variant="outline" onClick={() => setList("long")}>
+						Show
+					</Button>
+				</div>
+				<div className="min-h-0 flex-1">
+					<MessageScroller>
+						<MessageScrollerViewport aria-label="Messages">
+							{list !== "hidden" && <Rows rows={rowsOf(list === "short" ? 8 : 30)} />}
+						</MessageScrollerViewport>
+					</MessageScroller>
+				</div>
+			</MessageScrollerProvider>
+		</div>
+	);
+}
+
+/**
+ * A list that mounts again under the same scroller opens at the last anchor like a new one. A jump
+ * that still waited for its row in the old list does not move the new one.
+ */
+export const OpensAgainWhenTheListMountsAgain = meta.story({
+	render: () => <ListMountsAgain />,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(viewport);
+		await userEvent.click(canvas.getByRole("button", { name: "Go to 10" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
+		const anchor = await canvas.findByText("Message m 24");
+		await waitFor(async () => {
+			await expect(Math.round(offsetOf(anchor, viewport))).toBe(PEEK);
 		});
 	},
 });

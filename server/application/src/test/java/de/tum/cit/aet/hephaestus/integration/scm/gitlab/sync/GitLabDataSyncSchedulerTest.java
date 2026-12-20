@@ -23,33 +23,12 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncContextProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJob;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobConflictException;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobHandle;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRequest;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobTrigger;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -65,6 +44,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelec
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.subissue.GitLabSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
@@ -73,9 +53,32 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabReposito
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncType;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.SyncContextProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -140,6 +143,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     private @Nullable GitLabLabelSyncService labelSyncService;
     private @Nullable GitLabIssueSyncService issueSyncService;
     private @Nullable GitLabMergeRequestSyncService mergeRequestSyncService;
+    private @Nullable GitLabCollaboratorSyncService collaboratorSyncService;
     private @Nullable GitLabGroupMemberSyncService groupMemberSyncService;
     private @Nullable GitLabIssueTypeSyncService issueTypeSyncService;
     private @Nullable GitLabCommitMergeRequestLinker mergeRequestLinker;
@@ -948,6 +952,120 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verifyWarning(SyncPhase.ISSUES, "Issue type sync did not complete.");
     }
 
+    /**
+     * The readers follow the collaborators: a collaborator that the mirror drops moves every monitor's proof on, so a
+     * listing that began before would be discarded.
+     */
+    @Test
+    void shouldRecordTheReadersOfAPrivateProjectAfterItsCollaborators() throws InterruptedException {
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        collaboratorSyncService = collaborators;
+        Repository project = prepareProject();
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        var listing = new ReaderListing.Listed(Set.of(21L, 22L));
+        var metadata = new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 1L, Instant.EPOCH, null);
+        var readers = new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 2L, Instant.EPOCH, null);
+        when(syncTargetProvider.beginReadersProof(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L))
+                .thenReturn(metadata, readers);
+        when(projectSyncService.persistProject(any(), any(), eq(metadata))).thenReturn(Optional.of(project));
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
+                .thenReturn(listing);
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        InOrder order = inOrder(collaborators, syncTargetProvider);
+        order.verify(collaborators).syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any());
+        order.verify(syncTargetProvider).beginReadersProof(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L);
+        order.verify(collaborators).listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID);
+        order.verify(syncTargetProvider).recordRepositoryReaders(readers, listing);
+        verify(syncTargetProvider, times(1)).recordRepositoryReaders(any(), any());
+    }
+
+    /** Without a proof, the monitor shows why it waits. A proof that stands ages out instead. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishTheProjectAndKeepAStandingProofWhenTheListingOfReadersStops(boolean proofStands)
+            throws InterruptedException {
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        collaboratorSyncService = collaborators;
+        Repository project = prepareProject();
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        var stopped = new ReaderListing.Stopped(ProofReason.RATE_LIMITED);
+        when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
+                .thenReturn(stopped);
+        when(syncTargetProvider.readersListingDue(eq(WORKSPACE_ID), eq(77L), any(), any()))
+                .thenReturn(!proofStands);
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider, times(proofStands ? 0 : 1)).recordRepositoryReaders(any(), eq(stopped));
+        verify(repositoryRepository).updateLastSyncAt(eq(99L), any());
+    }
+
+    /** GitLab answered, so the proof that stands has ended: neither answer waits for it to age out. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRecordTheNextAnswerAtOnceAfterAListingThatStopped(boolean refused) throws InterruptedException {
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        collaboratorSyncService = collaborators;
+        Repository project = prepareProject();
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        var stopped = new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
+        ReaderListing answer = refused ? new ReaderListing.NotListable() : new ReaderListing.Listed(Set.of(22L));
+        when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
+                .thenReturn(stopped, answer);
+        when(syncTargetProvider.readersListingDue(eq(WORKSPACE_ID), eq(77L), any(), any()))
+                .thenReturn(false);
+        var scope = scopeSync();
+
+        scope.syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+        verify(syncTargetProvider, never()).recordRepositoryReaders(any(), any());
+        scope.syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider, times(1)).recordRepositoryReaders(any(), any());
+        verify(syncTargetProvider).recordRepositoryReaders(any(), eq(answer));
+    }
+
+    @Test
+    void shouldFinishTheProjectWhenTheListingOfReadersFails() throws InterruptedException {
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        collaboratorSyncService = collaborators;
+        Repository project = prepareProject();
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
+                .thenThrow(new IllegalStateException("synthetic listing failure"));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider, never()).recordRepositoryReaders(any(), any());
+        verify(repositoryRepository).updateLastSyncAt(eq(99L), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Repository.Visibility.class, names = "PRIVATE", mode = EnumSource.Mode.EXCLUDE)
+    void shouldListNoReadersOfAProjectThatMorePeopleReadThanAListingNames(Repository.Visibility visibility)
+            throws InterruptedException {
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        collaboratorSyncService = collaborators;
+        Repository project = prepareProject();
+        project.setVisibility(visibility);
+        when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider).recordRepositoryReaders(any(), eq(new ReaderListing.NotListable()));
+        verify(collaborators, never()).listReaders(anyLong(), any(), anyLong());
+    }
+
     private Repository prepareProject() {
         Repository project = new Repository();
         project.setId(99L);
@@ -998,7 +1116,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 null,
                 issueSyncService,
                 mergeRequestSyncService,
-                null,
+                collaboratorSyncService,
                 null,
                 null,
                 mergeRequestLinker,

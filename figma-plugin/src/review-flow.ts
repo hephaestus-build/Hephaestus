@@ -1,6 +1,7 @@
 import type { HostReview, HostSubmitRequest, HostTeam, HostTeamItem } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, HostSession, Problem } from "./host-session.ts";
+import type { FeedbackLink } from "./messages.ts";
 
 export const NEW_WORK = "new";
 const BOARD_KIND = "team.board";
@@ -8,6 +9,7 @@ const FAST_POLL_MS = 5000;
 const SLOW_POLL_MS = 30_000;
 const FAST_POLL_WINDOW_MS = 2 * 60_000;
 const POLL_WINDOW_MS = 30 * 60_000;
+const READING_ITEMS = "Reading the work of this team…";
 const UNREACHABLE: Problem = { status: 0 };
 
 type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
@@ -53,11 +55,24 @@ export interface ReviewView {
 export interface PreviewToSend {
 	document: SelectionDocument;
 	tooLarge: boolean;
+	/** The one section, frame or table that the preview was captured from, if the selection was exactly that. */
+	root?: string;
+}
+
+/** A review that exists now, for the node that the preview came from. */
+export type ReviewedNode = FeedbackLink & { node: string };
+
+/** The submission that a review belongs to: its item, and the node it came from. */
+interface Origin {
+	itemId: number;
+	root?: string;
 }
 
 interface Options {
 	session: ReviewSession;
 	render: (view: ReviewView) => void;
+	/** Tells that Hephaestus started a review of work from a node, so the file can offer the way back to its feedback. */
+	reviewed: (report: ReviewedNode) => void;
 	/** Reads the member's teams again, as the panel does after it connects. */
 	reloadTeams: () => void;
 	now: () => number;
@@ -232,7 +247,15 @@ function itemLabel(item: HostTeamItem) {
 	return `New version of ${titleOf(item)} (version ${item.newestSequence}, ${sent})`;
 }
 
-export function createReviewFlow({ session, render, reloadTeams, now, wait, newKey }: Options) {
+export function createReviewFlow({
+	session,
+	render,
+	reviewed,
+	reloadTeams,
+	now,
+	wait,
+	newKey,
+}: Options) {
 	let teams: readonly HostTeam[] | undefined;
 	let team: HostTeam | undefined;
 	let items: HostTeamItem[] = [];
@@ -249,7 +272,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 	/** The sentence about a team that Hephaestus no longer lists. It stays when the new team list arrives. */
 	let gone = "";
 	let retry:
-		| { kind: "review"; versionId: string; sequence: number }
+		| { kind: "review"; versionId: string; sequence: number; origin: Origin }
 		| { kind: "items" }
 		| undefined;
 	let open: { reviewId: string; review?: HostReview } | undefined;
@@ -268,13 +291,16 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 	// A closed review does not reopen, so the panel stops reading it.
 	const canCheckAgain = () => open !== undefined && open.review?.closed !== true;
 
+	/** The feedback that the file's relaunch button asked for. It waits for the member's teams. */
+	let wanted: FeedbackLink | undefined;
+
 	function view(): ReviewView {
 		const ready = team !== undefined && preview !== undefined && !preview.tooLarge;
 		const targetKnown = target === NEW_WORK || chosenItem() !== undefined;
 		const shown = open?.review;
 		let destination = "Choose a team to send this preview to.";
 		if (team !== undefined) {
-			destination = `Sends this preview to ${team.teamName}. Only current members of the team can see it.`;
+			destination = `Get feedback sends this preview to ${team.teamName}. Only current members of the team can see it.`;
 			if (!targetKnown) {
 				destination += " Choose where the work goes first.";
 			}
@@ -382,16 +408,20 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		if (!quiet) {
 			reading = true;
 			retry = undefined;
-			message = "Reading the work of this team…";
+			message = READING_ITEMS;
 			emit();
 		}
 		const answer = await ask(signal, async () => session.getTeam(chosen));
 		if (answer === undefined) {
 			return false;
 		}
+		// A relaunch reads the team in parallel and opens a review: its message is not this read's to clear.
+		const own = message === READING_ITEMS;
 		if (!quiet) {
 			reading = false;
-			message = "";
+			if (own) {
+				message = "";
+			}
 		}
 		if (answer.ok) {
 			items = answer.value.items.filter(({ kind }) => kind === BOARD_KIND);
@@ -401,7 +431,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			}
 		} else if (answer.problem.slug === "unknown-team") {
 			teamGone(chosen.teamName);
-		} else if (!quiet) {
+		} else if (!quiet && own) {
 			retry = { kind: "items" };
 			message = "We could not read the work of this team. Select Try again, or send new work.";
 		}
@@ -414,6 +444,38 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		team = next;
 		emit();
 		void loadItems();
+	}
+
+	/**
+	 * The same steps as the member's own: choose the team, choose the item, then "Show latest feedback". It stops
+	 * quietly where they would stop: no such team or item, or an item without a review that the member may read.
+	 */
+	async function openWanted() {
+		const link = wanted;
+		if (link === undefined || teams === undefined) {
+			return;
+		}
+		wanted = undefined;
+		const next = teams.find(
+			(entry) => entry.workspaceSlug === link.workspaceSlug && entry.teamId === link.teamId,
+		);
+		if (next === undefined || busy) {
+			return;
+		}
+		const same = team !== undefined && teamValue(team) === teamValue(next);
+		if (!same) {
+			endScope();
+			team = next;
+			emit();
+		}
+		if (!(await loadItems(same))) {
+			return;
+		}
+		const item = items.find(({ itemId }) => itemId === link.itemId);
+		if (item?.latestReview !== undefined) {
+			target = String(item.itemId);
+			await openReview(next, item.latestReview.reviewId);
+		}
 	}
 
 	/**
@@ -495,7 +557,12 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		})();
 	}
 
-	async function startReview(chosen: HostTeam, versionId: string, sequence: number) {
+	async function startReview(
+		chosen: HostTeam,
+		versionId: string,
+		sequence: number,
+		origin: Origin,
+	) {
 		const { signal } = scope;
 		message = "Asking Hephaestus for the review…";
 		retry = undefined;
@@ -506,6 +573,14 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		}
 		busy = false;
 		if (answer.ok) {
+			if (origin.root !== undefined) {
+				reviewed({
+					node: origin.root,
+					workspaceSlug: chosen.workspaceSlug,
+					teamId: chosen.teamId,
+					itemId: origin.itemId,
+				});
+			}
 			await openReview(chosen, answer.value.reviewId);
 			return;
 		}
@@ -514,7 +589,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			teamGone(chosen.teamName, stored);
 			return;
 		}
-		retry = { kind: "review", versionId, sequence };
+		retry = { kind: "review", versionId, sequence, origin };
 		message = `${stored}${reviewRefusalText(answer.problem)} Select Try again to ask for the review.`;
 		emit();
 	}
@@ -602,7 +677,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			];
 		}
 		target = String(itemId);
-		await startReview(chosen, versionId, sequence);
+		await startReview(chosen, versionId, sequence, { itemId, root: sending.root });
 		if (!signal.aborted && gone === "") {
 			// The newest version of each item has moved on.
 			void loadItems(true);
@@ -641,6 +716,13 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 				message = text;
 				emit();
 			}
+			void openWanted();
+		},
+
+		/** The relaunch button of a node: opens its latest feedback, once the member is connected. */
+		showFeedback(link: FeedbackLink) {
+			wanted = link;
+			void openWanted();
 		},
 
 		chooseTeam(value: string) {
@@ -694,7 +776,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 				return;
 			}
 			busy = true;
-			await startReview(chosen, retry.versionId, retry.sequence);
+			await startReview(chosen, retry.versionId, retry.sequence, retry.origin);
 		},
 
 		async showLatest() {

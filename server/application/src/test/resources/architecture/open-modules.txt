@@ -1,0 +1,9 @@
+# debt: shrink-only
+# Every module that is open. Nobody can add a name. Close a module and remove its line.
+
+# The ArchUnit rules hold the boundary of these modules (ADR 0095).
+integration.core
+integration.scm
+integration.scm.github
+integration.scm.gitlab
+integration.slack

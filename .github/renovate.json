@@ -6,8 +6,8 @@
 		"**Human review required:** Passing CI checks does not approve this dependency update. A maintainer with write access must approve it before it can enter the merge queue; Renovate is not auto-approved. See the [review policy](https://docs.hephaestus.build/contributor/ci-cd#merge-policy)."
 	],
 	"assigneesFromCodeOwners": true,
-	"timezone": "Europe/Berlin",
-	"schedule": ["before 7am on monday"],
+	"timezone": "UTC",
+	"schedule": ["* * * * 1"],
 	"minimumReleaseAge": "3 days",
 	"semanticCommitScope": "deps",
 	"enabledManagers": [
@@ -26,7 +26,7 @@
 	},
 	"lockFileMaintenance": {
 		"enabled": true,
-		"schedule": ["before 7am on monday"],
+		"schedule": ["* * * * 1"],
 		"postUpdateOptions": ["pnpmDedupe"],
 		"prBodyNotes": [
 			"If this pull request changes a package in the Fumadocs row of [Exceptions to the bar](https://docs.hephaestus.build/contributor/dependencies#exceptions-to-the-bar), examine that row before you approve."
@@ -34,6 +34,7 @@
 	},
 	"rangeStrategy": "replace",
 	"constraints": { "java": "25" },
+	"registryAliases": { "mirror.gcr.io": "docker.io" },
 	"packageRules": [
 		{
 			"description": "CI tool checksums require independent supply-chain review",
@@ -55,6 +56,17 @@
 			"matchFileNames": [".github/**"],
 			"matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
 			"groupName": "CI and build tooling"
+		},
+		{
+			"description": "The publishers of these tools attach no archive to a GitHub release, so Renovate moves the version and a maintainer moves each SHA-256. Ungrouped, so the failing download holds no other CI update",
+			"matchFileNames": [
+				".github/ci-tools/helm.json",
+				".github/ci-tools/openapi-generator-cli.json"
+			],
+			"groupName": null,
+			"prBodyNotes": [
+				"Renovate changes only the version. Replace each SHA-256 with a value that you verify independently: the download fails until you do. For Helm, also change the version and checksums in docs/admin/pull-based-deployment.mdx and scripts/ci-contract-support.ts."
+			]
 		},
 		{
 			"description": "What the chart and the release image set ship moves in one pull request, after the images it replaces are stable",
@@ -146,8 +158,9 @@
 			"groupName": "Practice runtime"
 		},
 		{
-			"description": "Each practice-runtime update needs its code ported and the practice evaluation set run before and after, so a maintainer starts it from the dashboard",
+			"description": "Each practice-runtime update needs its code ported and the practice evaluation set run before and after, so a maintainer starts it from the dashboard. Only its packages: the file's pnpm pin and the lock refresh must not wait for that approval",
 			"matchFileNames": ["docker/agents/practice-scripts/package.json"],
+			"matchDepTypes": ["dependencies", "devDependencies"],
 			"dependencyDashboardApproval": true
 		},
 		{
@@ -329,32 +342,78 @@
 			"groupName": "OpenSSF Scorecard"
 		},
 		{
-			"description": "Lock file maintenance spans every package file, so the practice-runtime approval would hold it. It refreshes locked versions within the declared ranges, so it runs on the weekly schedule. Last, so no earlier approval rule overrides it",
-			"matchUpdateTypes": ["lockFileMaintenance"],
-			"dependencyDashboardApproval": false
+			"description": "A new advisory snapshot is its own pull request, with no release-age wait, and carries the fix or exception for each finding it adds (ADR 0190)",
+			"matchFileNames": ["security/advisory-database.json"],
+			"groupName": "advisory snapshot",
+			"minimumReleaseAge": "0 days",
+			"prBodyNotes": [
+				"This snapshot judges the whole tree and every image again. Add a fix or an exception for each finding that it reports to this pull request: [Advisory snapshot](https://docs.hephaestus.build/contributor/vulnerability-remediation#advisory-snapshot)."
+			]
+		},
+		{
+			"description": "The version of each database is its schema, which moves with the tool version in .github/ci-tools",
+			"matchFileNames": ["security/advisory-database.json"],
+			"matchUpdateTypes": ["major", "minor", "patch"],
+			"enabled": false
 		}
 	],
+	"customDatasources": {
+		"grype-database": {
+			"description": ["Anchore lists only the newest database. Version 6 is the schema"],
+			"defaultRegistryUrlTemplate": "https://grype.anchore.io/databases/v6/latest.json",
+			"transformTemplates": [
+				"{\"releases\": [{\"version\": \"6\", \"digest\": \"https://grype.anchore.io/databases/v6/\" & path & \"?checksum=\" & checksum}]}"
+			]
+		}
+	},
 	"customManagers": [
 		{
 			"description": "Track Dockerfile ARG version pins",
 			"customType": "regex",
 			"managerFilePatterns": ["/(^|/)Dockerfile$/"],
 			"matchStrings": [
-				"# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\nARG [A-Z_]+_VERSION=(?<currentValue>\\S+)"
+				"# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?\\s*\\nARG [A-Z_]+_VERSION=(?<currentValue>\\S+)"
 			],
 			"versioningTemplate": "{{#if versioning}}{{versioning}}{{else}}semver{{/if}}"
 		},
 		{
 			"description": "Track CI tool release tags and asset checksums together",
 			"customType": "regex",
-			"managerFilePatterns": ["/^\\.github/ci-tools/(cosign|grype|pack|syft|trivy)\\.json$/"],
+			"managerFilePatterns": [
+				"/^\\.github/ci-tools/(cosign|gateway-api|grype|jscpd|k3d|kind|kubeconform|oasdiff|pack|ripgrep|shellcheck|syft|trivy)\\.json$/"
+			],
 			"matchStrings": [
 				"\"githubRelease\":\\s*\"(?<depName>[\\w.-]+/[\\w.-]+)\"[\\s\\S]*",
-				"\"(?<depType>[\\w-]+)\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>v[^\"]+)\",\\s*\"sha256\":\\s*\"(?<currentDigest>[a-f0-9]{64})\""
+				"\"(?<depType>[\\w-]+)\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>v?[0-9][^\"]+)\",\\s*\"sha256\":\\s*\"(?<currentDigest>[a-f0-9]{64})\""
 			],
 			"versioningTemplate": "semver",
 			"datasourceTemplate": "github-release-attachments",
 			"matchStringsStrategy": "recursive"
+		},
+		{
+			"description": "Track the Helm release",
+			"customType": "regex",
+			"managerFilePatterns": ["/^\\.github/ci-tools/helm\\.json$/"],
+			"matchStrings": [
+				"\"version\": \"(?<currentValue>[0-9.]+)\"",
+				"\"helm-v(?<currentValue>[0-9.]+)-"
+			],
+			"depNameTemplate": "helm/helm",
+			"datasourceTemplate": "github-releases",
+			"extractVersionTemplate": "^v(?<version>.*)$",
+			"versioningTemplate": "semver"
+		},
+		{
+			"description": "Track the OpenAPI Generator release",
+			"customType": "regex",
+			"managerFilePatterns": ["/^\\.github/ci-tools/openapi-generator-cli\\.json$/"],
+			"matchStrings": [
+				"\"version\": \"(?<currentValue>[0-9.]+)\"",
+				"openapi-generator-cli/(?<currentValue>[0-9.]+)/",
+				"openapi-generator-cli-(?<currentValue>[0-9.]+)\\.jar"
+			],
+			"depNameTemplate": "org.openapitools:openapi-generator-cli",
+			"datasourceTemplate": "maven"
 		},
 		{
 			"description": "Track the Zizmor CLI version",
@@ -411,6 +470,26 @@
 			"description": "Track release image tags and digests",
 			"customType": "regex",
 			"managerFilePatterns": ["/^security/release-images\\.json$/"],
+			"matchStrings": [
+				"\"repository\": \"(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
+			],
+			"datasourceTemplate": "docker"
+		},
+		{
+			"description": "Track the Grype database of the advisory snapshot, whose digest is its URL with the checksum",
+			"customType": "regex",
+			"managerFilePatterns": ["/^security/advisory-database\\.json$/"],
+			"matchStrings": [
+				"\"grype\": \"(?<currentDigest>https://grype\\.anchore\\.io/databases/v6/[^\"]+)\""
+			],
+			"depNameTemplate": "grype-database",
+			"currentValueTemplate": "6",
+			"datasourceTemplate": "custom.grype-database"
+		},
+		{
+			"description": "Track the advisory snapshot that pull requests and merge groups scan against",
+			"customType": "regex",
+			"managerFilePatterns": ["/^security/advisory-database\\.json$/"],
 			"matchStrings": [
 				"\"repository\": \"(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
 			],
@@ -498,7 +577,7 @@
 			"depNameTemplate": "google/gvisor",
 			"datasourceTemplate": "github-releases",
 			"extractVersionTemplate": "^release-(?<version>.*)$",
-			"versioningTemplate": "loose"
+			"versioningTemplate": "regex:^(?<minor>\\d{8})\\.(?<patch>\\d+)$"
 		},
 		{
 			"description": "Track the Playwright browser image digest with its package version",
@@ -522,7 +601,7 @@
 	"ignorePaths": ["**/node_modules/**", "**/target/**", "**/dist/**", "**/build/**"],
 	"rebaseWhen": "conflicted",
 	"prConcurrentLimit": 2,
-	"branchConcurrentLimit": 2,
+	"branchConcurrentLimit": 4,
 	"prHourlyLimit": 2,
 	"osvVulnerabilityAlerts": true
 }

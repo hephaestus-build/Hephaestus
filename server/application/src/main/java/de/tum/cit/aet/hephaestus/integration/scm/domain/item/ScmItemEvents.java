@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.util.Set;
 
 public final class ScmItemEvents {
@@ -11,6 +11,9 @@ public final class ScmItemEvents {
     public static final ItemKind REPOSITORY = new ItemKind("scm.repository");
     public static final ItemKind FILE = new ItemKind("scm.file");
     public static final Set<ItemKind> ALL = Set.of(ISSUE, PULL_REQUEST, PULL_REQUEST_REVIEW, REPOSITORY, FILE);
+    /** The kinds that are a change, so a problem can have an introduced or worsened basis. */
+    public static final Set<ItemKind> CHANGES = Set.of(PULL_REQUEST, PULL_REQUEST_REVIEW);
+
     public static final ItemEventName PULL_REQUEST_OPENED = new ItemEventName("scm.pull_request.opened");
     public static final ItemEventName PULL_REQUEST_READY = new ItemEventName("scm.pull_request.ready");
     public static final ItemEventName PULL_REQUEST_SYNCHRONIZED = new ItemEventName("scm.pull_request.synchronized");

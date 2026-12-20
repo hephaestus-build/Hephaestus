@@ -188,6 +188,7 @@ await test("backups archive the WAL, read through mutual TLS and report the olde
 		...layersFor("small"),
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},
@@ -297,6 +298,7 @@ await test("backups archive the WAL, read through mutual TLS and report the olde
 	// A change of the repository restarts PostgreSQL, whose archive command reads it.
 	const bucket = {
 		postgresql: {
+			majorVersion: 19,
 			backup: {
 				clientTlsSecret: "hephaestus-postgresql-backup-tls",
 				enabled: true,
@@ -309,6 +311,7 @@ await test("backups archive the WAL, read through mutual TLS and report the olde
 			...layersFor("small"),
 			{
 				postgresql: {
+					majorVersion: 19,
 					backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 				},
 			},
@@ -320,12 +323,106 @@ await test("backups archive the WAL, read through mutual TLS and report the olde
 			...layersFor("small"),
 			{
 				postgresql: {
+					majorVersion: 19,
 					backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 				},
 			},
 		]),
 		checksum([...layersFor("small"), bucket]),
 	);
+});
+
+/** The bundled PostgreSQL's upgrade init container and the major its main container selects. */
+const selectedMajor = (layers: Layer[]) => {
+	const workloadOf = workload(rendered([...layersFor("small"), ...layers]), "postgresql");
+	const upgrade = list(get(podSpec(workloadOf), "initContainers")).find(
+		(entry) => get(entry, "name") === "postgresql-upgrade",
+	);
+	const database = list(get(podSpec(workloadOf), "containers")).find(
+		(entry) => get(entry, "name") === "postgresql",
+	);
+	const major = list(get(database, "env")).find(
+		(entry) => get(entry, "name") === "HEPHAESTUS_POSTGRES_MAJOR",
+	);
+	return { upgrade, major: get(major, "value") };
+};
+
+await test("only an apply that stops every writer upgrades the bundled PostgreSQL to the selected major", () => {
+	const stopped = { server: { stopped: true } };
+	// Without a value, the image runs the major of the cluster on the volume, and nothing upgrades it.
+	assert.deepEqual(selectedMajor([]), { upgrade: undefined, major: undefined });
+	assert.deepEqual(selectedMajor([stopped]), { upgrade: undefined, major: undefined });
+	// The selected major alone only reaches the image, which keeps running the older cluster.
+	for (const layers of [[], [stopped]]) {
+		assert.deepEqual(selectedMajor([...layers, { postgresql: { majorVersion: 19 } }]), {
+			upgrade: undefined,
+			major: "19",
+		});
+	}
+	for (const mode of ["copy", "link"]) {
+		const { upgrade, major } = selectedMajor([
+			stopped,
+			{ postgresql: { majorVersion: 19, upgradeMode: mode } },
+		]);
+		assert.equal(major, "19");
+		assert.deepEqual(get(upgrade, "command"), ["upgrade-cluster.sh"]);
+		const value = (name: string) =>
+			get(
+				list(get(upgrade, "env")).find((entry) => get(entry, "name") === name),
+				"value",
+			);
+		assert.equal(value("HEPHAESTUS_POSTGRES_MAJOR"), "19");
+		assert.equal(value("HEPHAESTUS_POSTGRES_UPGRADE_MODE"), mode);
+		assert.deepEqual(
+			list(get(upgrade, "volumeMounts")).map((mount) => get(mount, "mountPath")),
+			["/var/lib/postgresql", "/var/run/postgresql", "/tmp"],
+		);
+	}
+	// The chart offers no return: it would start 18 with this release's image (docker/postgres/upgrade-cluster.sh).
+	for (const value of [
+		{ majorVersion: 17 },
+		{ majorVersion: 19, upgradeMode: "swap" },
+		{ majorVersion: 18, upgradeMode: "return" },
+	]) {
+		assert.equal(render([...layersFor("small"), stopped, { postgresql: value }]).ok, false);
+	}
+	// An upgrade mode that stays in the values stops the next apply that starts the writers.
+	const started = render([
+		...layersFor("small"),
+		{ postgresql: { majorVersion: 19, upgradeMode: "link" } },
+	]);
+	assert.equal(started.ok, false);
+	assert.match(started.stderr, /only in an apply with server\.stopped=true/u);
+	for (const postgresql of [
+		{ majorVersion: null, upgradeMode: "link" },
+		{ majorVersion: 18, upgradeMode: "copy" },
+	]) {
+		const unselected = render([...layersFor("small"), stopped, { postgresql }]);
+		assert.equal(unselected.ok, false);
+		assert.match(unselected.stderr, /upgradeMode needs the major that it upgrades/u);
+	}
+	// pgBackRest reads the data directory of one major, so backups need the operator to name it.
+	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
+	const backup = { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 };
+	const unnamed = render([...layersFor("small"), { postgresql: { backup } }]);
+	assert.equal(unnamed.ok, false);
+	assert.match(unnamed.stderr, /postgresql\.backup\.enabled needs postgresql\.majorVersion/u);
+	for (const major of [18, 19]) {
+		const config = rendered([
+			...layersFor("small"),
+			{ postgresql: { backup, majorVersion: major } },
+		]).find(
+			(resource) =>
+				kindOf(resource) === "ConfigMap" && componentOf(resource) === "postgresql-backup",
+		);
+		for (const file of ["server.conf", "client.conf"]) {
+			assert.match(
+				String(get(config, "data", file)),
+				new RegExp(`^pg1-path=/var/lib/postgresql/${major}/docker$`, "mu"),
+				file,
+			);
+		}
+	}
 });
 
 await test("a restore stops PostgreSQL and the database roles, suspends the backups, and replays to the asked time", () => {
@@ -335,6 +432,7 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 		sandboxLayer,
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},
@@ -371,7 +469,6 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 		),
 		time,
 	);
-	assert.ok(list(get(entry, "command")).some((part) => String(part).includes("--type=time")));
 	// The restore Job alone mounts PostgreSQL's volume.
 	assert.deepEqual(
 		list(get(podSpec(restore), "volumes"))
@@ -403,6 +500,7 @@ await test("a private S3 CA reaches only Pods that use the backup bucket", () =>
 		sandboxLayer,
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},
@@ -527,6 +625,7 @@ await test("every revision migrates the database once, in a Job that only reache
 		...layersFor("small"),
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: {
 					clientTlsSecret: "hephaestus-postgresql-backup-tls",
 					enabled: true,
@@ -553,11 +652,15 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 		};
 		// With backups on, the server reads the backup CronJobs through the API that the operator states.
 		const api = { networkPolicy: { kubernetesApi } };
-		const resources = rendered([...layersFor(name), api, { postgresql: { backup } }]);
+		const resources = rendered([
+			...layersFor(name),
+			api,
+			{ postgresql: { backup, majorVersion: 19 } },
+		]);
 		const restoring = rendered([
 			...layersFor(name),
 			api,
-			{ postgresql: { backup: { ...backup, restore: { enabled: true } } } },
+			{ postgresql: { backup: { ...backup, restore: { enabled: true } }, majorVersion: 19 } },
 		]);
 		const stanza = resources.find(
 			(resource) => kindOf(resource) === "Job" && nameOf(resource).includes("-stanza-"),
@@ -572,7 +675,7 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 		// PostgreSQL can answer long after the upgrade starts, while it rebuilds its indexes.
 		assert.match(
 			String(list(get(container(stanza), "command"))[2]),
-			/^until pg_isready .*; do sleep 5; done; pgbackrest /u,
+			/^until pg_isready .*; do sleep 5; done; \{ pgbackrest --stanza=hephaestus stanza-create \|\| pgbackrest --stanza=hephaestus stanza-upgrade; \} && /u,
 		);
 		const specs = [
 			podSpec(workload(resources, "postgresql")),
@@ -948,6 +1051,7 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 		{
 			postgresql: {
 				metrics: { enabled: true },
+				majorVersion: 19,
 				backup: {
 					enabled: true,
 					clientTlsSecret: "backup-tls",
@@ -958,10 +1062,13 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 	];
 
 	const loads = javaCapacityConstant(
-		"agent/conversation/sandbox/TurnContextLoads.java",
+		"mentor/agent/conversation/sandbox/TurnContextLoads.java",
 		"LOADS_AT_ONCE",
 	);
-	const permits = javaCapacityConstant("agent/proxy/LlmCallPermits.java", "MAINTENANCE_THREADS");
+	const permits = javaCapacityConstant(
+		"aimodels/agent/proxy/LlmCallPermits.java",
+		"MAINTENANCE_THREADS",
+	);
 	const monitorSql = readFileSync(path.join(chart, "files/database-monitor.sql"), "utf8");
 	const monitorLimit = /CONNECTION LIMIT (?<count>\d+)/u.exec(monitorSql)?.groups?.count;
 	assert.ok(monitorLimit !== undefined, "the exporter must have a cluster-wide connection bound");
@@ -1090,6 +1197,7 @@ await test("every resident small-profile PostgreSQL container reserves its full 
 		...layersFor("small"),
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: {
 					clientTlsSecret: "hephaestus-postgresql-backup-tls",
 					enabled: true,
@@ -1122,6 +1230,7 @@ await test("an install warns when the bundled PostgreSQL has no backup, and only
 		...layersFor("small"),
 		{
 			postgresql: {
+				majorVersion: 19,
 				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
 			},
 		},

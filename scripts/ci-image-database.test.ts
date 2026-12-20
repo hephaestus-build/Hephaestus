@@ -3,9 +3,12 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
-import { isMap, isScalar, isSeq, parseDocument } from "yaml";
+import { type Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
 
-const main = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+import { evaluateTierOutput, pathFilter } from "./ci-contract-support.ts";
+
+const cicd = await readFile(".github/workflows/cicd.yml", "utf8");
+const main = parseDocument(cicd);
 
 function runs(
 	job: string,
@@ -18,7 +21,7 @@ function runs(
 
 /** Evaluates the expression at `at` in cicd.yml, such as a job condition or a job input. */
 function evaluates(
-	at: string[],
+	at: (string | number)[],
 	outputs: Record<string, string>,
 	results: Record<string, string> = {},
 	cancelled = false,
@@ -234,9 +237,134 @@ void test("every CI image scan receives the producer's immutable artifact ID acr
 		(step) => isMap(step) && step.get("uses") === "./.github/actions/download-trivy-db",
 	);
 	assert.ok(isMap(restore));
-	assert.equal(restore.getIn(["with", "max-age-hours"]), "48");
+	assert.equal(
+		restore.getIn(["with", "max-age-hours"]),
+		`\${{ needs.detect-changes.outputs.advisory-database == 'newest' && '48' || '' }}`,
+	);
 	assert.equal(restore.getIn(["with", "java-db"]), "true");
 });
+
+/** Each job that installs Grype, with the database that the workflow selects for it. */
+function grypeDatabases(workflow: Document) {
+	const jobs = workflow.get("jobs");
+	assert.ok(isMap(jobs));
+	return jobs.items.flatMap(({ key, value }) => {
+		const steps = isMap(value) ? value.get("steps") : undefined;
+		return (isSeq(steps) ? steps.items : [])
+			.filter(isMap)
+			.filter(
+				(step) =>
+					step.get("uses") === "./.github/actions/setup-release-security-tools" &&
+					step.getIn(["with", "install-syft"]) !== "false",
+			)
+			.map((step) => ({ job: String(key), database: step.getIn(["with", "grype-database"]) }));
+	});
+}
+
+void test("a change is judged against its committed advisory snapshot, and a release against the newest database", async () => {
+	const output = main.getIn(["jobs", "detect-changes", "outputs", "advisory-database"]);
+	assert.ok(typeof output === "string");
+	for (const [event, releaseCandidate, expected] of [
+		["pull_request", "false", "pinned"],
+		["merge_group", "false", "pinned"],
+		["pull_request", "true", "newest"],
+		["merge_group", "true", "newest"],
+		["push", "false", "newest"],
+		["push", "true", "newest"],
+		["workflow_dispatch", "false", "newest"],
+	] as const) {
+		assert.equal(
+			evaluateTierOutput(output, event, { releaseCandidate }),
+			expected,
+			`${event} release-candidate=${releaseCandidate}`,
+		);
+	}
+	// The Java runtime scan reads Grype's database of the same snapshot.
+	const selected = `\${{ needs.detect-changes.outputs.advisory-database }}`;
+	assert.deepEqual(grypeDatabases(main), [
+		{ job: "upstream-images", database: selected },
+		{ job: "Release-preflight", database: selected },
+	]);
+	assert.equal(main.getIn(["jobs", "Docker", "with", "advisory-database"]), selected);
+	const images = parseDocument(
+		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
+	);
+	assert.deepEqual(grypeDatabases(images), [
+		{ job: "build", database: `\${{ inputs.advisory-database }}` },
+	]);
+	const producer = main.getIn(["jobs", "vulnerability-database", "steps"]);
+	assert.ok(isSeq(producer));
+	const download = producer.items.find((step) => isMap(step) && step.get("id") === "database");
+	assert.ok(isMap(download));
+	assert.equal(
+		download.getIn(["with", "database"]),
+		`\${{ needs.detect-changes.outputs.advisory-database }}`,
+	);
+	assert.equal(
+		main.getIn(["jobs", "Security", "with", "advisory-database"]),
+		`\${{ needs.detect-changes.outputs.advisory-database }}`,
+	);
+	const scan = parseDocument(await readFile(".github/workflows/ci-security-scan.yml", "utf8"));
+	const scanSteps = scan.getIn(["jobs", "security-scan", "steps"]);
+	assert.ok(isSeq(scanSteps));
+	const scanDownload = scanSteps.items.find(
+		(step) => isMap(step) && step.get("uses") === "./.github/actions/download-trivy-db",
+	);
+	assert.ok(isMap(scanDownload));
+	assert.equal(scanDownload.getIn(["with", "database"]), `\${{ inputs.advisory-database }}`);
+	assert.equal(
+		scan.getIn(["on", "workflow_call", "inputs", "advisory-database", "default"]),
+		"newest",
+	);
+	// The preflight rehearses the release's freshness bound only where it reads the newest database.
+	for (const [database, expected] of [
+		["newest", "48"],
+		["pinned", ""],
+	] as const) {
+		assert.equal(
+			evaluates(
+				["jobs", "Release-preflight", "steps", preflightDownload(), "with", "max-age-hours"],
+				{
+					"advisory-database": database,
+				},
+			),
+			expected,
+		);
+	}
+});
+
+void test("a new advisory snapshot judges the whole tree and the pinned upstream images before it merges", () => {
+	// ci-image-set.test.ts owns the images that this repository builds.
+	for (const filter of ["release-images", "security-config", "advisory-snapshot"]) {
+		assert.match(
+			pathFilter(cicd, filter),
+			/^\s+- 'security\/advisory-database\.json'$/mu,
+			`${filter} must select the snapshot`,
+		);
+	}
+	for (const [snapshot, expected] of [
+		["true", "true"],
+		["false", "false"],
+	] as const) {
+		assert.equal(
+			evaluates(["jobs", "Security", "with", "whole-tree"], {
+				"advisory-snapshot": snapshot,
+				"release-candidate": "false",
+			}),
+			expected,
+		);
+	}
+});
+
+function preflightDownload(): number {
+	const steps = main.getIn(["jobs", "Release-preflight", "steps"]);
+	assert.ok(isSeq(steps));
+	const index = steps.items.findIndex(
+		(step) => isMap(step) && step.get("uses") === "./.github/actions/download-trivy-db",
+	);
+	assert.ok(index !== -1);
+	return index;
+}
 
 void test("snapshot identity comes from the producer, not the consumer attempt, and its verdict is required", () => {
 	const producer = main.getIn(["jobs", "vulnerability-database", "steps"]);

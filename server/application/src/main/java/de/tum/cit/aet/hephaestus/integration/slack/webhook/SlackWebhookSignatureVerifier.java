@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackSignatureVerifier;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;

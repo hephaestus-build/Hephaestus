@@ -44,91 +44,91 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     new Repair(
                             RepairKind.POLL,
                             "The saved destination is republished by the scheduled repair; each workspace rechecks the current exclusion under its own lock.",
-                            "productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
+                            "operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
                             true)),
             Map.entry(
-                    "core.auth.webauthn.PasskeySecurityEvents.success",
+                    "accounts.core.auth.webauthn.PasskeySecurityEvents.success",
                     new Repair(
                             RepairKind.ATOMIC,
                             "AuthEventWriter.writeInCurrentTransaction writes the success audit before commit; audit failure rolls back the passkey change.",
                             "core.auth.audit.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
-                    "agent.job.CompositionInputsRelease.ended",
+                    "mentor.agent.job.CompositionInputsRelease.ended",
                     new Repair(
                             RepairKind.DURABLE,
                             "The publication registry and NotificationRedeliveryJob redeliver the release; ReviewCompositionContinuation.forget stops, resumes or removes only what is still there.",
-                            "notification.NotificationRedeliveryJob.resubmitFailed",
+                            "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
                             true)),
             Map.entry(
-                    "agent.job.FeedbackRepairWake.observed",
+                    "mentor.agent.job.FeedbackRepairWake.observed",
                     new Repair(
                             RepairKind.DURABLE,
                             "The publication registry and NotificationRedeliveryJob redeliver the wake; ReviewCompositionResume.resumeComposition locks and changes only a COMPLETED job.",
-                            "notification.NotificationRedeliveryJob.resubmitFailed",
+                            "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
                             true)),
             Map.entry(
-                    "conversation.ConversationTurnWaits.publishWaits",
+                    "mentor.conversation.ConversationTurnWaits.publishWaits",
                     new Repair(
                             RepairKind.RECONCILE,
                             "ConversationTimeline reads recompute waits from committed turn rows; the next SlotsChanged event republishes claimable turns across workspaces.",
-                            "conversation.ConversationTimeline.conversation",
+                            "mentor.conversation.ConversationTimeline.conversation",
                             false)),
             Map.entry(
-                    "agent.handler.ReviewProducerSignals.on",
+                    "reviews.agent.handler.ReviewProducerSignals.on",
                     new Repair(
                             RepairKind.RECONCILE,
                             "A lost count or record hides no work: the choice is on the committed review and job rows. The mentor review waiting gauge reads the mentor event and attempt tables each 30 seconds, so a stalled review shows there.",
                             "mentor.runtime.MentorReviewWaiting.sample",
                             true)),
             Map.entry(
-                    "practices.review.ItemEventReviewListener.onOffered",
+                    "reviews.practices.review.ItemEventReviewListener.onOffered",
                     new Repair(
                             RepairKind.POLL,
                             "The item event ledger keeps the next retry time. The pending event sweep offers due occasions again.",
-                            "integration.core.itemevent.PendingItemEventReaper.sweep",
+                            "work.integration.core.itemevent.PendingItemEventReaper.sweep",
                             true)),
             Map.entry(
-                    "integration.core.sync.push.SyncPushService.onSyncStateChanged",
+                    "work.integration.core.sync.push.SyncPushService.onSyncStateChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
-                            "integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "integration.core.sync.push.SyncPushService.onConnectionResourcesChanged",
+                    "work.integration.core.sync.push.SyncPushService.onConnectionResourcesChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
-                            "integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "integration.core.sync.push.SyncPushService.onConnectionActivated",
+                    "work.integration.core.sync.push.SyncPushService.onConnectionActivated",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
-                            "integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "integration.core.sync.push.SyncPushService.onConnectionDeactivated",
+                    "work.integration.core.sync.push.SyncPushService.onConnectionDeactivated",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
-                            "integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "integration.core.sync.activity.ConnectionActivityRecorder.onActivated",
+                    "work.integration.core.sync.activity.ConnectionActivityRecorder.onActivated",
                     new Repair(
                             RepairKind.RECONCILE,
                             "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "integration.core.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
+                            "work.integration.core.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
                             false)),
             Map.entry(
-                    "integration.core.sync.activity.ConnectionActivityRecorder.onDeactivated",
+                    "work.integration.core.sync.activity.ConnectionActivityRecorder.onDeactivated",
                     new Repair(
                             RepairKind.RECONCILE,
                             "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "integration.core.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
+                            "work.integration.core.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
                             false)),
             Map.entry(
                     "integration.slack.sync.SlackDataSyncScheduler.onChannelConsentActivated",

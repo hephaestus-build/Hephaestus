@@ -250,7 +250,7 @@ export const DayOne = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No review of your work yet")).toBeVisible();
+		await expect(canvas.getByText("No review recorded for your work yet")).toBeVisible();
 		await expect(canvas.queryByText("No open feedback yet")).toBeNull();
 	},
 });

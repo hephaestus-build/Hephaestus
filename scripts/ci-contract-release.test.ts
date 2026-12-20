@@ -598,7 +598,10 @@ void describe("ci-contract: release", () => {
 			preflight,
 			/node scripts\/verify-release-evidence\.ts evidence --verify-capture\n/u,
 		);
-		assert.match(preflight, /max-age-hours: "48"/u);
+		assert.match(
+			preflight,
+			/max-age-hours: \$\{\{ needs\.detect-changes\.outputs\.advisory-database == 'newest' && '48' \|\| '' \}\}/u,
+		);
 		assert.match(preflight, /if: .*needs\.detect-changes\.outputs\.release-preflight == 'true'/u);
 		assert.match(cicd, /^ {6}release-preflight:$/mu);
 		assertNeeds(cicd, "all-ci-passed", "Release-preflight");
@@ -799,6 +802,61 @@ void describe("ci-contract: release", () => {
 				`${file} must refuse a stale Trivy database`,
 			);
 		}
+		// Non-negotiable 3: the release and the daily rescan judge the newest advisories, never the
+		// snapshot that pull requests and merge groups pin (ADR 0190).
+		for (const file of ["release.yml", "rescan-images.yml"]) {
+			const workflow = parseDocument(await readFile(`.github/workflows/${file}`, "utf8"));
+			const jobs = workflow.get("jobs");
+			assert.ok(isMap(jobs));
+			let downloads = 0;
+			let grypeSetups = 0;
+			for (const { key, value } of jobs.items) {
+				const steps = isMap(value) ? value.get("steps") : undefined;
+				for (const each of isSeq(steps) ? steps.items : []) {
+					if (isMap(each) && each.get("uses") === "./.github/actions/download-trivy-db") {
+						downloads += 1;
+						assert.equal(each.getIn(["with", "database"]), undefined, `${file} ${String(key)}`);
+					}
+					if (
+						isMap(each) &&
+						each.get("uses") === "./.github/actions/setup-release-security-tools"
+					) {
+						grypeSetups += 1;
+						assert.equal(
+							each.getIn(["with", "grype-database"]),
+							undefined,
+							`${file} ${String(key)}`,
+						);
+					}
+				}
+			}
+			assert.ok(downloads > 0, `${file} downloads the database`);
+			assert.ok(grypeSetups > 0, `${file} installs Grype`);
+			assert.doesNotMatch(String(workflow), /GRYPE_DB_/u, `${file} keeps the 48-hour bound`);
+		}
+		const tools = parseDocument(
+			await readFile(".github/actions/setup-release-security-tools/action.yml", "utf8"),
+		);
+		assert.equal(tools.getIn(["inputs", "grype-database", "default"]), "newest");
+		assert.match(
+			String(
+				namedStep(tools, ["runs"], "Install verified release security tools").getIn([
+					"env",
+					"ADVISORY_DATABASE",
+				]),
+			),
+			/^\$\{\{ inputs\.grype-database \}\}$/u,
+		);
+		const download = parseDocument(
+			await readFile(".github/actions/download-trivy-db/action.yml", "utf8"),
+		);
+		assert.equal(download.getIn(["inputs", "database", "default"]), "newest");
+		assert.match(
+			String(
+				namedStep(download, ["runs"], "Download the Trivy database").getIn(["env", "DATABASE"]),
+			),
+			/^\$\{\{ inputs\.database \}\}$/u,
+		);
 	});
 
 	void test("informational dependency reporting cannot delay required CI or release", async () => {
@@ -956,7 +1014,7 @@ void describe("ci-contract: release", () => {
 		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		assert.equal(
 			cicd.getIn(["jobs", "Security", "with", "whole-tree"]),
-			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}`,
+			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.detect-changes.outputs.advisory-snapshot == 'true' }}`,
 		);
 
 		// The step is continue-on-error so its summary reaches the log; the aggregator is what turns

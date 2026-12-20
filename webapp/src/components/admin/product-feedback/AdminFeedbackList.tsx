@@ -15,7 +15,7 @@ import {
 	reportVisibility,
 } from "@/components/product-feedback/report-state-defs";
 import { ReportStatusLine } from "@/components/product-feedback/ReportStatusLine";
-import { reasonSentence } from "@/components/product-feedback/sharing-copy";
+import { reasonSentence, SILENT_MODE_WAIT } from "@/components/product-feedback/sharing-copy";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -218,12 +218,16 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 						reader="admin"
 					/>
 				)}
-				<PublicHoldNotice
-					state={item.state}
-					filedAfter={item.filedAfter}
-					wantsPublic={item.route === "PUBLIC"}
-					reader="admin"
-				/>
+				{item.heldBySilentMode ? (
+					<p className="text-muted-foreground">{SILENT_MODE_WAIT}</p>
+				) : (
+					<PublicHoldNotice
+						state={item.state}
+						filedAfter={item.filedAfter}
+						wantsPublic={item.route === "PUBLIC"}
+						reader="admin"
+					/>
+				)}
 				{item.state === "HELD" && hasText(item.draftTitle) && (
 					<HeldDraft title={item.draftTitle} description={item.draftDescription} />
 				)}

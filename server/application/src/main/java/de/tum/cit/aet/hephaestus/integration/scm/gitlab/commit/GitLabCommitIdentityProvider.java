@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.ProviderCredentialPauseRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.CircuitBreakerOpenException;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;

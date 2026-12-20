@@ -40,4 +40,13 @@ public interface PersonSourceIdentityContributor {
     default Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         return Map.of();
     }
+
+    /**
+     * The sources among {@code sourceIds} whose author an erasure took off them, with the same workspace check as
+     * {@link #identitiesForSource}. Such a source names that person no more, so {@link #identitiesForSources} cannot
+     * tell that it is an erased person's work. None by default: a source that keeps its author names them there.
+     */
+    default Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Set.of();
+    }
 }

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -183,6 +183,12 @@ public class GitLabPullRequestReviewThreadProcessor {
         return thread != null
                 ? updateThread(thread, metadata, pr, scopeId)
                 : createThread(metadata, pr, provider, scopeId);
+    }
+
+    /** Deletes a thread that holds no comment, such as one whose notes were all withheld after it was created. */
+    @Transactional
+    public void deleteIfEmpty(PullRequestReviewThread thread, PullRequest pr) {
+        threadRepository.deleteEmptyReconciled(Objects.requireNonNull(pr.getId()), List.of(thread.getId()));
     }
 
     /**

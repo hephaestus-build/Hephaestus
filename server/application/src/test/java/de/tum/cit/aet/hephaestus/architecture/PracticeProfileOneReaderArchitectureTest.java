@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDisplayEvidence;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackDisplayEvidence;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
@@ -95,15 +95,15 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .toList();
         assertThat(projectionQueries)
                 .containsExactlyInAnyOrder(
-                        "FeedbackBasisRepository#findAnsweredProblems", "ResultCommunicationRepository#ownFeedback");
+                        "FeedbackBasisRepository#findAnsweredProblems", "ResultFeedbackRepository#ownFeedback");
     }
 
     @Test
     void developerPageAndProfileReadersCannotReadRawCardBasis() {
         var developers = classes.stream()
-                .filter(type -> type.getPackageName().contains(".practices.profile")
-                        || type.getPackageName().contains(".practices.acrossworkspace")
-                        || (type.getPackageName().contains(".practices.feedback.page")
+                .filter(type -> type.getPackageName().contains(".reviews.practices.profile")
+                        || type.getPackageName().contains(".reviews.practices.acrossworkspace")
+                        || (type.getPackageName().contains(".mentor.practices.feedback.page")
                                 && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
                 .toList();
         var rawBasis = developers.stream()

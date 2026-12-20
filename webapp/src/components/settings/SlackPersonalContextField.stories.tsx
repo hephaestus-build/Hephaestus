@@ -38,6 +38,9 @@ const SWITCH = { name: "Use my personal context in Slack DMs with hephaestus-tes
 export const Off = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText(/never uses your conversations in the app/u)).toBeVisible();
+		await expect(canvas.getByRole("switch", SWITCH)).toHaveAccessibleDescription(
+			/Off\. Hephaestus does not use this yet\./u,
+		);
 		await userEvent.click(canvas.getByRole("switch", SWITCH));
 		await expect(args.onGrant).toHaveBeenCalledWith(SLACK_PERSONAL_CONTEXT_TERMS_VERSION);
 	},

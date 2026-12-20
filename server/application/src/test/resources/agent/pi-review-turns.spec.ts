@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { RESULT_TOOL_NAMES } from "../../../main/resources/agent/pi-result-tools.ts";
 import {
 	callBudgetText,
 	callsLeftText,
+	canReadBeforeSubmitting,
 	missingSlugs,
 	RECORD_CALL_RESERVE,
+	refusedWhileRecording,
 	shouldRecordNow,
 	spent,
 } from "../../../main/resources/agent/pi-review-turns.ts";
@@ -34,6 +37,49 @@ void test("a turn is asked to record with four calls left, room for a refused su
 	assert.equal(RECORD_CALL_RESERVE, 4);
 	assert.equal(shouldRecordNow(used(31, 0), practice, 1, 1500, 0), false);
 	assert.equal(shouldRecordNow(used(32, 0), practice, 1, 1500, 0), true);
+});
+
+void test("a turn that must record may read after a refusal only when a later call can still submit", () => {
+	const practice = { modelCalls: 36, outputTokens: 24_000, inputTokens: 600_000 };
+	const mayRead = (work: ReturnType<typeof used>, unrecorded = 1) =>
+		canReadBeforeSubmitting(work, practice, unrecorded, 1500, 40_000);
+	assert.equal(mayRead(used(34, 0)), true);
+	assert.equal(mayRead(used(35, 0)), false);
+	assert.equal(mayRead(used(33, 22_499)), true);
+	assert.equal(mayRead(used(33, 22_500)), false);
+	assert.equal(mayRead(used(33, 22_499), 2), false);
+	assert.equal(mayRead(used(33, 0, 559_999)), true);
+	assert.equal(mayRead(used(33, 0, 560_000)), false);
+});
+
+void test("a turn that must record runs only the tools that write its result", () => {
+	const runs: Readonly<Record<string, boolean>> = {
+		read: false,
+		grep: false,
+		find: false,
+		ls: false,
+		bash: false,
+		codemode: false,
+		submit_result: true,
+		upsert_problem: true,
+		remove_problem: true,
+		read_problem: true,
+	};
+	for (const [tool, allowed] of Object.entries(runs)) {
+		assert.equal(refusedWhileRecording(tool, true) === undefined, allowed, tool);
+		assert.equal(refusedWhileRecording(tool, false), undefined, tool);
+	}
+	assert.deepEqual(
+		Object.keys(runs)
+			.filter((tool) => runs[tool] === true)
+			.toSorted(),
+		RESULT_TOOL_NAMES.toSorted(),
+	);
+	// What was not read is a limit of the review, and no outcome may carry it.
+	assert.match(
+		refusedWhileRecording("read", true) ?? "",
+		/submit NOT_REACHED.*never a reason for COULD_NOT_DETERMINE/u,
+	);
 });
 
 void test("a turn is asked to record when its input budget pays for two more prompts of its last size at most", () => {

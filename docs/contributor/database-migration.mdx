@@ -111,7 +111,11 @@ It references a plain id column with no JPA association, so name it `sfk_<table>
 A reference against the edge is a plain id with no foreign key.
 The higher module then writes both rows in one transaction through the lower module's port.
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key against an edge.
-Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`. A key that touches a mentoring module has no exception ([System design § Mentoring modules](./system-design#mentoring-modules)).
+Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`.
+Keys that first crossed a boundary when a module split out are listed in `split-foreign-keys.txt`.
+
+Two modules that declare each other have no lower module, so that file also lists each key between them until the cycle closes.
+A key that touches the Mentor against an undeclared edge has no exception ([System design § The Mentor module](./system-design#the-mentor-module)).
 
 ## Personal-data map
 
@@ -304,6 +308,10 @@ if history never changes underneath an instance that already ran part of it.
    Fresh installs silently get a different schema. Fix mistakes **forward** with a new changelog file. Liquibase [excludes preconditions, contexts and labels from checksums](https://www.liquibase.com/blog/what-affects-changeset-checksums).
    It ignores deleted changesets.
    Thus, those edits make installed instances inconsistent without an error.
+   There is one exception: `20261215034024-fix-feedback-copied-identities.xml`.
+   Its released statement filled the disk on a large installation. A later file cannot prevent this.
+   The corrected statement adds the same rows. Its `validCheckSum` accepts a database that ran the released one.
+   `CORRECTED_MIGRATION` in `scripts/check-changelog-immutability.ts` names the two exact contents of the file.
 2. **Keep `master.xml` fixed.**
    It holds the [1.0 baseline](#the-10-baseline) and one `includeAll`, which reads XML files directly from `db/changelog/next` in filename order.
    Name new files `YYYYMMDDHHMMSS-<slug>.xml` in UTC.
@@ -458,7 +466,7 @@ The 1.0 cutover dropped every earlier pending contraction.
    A merge group's base is the commit where it leaves `main`.
    Thus, a group behind another also judges the migrations of the groups ahead.
    A second run against the group ahead keeps this group's migrations after that group's.
-   No file under `db/changelog/` can change after it reaches the base branch.
+   No file under `db/changelog/` can change after it reaches the base branch, except the one that [rule 1](#changelog-immutability-policy) names.
    New migration files must have a valid UTC timestamp and sort after that branch’s existing migrations.
    The `<include>` of the baseline and the final `includeAll` cannot change.
    New explicit includes also fail the check.
@@ -477,6 +485,12 @@ The 1.0 cutover dropped every earlier pending contraction.
    A merge group runs it on its own images when it changes a changelog or `UpgradeFloor`.
    Thus, a migration that breaks the upgrade fails before it merges.
    [Previous release on the new schema](#previous-release-on-the-new-schema) describes its other checks.
+   The same workflow runs `scripts/postgres-major-upgrade-test.ts`.
+   The latest release seeds a PostgreSQL 18 cluster.
+   The candidate's image upgrades it to 19 as an operator does ([ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)).
+   It checks each way back to 18, and that the latest release runs after each one.
+   It measures the space that a link and a copy take on the volume.
+   It fails if one takes more than the upgrade reserved.
 
 The empty-database replay sets no context filter. It evaluates the full chain, but preconditions can
 skip changesets. A successful replay does not prove that every change ran. It also does not reproduce
@@ -537,6 +551,14 @@ Write the operator procedure in `docs/admin/upgrade-notes/<slug>.mdx`.
 Use the changelog filename's slug, without its timestamp.
 Link to the procedure from the migration fragment so the [1.0 upgrade guide](../admin/upgrade-to-1-0.mdx) lists it in order.
 The release checks that each labeled change set has its note.
+
+When you move a Slack direct message, preserve the entry UUID, workspace, author link, Slack origin and numeric revision.
+Keep the journal entry IDs. A revision starts at zero and increases with each edit.
+The [recovery manifest](../admin/erasure-recovery.mdx#write-the-manifest) names the first revision to keep in `beforeRevision`.
+Renumbering can hide old words from recovery or erase the replacement.
+
+Test recovery after migration with backups from both sides of an edit.
+Check the message, its copies, previous answers and ready exports before you reopen access.
 
 ### Stored transitions
 
@@ -629,7 +651,7 @@ It leaves out what no changelog decides: runtime partitions, sequence positions,
 The seeded release upgrade compares a fresh schema with an upgraded schema by these lines.
 The baseline's rows are not in the fingerprint, because administrators change them. `LiquibaseBaselineIntegrationTest` checks them on a fresh install.
 
-From 1.0.0 on, a released change set never changes, and `master.xml` never changes.
+From 1.0.0 on, a released change set never changes ([immutability policy](#changelog-immutability-policy), rule 1), and `master.xml` never changes.
 A future baseline needs a major release, an automated synchronization, and a decision record.
 
 ## Upgrade and recovery

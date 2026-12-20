@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.core.auth.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventData;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
 import java.util.Objects;
@@ -303,6 +303,55 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(csv).contains("\"\"x\"\"");
     }
 
+    /**
+     * ADR 0125 decision 14 (#6218): research entries written by earlier releases carry counts of participants. The
+     * ledger is append-only, so the rows keep them; neither the audit view nor its export shows them.
+     */
+    @Test
+    void shouldShowNoParticipantCountOfAResearchEntryInTheViewOrTheExport() {
+        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        String dataset = "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b";
+        seedDetails(
+                1L,
+                AuthEvent.EventType.RESEARCH_DATASET_RELEASED,
+                Instant.parse("2026-06-01T10:00:00Z"),
+                "{\"disclosureId\":\"" + dataset
+                        + "\",\"schemaVersion\":1,\"participants\":3,\"results\":40,\"feedback\":7}");
+        seedDetails(
+                2L,
+                AuthEvent.EventType.RESEARCH_REMOVAL_RECORDED,
+                Instant.parse("2026-06-02T10:00:00Z"),
+                "{\"disclosureId\":\"" + dataset + "\",\"removedParticipants\":1,\"closure\":null}");
+
+        JsonNode page = JsonMapper.shared()
+                .readTree(webTestClient
+                        .get()
+                        .uri("/admin/audit")
+                        .headers(h -> h.setBearerAuth(tokenFor(admin)))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody());
+        JsonNode removal = detailsOf(page, "RESEARCH_REMOVAL_RECORDED");
+        JsonNode release = detailsOf(page, "RESEARCH_DATASET_RELEASED");
+        assertThat(removal.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
+        assertThat(release.propertyNames()).containsExactlyInAnyOrder("disclosureId", "schemaVersion");
+
+        String csv = webTestClient
+                .get()
+                .uri(builder -> builder.path("/admin/audit/export").build())
+                .headers(h -> h.setBearerAuth(tokenFor(admin)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(csv).contains(dataset).doesNotContain("removedParticipants", "participants", "results");
+    }
+
     @Test
     void pageSizeIsClampedToTheMaximum() {
         // MAX_PAGE_SIZE caps a malicious/typo'd size so it can't scan a whole monthly partition.
@@ -420,6 +469,21 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
     private void seedFailure(long id, AuthEvent.EventType type, Instant occurredAt, String failureReason) {
         AuthEventData data = new AuthEventData(
                 type, AuthEvent.Result.FAILURE, null, null, null, null, failureReason, null, null, null, null, false);
+        authEventRepository.save(AuthEvent.create(data, id, occurredAt, "127.0.0.1", "test-agent"));
+    }
+
+    private static JsonNode detailsOf(JsonNode page, String eventType) {
+        for (JsonNode event : page.path("content")) {
+            if (event.path("eventType").asString().equals(eventType)) {
+                return JsonMapper.shared().readTree(event.path("details").asString());
+            }
+        }
+        throw new AssertionError("No " + eventType + " entry in the page");
+    }
+
+    private void seedDetails(long id, AuthEvent.EventType type, Instant occurredAt, String details) {
+        AuthEventData data = new AuthEventData(
+                type, AuthEvent.Result.SUCCESS, null, null, null, null, null, null, null, null, details, false);
         authEventRepository.save(AuthEvent.create(data, id, occurredAt, "127.0.0.1", "test-agent"));
     }
 

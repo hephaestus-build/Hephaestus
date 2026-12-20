@@ -26,7 +26,7 @@ metadata:
 spec:
   repo: https://charts.jetstack.io
   chart: cert-manager
-  version: v1.21.4
+  version: v1.22.0
   targetNamespace: cert-manager
   createNamespace: true
   valuesContent: |-
@@ -45,28 +45,28 @@ spec:
     # The chart uses these image indexes for every architecture.
     image:
       repository: quay.io/jetstack/cert-manager-controller
-      tag: v1.21.4
-      digest: sha256:797e6681925f16de9db1661c1aa59404ee47588e0a0a2ab2223a5747bc81a287
+      tag: v1.22.0
+      digest: sha256:cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802
     webhook:
       image:
         repository: quay.io/jetstack/cert-manager-webhook
-        tag: v1.21.4
-        digest: sha256:28d1af89de94754473c10924624a9089cf6eaaf5881e119ec2ea89a53ce71924
+        tag: v1.22.0
+        digest: sha256:22153db422d5069ee492b77d62891e4b8b9ab9dd11f18eaee0ff24d4af89ee5b
     cainjector:
       image:
         repository: quay.io/jetstack/cert-manager-cainjector
-        tag: v1.21.4
-        digest: sha256:453ca3e493397081a3331ae22109eda02c37cda0f6798d6117c2645f3127f520
+        tag: v1.22.0
+        digest: sha256:bdadc8b553f396f148ad62586b573f8faf47a1e4fc4891114374e1ac387aa7ca
     acmesolver:
       image:
         repository: quay.io/jetstack/cert-manager-acmesolver
-        tag: v1.21.4
-        digest: sha256:f057492e8473fdb09018bd534fa293dfe554356a90a0e753b3bdd3b680a7c3fa
+        tag: v1.22.0
+        digest: sha256:e2ee200a9dbff9adc03965c64177513412deae42f7a5b838f75567b58c5b9cbb
     startupapicheck:
       image:
         repository: quay.io/jetstack/cert-manager-startupapicheck
-        tag: v1.21.4
-        digest: sha256:a8da9ba6a5c154c29c63d3724958ca59a08f450b04fbc6d6dbe770b451644e4b
+        tag: v1.22.0
+        digest: sha256:311055fc234654f6a1fa2d2ab3056e4e50c78bd5bad8874122da53ff19cb151b
 ---
 # Traefik as the Gateway controller, on the host's ports 80 and 443. Its chart creates the
 # GatewayClass `traefik` and the Gateway `traefik/traefik-gateway`: plain HTTP on the `web` listener

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +14,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Reacts to a GitLab {@link de.tum.cit.aet.hephaestus.integration.core.connection.Connection} crossing
+ * Reacts to a GitLab {@link de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection} crossing
  * the ACTIVE boundary (published by {@code ConnectionService.transition}) — the direct SCM analogue of
  * {@code OutlineConnectionStateListener}.
  *

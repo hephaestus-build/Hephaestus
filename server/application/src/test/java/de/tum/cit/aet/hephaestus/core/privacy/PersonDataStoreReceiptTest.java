@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingJdbcPersonDataStore;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * What an erasure pass still erases with a store's step (#5258). The pass and the account export read it by this one
@@ -62,6 +66,43 @@ class PersonDataStoreReceiptTest {
 
         assertThat(PersonDataStoreReceipt.stillErases(store(true), RECEIPT, selection))
                 .isNull();
+    }
+
+    /** Only a redaction can run again: a store that deletes its rows would change its count on a later pass. */
+    @Test
+    void shouldRefuseAStoreThatReappliesADelete() {
+        assertThatThrownBy(() -> new StillMatchingJdbcPersonDataStore(
+                        mock(NamedParameterJdbcTemplate.class),
+                        mock(ObjectMapper.class),
+                        "step",
+                        "item",
+                        "t.author_id = ANY(:users)",
+                        "id,author_id",
+                        "id",
+                        "",
+                        0,
+                        true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** An item text store re-applies its idempotent redaction on a later pass, so a restored row is erased again. */
+    @Test
+    void shouldEraseTheWholeSelectionAgainOfAStepThatReappliesOnRetry() {
+        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
+        var store = new StillMatchingJdbcPersonDataStore(
+                mock(NamedParameterJdbcTemplate.class),
+                mock(ObjectMapper.class),
+                "step",
+                "item",
+                "t.author_id = ANY(:users)",
+                "id,author_id",
+                "id",
+                "author_id=NULL",
+                0,
+                true);
+
+        assertThat(PersonDataStoreReceipt.stillErases(store, RECEIPT, selection))
+                .isEqualTo(selection);
     }
 
     private static PersonDataContributor store(boolean fixed) {

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.audit.ConfigAuditEvent;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;

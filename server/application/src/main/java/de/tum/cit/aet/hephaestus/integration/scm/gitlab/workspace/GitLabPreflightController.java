@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceProperties;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabGroupDTO;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabPreflightRequestDTO;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabPreflightResponseDTO;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabProjectDTO;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabPreflightRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabPreflightResponseDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;

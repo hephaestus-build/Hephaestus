@@ -24,13 +24,13 @@ void test("the split tool lookup passes the exact projected name at every call a
 	const pkg = `${root}.practices.mcp`;
 	const source = `package ${packageName(file)};
 class Lookup {
- void check() { tool("SetTeamReviewSetupTool"); tool("RemoveTeamReviewSetupTool"); }
+ void check() { tool("SetTeamReviewSetupTool"); tool("RemovePracticeTool"); }
  private static Class<?> tool(String simpleName) {
   try { return Class.forName("${pkg}." + simpleName); } catch (Exception e) { throw new AssertionError(e); }
  }
 }`;
 	const files = new Map([[file, source]]);
-	for (const tool of ["SetTeamReviewSetupTool", "RemoveTeamReviewSetupTool"]) {
+	for (const tool of ["SetTeamReviewSetupTool", "RemovePracticeTool"]) {
 		files.set(`${main}practices/mcp/${tool}.java`, `package ${pkg};\nclass ${tool} {}`);
 	}
 	const { move, blocked } = check(files);

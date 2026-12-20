@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.scm.report;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExport;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExportLocation;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ScanReportExporter;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.ScanExport;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.ScanExportLocation;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.ScanReportExporter;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashSet;

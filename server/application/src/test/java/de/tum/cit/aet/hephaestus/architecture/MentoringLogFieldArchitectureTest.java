@@ -19,25 +19,26 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
+import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal;
+import de.tum.cit.aet.hephaestus.mentor.metrics.GuardrailCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
+import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;
+import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
-import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;
-import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
-import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
-import de.tum.cit.aet.hephaestus.relationship.MentoringLogField;
-import de.tum.cit.aet.hephaestus.relationship.MentoringTrace;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
-import java.util.Arrays;
 import java.util.Formatter;
 import java.util.List;
 import java.util.ResourceBundle;
@@ -62,54 +63,60 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
      * subpackages, so {@code java.util} excludes {@code java.util.logging}. The mentor's existing dependencies
      * outside these packages are counted in {@code mentoring-unapproved-types.txt}.
      */
-    private static final String[] ALLOWED_PACKAGES = Stream.concat(
-                    Arrays.stream(MentoringModules.PACKAGES),
-                    Stream.of(
-                            "java.lang",
-                            "java.lang.annotation",
-                            "java.lang.invoke",
-                            "java.lang.runtime",
-                            "java.math",
-                            "java.time..",
-                            "java.util",
-                            "java.util.function",
-                            "java.util.regex",
-                            "java.util.stream",
-                            "org.jspecify.annotations",
-                            "org.springframework.modulith",
-                            // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
-                            // separately restricts raw observations, including records in practices.spi.
-                            BASE_PACKAGE + ".account.spi",
-                            BASE_PACKAGE + ".conversation.spi",
-                            BASE_PACKAGE + ".core.auth.spi",
-                            BASE_PACKAGE + ".core.authority.spi",
-                            BASE_PACKAGE + ".core.privacy.spi",
-                            BASE_PACKAGE + ".core.egress",
-                            BASE_PACKAGE + ".practices.spi",
-                            BASE_PACKAGE + ".project.spi",
-                            BASE_PACKAGE + ".workspace.spi",
-                            // API schema, validation, persistence and repository declarations.
-                            "io.swagger.v3.oas.annotations..",
-                            "jakarta.annotation",
-                            "jakarta.persistence",
-                            "jakarta.validation",
-                            "jakarta.validation.constraints",
-                            "org.hibernate.annotations",
-                            "org.springframework.dao",
-                            "org.springframework.data.jpa.repository",
-                            "org.springframework.data.repository",
-                            "org.springframework.data.repository.query",
-                            // Component wiring, request mapping, scheduling and transactions.
-                            "org.springframework.boot.context.properties",
-                            "org.springframework.core.annotation",
-                            "org.springframework.scheduling.annotation",
-                            "org.springframework.security.access.prepost",
-                            "org.springframework.stereotype",
-                            "org.springframework.transaction.annotation",
-                            "org.springframework.transaction.support",
-                            "org.springframework.validation.annotation",
-                            "org.springframework.web.bind.annotation",
-                            "tools.jackson.databind.node"))
+    private static final String[] ALLOWED_PACKAGES = Stream.of(
+                    "java.lang",
+                    "java.lang.annotation",
+                    "java.lang.invoke",
+                    "java.lang.runtime",
+                    "java.math",
+                    "java.time..",
+                    "java.util",
+                    "java.util.function",
+                    "java.util.regex",
+                    "java.util.stream",
+                    "org.jspecify.annotations",
+                    "org.springframework.modulith",
+                    // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
+                    // separately restricts raw observations, including records in practices.spi.
+                    BASE_PACKAGE + ".accounts.spi",
+                    BASE_PACKAGE + ".agentruns.run.personal",
+                    BASE_PACKAGE + ".mentor.conversation.spi",
+                    BASE_PACKAGE + ".[accounts.core.auth.spi|core.auth.spi]",
+                    BASE_PACKAGE + ".core.authority.spi",
+                    BASE_PACKAGE + ".core.privacy.spi",
+                    BASE_PACKAGE + ".core.egress",
+                    BASE_PACKAGE
+                            + ".[agentruns.practices.spi|delivery.practices.spi|mentor.practices.spi|practices.spi|reviews.practices.spi|workspaces.practices.spi]",
+                    BASE_PACKAGE + ".workspaces.project.spi",
+                    BASE_PACKAGE + ".workspaces.spi",
+                    // API schema, validation, persistence and repository declarations.
+                    "io.swagger.v3.oas.annotations..",
+                    "jakarta.annotation",
+                    "jakarta.persistence",
+                    "jakarta.validation",
+                    "jakarta.validation.constraints",
+                    "org.hibernate.annotations",
+                    "org.springframework.dao",
+                    "org.springframework.data.jpa.repository",
+                    "org.springframework.data.repository",
+                    "org.springframework.data.repository.query",
+                    // Component wiring, request mapping, scheduling and transactions.
+                    "org.springframework.boot.context.properties",
+                    "org.springframework.core.annotation",
+                    "org.springframework.scheduling.annotation",
+                    "org.springframework.security.access.prepost",
+                    "org.springframework.stereotype",
+                    "org.springframework.transaction.annotation",
+                    "org.springframework.transaction.support",
+                    "org.springframework.validation.annotation",
+                    "org.springframework.web.bind.annotation",
+                    "tools.jackson.databind.node",
+                    // The copy guardrails parse and render text that nobody has sent yet.
+                    "org.commonmark.ext.gfm.tables",
+                    "org.commonmark.node",
+                    "org.commonmark.parser",
+                    "org.commonmark.renderer",
+                    "org.commonmark.renderer.markdown")
             .toArray(String[]::new);
 
     // These packages also contain sinks or implementation details. Admit only the named types.
@@ -154,8 +161,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.core.action.DeliveryKeys$Kind",
             "de.tum.cit.aet.hephaestus.core.action.LaneAction",
             "de.tum.cit.aet.hephaestus.core.action.RestoreScope$SourceTime",
-            "de.tum.cit.aet.hephaestus.core.auth.domain.Account$Status",
-            "de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account$Status",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.core.exception.ProblemType",
             // The shared redaction lock accepts only a closed Taker label.
             "de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock",
@@ -164,7 +171,12 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.core.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.core.web.LabelDTO",
-            "de.tum.cit.aet.hephaestus.core.web.MentoringCopy");
+            "de.tum.cit.aet.hephaestus.core.web.MentoringCopy",
+            // The copy guardrails parse and render text that nobody has sent yet.
+            "java.net.URI",
+            "java.net.URISyntaxException",
+            "java.text.BreakIterator",
+            "de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters");
 
     /**
      * The types of an allowed package that write a caller's value to a log or a console, that start a process whose
@@ -198,7 +210,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                                     && (target.getName().equals("<init>")
                                             || target.getName().equals("setName")))));
 
-    private static final DescribedPredicate<JavaClass> IN_ALLOWED_PACKAGE = resideInAnyPackage(ALLOWED_PACKAGES);
+    private static final DescribedPredicate<JavaClass> IN_ALLOWED_PACKAGE =
+            resideInAnyPackage(ALLOWED_PACKAGES).or(MentoringModules.CODE);
 
     private static final DescribedPredicate<JavaClass> ALLOWED =
             DescribedPredicate.describe("an approved dependency", (JavaClass type) -> {
@@ -235,7 +248,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
 
     /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
     private static final List<Class<?>> METER_OWNERS =
-            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class);
+            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class, GuardrailCounts.class);
 
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
@@ -256,23 +269,20 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                                     && method.getRawParameterTypes().isEmpty()));
 
     private static final ArchRule TYPED_TELEMETRY_ONLY = noClasses()
-            .that()
-            .resideInAnyPackage(MentoringModules.PACKAGES)
+            .that(MentoringModules.CODE)
             .should(RAW_DEPENDENCY)
             .because("only a typed emitter may use a telemetry library");
 
     // A combined ArchUnit condition removes duplicate messages and would undercount repeated dependencies.
     private static final ArchRule NO_DIRECT_WRITES = noClasses()
-            .that()
-            .resideInAnyPackage(MentoringModules.PACKAGES)
+            .that(MentoringModules.CODE)
             .should(ACCESS_STANDARD_STREAMS)
             .orShould()
             .accessTargetWhere(WRITE_ACCESS)
             .because("mentoring logs, spans and meters use typed emitters that enforce the field class policy");
 
     private static final ArchRule METERS_BOUND_AT_CONSTRUCTION = noClasses()
-            .that()
-            .resideInAnyPackage(MentoringModules.PACKAGES)
+            .that(MentoringModules.CODE)
             .should()
             .accessTargetWhere(METER_WRITE_OUTSIDE_CONSTRUCTOR)
             .because("mentoring methods only increment counters that already have their declared labels");
@@ -310,6 +320,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                 MentorCount.class,
                 WorkPlaceCompositions.CheckRefusal.class,
                 ReplyShape.class);
+        checkEmitterInputs(classes.get(GuardrailCounts.class), GuardrailRefusal.Check.class);
         checkEmitterInputs(
                 classes.get(MentorReviewCounts.class),
                 MentorReviewCounts.Stage.class,
@@ -354,7 +365,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         JavaClasses fixture = classesWithTests.that(DescribedPredicate.describe(
                 "the violation fixture",
                 type -> type.getName()
-                        .equals("de.tum.cit.aet.hephaestus.relationship.MentoringTelemetryViolationFixture")));
+                        .equals("de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTelemetryViolationFixture")));
         assertThat(fixture).isNotEmpty();
 
         assertThatThrownBy(() -> TYPED_TELEMETRY_ONLY.check(fixture))

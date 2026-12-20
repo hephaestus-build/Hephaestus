@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import java.io.Serial;
 import java.util.List;
 import java.util.UUID;

@@ -2,10 +2,6 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.NoteIdProjection;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -24,6 +20,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenServic
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncProgress;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;

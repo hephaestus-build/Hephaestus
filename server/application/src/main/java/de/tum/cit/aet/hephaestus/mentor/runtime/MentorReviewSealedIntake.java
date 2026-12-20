@@ -1,17 +1,22 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
-import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.Refusal;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.SealedReview;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.SealedWorkPlaceReview;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.WorkPlaceAdmission;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff.SealedTeamReview;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff.TeamAdmission;
+import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -39,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewIntake {
+public class MentorReviewSealedIntake {
     private final PersonDataWriteFence fence;
     private final PersonDataCopyFence copies;
     private final CommittedConsentQuery consents;
@@ -50,7 +55,6 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
     private final WorkspaceLocks workspaces;
     private final Clock clock;
 
-    @Override
     public Outcome admit(SealedReview sealed) {
         long account = sealed.accountId();
         // The seal holds the copy fence shared, so an erasure that starts now waits for this event's commit.
@@ -78,7 +82,6 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
                 .orElse(new Outcome.Refused(Refusal.EVENT_MISMATCH));
     }
 
-    @Override
     public List<Long> lockMembers(long workspaceId, UUID teamId) {
         // The seal holds the copy fence shared, so an erasure of a member waits for the seal, or committed before it.
         if (!copies.heldForCapture()) throw new IllegalStateException("A team seal needs the seal's copy fence");
@@ -90,7 +93,6 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
                 .toList();
     }
 
-    @Override
     public TeamAdmission admitTeam(SealedTeamReview sealed) {
         if (!copies.heldForCapture()) throw new IllegalStateException("A team review's event needs the seal's fence");
         owners.ofTeamJob(sealed.workspaceId(), sealed.teamId());
@@ -102,7 +104,6 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
                 .orElse(new TeamAdmission.Mismatched());
     }
 
-    @Override
     public WorkPlaceAdmission admitWorkPlace(SealedWorkPlaceReview sealed) {
         if (!copies.heldForCapture())
             throw new IllegalStateException("A work place's review event needs the seal's copy fence");

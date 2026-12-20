@@ -379,13 +379,30 @@ void test("a changed line cited with its side but no source is stored as a citat
 	]);
 });
 
+function storedCitation(result: Awaited<ReturnType<typeof run>>): unknown {
+	assert.equal(result.status, 0, result.stderr);
+	assert.ok(Array.isArray(result.results) && result.results.length === 1, result.said);
+	const problems = field(field(result.results[0], "candidate"), "problems");
+	assert.ok(Array.isArray(problems) && problems.length === 1);
+	const citations = field(problems[0], "citations");
+	assert.ok(Array.isArray(citations) && citations.length === 1);
+	return citations[0];
+}
+
 void test("a side alone never makes a citation one of the change", async () => {
 	const uncaptured = await run(CHANGED_LINE);
-	assert.match(uncaptured.said, /side is forbidden by the source catalog/u);
-	assert.deepEqual(uncaptured.results, []);
 	const repository = await run({ ...CHANGED_LINE, sourceKind: TREE }, false, [], false, true);
-	assert.match(repository.said, /side is forbidden by the source catalog/u);
-	assert.deepEqual(repository.results, []);
+	for (const result of [uncaptured, repository]) {
+		assert.deepEqual(storedCitation(result), {
+			sourceKind: TREE,
+			sourcePath: "repos/primary/.git/HEAD",
+			path: "src/Auth.java",
+			commit: HEAD,
+			startLine: 2,
+			endLine: 2,
+			quote: "insecure();",
+		});
+	}
 });
 
 void test("a quote that is not the changed line is refused with a line of the change to cite", async () => {
@@ -464,19 +481,50 @@ for (const citation of [
 	{ path: "thread/message", startLine: 2, quote: "insecure();", side: "OLD" },
 	{ path: "evidence/metadata.json", startLine: 1, quote: "Add login", commit: HEAD },
 ]) {
-	void test(`a prohibited citation field on ${citation.path} gives a corrected example that verifies`, async () => {
+	void test(`a prohibited citation field on ${citation.path} is dropped with a note`, async () => {
 		const result = await run(citation);
-		assert.match(result.said, /forbidden by the source catalog/u);
-		const example = /Corrected citation example: (?<example>\{[^\n]*?\})\./u.exec(result.said)
-			?.groups?.example;
-		assert.ok(example !== undefined, result.stderr);
-		const corrected: unknown = JSON.parse(example);
-		assert.ok(typeof corrected === "object" && corrected !== null);
-		const accepted = await run({ ...corrected });
-		assert.equal(accepted.status, 0, accepted.stderr);
-		assert.ok(Array.isArray(accepted.results) && accepted.results.length === 1, accepted.stderr);
+		const dropped = citation.side === undefined ? "commit" : "side";
+		assert.ok(result.said.includes(`dropped ${dropped} from ${citation.path}`), result.said);
+		const stored = storedCitation(result);
+		assert.equal(field(stored, dropped), undefined);
+		assert.equal(field(stored, "path"), citation.path);
+		assert.equal(field(stored, "quote"), citation.quote);
+	});
+
+	void test(`dropping a prohibited field on ${citation.path} still refuses a false quote`, async () => {
+		const result = await run({ ...citation, quote: "checked(token);" });
+		assert.match(result.said, /citation does not match/u);
+		assert.deepEqual(result.results, []);
 	});
 }
+
+void test("a forbidden commit cannot hide a captured thread message", async () => {
+	const message = {
+		path: "thread/message",
+		startLine: 2,
+		quote: "insecure();",
+		side: "OLD",
+		commit: HEAD,
+	};
+	const result = await run(message);
+	assert.match(result.said, /dropped side from thread\/message/u);
+	assert.match(result.said, /dropped commit from thread\/message/u);
+	assert.deepEqual(storedCitation(result), {
+		sourceKind: CORE,
+		sourcePath: "evidence/metadata.json",
+		path: "thread/message",
+		startLine: 2,
+		endLine: 2,
+		quote: "insecure();",
+	});
+
+	const repository = await run({ ...message, sourceKind: TREE });
+	assert.match(
+		repository.said,
+		/citation does not match thread\/message:2-2 .*repos\/primary\/\.git\/HEAD/u,
+	);
+	assert.deepEqual(repository.results, []);
+});
 
 void test("a file captured at several commits resolves an omitted commit to the reviewed head", async () => {
 	const result = await run({ path: "src/Auth.java", startLine: 2, quote: "insecure();" }, false, [
@@ -808,6 +856,30 @@ void test("a citation that admission cannot anchor on one element is corrected o
 			},
 		},
 	]);
+});
+
+void test("a criteria quote that admission cannot find is corrected once, with the words to quote", async () => {
+	const ended = await runTeam(
+		DESIGN_SNAPSHOT,
+		labelled([teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")]),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: JSON.stringify([
+				{
+					reason: "duty_quote_unverified",
+					message:
+						"problems.1.basis.criterionQuote is absent from the pinned criteria and questions",
+				},
+			]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(BOUNDED),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.match(ended.said, /`duty_quote_unverified`: problems\.1\.basis\.criterionQuote/u);
+	assert.match(ended.said, /exact words of the practice's criteria/u);
+	assert.equal(ended.checks.length, 1, "a practice has one correction");
+	assert.deepEqual(ended.corrections, { "test-practice": ["duty_quote_unverified"] });
 });
 
 void test("a result that admission would admit is kept at once", async () => {

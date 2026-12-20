@@ -4,16 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceReads;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamChoices;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
@@ -29,24 +33,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
-import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
-import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
-import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKeyLock;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -1107,9 +1107,9 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             copies.holdForCapture();
             assertThat(intake.lockMembers(workspace, team.teamId())).containsExactly(student);
-            assertThat(intake.admitTeam(new TeamReviewIntake.SealedTeamReview(
+            assertThat(intake.admitTeam(new SealedTeamReviewHandoff.SealedTeamReview(
                             workspace, review, job, team.teamId(), MentorReviewFixture.DIGEST, Instant.now())))
-                    .isInstanceOf(TeamReviewIntake.TeamAdmission.Admitted.class);
+                    .isInstanceOf(SealedTeamReviewHandoff.TeamAdmission.Admitted.class);
         });
     }
 

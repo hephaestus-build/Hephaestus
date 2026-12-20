@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.ViolationStore;
@@ -19,11 +20,16 @@ import java.util.TreeSet;
 
 /**
  * Each line in {@code src/test/resources/architecture/<name>.txt} must match an actual violation.
- * The architecture debt gate checks the reason on each new or increased entry. The module ownership checks reject every
- * cross-module table or entity access that touches a mentoring module before they compare their lists.
+ * The architecture debt gate checks the reason on each new or increased entry. It refuses every new entry in the lists of
+ * the ten-owner move, so no change can add an access that touches the Mentor. One exchange is permitted: the change that
+ * closes a module moves its listed uses to {@code hidden-types.txt}.
  */
 final class LegacyBoundaryBaseline {
     private static final Path DIRECTORY = Path.of("src/test/resources/architecture");
+    private static final String ADVICE =
+            "Module-boundary violations. Use or add an interface of the owner instead of a line"
+                    + " (scripts/verticals/README.md § When a list refuses an entry)."
+                    + " Remove or lower the line of one you fixed";
 
     private LegacyBoundaryBaseline() {}
 
@@ -42,16 +48,34 @@ final class LegacyBoundaryBaseline {
                 advice);
     }
 
+    /** A use of one class by another with the count of its sites, so a listed class cannot add a call unnoticed. */
+    static String counted(JavaClass source, JavaClass target) {
+        long sites = source.getDirectDependenciesFromSelf().stream()
+                .filter(dependency -> dependency.getTargetClass().equals(target))
+                .count();
+        return source.getName() + " -> " + target.getName() + " x" + Math.max(1, sites);
+    }
+
     static void assertMatches(String name, Collection<String> violations) {
-        assertMatches(
-                name,
-                violations,
-                "Module-boundary violations. Go through the owner's interface instead of adding one, and remove or"
-                        + " lower the line of one you fixed");
+        assertMatches(name, violations, ADVICE);
+    }
+
+    /**
+     * Each violation is in exactly one of the lists. Only the last one may hold a violation that touches the Mentor.
+     * It is a {@code moved-*.txt} list of the ten-owner move (ADR 0188), which the debt gate lets shrink only.
+     */
+    static void assertMatches(List<String> names, Collection<String> violations, Collection<String> mentoring) {
+        assertMatches(String.join(", ", names), listedOnce(names), violations, ADVICE);
+        assertThat(mentoring)
+                .as("Reach the Mentor and its tables only through its interface, and no other module's from it")
+                .isSubsetOf(listed(names.getLast()));
     }
 
     static void assertMatches(String name, Collection<String> violations, String advice) {
-        var listed = listed(name);
+        assertMatches(name, listed(name), violations, advice);
+    }
+
+    private static void assertMatches(String name, Set<String> listed, Collection<String> violations, String advice) {
         var actual = new TreeSet<>(violations);
         var added = new TreeSet<>(actual);
         added.removeAll(listed);
@@ -64,12 +88,7 @@ final class LegacyBoundaryBaseline {
 
     /** ArchUnit must never rewrite the reviewed debt lists during a test. Remove a fixed link in the same change. */
     static ViolationStore frozen(String... names) {
-        var links = new TreeSet<String>();
-        for (String name : names) {
-            for (String link : listed(name)) {
-                if (!links.add(link)) throw new IllegalStateException("Duplicate frozen link: " + link);
-            }
-        }
+        var links = listedOnce(List.of(names));
         return new ViolationStore() {
             @Override
             public void initialize(Properties properties) {}
@@ -93,7 +112,17 @@ final class LegacyBoundaryBaseline {
         };
     }
 
-    private static Set<String> listed(String name) {
+    private static Set<String> listedOnce(List<String> names) {
+        var entries = new TreeSet<String>();
+        for (String name : names) {
+            for (String entry : listed(name)) {
+                if (!entries.add(entry)) throw new IllegalStateException("Duplicate entry in " + names + ": " + entry);
+            }
+        }
+        return entries;
+    }
+
+    static Set<String> listed(String name) {
         try {
             List<String> lines = Files.readAllLines(DIRECTORY.resolve(name + ".txt"));
             assertThat(lines)

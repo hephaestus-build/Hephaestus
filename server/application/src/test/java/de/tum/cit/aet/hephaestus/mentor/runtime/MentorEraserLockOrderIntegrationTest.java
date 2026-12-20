@@ -3,19 +3,24 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Comparator;
@@ -32,6 +37,8 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -43,7 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * id (transactions.mdx § 6). Each race holds the lowest contended row in a member's erasure step, as the step's own
  * first lock would. It then starts a workspace purge or a Slack disconnect and waits until that waits on the step. Then
  * the step runs for real. Before the one order, the other side held a higher row by then, and one side ended with
- * 40P01. Now both finish and no row is left.
+ * 40P01. Now both finish and no row is left. Case 10 runs the whole erasure, because the step's account locks are part
+ * of its race.
  */
 class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     private static final String DIGEST = "a".repeat(64);
@@ -74,6 +82,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private List<PersonDataCatalog> catalogs;
+
+    @Autowired
+    private PersonDataService personData;
 
     @Autowired
     private OwnerScope owners;
@@ -306,7 +317,72 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 .isNotEqualTo("PENDING");
     }
 
+    /**
+     * Case 10: the administrator who authorized the erasure is a member of the workspace, or was one. The purge holds
+     * the person's request and stops before it deletes the administrator's membership, which updates the
+     * administrator's account. The step waits at the workspace row then. Before, it held that account and waited for
+     * the request, and one side ended with 40P01.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishAPurgeAndAnErasureThatAMemberOfTheWorkspaceAuthorized(boolean leftTheWorkspace) throws Exception {
+        // The preview of an erasure resolves the person's GitHub identity, which needs a numeric native id.
+        owner.update(
+                "UPDATE identity SET provider_user_key = ? WHERE account_id = ?",
+                Long.toString(9_000_000_000L + person),
+                person);
+        UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
+        long administrator = administrator(leftTheWorkspace);
+        UUID erasure = admitErasure(administrator);
+        var holderPid = new AtomicInteger();
+        var membership = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+            jdbc.queryForList(
+                    "SELECT account_id FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
+                    workspace,
+                    administrator);
+        });
+        var purge = CompletableFuture.runAsync(this::purge);
+        Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holderPid.get()));
+        assertThat(owner.queryForList("SELECT id FROM mentor_request WHERE id = ? FOR UPDATE SKIP LOCKED", request))
+                .as("the purge holds the mentor request while it waits for the membership")
+                .isEmpty();
+
+        var erasing = CompletableFuture.runAsync(() -> personData.run(erasure));
+        membership.commitAfter(
+                erasing,
+                () -> Awaitility.await()
+                        .atMost(Duration.ofSeconds(8))
+                        .until(() -> blocksBehindAnother(holderPid.get())));
+
+        assertThat(purge).succeedsWithin(Duration.ofSeconds(30));
+        assertThat(erasing).succeedsWithin(Duration.ofSeconds(30));
+        var ended = personData.get(erasure).request();
+        assertThat(ended.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(ended.getFailureCode()).isNull();
+        assertGone("mentor_request", request);
+    }
+
     private record Row(String table, UUID id) {}
+
+    private long administrator(boolean leftTheWorkspace) {
+        var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long id = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        owner.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source, left_at)"
+                        + " VALUES (?, ?, 'MEMBER', 'PERSON', CASE WHEN ? THEN now() END)",
+                workspace,
+                id,
+                leftTheWorkspace);
+        return id;
+    }
+
+    private UUID admitErasure(long administrator) {
+        UUID id = personData.preview(administrator, person, List.of()).request().getId();
+        personData.requestErasure(id, administrator, true, false);
+        return id;
+    }
 
     /**
      * The member's erasure step for {@code store} holds {@code prefix}, the step's own first locks. Then {@code other}
@@ -511,6 +587,16 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
                 Boolean.class,
                 pid));
+    }
+
+    /** Whether a session waits for a session that itself waits for {@code pid}. */
+    private boolean blocksBehindAnother(int pid) {
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM pg_stat_activity first JOIN pg_stat_activity second
+                    ON first.pid = ANY(pg_blocking_pids(second.pid))
+                    WHERE ? = ANY(pg_blocking_pids(first.pid)))
+                """, Boolean.class, pid));
     }
 
     private static void await(CountDownLatch latch) {

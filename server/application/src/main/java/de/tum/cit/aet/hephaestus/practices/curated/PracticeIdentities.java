@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.curated;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;

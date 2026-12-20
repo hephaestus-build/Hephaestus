@@ -1,8 +1,5 @@
-import type { ReactElement } from "react";
 import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-
-import { SidebarProvider } from "@/components/ui/sidebar";
 
 import { NavAdmin } from "./NavAdmin";
 import { withSidebarFrame } from "./sidebar-story-frame";
@@ -102,16 +99,8 @@ export const OptionalIntegrationsUnavailable = meta.story({
 });
 
 /** The sidebar folded to icons: the section is a link to its landing page. */
-const foldedSidebar = [
-	(Story: () => ReactElement) => (
-		<SidebarProvider defaultOpen={false} className="min-h-0">
-			<Story />
-		</SidebarProvider>
-	),
-];
-
 export const FoldedToIcons = meta.story({
-	decorators: foldedSidebar,
+	parameters: { sidebarCollapsed: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Practices" })).toHaveAttribute(
 			"href",
@@ -123,7 +112,7 @@ export const FoldedToIcons = meta.story({
 /** Folded to icons, the entries keep their order, and each tooltip says the entry's name. */
 export const OwnerNavigationFolded = meta.story({
 	args: { isOwner: true },
-	decorators: foldedSidebar,
+	parameters: { sidebarCollapsed: true },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(canvas.getAllByRole("link").map((link) => link.textContent)).toStrictEqual(
 			OWNER_ENTRIES,
@@ -171,8 +160,10 @@ export const CurrentPageInClosedSection = meta.story({
 
 /** Folded to icons, the section's link is the current page on every page inside it. */
 export const CurrentPageInSectionFolded = meta.story({
-	parameters: { router: { initialUrl: "/w/aet/admin/practices/scans" } },
-	decorators: foldedSidebar,
+	parameters: {
+		router: { initialUrl: "/w/aet/admin/practices/scans" },
+		sidebarCollapsed: true,
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("link", { current: "page" })).toStrictEqual([
 			canvas.getByRole("link", { name: "Practices" }),

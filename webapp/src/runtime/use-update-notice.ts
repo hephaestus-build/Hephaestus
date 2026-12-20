@@ -24,13 +24,13 @@ async function readVersion({ signal }: QueryFunctionContext): Promise<string | n
 }
 
 /** Discovery belongs to the webapp origin. A reload stays the reader's choice so drafts remain intact. */
-export function useUpdateNotice(): void {
+export function useUpdateNotice(enabled = true): void {
 	const { version } = environment;
 	const { data: latest } = useQuery({
 		// oxlint-disable-next-line hephaestus/no-manual-query-key -- Public nginx discovery has no generated API operation.
 		queryKey: ["webapp-discovery-version"],
 		queryFn: readVersion,
-		enabled: version !== "DEV",
+		enabled: enabled && version !== "DEV",
 		refetchInterval: 60_000,
 		refetchOnWindowFocus: "always",
 		refetchOnReconnect: "always",

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersionScheme;
-import de.tum.cit.aet.hephaestus.integration.core.spi.OccasionKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemVersionScheme;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.OccasionKind;
 import java.util.Set;
 
 final class ScmEventSources {

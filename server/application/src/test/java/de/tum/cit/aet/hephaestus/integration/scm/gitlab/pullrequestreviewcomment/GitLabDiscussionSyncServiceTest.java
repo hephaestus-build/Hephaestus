@@ -14,16 +14,18 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -34,12 +36,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -52,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -134,6 +139,9 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         reviewer.setLogin("erika.maria.sample");
         lenient()
                 .when(issueCommentProcessor.findOrCreateUser(any(), eq(PROVIDER_ID)))
+                .thenReturn(reviewer);
+        lenient()
+                .when(issueCommentProcessor.findOrCreateAuthor(any(), eq(PROVIDER_ID)))
                 .thenReturn(reviewer);
     }
 
@@ -238,8 +246,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 new GitLabDiscussionSyncService.DiscussionRead(
                         requestedAt,
                         List.of(
-                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a1"), erased),
-                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a2"), other))),
+                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a1"), erased, List.of()),
+                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a2"), other, List.of()))),
                 SCOPE_ID);
 
         ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
@@ -317,6 +325,212 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+    }
+
+    /**
+     * The second attempt can fail too. Every other discussion is stored and the row records the missing notes, then the
+     * failure reaches the pass, which must not complete.
+     */
+    @Test
+    void shouldFinishTheReadAndFailWhenTheSecondAttemptOfADiscussionFails() {
+        var pages = pageDrivenService();
+        var repository = repository();
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), true));
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a2", "602")), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
+        when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new DataIntegrityViolationException(
+                        "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514")))
+                .thenThrow(new IllegalStateException("ordinary failure"))
+                .thenReturn(null);
+
+        assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository, 3, pr))
+                .isInstanceOf(RefusedReviewRetry.Failed.class);
+
+        assertThat(scriptedResponses).isEmpty();
+        verify(reviewCommentProcessor).findOrCreateComment(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), any(), any(), any());
+    }
+
+    /**
+     * An erased person's new notes are stored nowhere, and neither is the thread of a discussion with no other note. The
+     * writer withholds the general note. The read still counts them as read (#6188).
+     */
+    @Test
+    void shouldStoreNoNoteOfAnErasedAuthorAndRecordTheDiscussionAsReadWhole() {
+        var pages = pageDrivenService();
+        scriptedResponses.add(
+                discussionPage(List.of(diffDiscussion("a1", "601"), generalDiscussion("a2", "602")), false));
+        when(issueCommentProcessor.skipsNoteOfErasedAuthor(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(true);
+        when(issueCommentProcessor.isErasedAuthor(any(), eq(PROVIDER_ID))).thenReturn(true);
+        when(issueCommentProcessor.isErased(any(), eq(PROVIDER_ID))).thenReturn(true);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(threadProcessor, never()).findOrCreateThread(any(), any(), any(), any());
+        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), threads.capture(), any(), any());
+        assertThat(threads.getValue()).isEmpty();
+        verify(reviewCommentProcessor).isStored("gid://gitlab/Note/601", PROVIDER_ID);
+        verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
+        verifyNoInteractions(reviewReconciler);
+        verify(issueCommentProcessor, never()).findOrCreateUser(any(), any());
+        verify(issueCommentProcessor, never()).findOrCreateAuthor(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
+    /** A general note that the writer did not store for a live author is missing, so the read is refused. */
+    @Test
+    void shouldRecordARefusedGeneralNoteWhoseAuthorIsNotErased() {
+        var pages = pageDrivenService();
+        scriptedResponses.add(discussionPage(List.of(generalDiscussion("a2", "602")), false));
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(issueCommentProcessor).processFromSync(any(), any(), eq(PROVIDER_ID), eq(SCOPE_ID));
+        verify(issueCommentProcessor).isErasedAuthor(any(), eq(PROVIDER_ID));
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+    }
+
+    /**
+     * The writer gets GitLab's author ID, so its last check holds also when an erasure that commits after the filter
+     * makes the author resolve to nobody. The withheld note is handled, not missing (#6206).
+     */
+    @Test
+    void shouldHandTheWriterGitLabsAuthorIdAndCountAWithheldNoteAsHandled() {
+        var pages = pageDrivenService();
+        var note = note("601", diffPosition());
+        // GitLab's ID decides also for a profile that names no username.
+        note.put("author", Map.of("id", "gid://gitlab/User/90002"));
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", note)), false));
+        var thread = new PullRequestReviewThread();
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(thread);
+        when(issueCommentProcessor.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(true);
+        when(issueCommentProcessor.erased(PROVIDER_ID, 90002L)).thenReturn(true);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.CommentContext> context = ArgumentCaptor.captor();
+        verify(reviewCommentProcessor).findOrCreateComment(any(), context.capture());
+        assertThat(context.getValue().author()).isNull();
+        assertThat(context.getValue().authorId()).isEqualTo(90002L);
+        // The thread was created before the erasure committed, and no note of it is stored.
+        verify(threadProcessor).deleteIfEmpty(thread, pr);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
+    /** A thread with one withheld note and one missing note stays, so the next sync stores the missing one in it. */
+    @Test
+    void shouldKeepTheThreadWhenOneNoteIsWithheldAndAnotherIsMissing() {
+        var pages = pageDrivenService();
+        var withheld = note("601", diffPosition());
+        withheld.put("author", Map.of("id", "gid://gitlab/User/90002"));
+        var missing = note("602", null);
+        missing.put("author", Map.of("id", "gid://gitlab/User/90003", "username", "author"));
+        missing.put("createdAt", "2026-04-16T09:00:00.000+02:00");
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", List.of(withheld, missing))), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(issueCommentProcessor.erased(PROVIDER_ID, 90002L)).thenReturn(true);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), any());
+        verify(threadProcessor, never()).deleteIfEmpty(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+    }
+
+    /** A thread whose note is missing for another reason stays, so the next sync stores the note in it. */
+    @Test
+    void shouldKeepTheThreadOfANoteThatIsMissing() {
+        var pages = pageDrivenService();
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(threadProcessor, never()).deleteIfEmpty(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+    }
+
+    /**
+     * An erased person's note leaves the rest of the discussion: the thread stays, the reply is stored, and the reply
+     * starts the review, as on the webhook, where it is the first note that the thread stores (#6206).
+     */
+    @Test
+    void shouldStoreTheOtherNotesOfADiscussionThatAnErasedPersonStarted() {
+        var pages = pageDrivenService();
+        var erasedRoot = note("601", diffPosition());
+        erasedRoot.put("author", Map.of("id", "gid://gitlab/User/90001", "username", "ab12cde"));
+        var reply = note("602", null);
+        reply.put("createdAt", "2026-04-16T09:00:00.000+02:00");
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", List.of(erasedRoot, reply))), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(issueCommentProcessor.skipsNoteOfErasedAuthor(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenAnswer(call -> isTheErasedPerson(call.getArgument(0)));
+        when(issueCommentProcessor.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenAnswer(call -> isTheErasedPerson(call.getArgument(0)));
+        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.DiffNoteData> stored = ArgumentCaptor.captor();
+        verify(reviewCommentProcessor).findOrCreateComment(stored.capture(), any());
+        assertThat(stored.getValue().noteGlobalId()).isEqualTo("gid://gitlab/Note/602");
+        verify(reviewReconciler)
+                .findOrCreateCommentedReview(
+                        any(), eq(reviewer), eq("gid://gitlab/Discussion/a1"), any(), any(), any());
+        // The thread sits where the discussion started, at its first note.
+        ArgumentCaptor<GitLabPullRequestReviewThreadProcessor.ThreadData> created = ArgumentCaptor.captor();
+        verify(threadProcessor).findOrCreateThread(created.capture(), any(), any(), any());
+        assertThat(created.getValue().filePath()).isEqualTo("src/App.java");
+        assertThat(created.getValue().newLine()).isEqualTo(12);
+        assertThat(created.getValue().createdAt()).isEqualTo(Instant.parse("2026-04-15T08:23:58.766Z"));
+        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), threads.capture(), any(), any());
+        assertThat(threads.getValue()).hasSize(1);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
+    /**
+     * A stored note of an erased person keeps its place, so the reply to it stays a reply and starts no review, as on
+     * the webhook. The writer withholds the stored note's words (#6206).
+     */
+    @Test
+    void shouldKeepAStoredNoteOfAnErasedPersonAsTheRootThatTheReplyAnswers() {
+        var pages = pageDrivenService();
+        var erasedRoot = note("601", diffPosition());
+        erasedRoot.put("author", Map.of("id", "gid://gitlab/User/90001", "username", "ab12cde"));
+        var reply = note("602", null);
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", List.of(erasedRoot, reply))), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(issueCommentProcessor.skipsNoteOfErasedAuthor(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenAnswer(call -> isTheErasedPerson(call.getArgument(0)));
+        when(issueCommentProcessor.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenAnswer(call -> isTheErasedPerson(call.getArgument(0)));
+        when(reviewCommentProcessor.isStored("gid://gitlab/Note/601", PROVIDER_ID))
+                .thenReturn(true);
+        var withheldRoot = new PullRequestReviewComment();
+        when(reviewCommentProcessor.findOrCreateComment(any(), any()))
+                .thenReturn(withheldRoot, new PullRequestReviewComment());
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.CommentContext> contexts = ArgumentCaptor.captor();
+        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), contexts.capture());
+        assertThat(contexts.getAllValues().getFirst().authorId()).isEqualTo(90001L);
+        assertThat(contexts.getAllValues().getFirst().author()).isNull();
+        assertThat(contexts.getAllValues().getLast().inReplyTo()).isSameAs(withheldRoot);
+        assertThat(contexts.getAllValues().getLast().review()).isNull();
+        verify(reviewReconciler, never()).findOrCreateCommentedReview(any(), any(), any(), any(), any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
+    private static boolean isTheErasedPerson(@Nullable GitLabUserLookup author) {
+        return author != null && "gid://gitlab/User/90001".equals(author.globalId());
     }
 
     @Test
@@ -435,6 +649,30 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 false,
                 "notes",
                 Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", List.of(note)));
+    }
+
+    private static Map<String, Object> discussion(String id, List<Map<String, Object>> notes) {
+        return Map.of(
+                "id",
+                "gid://gitlab/Discussion/" + id,
+                "resolved",
+                false,
+                "notes",
+                Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", notes));
+    }
+
+    private static Map<String, Object> diffPosition() {
+        return Map.of(
+                "filePath", "src/App.java",
+                "newPath", "src/App.java",
+                "oldPath", "src/App.java",
+                "newLine", 12,
+                "positionType", "text",
+                "diffRefs",
+                        Map.of(
+                                "baseSha", "a".repeat(40),
+                                "headSha", "b".repeat(40),
+                                "startSha", "a".repeat(40)));
     }
 
     private static Map<String, Object> generalDiscussion(String id, String noteId) {

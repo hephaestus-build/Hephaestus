@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -73,4 +74,19 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
         WHERE prr.id IN :ids AND prr.author IS NULL AND prr.provider.id IN :providers
         """)
     List<Long> findAuthorlessIds(@Param("ids") Collection<Long> ids, @Param("providers") Collection<Long> providers);
+
+    /**
+     * Deletes the COMMENTED review {@code id} when no comment names it any more. It flushes first, so a comment that
+     * this transaction moved to another review counts as moved. A bulk delete, as removing the entity would also
+     * remove the comments that its loaded collection still holds.
+     */
+    @WorkspaceAgnostic(
+            "Deletes one shared mirror row by its ID, which the caller read from a comment it locked, once no comment names it")
+    @Modifying(flushAutomatically = true)
+    @Query("""
+        DELETE FROM PullRequestReview prr
+        WHERE prr.id = :id AND prr.state = de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview.State.COMMENTED
+          AND NOT EXISTS (SELECT c.id FROM PullRequestReviewComment c WHERE c.review = prr)
+        """)
+    int deleteEmptyCommented(@Param("id") long id);
 }

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.core.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agent.gateway.AgentShutdownConfiguration;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentShutdownConfiguration;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;

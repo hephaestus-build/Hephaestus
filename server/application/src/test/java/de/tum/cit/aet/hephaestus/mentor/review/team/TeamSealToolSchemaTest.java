@@ -3,15 +3,15 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange.Invalid;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;

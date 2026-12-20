@@ -102,5 +102,8 @@ public final class MentorMetrics {
      */
     public static final String TEAM_REPLY_SHAPE = "mentor.review.team.reply.shape";
 
+    /** Each guardrail check of a copy on the work, by {@code outcome}: the guardrail that refused it, or {@code passed}. */
+    public static final String COPY_GUARDRAIL_CHECKS = "practice.copy.guardrail.checks";
+
     private MentorMetrics() {}
 }

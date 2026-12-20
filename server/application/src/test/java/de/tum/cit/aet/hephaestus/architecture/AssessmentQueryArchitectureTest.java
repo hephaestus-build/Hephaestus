@@ -13,9 +13,9 @@ import com.tngtech.archunit.core.domain.JavaMember;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.practices.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -43,9 +43,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
-    static final DescribedPredicate<JavaClass> CONSUMER = resideInAnyPackage(MentoringModules.PACKAGES)
-            .or(resideInAnyPackage("..conversation.."))
-            .or(assignableTo(ContentSource.class));
+    static final DescribedPredicate<JavaClass> CONSUMER =
+            MentoringModules.CODE.or(resideInAnyPackage("..conversation..")).or(assignableTo(ContentSource.class));
 
     private static final Pattern READ = Pattern.compile("\\b(?:from|join|table|update)\\b", Pattern.CASE_INSENSITIVE);
     private static final String SQL_NAME = "\"?[a-z_][a-z0-9_]*\"?";

@@ -215,6 +215,15 @@ void describe("the release evidence generator", () => {
 /** Where the web app keeps the `package.json` of one bundled package at 19.2.0. */
 const bundled = (name: string) => `.vite/packages/${name}%4019.2.0/package.json`;
 
+/**
+ * The start of a stub tool: it logs the call, and the call that FAIL names, as `trivy 1` for the first Trivy call, ends
+ * with FAIL_STDERR.
+ */
+const call = (tool: string) => `#!/bin/sh
+printf '%s\\n' ${tool} >> "$CALLS"
+if [ "$FAIL" = "${tool} $(grep -c '^${tool}$' "$CALLS")" ]; then printf '%s\\n' "$FAIL_STDERR" >&2; exit 1; fi
+`;
+
 void test(
 	"one combined scan supplies both evidence reports, the server's web app is evidenced, and scanner failures stay fatal",
 	{ skip: process.platform === "win32" },
@@ -222,8 +231,7 @@ void test(
 		const directory = await mkdtemp(path.join(tmpdir(), "combined-evidence-"));
 		context.after(async () => rm(directory, { recursive: true, force: true }));
 		// An image scan writes SYFT_JSON; the scan of the extracted web app, a directory, writes WEB_APP_JSON.
-		const syftScript = `#!/bin/sh
-case "$1" in dir:*) inventory=$WEB_APP_JSON ;; *) inventory=$SYFT_JSON ;; esac
+		const syftScript = `${call("syft")}case "$1" in dir:*) inventory=$WEB_APP_JSON ;; *) inventory=$SYFT_JSON ;; esac
 for argument in "$@"; do
   case "$argument" in
     syft-json=*) printf '%s' "$inventory" > "\${argument#syft-json=}" ;;
@@ -262,9 +270,9 @@ done
 		};
 		await writeFile(
 			path.join(directory, "trivy"),
-			`#!/bin/sh
-kind=$1
+			`${call("trivy")}kind=$1
 [ "$kind" = image ] || [ "$kind" = rootfs ] || exit 89
+if [ "$kind" = image ]; then [ "$2" = --image-src ] && [ "$3" = remote ] || exit 88; shift 2; fi
 [ "$2" = --skip-db-update ] && [ "$3" = --skip-java-db-update ] && [ "$4" = --cache-backend ] && [ "$5" = memory ] || exit 90
 shift 5
 [ "$1" = --scanners ] && [ "$2" = vuln,license ] && [ "$3" = --list-all-pkgs ] && [ "$4" = --format ] && [ "$5" = json ] && [ "$6" = --output ] || exit 91
@@ -281,8 +289,7 @@ fi
 		// The image holds a jar; the jar holds the web app unless NO_WEB_APP is set.
 		await writeFile(
 			path.join(directory, "docker"),
-			`#!/bin/sh
-case "$1" in create) printf '%s\\n' container ;; cp) : > "$3" ;; esac
+			`${call("docker")}case "$1" in create) printf '%s\\n' container ;; cp) : > "$3" ;; esac
 `,
 			{ mode: 0o755 },
 		);
@@ -309,6 +316,7 @@ mkdir "$5" 2>/dev/null || [ -d "$5" ] || { echo "checkdir: cannot create extract
 			})),
 		});
 		const scanLog = path.join(directory, "scans");
+		const calls = path.join(directory, "calls");
 		const invoke = (
 			exit: string,
 			webApp: unknown = webAppInventory(["react", "react-dom"]),
@@ -321,13 +329,14 @@ mkdir "$5" 2>/dev/null || [ -d "$5" ] || { echo "checkdir: cannot create extract
 					"-e",
 					`
 import { captureSubject } from ${JSON.stringify(new URL("generate-release-evidence.ts", import.meta.url).href)};
-await captureSubject(${JSON.stringify(subject)}, ${JSON.stringify(directory)});
+await captureSubject(${JSON.stringify(subject)}, ${JSON.stringify(directory)}, async (milliseconds) => console.info("waited", milliseconds));
 `,
 				],
 				{
 					env: {
 						...process.env,
 						PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+						CALLS: calls,
 						SCAN_LOG: scanLog,
 						SCAN_EXIT: exit,
 						SYFT_JSON: JSON.stringify(imageInventory),
@@ -398,10 +407,46 @@ await captureSubject(${JSON.stringify(subject)}, ${JSON.stringify(directory)});
 		const noWebApp = invoke("0", undefined, { NO_WEB_APP: "true" });
 		assert.notEqual(noWebApp.status, 0);
 		assert.match(noWebApp.stderr, /carries no web app in \/workspace\/runner\.jar/u);
+		// Each read of the image from its registry is repeated after a dropped connection, and only then.
+		const dropped = `2026-12-19T08:07:13Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-19T08:07:14Z	FATAL	Fatal error	run error: image scan error: scan error: scan failed: failed analysis: analyze error: pipeline error: failed to analyze layer (sha256:10): walk error: failed to extract the archive: unexpected EOF`;
+		// The count is no HTTP 5xx.
+		const refused = `2026-12-19T08:07:13Z	INFO	Number of language-specific files	num=512
+2026-12-19T08:07:14Z	FATAL	Fatal error	run error: image scan error: unable to find the specified image "ghcr.io/o/server" in ["remote"]: 1 error occurred:
+	* remote error: GET https://ghcr.io/v2/o/server/manifests/sha256:10: UNAUTHORIZED: authentication required`;
+		for (const [read, stderr, repeated] of [
+			["syft 1", dropped, true],
+			["trivy 1", dropped, true],
+			["syft 2", dropped, true],
+			["docker 1", dropped, true],
+			["syft 1", refused, false],
+			["trivy 1", refused, false],
+			["syft 2", refused, false],
+			["docker 1", refused, false],
+			// The scans of the extracted web app read local files.
+			["syft 3", dropped, false],
+			["trivy 2", dropped, false],
+		] as const) {
+			await writeFile(calls, "");
+			const attempt = invoke("0", undefined, { FAIL: read, FAIL_STDERR: stderr });
+			const label = `${read}: ${stderr}\n${attempt.stderr}`;
+			const [tool = "", nth] = read.split(" ");
+			const called = await readFile(calls, "utf8");
+			const made = called.split("\n").filter((name) => name === tool);
+			const waits = attempt.stdout.split("\n").filter((line) => line.startsWith("waited"));
+			if (repeated) {
+				assert.equal(attempt.status, 0, label);
+				assert.deepEqual(waits, ["waited 30000"], label);
+			} else {
+				assert.notEqual(attempt.status, 0, label);
+				assert.deepEqual(waits, [], label);
+				assert.equal(made.length, Number(nth), label);
+			}
+		}
 		await writeFile(scanLog, "");
 		const failed = invoke("17");
 		assert.notEqual(failed.status, 0);
-		assert.match(failed.stderr, /trivy exited with code 17/u);
+		assert.match(failed.stderr, /Command failed: trivy image/u);
 		assert.deepEqual(await readTimings(), [
 			{ tool: "syft", success: true },
 			{ tool: "trivy", success: false },
@@ -409,7 +454,7 @@ await captureSubject(${JSON.stringify(subject)}, ${JSON.stringify(directory)});
 		await writeFile(path.join(directory, "syft"), "#!/bin/sh\nexit 23\n", { mode: 0o755 });
 		const failedInventory = invoke("0");
 		assert.notEqual(failedInventory.status, 0);
-		assert.match(failedInventory.stderr, /syft exited with code 23/u);
+		assert.match(failedInventory.stderr, /Command failed: syft/u);
 		assert.deepEqual(await readTimings(), [{ tool: "syft", success: false }]);
 		assert.equal(await readFile(scanLog, "utf8"), "image\n");
 		await writeFile(path.join(directory, "syft"), syftScript, { mode: 0o755 });

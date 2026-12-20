@@ -1,27 +1,25 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.ScmWorkspaceContentEraser;
-import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
@@ -58,7 +56,7 @@ public class GitHubInstallationLifecycle {
     private final WorkspaceLifecycleService workspaceLifecycleService;
     private final IntegrationAttentionService attention;
     private final ScmWorkspaceContentEraser contentEraser;
-    private final WorkspaceSummaryQuery workspaceStates;
+    private final GitHubInstallationUsage usage;
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
@@ -72,7 +70,7 @@ public class GitHubInstallationLifecycle {
             WorkspaceLifecycleService workspaceLifecycleService,
             IntegrationAttentionService attention,
             ScmWorkspaceContentEraser contentEraser,
-            WorkspaceSummaryQuery workspaceStates) {
+            GitHubInstallationUsage usage) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.monitors = monitors;
@@ -84,7 +82,7 @@ public class GitHubInstallationLifecycle {
         this.workspaceLifecycleService = workspaceLifecycleService;
         this.attention = attention;
         this.contentEraser = contentEraser;
-        this.workspaceStates = workspaceStates;
+        this.usage = usage;
     }
 
     /**
@@ -102,6 +100,10 @@ public class GitHubInstallationLifecycle {
      * uninstalling the App on github.com is exactly the moment the lawful basis for holding that
      * mirror ends, so it must erase at least as much as an admin disconnect does.
      *
+     * <p><b>Only the installation that the workspace uses.</b> GitHub reports an uninstall also after an admin
+     * disconnected GitHub here, and for an installation that a newer one replaced. Such an event purges nothing
+     * ({@link GitHubInstallationUsage}).
+     *
      * <p><b>Idempotent.</b> {@code installation.deleted} can be redelivered; the delegate returns
      * early on an already-{@code PURGED} workspace, and every step underneath is delete-if-present.
      *
@@ -118,7 +120,7 @@ public class GitHubInstallationLifecycle {
      * queries are the {@code @WorkspaceAgnostic} ones that open their own bypass scope.
      *
      * @param installationId the GitHub App installation ID
-     * @return the purged workspace, or empty if no workspace is bound to the installation
+     * @return the purged workspace, or empty if no workspace uses the installation
      */
     @Transactional
     public Optional<Workspace> purgeWorkspaceForInstallation(long installationId) {
@@ -130,7 +132,14 @@ public class GitHubInstallationLifecycle {
         }
 
         Workspace workspace = workspaceOpt.get();
-        recordUninstall(workspace.getId(), installationId);
+        long workspaceId = workspace.getId();
+        if (!recordUninstall(workspaceId, installationId)) {
+            log.info(
+                    "Skipped installation purge: reason=installationNotInUse, installationId={}, workspaceId={}",
+                    installationId,
+                    workspaceId);
+            return Optional.empty();
+        }
         Workspace purged = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
         log.info(
                 "Purged workspace after vendor-side uninstall: installationId={}, workspaceId={}",
@@ -144,31 +153,37 @@ public class GitHubInstallationLifecycle {
      * transaction open: the purge's transaction cannot call providers, and it erases the credentials those calls need.
      * Once the purge guards admit the removal, it records GitHub's uninstall on the connection, then the workspace's
      * other connections, such as Slack and Outline, remove what they set up at their providers. A redelivery runs it
-     * again, and each step skips what is done.
+     * again, and each step skips what is done. It changes nothing for a workspace that does not use the installation.
      */
     public void removeAtProvidersBeforePurge(long installationId) {
-        workspaceStates
-                .findStateByInstallationId(installationId)
-                .filter(state -> !Workspace.WorkspaceStatus.PURGED.name().equals(state.status()))
-                .ifPresent(state -> workspaceLifecycleService.removeAtProvidersBeforePurge(
-                        state.id(), () -> recordUninstall(state.id(), installationId)));
+        usage.workspaceForRemoval(installationId)
+                .ifPresent(id -> workspaceLifecycleService.removeAtProvidersBeforePurge(
+                        id, () -> recordUninstall(id, installationId)));
     }
 
-    /** Disconnects the installation's connection and erases its mirror; a connection already disconnected stays. */
-    private void recordUninstall(long workspaceId, long installationId) {
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
+    /**
+     * Disconnects the installation's connection; a connection already disconnected stays. The mirror is the
+     * workspace's, so it is erased only if the workspace ends with the installation.
+     *
+     * @return whether the workspace ends with the installation, as the records stand after the disconnect: an admin's
+     *     disconnect that committed first is seen
+     */
+    private boolean recordUninstall(long workspaceId, long installationId) {
+        boolean ends = usage.endsWorkspace(workspaceId, installationId);
         connectionService
-                .findReferenced(ref)
+                .findReferenced(GitHubInstallationUsage.ref(workspaceId, installationId))
                 .ifPresent(connection -> connectionService.disconnectForErasure(
                         connection,
                         new ConnectionService.TransitionRequest(
                                 IntegrationState.UNINSTALLED,
-                                "PROVIDER_UNINSTALLED",
+                                // Only an uninstall that started a purge may resume it on redelivery.
+                                ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
                                 "PROVIDER",
                                 IntegrationKind.GITHUB.name(),
-                                "provider-uninstall-github-" + installationId,
+                                GitHubInstallationUsage.correlation(installationId),
                                 "GitHub reported the installation was deleted"),
-                        () -> contentEraser.eraseWorkspaceScmMirror(workspaceId)));
+                        ends ? () -> contentEraser.eraseWorkspaceScmMirror(workspaceId) : null));
+        return usage.endsWorkspace(workspaceId, installationId);
     }
 
     /**

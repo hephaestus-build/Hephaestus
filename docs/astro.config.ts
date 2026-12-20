@@ -16,6 +16,7 @@ import { migrationEntries } from "./src/lib/migration-entries.ts";
 import { linksWithBasePath } from "./src/lib/page-tree.ts";
 import {
 	callouts,
+	dropIncludedTitle,
 	MARKDOWN_FEATURES,
 	rejectUnparsedAdmonitions,
 	restoreUnusedDirectives,
@@ -179,6 +180,7 @@ export default defineConfig({
 			lastModified: true,
 			includeProcessedMarkdown: { output: "function" },
 			mdastPlugins: (defaults) => [
+				dropIncludedTitle,
 				rejectUnparsedAdmonitions,
 				callouts,
 				restoreUnusedDirectives,

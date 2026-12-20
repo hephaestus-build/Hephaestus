@@ -283,6 +283,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             comments_count = COALESCE(:commentsCount, issue.comments_count),
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = EXCLUDED.updated_at,
+            -- The insert trigger marks and empties the proposed row when its author is erased. The update trigger
+            -- then redacts the stored row, its author and URL included, and never clears a stored mark.
+            authored_text_erased = EXCLUDED.authored_text_erased,
             author_id = COALESCE(EXCLUDED.author_id, issue.author_id),
             milestone_id = EXCLUDED.milestone_id,
             merged_at = EXCLUDED.merged_at,
@@ -308,7 +311,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                     AND EXCLUDED.base_ref_name IS DISTINCT FROM issue.base_ref_name THEN NULL
                 ELSE issue.base_ref_oid
             END,
-            merged_by_id = COALESCE(EXCLUDED.merged_by_id, issue.merged_by_id),
+            -- The bound merger, not the proposed row: the insert trigger clears an erased merger there, and the stored
+            -- merger would then stay. The update trigger clears an erased merger instead.
+            merged_by_id = COALESCE(CAST(:mergedById AS bigint), issue.merged_by_id),
             merge_commit_sha = COALESCE(EXCLUDED.merge_commit_sha, issue.merge_commit_sha),
             -- Resurrect: upstream just handed us this PR, so any tombstone on it is wrong. This is
             -- what makes a deletion-sweep tombstone reversible — a sweep that tombstoned on bad

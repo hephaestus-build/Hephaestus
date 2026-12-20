@@ -1,19 +1,20 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnection;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.agent.catalog.ModelVisibility;
-import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
-import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnection;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelVisibility;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
 
 /**
@@ -99,7 +100,7 @@ public final class LlmCatalogTestFixtures {
                 1L,
                 1L,
                 null,
-                new LlmPriceSnapshot(
+                LlmPriceJson.write(new LlmPriceSnapshot(
                         UsageFundingSource.INSTANCE,
                         UsagePricingState.PRICED,
                         12L,
@@ -107,7 +108,7 @@ public final class LlmCatalogTestFixtures {
                         new BigDecimal("10"),
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
-                        BigDecimal.ZERO),
+                        BigDecimal.ZERO)),
                 ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS);
     }
 }

@@ -1,5 +1,8 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import { definitionFor } from "@/components/common/status-def";
+import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+
 import { cn } from "cn";
 import { Button } from "~/components/common/Button";
 import { ExternalLink } from "~/components/common/ExternalLink";
@@ -67,7 +70,7 @@ function reviewedSentence(context: ReadyContext): string {
 	}
 	const reviewed = reviewedAt(context);
 	if (reviewed === undefined) {
-		return "No completed practice review recorded.";
+		return definitionFor(OWN_REVIEW_STATUS_DEFS, context.trace.review.status).description;
 	}
 	const version = reviewedVersion(context);
 	return `Reviewed ${formatDateTime(reviewed) ?? reviewed}${version === undefined ? "" : ` at ${version}`}.`;

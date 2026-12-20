@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.outline.client;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * The Outline REST client owns its exception policy. Its circuit breaker reuses the shared
@@ -33,12 +35,18 @@ public class OutlineResilienceConfig {
 
     /**
      * Circuit breaker guarding the document-sync RPC-over-POST calls so repeated Outline outages fail fast
-     * instead of stalling the sync cycle. Uses the registry's default configuration (identical thresholds to
-     * the GitHub/GitLab breakers).
+     * instead of stalling the sync cycle. A refusal or rate limit for one key says nothing about the
+     * availability of Outline for the other workspaces.
      */
     @Bean
     public CircuitBreaker outlineRestApiCircuitBreaker(CircuitBreakerRegistry registry) {
-        CircuitBreaker breaker = registry.circuitBreaker(OUTLINE_REST);
+        CircuitBreakerConfig defaults = registry.getDefaultConfig();
+        CircuitBreakerConfig config = CircuitBreakerConfig.from(defaults)
+                .ignoreException(defaults.getIgnoreExceptionPredicate()
+                        .or(error -> error instanceof WebClientResponseException response
+                                && response.getStatusCode().is4xxClientError()))
+                .build();
+        CircuitBreaker breaker = registry.circuitBreaker(OUTLINE_REST, config);
         breaker.getEventPublisher()
                 .onStateTransition(event -> log.warn(
                         "Circuit breaker state transition: breakerName={}, fromState={}, toState={}",
@@ -57,7 +65,7 @@ public class OutlineResilienceConfig {
      * ({@link OutlineApiException#isRetryable()} — 5xx, transport errors, and 429s). A 429 carrying a
      * {@link OutlineRateLimitedException#getRetryAfter() Retry-After} hint waits exactly that long (capped at
      * {@link #RETRY_AFTER_CAP}); every other transient failure uses exponential backoff with jitter.
-     * Permanent failures (4xx, an open circuit) are not retried and propagate on the first attempt.
+     * A 4xx and an open circuit are not retried here and propagate on the first attempt.
      */
     @Bean
     public Retry outlineRestApiRetry() {

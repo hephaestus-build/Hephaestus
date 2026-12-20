@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.NamedInterface;
 
 /** Architecture tests for the sandbox module boundaries. */
 class SandboxArchitectureTest extends HephaestusArchitectureTest {
@@ -25,10 +29,11 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agent.sandbox.spi..")
+                    .resideInAPackage("..agentruns.sandbox.spi..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("org.springframework..")
+                    // The package declaration names the module interface that the types belong to.
+                    .dependOnClassesThat(
+                            resideInAPackage("org.springframework..").and(not(type(NamedInterface.class))))
                     .because("SPI types must be framework-agnostic — no Spring annotations or imports")
                     .check(classes);
         }
@@ -42,9 +47,9 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
             noClasses()
                     .that()
                     .resideOutsideOfPackages(
-                            "..agent.sandbox.kubernetes..",
+                            "..agentruns.sandbox.kubernetes..",
                             "..core.database.backup.kubernetes..",
-                            "..core.release.kubernetes..")
+                            "..operations.core.release.kubernetes..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")
@@ -69,10 +74,10 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void kubernetesImplNotImportedOutside() {
             noClasses()
                     .that()
-                    .resideOutsideOfPackage("..agent.sandbox..")
+                    .resideOutsideOfPackage("..agentruns.sandbox..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agent.sandbox.kubernetes..")
+                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
                     .because("Only the SPI should be used outside the sandbox package")
                     .check(classes);
         }

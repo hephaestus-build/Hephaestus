@@ -344,6 +344,67 @@ void test("an oversized capture index gives a complete fallback instruction with
 	}
 });
 
+void test("the brief of a session without read tools says that it is all there is, and points at no file beside it", (t) => {
+	const root = workspace({
+		"context/metadata.json": '{"title": "Add login"}',
+		"work/change/diff.patch": "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n[L1] -x\n[L1] +y\n",
+	});
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const TREE = "scm.repository.tree";
+	const captured = scope(new Set([CORE, DIFF]), new Set([CORE, DIFF, TREE]));
+	const withTools = buildBrief(root, paths, captured);
+	const alone = buildBrief(root, paths, { ...captured, briefOnly: { partialKinds: new Set() } });
+
+	assert.match(withTools.text, /always readable through Git/u);
+	assert.match(
+		alone.text,
+		/Every captured file of this practice is shown whole, and nothing else is open to you\./u,
+	);
+	assert.doesNotMatch(alone.text, /captured only in part/u);
+	assert.doesNotMatch(alone.text, /\bGit\b|readable|reading them again|checkout/u);
+	// Both sessions see the same files, under the same limits.
+	assert.deepEqual(alone.sources, withTools.sources);
+	assert.ok(alone.text.includes("```diff\ndiff --git a/a.ts b/a.ts"));
+
+	const inPart = buildBrief(root, paths, {
+		...captured,
+		briefOnly: { partialKinds: new Set([CORE, "scm.linked-work-items"]) },
+	});
+	assert.match(inPart.text, /- `scm\.pull-request\.core` \(captured only in part\): `context\//u);
+	assert.match(inPart.text, /never say that something is absent from it/u);
+	// The practice does not declare this one, so its brief does not speak of it.
+	assert.doesNotMatch(inPart.text, /linked-work-items/u);
+});
+
+void test("a file that the brief leaves out is named as unknown to a session without read tools", (t) => {
+	const root = workspace({
+		"context/metadata.json": '{"title": "Add login"}',
+		"work/change/files.json": "x".repeat(500),
+	});
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const declared = {
+		...scope(new Set([CORE, DIFF])),
+		briefOnly: { partialKinds: new Set<string>() },
+	};
+	const { text } = buildBrief(root, paths, declared, {
+		filePerChars: 200,
+		diffChars: 200,
+		totalChars: 5000,
+	});
+	assert.match(
+		text,
+		/### Too large to show here\nYou cannot open them\.[^\n]*\n- `work\/change\/files\.json` \(1 KB\)/u,
+	);
+	assert.doesNotMatch(text, /`read`|EOF|Every captured file of this practice is shown whole/u);
+
+	const { text: index } = buildBrief(root, paths, declared, {
+		filePerChars: 10,
+		diffChars: 10,
+		totalChars: 128,
+	});
+	assert.equal(index, "The capture index exceeds the brief limit. This brief shows no file.");
+});
+
 void test("brief coverage names supplied, empty, and omitted sources, with why, after rendering limits", (t) => {
 	const root = workspace({
 		"context/metadata.json": '{"title":"Add login"}',

@@ -19,8 +19,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -34,6 +32,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -65,6 +66,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
 
     private static final Long SCOPE_ID = 100L;
     private static final Long REPO_ID = 7L;
+    private static final Long NATIVE_ID = 4242L;
     private static final String NAME_WITH_OWNER = "acme/widgets";
 
     @Mock
@@ -88,6 +90,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
     @Mock
     private SyncExecutionHandle handle;
 
+    @Mock
+    private SyncTargetProvider syncTargets;
+
     private GitHubDeletionSweepService service;
 
     /** Responses handed to the client in order, so a multi-page listing can be scripted. */
@@ -106,7 +111,12 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
                 10);
 
         service = new GitHubDeletionSweepService(
-                issueRepository, repositoryRepository, graphQlClientProvider, graphQlSyncHelper, syncProperties);
+                issueRepository,
+                repositoryRepository,
+                graphQlClientProvider,
+                graphQlSyncHelper,
+                syncProperties,
+                syncTargets);
 
         lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -119,6 +129,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
     private static Repository repository() {
         Repository repository = new Repository();
         repository.setId(REPO_ID);
+        repository.setNativeId(NATIVE_ID);
         repository.setNameWithOwner(NAME_WITH_OWNER);
         return repository;
     }
@@ -163,6 +174,13 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
         lenient().when(response.isValid()).thenReturn(true);
         lenient().when(response.field(fieldPath)).thenReturn(field);
         lenient().when(field.toEntity(ArgumentMatchers.<Class<Object>>any())).thenReturn(entity);
+        return answeredBy(response, NATIVE_ID);
+    }
+
+    private static ClientGraphQlResponse answeredBy(ClientGraphQlResponse response, @Nullable Long databaseId) {
+        ClientResponseField field = mock(ClientResponseField.class);
+        lenient().when(field.getValue()).thenReturn(databaseId);
+        lenient().when(response.field("repository.databaseId")).thenReturn(field);
         return response;
     }
 
@@ -660,6 +678,64 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
 
             assertThat(outcome.total()).isZero();
             verifyNothingTombstoned();
+        }
+    }
+
+    /** The query asks by name, and a name can pass to another repository. */
+    @Nested
+    class ComparesOnlyTheMirroredRepository {
+
+        @Test
+        void shouldDeleteNothingWhenTheNameBelongsToAnotherRepository() {
+            scriptedResponses.add(Mono.just(answeredBy(issuePage(List.of(1), false, 1), 9999L)));
+            scriptedResponses.add(Mono.just(answeredBy(pullRequestPage(List.of(2), false, 1), 9999L)));
+            stubLocalNumbers(List.of(1, 40), List.of(2, 41));
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isTrue();
+        }
+
+        @Test
+        void shouldDeleteNothingWhenTheNamePassesOnBetweenTwoPages() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), true, 2)));
+            scriptedResponses.add(Mono.just(answeredBy(issuePage(List.of(2), false, 2), 9999L)));
+            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2, 40), List.of());
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isTrue();
+        }
+
+        @Test
+        void shouldDeleteNothingWhenTheAnswerDoesNotSayWhichRepositoryItIs() {
+            scriptedResponses.add(Mono.just(answeredBy(issuePage(List.of(1), false, 1), null)));
+            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 40), List.of());
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isTrue();
+        }
+
+        @Test
+        void shouldNotReadARepositoryThatGitHubNoLongerFinds() {
+            var target = mock(SyncTargetProvider.SyncTarget.class);
+            when(target.id()).thenReturn(5L);
+            when(target.nativeId()).thenReturn(NATIVE_ID);
+            when(syncTargets.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(target));
+            when(syncTargets.isRepositoryUnavailable(SCOPE_ID, 5L)).thenReturn(true);
+            when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+
+            var outcome = service.sweepScope(SCOPE_ID, handle);
+
+            verify(requestSpec, never()).execute();
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isTrue();
         }
     }
 

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.sync.status;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncTarget;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

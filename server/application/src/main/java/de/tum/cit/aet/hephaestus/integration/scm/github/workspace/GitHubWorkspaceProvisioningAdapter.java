@@ -2,16 +2,17 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.workspace;
 
 import static de.tum.cit.aet.hephaestus.core.TransactionCallbacks.afterCommit;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +34,7 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
     private final WorkspaceRepositoryMonitorService repositoryMonitorService;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final GitHubInstallationRequests installationRequests;
+    private final WorkspaceSummaryQuery workspaces;
 
     private final GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
@@ -44,7 +46,9 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
             WorkspaceScopeFilter workspaceScopeFilter,
             GitHubWorkspaceDataSyncTrigger dataSyncTrigger,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor,
-            GitHubInstallationRequests installationRequests) {
+            GitHubInstallationRequests installationRequests,
+            WorkspaceSummaryQuery workspaces) {
+        this.workspaces = workspaces;
         this.installationLifecycle = installationLifecycle;
         this.installationProvisioning = installationProvisioning;
         this.installationRequests = installationRequests;
@@ -230,21 +234,23 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
     }
 
     @Override
-    public void onInstallationActivated(Long installationId) {
+    public void onInstallationSyncRequested(Long installationId, boolean activationConfirmed) {
         if (installationId == null) {
-            log.warn("Skipped installation activation: reason=nullInstallationId");
+            log.warn("Skipped installation sync: reason=nullInstallationId");
             return;
         }
 
-        installationLifecycle
-                .resumeForInstallation(installationId)
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
-                .ifPresent(workspace -> {
-                    Long workspaceId = workspace.getId();
-                    afterCommit(() -> triggerInitialSync(installationId, workspaceId));
-                });
-
-        log.info("Activated installation: installationId={}", installationId);
+        // A failed status read must neither release a pause nor delay a new workspace's first sync.
+        var workspaceId = activationConfirmed
+                ? installationLifecycle
+                        .resumeForInstallation(installationId)
+                        .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+                        .map(Workspace::getId)
+                : workspaces
+                        .findStateByInstallationId(installationId)
+                        .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                        .map(WorkspaceSummaryQuery.WorkspaceState::id);
+        workspaceId.ifPresent(id -> afterCommit(() -> triggerInitialSync(installationId, id)));
     }
 
     @Override

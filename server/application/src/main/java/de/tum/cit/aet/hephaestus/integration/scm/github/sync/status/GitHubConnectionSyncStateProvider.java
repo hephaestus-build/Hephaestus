@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.sync.status;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.framework.CronSchedules;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionSyncDetails;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepoBackfillProgress;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.ScopedRateLimitTracker;
@@ -18,8 +14,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubInstalla
 import de.tum.cit.aet.hephaestus.integration.scm.sync.status.ScmBackfillRollup;
 import de.tum.cit.aet.hephaestus.integration.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.integration.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConnectionSyncDetails;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepoBackfillProgress;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResourceState;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

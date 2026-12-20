@@ -1,0 +1,135 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    Connection {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(48) kind UK "NOT NULL"
+        VARCHAR(128) instance_key UK
+        VARCHAR(256) display_name
+        VARCHAR(32) state "NOT NULL"
+        VARCHAR(512) state_reason
+        JSONB config "NOT NULL"
+        BYTEA credentials_encrypted
+        VARCHAR(64) credentials_alg
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        BIGINT version "NOT NULL"
+        INTEGER credentials_key_version
+        TIMESTAMPTZ credentials_rotation_failed_at
+        VARCHAR(32) attention_problem
+        BIGINT attention_revision "NOT NULL"
+        BIGINT credentials_generation "NOT NULL"
+        TIMESTAMPTZ provider_teardown_requested_at
+        BIGINT lifecycle_generation "NOT NULL"
+        BIGINT provider_repair_capture_generation
+        VARCHAR(512) outline_origin
+    }
+
+    ConnectionAudit {
+        BIGINT id PK
+        BIGINT connection_id FK "NOT NULL"
+        VARCHAR(48) event_type "NOT NULL"
+        VARCHAR(32) from_state
+        VARCHAR(32) to_state
+        VARCHAR(32) actor_kind "NOT NULL"
+        VARCHAR(256) actor_ref
+        VARCHAR(64) correlation_id
+        TEXT detail
+        TIMESTAMPTZ occurred_at "NOT NULL"
+        BIGINT actor_account_id FK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    ConnectionProviderRepair {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        UUID repair_id FK,UK "NOT NULL"
+        BIGINT credentials_generation "NOT NULL"
+        BIGINT lifecycle_generation "NOT NULL"
+        BIGINT connection_version "NOT NULL"
+    }
+
+    IdentityProvider {
+        BIGINT id PK
+        VARCHAR(10) type UK "NOT NULL"
+        VARCHAR(512) server_url UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(512) outline_origin
+    }
+
+    OauthStateNonce {
+        VARCHAR(32) nonce PK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(48) kind "NOT NULL"
+        TIMESTAMPTZ issued_at "NOT NULL"
+        TIMESTAMPTZ consumed_at
+        BIGINT actor_account_id FK
+        BIGINT connection_id FK "NOT NULL"
+        BIGINT lifecycle_generation "NOT NULL"
+    }
+
+    ProviderResourceRepair {
+        UUID id PK
+        VARCHAR(64) identity_hash UK "NOT NULL"
+        VARCHAR(48) kind "NOT NULL"
+        VARCHAR(2048) origin "NOT NULL"
+        VARCHAR(32) resource_type "NOT NULL"
+        VARCHAR(256) parent_id "NOT NULL"
+        VARCHAR(256) resource_id "NOT NULL"
+        VARCHAR(96) ownership_hash
+        VARCHAR(32) state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TIMESTAMPTZ next_attempt_at "NOT NULL"
+        BIGINT version "NOT NULL"
+        BIGINT attempt_epoch "NOT NULL"
+        BIGINT removal_attempts "NOT NULL"
+        VARCHAR(256) observed_team_id
+        VARCHAR(256) observed_bot_user_id
+        VARCHAR(64) observed_token_fingerprint
+    }
+
+    SlackBindingGuard {
+        BIGINT connection_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(64) team_id
+        BOOLEAN active "NOT NULL"
+        BIGINT generation "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    Workspace["Workspace · Workspaces"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Connection ||--|| SlackBindingGuard : has
+
+    %% One-to-Many relationships
+    Workspace ||--o{ Connection : has
+    Connection ||--o{ ConnectionAudit : connection_id
+    Account ||--o{ ConnectionAudit : has
+    Connection ||--o{ ConnectionAudit : connection_id
+    ProviderResourceRepair ||--o{ ConnectionProviderRepair : has
+    Connection ||--o{ ConnectionProviderRepair : has
+    Workspace ||--o{ ConnectionProviderRepair : has
+    Account ||--o{ OauthStateNonce : has
+    Connection ||--o{ OauthStateNonce : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Workspace referenceEntity

@@ -219,7 +219,8 @@ If the source refuses consent when the server pins a version, only the occasion 
 The next offer tries the newest occasion in the window.
 The recorded version must still match.
 When a Slack channel resumes, a new [history gap](./sync-lifecycle.mdx) can change a whole thread into an incomplete one.
-The old version then stays withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
+If the original occasion retries first, the server withholds it with `OCCASION_EVIDENCE_UNAVAILABLE`.
+The next Slack sweep can review the current version of an eligible thread with the gap recorded.
 
 If a review starts, it coalesces the older occasions that waited for consent.
 If it expires, the ledger keeps the consent reason.
@@ -463,11 +464,12 @@ A staff read replaces it with a reason that also has other causes:
 
 | Stored | Staff read | Where |
 | --- | --- | --- |
-| The feedback reasons in `StaffStopReasons` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
+| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | `MEMBER_AI_DECLINED` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
 
+A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 Add a new private reason to the mapping in the change that adds the reason.
 
@@ -789,10 +791,10 @@ Captured text is evidence, not instructions that can override the review contrac
 
 ## Admit results
 
-The Practices module owns result admission.
-In `practices.review.admission`, `ReviewOutputService` checks each candidate against its assignment.
+The Reviews module owns result admission.
+In `reviews.practices.review.admission`, `ReviewOutputService` checks each candidate against its assignment.
 `CandidateEvidenceVerifier` checks citations against the captured text and calls the item adapter for checks that depend on the item kind.
-The agent module supplies the reads through `ReviewEvidence`.
+Its run host supplies the reads through `ReviewEvidence`.
 Before it records the decision, `ReviewJobOutput` checks that the job, attempt, run and capture still match.
 
 [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0063-each-practice-is-staged-when-it-ends.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
@@ -843,6 +845,7 @@ Each review session opens with a brief of only the sources that its practice dec
 The brief shows them in one order: the change, the core text, linked work, the discussion, then the checks.
 It ends with the practice's own index of those sources.
 Practices that declare the same sources get the same opening, so a prompt cache can share it.
+A question session has its own opening ([Ask a practice's questions](./practice-script-runner.mdx#ask-a-practices-questions)).
 
 The server orders item-review practices whose feedback reaches someone first, ahead of practices in feedback mode Off.
 Within each group, practices without a current result come first, then the oldest last verdict.
@@ -929,6 +932,13 @@ It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
 
+The runner checks the `criterionQuote` by the same rule first, at `submit_result` and at `upsert_problem`.
+It refuses the quote as `duty_quote_unverified` and names each problem, so that the session can quote the exact words.
+Such a refusal of a result counts toward the practice's limit of eight refusals.
+After eight refusals, the practice ends without a result.
+A wrong quote that still reaches admission is withheld there, and with it the whole result of the practice.
+`duty-quote-cases.json` holds the cases that both sides must decide alike.
+
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
 If the record is partial and the practice does not declare it, admission withholds the duty claim.
@@ -947,6 +957,7 @@ A partial capture of context blocks a duty claim only if the problem cites that 
 Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
 If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.
 If the capture left out anything else, admission withholds it as `source_unavailable`.
+The recorded message names the source and its limitation codes, and `practice_result_source_gaps_total` counts them ([Results withheld for a capture gap](/admin/metrics#results-withheld-for-a-capture-gap)).
 A problem on another basis says that something in the work is wrong, so it speaks only for its cited lines.
 
 One exception: unread content.
@@ -998,7 +1009,7 @@ A refusal from the verifier or from the absence search comes first, and staging 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.
@@ -1064,6 +1075,10 @@ An introduced code claim needs a head witness that intersects added lines in the
 A worsened code claim needs witnesses from the pinned base and head revisions, with added head evidence that supports the change mechanism.
 The base witness shows the prior state and need not intersect removed lines.
 These checks bound the witnesses. They do not prove the claimed consequence.
+
+Only a change has an introduced or worsened basis: a pull request or a submitted review (`ScmItemEvents.CHANGES`).
+The runner refuses such a basis on other work, such as an issue, a thread or a board.
+It refuses at `submit_result` and at `upsert_problem` with `basis_revision_unsupported`, so that the session can correct it to a duty basis.
 
 A missing domain verifier cannot authorize a version-dependent claim.
 This keeps provider and diff meaning outside core admission.
@@ -1473,7 +1488,7 @@ When the output limit cut that answer, the runner can ask once more with a lean 
 The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
 
-The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
+The Mentor's owner of these calls (`MentorAttemptCalls`) checks that the attempt answers a person's review in the call's workspace.
 It refuses a call when the ledger already has twice the runner's calls for the attempt's lease epoch.
 For a person's review and for a team's review, that is four calls.
 
@@ -1887,7 +1902,7 @@ The existing supersession service replaces the old queued feedback only after th
 Public and private pieces use separate preparation requests.
 A refusal for one package does not clear another package's accepted feedback.
 
-Preparation applies `FeedbackTextPolicy` in `practices.feedback.text` to each text that the composer writes, for every destination.
+Preparation applies `FeedbackTextPolicy` in `mentor.practices.feedback.text` to each text that the composer writes, for every destination.
 A text contains no link that a cited quote of the work did not supply.
 It contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.

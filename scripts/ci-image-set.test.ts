@@ -311,6 +311,7 @@ const READ = new Set(
 		].map((name) => String(cicd.getIn(["jobs", name, "if"]))),
 		JSON.stringify(buildInputs),
 		JSON.stringify(cicd.getIn(["jobs", "Docker", "with"])),
+		JSON.stringify(cicd.getIn(["jobs", "Security", "with"])),
 	]
 		.join("\n")
 		.matchAll(/needs\.detect-changes\.outputs\.(?<name>[\w-]+)/gu)
@@ -665,6 +666,41 @@ void test("a job that installs every image runs exactly when its event needs it 
 		"Sandbox-qualification on pull_request",
 		"Sandbox-qualification on workflow_dispatch",
 	]);
+});
+
+void test("a new advisory snapshot builds every image on both platforms before it merges, and none after", () => {
+	const paths = ["security/advisory-database.json"];
+	const snapshot = (event: string, overrides: Partial<Case> = {}) => {
+		const { built, needs } = run({
+			event,
+			paths,
+			filters: filterOutputs(paths),
+			aliasBase: "0123abc",
+			images: "false",
+			releaseCandidate: "false",
+			...NO_QUEUE,
+			preflight: "false",
+			skip: "",
+			...overrides,
+		});
+		const outputs = needs["detect-changes"]?.outputs;
+		return { built, platforms: outputs?.platforms, snapshot: outputs?.["advisory-snapshot"] };
+	};
+	const everyImage = {
+		// The status gate and the whole-tree dependency scan read this output, not the filter.
+		snapshot: "true",
+		built: { server: true, agent: true, postgres: true },
+		platforms: '["linux/amd64","linux/arm64"]',
+	};
+	const noImage = { server: false, agent: false, postgres: false };
+	// The label is absent, as on Renovate's pull request.
+	assert.deepEqual(snapshot("pull_request"), everyImage);
+	assert.deepEqual(snapshot("merge_group"), everyImage);
+	assert.deepEqual(snapshot("pull_request", { skip: "draft" }).built, noImage);
+	assert.deepEqual(
+		snapshot("push", { aliasBase: "", images: "", queueImages: ALL_IMAGES }).built,
+		noImage,
+	);
 });
 
 void test("a docs-only eviction dispatch still has every image and its packaged server", () => {

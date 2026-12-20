@@ -31,6 +31,7 @@ A failure that the work retries is not yet the outcome of the operation.
 - A transient outage that retries without a limit stays at WARN. Its metric and alert show that it lasts.
 - Log in the retry framework's hook: Reactor's `doBeforeRetry` and `onRetryExhaustedThrow`, a Resilience4j `onRetry` event, a Spring `RetryListener`, or the scheduler's `ErrorHandler`. Do not count attempts by hand.
 - `TransientFailures` decides what is transient. Do not write a second list.
+  An exception type that always means "later" implements `TransientFailure`.
 
 The provider-event inbox follows this rule: each failed delivery is a WARN, and the dead letter is the one ERROR.
 A scheduled job's next run is its retry, so a transient failure of one run is a WARN.
@@ -105,18 +106,18 @@ Masking is a last defense. It masks a known sensitive field by name and a known 
 format in every value. Patterns must work independently of their order. No regex can reliably recognize every secret or personal datum in arbitrary prose.
 Never enable request-body debugging as a substitute for safe structured diagnostics.
 
-## Mentoring modules
+## The Mentor module
 
-The mentoring modules (`relationship` and `mentor`) hold a person's own words.
-Their emitters use the [field classes in the personal-data map](/admin/dsms/personal-data-map#mentoring-telemetry).
+The `mentor` module holds a person's own words.
+Its emitters use the [field classes in the personal-data map](/admin/dsms/personal-data-map#mentoring-telemetry).
 
 - Write logs through `MentoringLog`. It keeps the validated trace, span, workspace and run context.
   The rest of the calling thread's context stays out of the record.
   For a failure, `MentoringLog.warn` and `MentoringLog.error` record the exception class only.
 - Start spans through `MentoringTrace`. Close the returned scope at the end of the operation.
 - Count events through `MentoringEventMetrics`. It takes a closed event kind as its only label.
-  `MentoringMetrics` owns the meter names inside the relationship module.
-  Use `MentorReviewCounts` for review counters and waiting ages in the mentor module.
+  `MentoringMetrics` in `mentor.relationship.metrics` owns the meter names of `mentor.relationship`.
+  Use `MentorReviewCounts` for review counters and waiting ages.
   Both owners bind each series at construction. Producers can then increment the counters.
 - Declare each event name and message in `MentoringLogEvent`.
   Declare each field in `MentoringLogKey` with its field class and Java value type.
@@ -126,7 +127,7 @@ Their emitters use the [field classes in the personal-data map](/admin/dsms/pers
 
 - The test lists the approved packages and individual types.
   These include the mentoring modules, published ports, JDK types and framework dependencies.
-  The [module rules](./system-design#mentoring-modules) describe how to record an exception.
+  The [module rules](./system-design#the-mentor-module) describe how to record an exception.
 - The test refuses some JDK types in those packages.
   Each one writes a value to a log or a console, starts a process, or names a thread.
 - A mentoring class does not access `System.out` or `System.err`.

@@ -2,18 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
-import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
@@ -21,23 +10,34 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
-import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
-import de.tum.cit.aet.hephaestus.practices.spi.DocumentFeedbackErasure;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter;
+import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.practices.adapter.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -547,8 +547,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnAdmission.of(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
-                        .toJson()));
+                ConversationTurnStarter.admission(ADMITTED).toJson()));
         return turn;
     }
 

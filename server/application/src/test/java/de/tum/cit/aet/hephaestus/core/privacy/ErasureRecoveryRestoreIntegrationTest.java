@@ -6,19 +6,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.account.adapter.PersonalGoalRecoveryAdapter;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
+import de.tum.cit.aet.hephaestus.accounts.adapter.PersonalGoalRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PersonalGoalForgetContributor;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.InstallationCredential;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -41,26 +44,9 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJob;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobTrigger;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
@@ -70,25 +56,38 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -463,6 +462,110 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         recover(manifest);
         assertThat(teamQuestion(question)).containsEntry("body", null).containsEntry("author_account_id", null);
+    }
+
+    @Test
+    void shouldEraseOnlyEarlierSlackWordsAndTheirReadyExportAfterRestore() throws Exception {
+        long workspaceId = workspace.getId();
+        var main = conversations.findOrCreateMain(workspaceId, ownerAccount);
+        UUID message = turns.submit(
+                        workspaceId,
+                        main.getId(),
+                        new ConversationTurnService.Question(
+                                ConversationTurn.Surface.SLACK, "Original words", "slack:T:D:1.5", "1.5", null))
+                .question()
+                .getId();
+        entries.editSlackMessage(workspaceId, main.getId(), "1.5", "Private words");
+        UUID reply = answerToSlackRevision(message, 1);
+        long held = readyExport(ownerAccount, "Private words");
+        long other = readyExport(accountId(persistUser("restore-edit-other-" + System.nanoTime())), "Other words");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var exports = owner.queryForList("SELECT id, status, payload FROM account_export WHERE id = ?", held);
+        var backup = Backup.of(jdbc, workspaceId);
+
+        entries.editSlackMessage(workspaceId, main.getId(), "1.5", "Replacement");
+        entries.editSlackMessage(workspaceId, main.getId(), "1.5", "Replacement");
+        assertThat(words(reply)).contains("Earlier answer");
+        assertThat(exportStatus(held)).isEqualTo("EXPIRED");
+        var facts = jdbc.queryForList("""
+                SELECT jsonb_build_object('entryId', entry_id, 'kind', kind, 'refs', refs)::text
+                  FROM privacy_journal WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ? ORDER BY id
+                """, String.class, message.toString());
+        assertThat(facts).hasSize(2);
+        for (int i = 0; i < facts.size(); i++) {
+            assertThat(mapper.readTree(Objects.requireNonNull(facts.get(i))).get("refs"))
+                    .isEqualTo(mapper.readTree("""
+                    {"workspaceId":%d,"accountId":%d,"entryId":"%s","beforeRevision":%d}
+                    """.formatted(workspaceId, ownerAccount, message, i + 1)));
+        }
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(String.join(",", facts));
+        // Even a hand-written fact without its journal ID must keep the replacement.
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ENTRY_DELETED","refs":{"workspaceId":%d,"accountId":%d,"entryId":"%s","beforeRevision":2}}]}
+                """.formatted(workspaceId, ownerAccount, message));
+        assertThat(words(message)).contains("Replacement");
+
+        backup.restore();
+        restoreExports(exports);
+        assertThat(words(message)).contains("Private words");
+        assertThat(exportStatus(held)).isEqualTo("READY");
+        recover(manifest);
+        assertThat(words(message)).isBlank();
+        assertThat(words(reply)).contains("Earlier answer");
+        assertThat(entries.find(workspaceId, message).orElseThrow().isRedacted())
+                .isTrue();
+        assertThat(exportStatus(held)).isEqualTo("EXPIRED");
+        assertThat(owner.queryForObject("SELECT payload IS NULL FROM account_export WHERE id = ?", Boolean.class, held))
+                .isTrue();
+        assertThat(exportStatus(other)).isEqualTo("READY");
+        recover(manifest);
+        assertThat(words(message)).isBlank();
+        assertThat(words(reply)).contains("Earlier answer");
+        assertThat(exportStatus(other)).isEqualTo("READY");
+    }
+
+    @Test
+    void shouldEraseTheAnswerWhenAnEditWasFollowedByADeletion() throws Exception {
+        long workspaceId = workspace.getId();
+        var main = conversations.findOrCreateMain(workspaceId, ownerAccount);
+        UUID message = turns.submit(
+                        workspaceId,
+                        main.getId(),
+                        new ConversationTurnService.Question(
+                                ConversationTurn.Surface.SLACK, "Original words", "slack:T:D:1.6", "1.6", null))
+                .question()
+                .getId();
+        UUID reply = answerToSlackRevision(message, 0);
+        var backup = Backup.of(jdbc, workspaceId);
+        entries.editSlackMessage(workspaceId, main.getId(), "1.6", "Replacement");
+        entries.deleteMessage(workspaceId, message);
+        assertThat(redacted(reply)).isTrue();
+
+        backup.restore();
+        assertThat(redacted(reply)).isFalse();
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ENTRY_DELETED","recordedAt":"2026-01-02T00:00:00Z",
+                  "refs":{"workspaceId":%1$d,"accountId":%2$d,"entryId":"%3$s","beforeRevision":1}},
+                 {"kind":"ENTRY_DELETED","recordedAt":"2026-01-03T00:00:00Z",
+                  "refs":{"workspaceId":%1$d,"entryId":"%3$s"}}]}
+                """.formatted(workspaceId, ownerAccount, message));
+        assertThat(redacted(message)).isTrue();
+        assertThat(redacted(reply)).isTrue();
+    }
+
+    private UUID answerToSlackRevision(UUID message, int revision) {
+        UUID reply = answer("2026-01-02T00:11:00Z", "Earlier answer");
+        UUID basis = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)
+                VALUES (?, ?, 'ENTRY', ?, ?)
+                """, basis, message, revision, workspace.getId());
+        jdbc.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, reply);
+        return reply;
     }
 
     /**
@@ -1454,6 +1557,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED_WITH_UNKNOWN_RELEASES");
         assertThat(completionValue(events, "person_data.recovery.releases.without_disclosure"))
                 .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT recovered_research_periods FROM workspace WHERE id = ?",
+                        String.class,
+                        workspace.getId()))
+                .isEqualTo("{(,2026-01-04)}");
+        assertThat(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM research_disclosure WHERE id = ?)", Boolean.class, unknown))
+                .isFalse();
         assertThat(unknownReleases() - before).isEqualTo(1.0);
         assertThat(events.stream().map(ILoggingEvent::getKeyValuePairs).flatMap(List::stream))
                 .anyMatch(pair -> pair.key.equals("research.dataset.id") && unknown.equals(pair.value))
@@ -1943,7 +2054,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     service,
                                     beans.getBean(PersonDataRequestRepository.class),
                                     jdbc,
-                                    beans.getBean(IssuedJwtRepository.class),
+                                    beans.getBean(AccountDeletion.class),
                                     new TransactionTemplate(transactions)),
                             beans.getBeanProvider(RestrictedRowRepair.class)
                                     .orderedStream()

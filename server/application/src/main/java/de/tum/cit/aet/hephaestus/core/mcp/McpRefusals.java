@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.mcp;
 
-import java.lang.reflect.Method;
+import de.tum.cit.aet.hephaestus.core.exception.ThrownTypeFirstExceptionResolver;
+import de.tum.cit.aet.hephaestus.core.exception.ThrownTypeFirstExceptionResolver.Handlers;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,7 +17,7 @@ import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 /**
  * The refusal that the HTTP handler a tool stands for would answer for an exception, so a tool names the same reason
  * as the web app (ADR 0110 decision 15). It asks the same {@code @RestControllerAdvice} handlers that the HTTP request
- * would reach, rather than keeping a second list of exceptions and messages.
+ * would reach, by the same rule, rather than keeping a second list of exceptions and messages.
  */
 final class McpRefusals {
 
@@ -38,33 +39,23 @@ final class McpRefusals {
      * server error or no handler has a plain mapping for the exception.
      */
     Optional<String> clientError(Class<?> controller, Exception exception) {
-        for (Advice advice : advices) {
-            if (!advice.bean().isApplicableToBeanType(controller)) {
-                continue;
-            }
-            Method handler = advice.resolver().resolveMethod(exception);
-            if (handler == null) {
-                continue;
-            }
-            // A catch-all handler answers a server error, and a handler that needs the request cannot run here:
-            // an exception that carries its own status then answers for itself.
-            if (handler.getParameterCount() != 1
-                    || handler.getParameterTypes()[0] == Exception.class
-                    || handler.getParameterTypes()[0] == RuntimeException.class) {
-                break;
-            }
-            // The resolver also matches an exception's cause, so the handler gets the throwable of its own type.
-            Throwable matched = exception;
-            while (matched != null && !handler.getParameterTypes()[0].isInstance(matched)) {
-                matched = matched.getCause();
-            }
-            if (matched == null) {
-                return Optional.empty();
-            }
+        var asked = advices.stream()
+                .filter(advice -> advice.bean().isApplicableToBeanType(controller))
+                .map(advice -> new Handlers(advice.bean()::resolveBean, advice.resolver()))
+                .toList();
+        var answer = ThrownTypeFirstExceptionResolver.answer(asked, exception).orElse(null);
+        // A catch-all handler answers a server error, and a handler that needs the request cannot run here: an
+        // exception
+        // that carries its own status then answers for itself.
+        if (answer != null
+                && answer.handler().getParameterCount() == 1
+                && answer.handler().getParameterTypes()[0] != Exception.class
+                && answer.handler().getParameterTypes()[0] != RuntimeException.class) {
+            if (!answer.handler().getParameterTypes()[0].isInstance(answer.named())) return Optional.empty();
             try {
-                ReflectionUtils.makeAccessible(handler);
-                ProblemDetail problem = problemOf(
-                        ReflectionUtils.invokeMethod(handler, advice.bean().resolveBean(), matched));
+                ReflectionUtils.makeAccessible(answer.handler());
+                ProblemDetail problem =
+                        problemOf(ReflectionUtils.invokeMethod(answer.handler(), answer.bean(), answer.named()));
                 return problem == null ? Optional.empty() : clientError(problem);
             } catch (RuntimeException unanswerable) {
                 // A handler that cannot answer here leaves the exception a server error.

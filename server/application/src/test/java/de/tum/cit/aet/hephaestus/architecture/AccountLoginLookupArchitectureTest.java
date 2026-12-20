@@ -5,7 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class AccountLoginLookupArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ALLOWED_CALLERS = Set.of(
-            "de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceContextResolverAdapter",
+            "de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceContextResolverAdapter",
             "de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle");
 
     @Test
@@ -31,7 +31,7 @@ class AccountLoginLookupArchitectureTest extends HephaestusArchitectureTest {
     void noNewBareLoginLookupCallers() {
         ArchRule rule = noClasses()
                 .that()
-                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository")
+                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository")
                 .and(new DescribedPredicate<>("are not allowlisted callers") {
                     @Override
                     public boolean test(JavaClass input) {

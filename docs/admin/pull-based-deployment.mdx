@@ -254,19 +254,19 @@ If the verifier itself needs replacement, use this procedure with another review
    On one k3s host, install and check them with [Install only the platform](./k3s#install-only-the-platform).
 2. The namespaces, the Secrets and the values that [Kubernetes § Install](./kubernetes#install) describes.
 3. `kubectl` on `PATH`, with access to read Pods and Jobs in the release and sandbox namespaces.
-4. Helm 4.3.1.
+4. Helm 4.3.3.
    Install the pinned binary and verify its checksum.
    On `amd64`:
 
    ```bash
-   curl -fsSLO https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz
-   echo "0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b  helm-v4.3.1-linux-amd64.tar.gz" \
+   curl -fsSLO https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz
+   echo "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656  helm-v4.3.3-linux-amd64.tar.gz" \
      | sha256sum --check
-   tar -xzf helm-v4.3.1-linux-amd64.tar.gz linux-amd64/helm
+   tar -xzf helm-v4.3.3-linux-amd64.tar.gz linux-amd64/helm
    sudo install -m 755 linux-amd64/helm /usr/local/bin/helm
    ```
 
-   On `arm64`, use `linux-arm64` and the checksum `8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88`.
+   On `arm64`, use `linux-arm64` and the checksum `4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637`.
 
 ### Settings for the chart
 
@@ -422,9 +422,16 @@ Set `namespace` to its namespace.
 
 1. Stop the timer: `sudo systemctl stop hephaestus-reconcile.timer`.
 2. Wait for the active reconciler service to finish.
-   If an [index rebuild](./upgrade#index-rebuild) failed, replace steps 3 to 5.
-   Do steps 1 to 5 of [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails) with the phase-1 revision.
-   Then continue with step 6 here.
+   Then use the first of these cases that applies:
+
+   - If the cutover also upgraded PostgreSQL to 19, replace steps 3 to 6.
+     Save the PostgreSQL log and, if a migration Job exists, its evidence as step 3 describes.
+     Follow [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) with the source release.
+     Leave its server stopped, and continue with step 7 here.
+   - If an [index rebuild](./upgrade#index-rebuild) failed, replace steps 3 to 5.
+     Do steps 1 to 5 of [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails) with the phase-1 revision.
+     Then continue with step 6 here.
+   - Otherwise, continue with step 3.
 3. Do steps 2 to 5 of [If migration fails](./upgrade#if-migration-fails): wait until the migration Job stops, and save its evidence.
 4. [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery).
    Keep reconciliation paused and access closed.

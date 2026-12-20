@@ -90,6 +90,19 @@ VALUES ('e2e0c0a0-0000-4000-8000-000000000002', 1, 'e2e0c0a0-0000-4000-8000-0000
         'e2e0c0a0-0000-4000-8000-000000000004', now() - interval '1 day')
 ON CONFLICT DO NOTHING;
 
+-- One team project of the e2e developer with no review yet, and its join link: `accessibility.spec.ts` opens both.
+UPDATE workspace SET team_mentor_enabled = true WHERE id = 1;
+INSERT INTO project_team (id, workspace_id, name, created_at)
+VALUES ('e2e0c0a0-0000-4000-8000-000000000010', 1, 'E2E team', now())
+ON CONFLICT DO NOTHING;
+INSERT INTO project_team_member (id, workspace_id, team_id, account_id, joined_at)
+SELECT 'e2e0c0a0-0000-4000-8000-000000000011', 1, 'e2e0c0a0-0000-4000-8000-000000000010', id, now()
+FROM account WHERE primary_email = 'e2e@dev.invalid'
+ON CONFLICT DO NOTHING;
+INSERT INTO project_team_join_link (team_id, workspace_id, token, created_at)
+VALUES ('e2e0c0a0-0000-4000-8000-000000000010', 1, 'e2e-fixture-join-link-not-a-secret-00000000', now())
+ON CONFLICT (team_id) DO UPDATE SET created_at = EXCLUDED.created_at, expires_at = now() + interval '30 days';
+
 SELECT setval(pg_get_serial_sequence('llm_connection', 'id'), 10, true);
 SELECT setval(pg_get_serial_sequence('llm_model', 'id'), 10, true);
 SELECT setval(pg_get_serial_sequence('workspace_model_assignment', 'id'), 10, true);

@@ -108,6 +108,60 @@ void test("workspace matches the renamed root and its adapters without granting 
 	);
 });
 
+const projectAgent = (text: string, move: Names, before = "") =>
+	architectureReference("Guard.java", before + text, text, before.length, `${root}.agent`, move);
+
+void test("a renamed package keeps its own classes when others arrive and some leave for another owner", () => {
+	const moves = {
+		"agent.Job": "agentruns.Job",
+		"agent.sandbox.Pod": "agentruns.sandbox.Pod",
+		"agent.handler.Seal": "reviews.agent.handler.Seal",
+		"practices.spi.Custody": "agentruns.practices.spi.Custody",
+		"practices.spi.Result": "reviews.practices.spi.Result",
+	};
+	const move = names(moves);
+	assert.equal(
+		projectAgent('".agent.."', move, "BASE_PACKAGE + ")?.to,
+		'".[agentruns|agentruns.sandbox..|reviews.agent..]"',
+	);
+	assert.equal(
+		projectAgent(`"${root}.agent.."`, move)?.to,
+		`"${root}.[agentruns|agentruns.sandbox..|reviews.agent..]"`,
+	);
+	assert.equal(
+		projectAgent('"..agent.."', move)?.to,
+		`"[..agent..|${root}.agentruns|${root}.agentruns.sandbox..]"`,
+	);
+	// No pattern can separate two classes of one package.
+	const mixed = names({ ...moves, "practices.spi.Run": "agentruns.sandbox.Run" });
+	for (const text of ['"..agent.."', `"${root}.agent.."`]) {
+		assert.equal(projectAgent(text, mixed), undefined, text);
+	}
+	// A package that only gains owner prefixes keeps the pattern for exactly that package.
+	const handlers = names({
+		"agent.handler.Seal": "reviews.agent.handler.Seal",
+		"agent.handler.Draft": "mentor.agent.handler.Draft",
+	});
+	const exact = '"..agent.handler"';
+	assert.equal(
+		architectureReference("Guard.java", exact, exact, 0, `${root}.agent.handler`, handlers)?.to,
+		exact,
+	);
+});
+
+void test("the composer constant follows its package only while no departing class is named", () => {
+	const text = '".agent.composer."';
+	const source = `String COMPOSER = BASE_PACKAGE + ${text}; named(type, COMPOSER, Set.of("WorkPlaceComposer"));`;
+	const move = names({
+		"agent.composer.WorkPlaceComposer": "mentor.agent.composer.WorkPlaceComposer",
+		"agent.composer.CompositionStop": "reviews.agent.composer.CompositionStop",
+	});
+	const check = (input: string) => literal("WorkPlaceComposerBoundaryArchTest", input, text, move);
+	assert.deepEqual(check(source).blocked, []);
+	assert.match(check(source).result, /"\.mentor\.agent\.composer\."/u);
+	assert.equal(check(`${source} use("CompositionStop");`).blocked.length, 1);
+});
+
 void test("the second plan projects the pilot alternatives and keeps operations in scope", () => {
 	const move = names(
 		{ "agent.Job": "agentruns.Job", "agent.other.Job": "reviews.agent.other.Job" },

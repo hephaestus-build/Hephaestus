@@ -15,13 +15,40 @@ import {
 } from "./check-architecture-debt.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 
-void test("frozen SCM links can disappear but cannot be replaced even with a reason", () => {
-	const before = `${DEBT_MARKER}\nA -> B | old`;
-	const after = `${DEBT_MARKER}\nA -> C | replacement`;
-	const name = "private-scm-review-members.txt";
-	assert.equal(baselineCount(name, after, before)[0]?.problems.length, 1);
-	assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
-	assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
+for (const name of [
+	"private-scm-review-members.txt",
+	"hidden-types.txt",
+	"moved-entity-uses.txt",
+	"moved-cycle-modules.txt",
+	"open-modules.txt",
+]) {
+	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
+		const before = `${DEBT_MARKER}\nA -> B | old`;
+		const after = `${DEBT_MARKER}\nA -> C | replacement`;
+		assert.match(
+			baselineCount(name, after, before)[0]?.problems.join(",") ?? "",
+			/can only shrink.*add one to the owner: scripts\/verticals\/README\.md#when-a-list-refuses-an-entry/u,
+		);
+		assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
+		assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
+	});
+}
+
+void test("a block of a frozen list shares the reason above it, and a block without one is refused", () => {
+	const source = `${DEBT_MARKER}\n# About the list.\n\n# B has no interface.\nA -> B\nC -> B\n\nA -> D`;
+	const problems = baselineCount("hidden-types.txt", source)[0]?.problems ?? [];
+	assert.equal(problems.length, 1);
+	assert.match(problems[0] ?? "", /hidden-types\.txt:8: A -> D/u);
+	assert.equal(baselineCount("calls.txt", source)[0]?.problems.length, 3);
+	const bare = baselineCount("hidden-types.txt", `${DEBT_MARKER}\nA -> B\nC -> D`);
+	assert.equal(bare[0]?.problems.length, 2);
+});
+
+void test("a lone carriage return cannot hide an entry in a comment", () => {
+	const name = "open-modules.txt";
+	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\n# x\rpractices`), /carriage return/u);
+	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\rpractices\n`), /carriage return/u);
+	assert.equal(baselineCount(name, `${DEBT_MARKER}\r\n# why\r\npractices\r\n`)[0]?.total, 1);
 });
 
 function check(source: string, base?: string) {
@@ -149,6 +176,83 @@ void test("a branch answers for its own entries, not for the ones that main remo
 
 		baseline("kept", "lowered x4 | reason", "removed");
 		assert.match(gate().stderr, /calls.txt grew from 5 to 6/u);
+		baseline("kept", "lowered x3", "removed");
+
+		const keys = path.join(root, BASELINE_DIRECTORY, "split-foreign-keys.txt");
+		const listed = (count: number, ...added: string[]) =>
+			writeFileSync(
+				keys,
+				[
+					DEBT_MARKER,
+					...Array.from(
+						{ length: count },
+						(_, i) => `old${String(i)}: a -> b | a and b form a cycle`,
+					),
+					...added,
+				].join("\n"),
+			);
+		const land = (count: number) => {
+			listed(count);
+			commit("a list of foreign keys");
+			git("update-ref", "refs/remotes/origin/main", "HEAD");
+		};
+		land(11);
+		listed(11, "new: a -> c");
+		assert.match(gate().stderr, /new: a -> c \(0 -> 1\)/u);
+		listed(11, "new: a -> c | A and B form a cycle.");
+		assert.match(gate().stderr, /new: a -> c repeats the reason/u);
+		listed(11, "new: a -> c | c stores a", "next: a -> d | c stores a");
+		assert.match(gate().stderr, /next: a -> d repeats the reason/u);
+		listed(11, "new: a -> c | c stores a");
+		const explained = gate();
+		assert.equal(explained.status, 0, explained.stderr);
+		assert.match(explained.stdout, /split-foreign-keys: 12/u);
+
+		const modules = (list: string, ...names: string[]) =>
+			writeFileSync(
+				path.join(root, BASELINE_DIRECTORY, list),
+				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
+			);
+		modules("open-modules.txt", "integration.core", "integration.slack");
+		modules("moved-cycle-modules.txt", "work");
+		modules("hidden-types.txt", "A -> B x2");
+		commit("lists of modules");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		modules("moved-cycle-modules.txt", "integration.slack", "work");
+		assert.match(
+			gate().stderr,
+			/moved-cycle-modules\.txt:3: .*cannot take integration\.slack/u,
+			"still open",
+		);
+		modules("open-modules.txt", "integration.core");
+		const closed = gate();
+		assert.equal(closed.status, 0, closed.stderr);
+		assert.match(closed.stdout, /moved-cycle-modules: 2\nopen-modules: 1/u);
+		modules("hidden-types.txt", "A -> B x2", "A -> integration.slack.B");
+		assert.match(gate().stderr, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
+		modules("hidden-types.txt", "A -> B x3");
+		assert.match(gate().stderr, /hidden-types\.txt:3: .*cannot take A -> B/u);
+		modules("hidden-types.txt", "A -> B x1");
+		assert.equal(gate().status, 0, "a lower count");
+		modules("moved-cycle-modules.txt", "practices", "work");
+		assert.match(
+			gate().stderr,
+			/moved-cycle-modules\.txt:3: .*cannot take practices/u,
+			"a module that closes pays for no other name",
+		);
+		modules("moved-cycle-modules.txt", "integration.slack", "work");
+		commit("close a module");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		modules("open-modules.txt", "integration.core", "integration.slack");
+		assert.match(
+			gate().stderr,
+			/open-modules\.txt:4: .*cannot take integration\.slack/u,
+			"no way back",
+		);
+
+		land(10);
+		listed(10, "new: a -> c | c stores a");
+		assert.match(gate().stderr, /split-foreign-keys.txt grew from 10 to 11/u);
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = gate();
 		assert.notEqual(missing.status, 0);

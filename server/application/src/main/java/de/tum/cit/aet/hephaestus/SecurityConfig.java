@@ -1,22 +1,22 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.config.CorsProperties;
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitFilter;
-import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.core.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.core.security.StaleAuthCookieFilter;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.core.web.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
-import de.tum.cit.aet.hephaestus.project.HostSessionAuthenticator;
+import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -441,7 +441,7 @@ public class SecurityConfig {
      * user config). {@code @ConditionalOnBean(JwtDecoder)} can't be used here: it evaluates before
      * the autoconfig decoder is registered and would drop the server role into deny-all.
      *
-     * <p>Decoder present (the native-auth {@link de.tum.cit.aet.hephaestus.core.auth.jwt.RevocationAwareJwtDecoder},
+     * <p>Decoder present (the native-auth {@link de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder},
      * ADR 0017) → wire the OAuth2 resource server with the full native-auth rules (security headers,
      * auth rate limiting, the public auth-discovery permit list). Absent (the {@code specs} profile
      * that boots without a decoder) → deny everything.
@@ -762,7 +762,7 @@ public class SecurityConfig {
         // Retry-After tells the SPA how long a refused editor or sign-in call must wait; a browser hides it from
         // a cross-origin script unless it is listed.
         configuration.setExposedHeaders(
-                List.of(RequestReference.HEADER, ConversationController.SCOPE_EPOCH_HEADER, HttpHeaders.RETRY_AFTER));
+                List.of(RequestReference.HEADER, ConversationScopeEpoch.HEADER, HttpHeaders.RETRY_AFTER));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -21,6 +21,7 @@ import {
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -117,12 +118,15 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	const write = (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
 	const chooseResolution = (resolution: KnownFeedbackResolution) => {
-		if (pendingResolution === resolution) {
+		// Pressing the draft again, or the recorded answer behind it, drops only the draft.
+		if (
+			pendingResolution !== undefined &&
+			(resolution === pendingResolution || resolution === current.resolution)
+		) {
 			setPendingResolution(undefined);
 			return;
 		}
-		if (current.resolution === resolution) {
-			setPendingResolution(undefined);
+		if (resolution === current.resolution) {
 			write({ resolution: undefined, comment: undefined });
 			return;
 		}
@@ -144,25 +148,30 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 			<SectionLabel as="span" className="font-normal">
 				Your response
 			</SectionLabel>
-			<div
-				role="group"
-				aria-label={`Your response to the feedback ${destination}`}
-				className="flex flex-wrap items-center gap-2"
-			>
-				{statusValues(FEEDBACK_RESOLUTION_DEFS).map((value) => {
-					const def = FEEDBACK_RESOLUTION_DEFS[value];
-					return (
-						<ResponseButton
-							key={value}
-							tone={toneOf(def.badgeVariant)}
-							pressed={shownResolution === value}
-							disabled={isPending}
-							onClick={() => chooseResolution(value)}
-						>
-							{def.label}
-						</ResponseButton>
-					);
-				})}
+			<div className="flex flex-wrap items-center gap-2">
+				<ToggleGroup
+					aria-label={`Your response to the feedback ${destination}`}
+					className="flex-wrap"
+					spacing={2}
+					value={shownResolution === undefined ? [] : [shownResolution]}
+					disabled={isPending}
+					// An answer is the person's own word about the feedback, so no page tool gives it.
+					data-agent-confirm="Changes your answer to this feedback."
+				>
+					{statusValues(FEEDBACK_RESOLUTION_DEFS).map((value) => {
+						const def = FEEDBACK_RESOLUTION_DEFS[value];
+						return (
+							<ResponseButton
+								key={value}
+								tone={toneOf(def.badgeVariant)}
+								value={value}
+								onPressedChange={() => chooseResolution(value)}
+							>
+								{def.label}
+							</ResponseButton>
+						);
+					})}
+				</ToggleGroup>
 				{!isEmptyFeedbackResponse(current) && (
 					<Button
 						type="button"

@@ -1,0 +1,274 @@
+package de.tum.cit.aet.hephaestus.operations.productfeedback;
+
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.core.event.RepositoryExcludedFromWorkspacesEvent;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackDestinationsDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The operator's destination settings, their checks against GitHub, and the public repository's issue snapshot. */
+@Service
+@ConditionalOnServerRole
+@WorkspaceAgnostic("Instance-level product feedback; it belongs to no workspace")
+class DestinationService {
+    private static final Logger log = LoggerFactory.getLogger(DestinationService.class);
+
+    private final ProductFeedbackDestinationRepository repository;
+    private final DestinationSettings settings;
+    private final ProductFeedbackFilingRepository filings;
+    private final ProductFeedbackCleanupRepository cleanups;
+    private final ProductFeedbackIssues issues;
+    private final TransactionTemplate transactions;
+    private final ProductFeedbackAudit audit;
+    private final Clock clock;
+    private final ApplicationEventPublisher events;
+    private final ProductFeedbackMeters meters;
+
+    DestinationService(
+            ProductFeedbackDestinationRepository repository,
+            DestinationSettings settings,
+            ProductFeedbackFilingRepository filings,
+            ProductFeedbackCleanupRepository cleanups,
+            ProductFeedbackIssues issues,
+            TransactionTemplate transactions,
+            ProductFeedbackAudit audit,
+            Clock clock,
+            ApplicationEventPublisher events,
+            ProductFeedbackMeters meters) {
+        this.events = events;
+        this.meters = meters;
+        this.repository = repository;
+        this.settings = settings;
+        this.filings = filings;
+        this.cleanups = cleanups;
+        this.issues = issues;
+        this.transactions = transactions;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    ProductFeedbackDestinationsDTO get() {
+        ProductFeedbackDestination destination = settings.current();
+        Optional<ProductFeedbackIssues.Repository> publicRepository = lookup(destination.getPublicRepository());
+        Optional<ProductFeedbackIssues.Repository> privateRepository = lookup(destination.getPrivateRepository());
+        Instant now = clock.instant();
+        return new ProductFeedbackDestinationsDTO(
+                destination.getPublicRepository(),
+                destination.getPrivateRepository(),
+                destination.getLlmModelId(),
+                destination.getDailyDraftLimit(),
+                destination.isPaused(),
+                destination.getNoticeVersion(),
+                check(destination.getPublicRepository(), publicRepository, false, privateRepository),
+                check(destination.getPrivateRepository(), privateRepository, true, publicRepository),
+                filings.countDraftedSince(now.truncatedTo(ChronoUnit.DAYS)),
+                destination.getPrivateRepository() == null || destination.isPaused()
+                        ? 0
+                        : filings.countSavedForAdmins(),
+                filings.countByState(FilingState.STOPPED) + cleanups.countByManualSinceNotNull(),
+                filings.lastFiledAt().orElse(null),
+                filings.oldestWaiting(true)
+                        .map(ProductFeedbackFiling::getCreatedAt)
+                        .orElse(null),
+                destination.getSnapshotAt());
+    }
+
+    ProductFeedbackDestinationsDTO update(UpdateProductFeedbackDestinationsDTO request, long accountId) {
+        String publicName = blankToNull(request.publicRepository());
+        String privateName = blankToNull(request.privateRepository());
+        if (privateName != null) {
+            var found = issues.repository(privateName)
+                    .orElseThrow(() -> invalid(
+                            "The app cannot reach " + privateName + ". Install it there with Issues: read and write."));
+            if (!found.isPrivate()) throw invalid(privateName + " is public. The private repository must be private.");
+        }
+        if (publicName != null) {
+            var found = issues.repository(publicName)
+                    .orElseThrow(() -> invalid(
+                            "The app cannot reach " + publicName + ". Install it there with Issues: read and write."));
+            if (found.isPrivate()) throw invalid(publicName + " is private. The public repository must be public.");
+        }
+        if (publicName != null && publicName.equalsIgnoreCase(privateName))
+            throw invalid("The public and private repositories must differ.");
+        transactions.executeWithoutResult(status -> {
+            ProductFeedbackDestination destination = repository
+                    .findForUpdate(ProductFeedbackDestination.SINGLETON)
+                    .orElseGet(ProductFeedbackDestination::new);
+            if (privateName == null && destination.getPrivateRepository() != null) refuseRemovingPrivate();
+            boolean publicChanged = !Objects.equals(lower(destination.getPublicRepository()), lower(publicName));
+            destination.setPublicRepository(publicName);
+            destination.setPrivateRepository(privateName);
+            destination.setLlmModelId(request.llmModelId());
+            destination.setDailyDraftLimit(request.dailyDraftLimit());
+            destination.setPaused(request.paused());
+            if (request.newNoticeVersion()) destination.setNoticeVersion(destination.getNoticeVersion() + 1);
+            if (publicChanged) {
+                destination.setSnapshot(null);
+                destination.setSnapshotAt(null);
+            }
+            destination.setUpdatedAt(clock.instant());
+            destination.setUpdatedByAccountId(accountId);
+            repository.save(destination);
+            if (!audit.recordDestinationsChanged(
+                    accountId, publicName, privateName, request.paused(), destination.getNoticeVersion()))
+                throw new IllegalStateException("The destination change could not be audited");
+        });
+        // After the save commits: a failure here must not lose the setting, and the repair run tries again.
+        if (privateName != null) withdraw(privateName);
+        refreshSnapshot();
+        return get();
+    }
+
+    private void withdraw(String privateRepository) {
+        try {
+            events.publishEvent(new RepositoryExcludedFromWorkspacesEvent(privateRepository));
+        } catch (RuntimeException failure) {
+            meters.step("private_repository", "not_withdrawn");
+            log.error(
+                    "Could not take the private repository out of the workspaces: errorType={}",
+                    failure.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Repairs what no save covers: a private repository set before this rule existed, a failed run, or a monitor that a
+     * workspace committed while the destination was saved. Each run starts from the saved setting, so a replaced
+     * repository is no longer touched and can be monitored again.
+     */
+    @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
+    @SchedulerLock(name = "product-feedback-private-repository", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
+    @WorkspaceAgnostic("The repository leaves every workspace that monitors it")
+    void keepPrivateRepositoryOutOfWorkspaces() {
+        String privateRepository;
+        try {
+            privateRepository = settings.current().getPrivateRepository();
+        } catch (RuntimeException failure) {
+            meters.step("private_repository", "not_withdrawn");
+            log.error(
+                    "Could not take the private repository out of the workspaces: errorType={}",
+                    failure.getClass().getSimpleName());
+            return;
+        }
+        if (privateRepository != null) withdraw(privateRepository);
+    }
+
+    /**
+     * Reads the public repository's open issues for duplicate suggestions. A repository that turned private keeps its
+     * name in the settings, but its titles must not reach a model that drafts public text.
+     */
+    @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
+    @SchedulerLock(name = "product-feedback-snapshot", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
+    @WorkspaceAgnostic("The instance's one destination row; no workspace")
+    void refreshSnapshot() {
+        String name = settings.current().getPublicRepository();
+        if (name == null) return;
+        try {
+            var found = issues.repository(name).orElse(null);
+            if (found == null) return;
+            if (found.isPrivate()) {
+                clearSnapshot(name);
+                return;
+            }
+            var open = issues.openIssues(found, Snapshot.LIMIT).stream()
+                    .map(issue -> new Snapshot.Entry(issue.number(), issue.title()))
+                    .toList();
+            storeSnapshot(name, open);
+        } catch (RuntimeException failed) {
+            log.warn(
+                    "Product feedback snapshot refresh failed: error={}",
+                    failed.getClass().getSimpleName());
+        }
+    }
+
+    private void storeSnapshot(String name, List<Snapshot.Entry> open) {
+        transactions.executeWithoutResult(status -> repository.writeSnapshot(
+                ProductFeedbackDestination.SINGLETON, name, Snapshot.write(open), clock.instant()));
+    }
+
+    private void clearSnapshot(String name) {
+        transactions.executeWithoutResult(
+                status -> repository.writeSnapshot(ProductFeedbackDestination.SINGLETON, name, null, null));
+    }
+
+    private Optional<ProductFeedbackIssues.Repository> lookup(@Nullable String name) {
+        if (name == null) return Optional.empty();
+        try {
+            return issues.repository(name);
+        } catch (RuntimeException failed) {
+            return Optional.empty();
+        }
+    }
+
+    private static RepositoryCheck check(
+            @Nullable String name,
+            Optional<ProductFeedbackIssues.Repository> found,
+            boolean mustBePrivate,
+            Optional<ProductFeedbackIssues.Repository> other) {
+        if (name == null) return RepositoryCheck.UNSET;
+        if (found.isEmpty()) return RepositoryCheck.MISSING;
+        if (mustBePrivate && !found.get().isPrivate()) return RepositoryCheck.NOT_PRIVATE;
+        if (other.isPresent()
+                && !owner(found.get().fullName()).equals(owner(other.get().fullName())))
+            return RepositoryCheck.DIFFERENT_OWNER;
+        if (!mustBePrivate && found.get().isPrivate()) return RepositoryCheck.NOT_PUBLIC;
+        return RepositoryCheck.INSTALLED;
+    }
+
+    private static String owner(String fullName) {
+        return fullName.substring(0, fullName.indexOf('/')).toLowerCase(Locale.ROOT);
+    }
+
+    private static @Nullable String blankToNull(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static @Nullable String lower(@Nullable String value) {
+        return value == null ? null : value.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Make private and erasure cleanup move a public issue into the private repository, so it stays while one can.
+     * Another private repository can replace it: both read the current one when they move an issue.
+     */
+    private void refuseRemovingPrivate() {
+        long publicIssues = filings.countByStateAndRoute(FilingState.FILED, FilingRoute.PUBLIC);
+        long erased = cleanups.countByManualSinceIsNullAndPublicIssueTrue();
+        List<String> needs = new ArrayList<>();
+        if (publicIssues > 0)
+            needs.add(count(publicIssues, "public issue", "public issues") + " can still be made private");
+        if (erased > 0)
+            needs.add(count(erased, "erased public issue", "erased public issues") + " still wait to move there");
+        if (!needs.isEmpty())
+            throw invalid("Keep a private repository: " + String.join(", and ", needs)
+                    + ". You can replace it with another private repository.");
+    }
+
+    private static String count(long n, String one, String many) {
+        return n + " " + (n == 1 ? one : many);
+    }
+
+    private static ResponseStatusException invalid(String message) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, message);
+    }
+}

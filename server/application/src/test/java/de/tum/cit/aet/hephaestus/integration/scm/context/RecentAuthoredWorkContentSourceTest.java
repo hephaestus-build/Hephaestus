@@ -8,13 +8,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -49,7 +50,8 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldPublishMergedPullRequestResourcesUsingItsSourceId() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L))));
+        when(work.actors(1L, 2L))
+                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L), Set.of())));
         PullRequest merged = new PullRequest();
         merged.setId(4009553323L);
         merged.setNumber(9);
@@ -82,7 +84,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheListIsUnknownWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of())));
+        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 

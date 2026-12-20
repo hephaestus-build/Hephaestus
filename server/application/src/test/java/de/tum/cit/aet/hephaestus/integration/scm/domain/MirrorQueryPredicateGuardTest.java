@@ -63,6 +63,27 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
     class ConversationContext {
 
         /**
+         * The monitored ranges that need no {@code :confirmed}, by the condition that keeps each one to work that the
+         * developer authored, or to what others did on it. Every other range can name someone else's work.
+         */
+        private static final Map<String, List<String>> OWN_WORK_CONDITIONS = Map.of(
+                "fetchUserCounts",
+                        List.of(
+                                "p1.author.id IN :userIds",
+                                "p2.author.id IN :userIds",
+                                "p3.author.id IN :userIds",
+                                "i.author.id IN :userIds",
+                                "r3.pullRequest.author.id IN :userIds",
+                                "t.pullRequest.author.id IN :userIds"),
+                "findRecentAuthoredPullRequests", List.of("p.author.id IN :userIds"),
+                "findRecentAuthoredIssues", List.of("i.author.id IN :userIds"),
+                "findOpenAuthoredPullRequestsOnInstance", List.of("p.author.id IN :userIds"),
+                "findAuthoredPullRequestOnInstance", List.of("p.author.id IN :userIds"),
+                "findAuthoredPullRequestsActiveSince", List.of("p.author.id IN :userIds"),
+                "findAuthoredIssuesActiveSince", List.of("i.author.id IN :userIds"),
+                "findCommitsAuthoredSince", List.of("c.author.id IN :userIds"));
+
+        /**
          * Hephaestus answers about the developer's own work, so a pull request or issue deleted upstream must
          * not reach it — the conversation would describe something the developer cannot open.
          *
@@ -80,7 +101,9 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
         /**
          * The monitor matches a repository by path alone, so each monitored range also needs the connected
          * instance, or a same-path project on another instance reaches Hephaestus. A repository a team hides from
-         * contributions stays out of every list, as it does in Activity and the review history.
+         * contributions stays out of every list, as it does in Activity and the review history. Other people's work
+         * comes only from a repository the developer is confirmed to read, so a range may miss that predicate only with the
+         * condition that {@link #OWN_WORK_CONDITIONS} names for it.
          */
         @Test
         void everyMonitoredConversationRangeIsOnTheConnectedInstanceAndNotHidden() {
@@ -90,19 +113,112 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                 if (query == null || query.nativeQuery()) {
                     continue;
                 }
-                String jpql = normalize(query.value());
-                int monitors = countOccurrences(jpql, "JOIN RepositoryToMonitor ");
-                if (countOccurrences(jpql, "wtrs.hiddenFromContributions = true") < monitors) {
-                    offenders.put(method.getName(), "the hidden-repository exclusion");
-                } else if (countOccurrences(jpql, ".provider.id = :providerId") < monitors) {
-                    offenders.put(method.getName(), "the connected-instance predicate");
+                List<String> ownWork = new ArrayList<>(OWN_WORK_CONDITIONS.getOrDefault(method.getName(), List.of()));
+                for (String range : monitoredRanges(normalize(query.value()))) {
+                    if (!range.contains("wtrs.hiddenFromContributions = true")) {
+                        offenders.put(method.getName(), "the hidden-repository exclusion");
+                    } else if (!range.contains(".provider.id = :providerId")) {
+                        offenders.put(method.getName(), "the connected-instance predicate");
+                    } else if (!range.contains(".id IN :confirmed")
+                            && !ownWork.removeIf(condition -> requires(range, condition))) {
+                        offenders.put(method.getName(), "the confirmed repository");
+                    }
+                }
+                if (!ownWork.isEmpty()) {
+                    offenders.putIfAbsent(method.getName(), "its own-work condition " + ownWork);
                 }
             }
 
             assertThat(offenders)
-                    .as("every monitored conversation range must be on the connected instance and not hidden. "
-                            + "Offending method -> the predicate it is missing")
+                    .as(
+                            "every monitored conversation range must be on the connected instance, not hidden, and confirmed"
+                                    + " for the developer unless it reads only their own work. "
+                                    + "Offending method -> the predicate it is missing")
                     .isEmpty();
+        }
+
+        /** A monitor check can be a join or an {@code EXISTS}; both put the query around it in scope. */
+        @Test
+        void shouldFindTheRangeOfAMonitorCheckInEitherForm() {
+            String counts =
+                    "SELECT (SELECT COUNT(a) FROM Issue a JOIN RepositoryToMonitor m ON m.x = a.x WHERE a.y = 1),"
+                            + " (SELECT COUNT(b) FROM Issue b WHERE b.y = (2) AND EXISTS (SELECT 1 FROM RepositoryToMonitor m"
+                            + " WHERE m.x = b.x) AND b.z = 3) FROM Workspace w";
+
+            assertThat(monitoredRanges(counts))
+                    .containsExactly(
+                            "SELECT COUNT(a) FROM Issue a JOIN RepositoryToMonitor m ON m.x = a.x WHERE a.y = 1",
+                            "SELECT COUNT(b) FROM Issue b WHERE b.y = (2) AND EXISTS (SELECT 1 FROM RepositoryToMonitor m"
+                                    + " WHERE m.x = b.x) AND b.z = 3");
+            assertThat(monitoredRanges("SELECT c FROM Issue c WHERE EXISTS (SELECT 1 FROM RepositoryToMonitor m)"))
+                    .containsExactly("SELECT c FROM Issue c WHERE EXISTS (SELECT 1 FROM RepositoryToMonitor m)");
+        }
+
+        @Test
+        void shouldAcceptAnOwnWorkConditionOnlyWhenEveryRowMustMeetIt() {
+            String own = "p.author.id IN :userIds";
+
+            assertThat(requires("FROM PullRequest p WHERE " + own + " AND p.deletedAt IS NULL", own))
+                    .isTrue();
+            assertThat(requires("FROM PullRequest p WHERE p.id = 1 AND " + own, own))
+                    .isTrue();
+            assertThat(requires("FROM PullRequest p WHERE " + own + " OR p.id = 1", own))
+                    .isFalse();
+            assertThat(requires("FROM PullRequest p WHERE (p.id = 1 OR " + own + ")", own))
+                    .isFalse();
+            assertThat(requires("FROM PullRequest p WHERE NOT " + own, own)).isFalse();
+        }
+
+        /** The query or subquery around each monitor check, without the {@code EXISTS} that only holds the check. */
+        private static List<String> monitoredRanges(String jpql) {
+            List<String> ranges = new ArrayList<>();
+            Matcher monitor =
+                    Pattern.compile("\\b(?:FROM|JOIN) RepositoryToMonitor ").matcher(jpql);
+            while (monitor.find()) {
+                int open = enclosing(jpql, monitor.start());
+                if (open >= 0 && jpql.substring(0, open).endsWith("EXISTS ")) {
+                    open = enclosing(jpql, open);
+                }
+                ranges.add(open < 0 ? jpql : jpql.substring(open + 1, closing(jpql, open)));
+            }
+            return ranges;
+        }
+
+        /** The parenthesis that opens around {@code position}, or -1 when none does. */
+        private static int enclosing(String jpql, int position) {
+            int depth = 0;
+            for (int at = position - 1; at >= 0; at--) {
+                if (jpql.charAt(at) == ')') depth++;
+                else if (jpql.charAt(at) == '(' && depth-- == 0) return at;
+            }
+            return -1;
+        }
+
+        private static int closing(String jpql, int open) {
+            int depth = 0;
+            for (int at = open; at < jpql.length(); at++) {
+                if (jpql.charAt(at) == '(') depth++;
+                else if (jpql.charAt(at) == ')' && --depth == 0) return at;
+            }
+            return jpql.length();
+        }
+
+        /** Whether {@code condition} is a conjunct of the range's own {@code WHERE}, which has no {@code OR} beside it. */
+        private static boolean requires(String range, String condition) {
+            StringBuilder flat = new StringBuilder();
+            int depth = 0;
+            for (int at = 0; at < range.length(); at++) {
+                char next = range.charAt(at);
+                if (next == ')') depth--;
+                if (depth == 0) flat.append(next);
+                if (next == '(') depth++;
+            }
+            int where = flat.lastIndexOf(" WHERE ");
+            return where >= 0
+                    && !flat.substring(where).contains(" OR ")
+                    && Pattern.compile("(?:WHERE|AND) " + Pattern.quote(condition) + "(?: AND | ORDER BY |\\s*$)")
+                            .matcher(flat.substring(where))
+                            .find();
         }
     }
 

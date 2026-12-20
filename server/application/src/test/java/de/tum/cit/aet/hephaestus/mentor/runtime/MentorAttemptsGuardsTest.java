@@ -7,9 +7,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

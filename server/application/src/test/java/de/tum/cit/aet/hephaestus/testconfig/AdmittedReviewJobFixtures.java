@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

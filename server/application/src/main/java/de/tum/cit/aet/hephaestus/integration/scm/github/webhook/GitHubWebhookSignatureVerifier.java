@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSecretSource;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSecretSource.SecretLookup;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSecretSource;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSecretSource.SecretLookup;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;

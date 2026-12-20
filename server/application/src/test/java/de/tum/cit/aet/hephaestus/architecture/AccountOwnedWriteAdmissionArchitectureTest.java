@@ -7,10 +7,10 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportWriter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportWriter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -32,11 +32,11 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.spi.AttemptBasisWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.Table;
 import jakarta.persistence.criteria.CriteriaDelete;
 import jakarta.persistence.criteria.CriteriaUpdate;
@@ -99,7 +99,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
-    private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository";
+    private static final String ERASURE_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository";
 
     @Test
     void shouldEnforceAdmissionForEveryEnrolledAccountOwnedStore() {
@@ -134,17 +135,17 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldAdmitPersonalGoalWritesUnderTheAccountLifecycleFence() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.account.PersonalGoalRepository");
+        var repository = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository");
         assertThat(classes.stream()
                         .filter(type -> type.isAssignableTo(Repository.class))
                         .filter(type -> type.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency -> dependency
                                         .getTargetClass()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.account.PersonalGoal"))))
+                                        .equals("de.tum.cit.aet.hephaestus.accounts.PersonalGoal"))))
                 .containsExactly(repository);
 
-        var goals = classes.get("de.tum.cit.aet.hephaestus.account.PersonalGoals");
+        var goals = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoals");
         var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -367,7 +368,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
-        fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", MentorReviewIntake.SealedReview.class));
+        fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", SealedReviewHandoff.SealedReview.class));
     }
 
     /**

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;

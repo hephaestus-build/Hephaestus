@@ -288,7 +288,7 @@ describe("shortcutSheet", () => {
 			["Workspace", ["workspace-activity", "teams"]],
 			["Settings", ["user-settings"]],
 			["Actions", ["search", "toggle-sidebar", "send-product-feedback", "keyboard-shortcuts"]],
-			["While you write", ["send"]],
+			["While you write", ["send-message", "send"]],
 		]);
 	});
 

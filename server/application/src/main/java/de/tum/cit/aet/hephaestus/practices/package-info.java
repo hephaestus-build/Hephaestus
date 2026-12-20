@@ -1,12 +1,16 @@
+/**
+ * Definitions and versions of practices.
+ */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Practices",
         allowedDependencies = {
             "core",
+            "workspaces::review",
+            "workspaces::practices-spi",
             "core::action",
-            "core::auth-dto",
-            "core::auth-reference",
-            "core::auth-spi",
-            "core::auth-types",
+            "accounts::auth-dto",
+            "accounts::auth-reference",
+            "accounts::auth-types",
             "core::config-audit-spi",
             "core::current-account",
             "core::event",
@@ -16,28 +20,27 @@
             "core::person-data",
             // Feedback is signed when it is prepared: its provenance record (EU AI Act Art. 50(2)).
             "core::provenance",
-            "core::release",
             "core::runtime",
             "core::security",
-            "core::settings-spi",
             "core::silent-mode",
             "core::team-redaction",
             "core::time",
             "core::web",
-            "evidence",
-            "evidence::capture",
-            "integration.core::events",
+            "work::evidence",
+            "work::evidence-capture",
             "integration.core::framework",
-            "integration.core::items",
+            "work::items",
             // An event review counts a stored record that it cannot read on the review refusal meter.
             "integration.core::review-metrics",
             "integration.core::spi",
-            "workspace",
-            "workspace::authorization",
-            "workspace::context",
-            "workspace::events",
-            "workspace::settings",
-            "workspace::spi",
+            "work::spi",
+            "workspaces::integration-core-spi",
+            "workspaces",
+            "workspaces::authorization",
+            "workspaces::context",
+            "workspaces::events",
+            "workspaces::settings",
+            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.practices;

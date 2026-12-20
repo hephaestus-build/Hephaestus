@@ -6,12 +6,12 @@ import static de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitReposi
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.integration.core.fabric.EvidenceSpool;
-import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.MirrorUnavailableException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.SnapshotTooLargeException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager.TreeMismatchException;
+import de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool;
+import de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.OutputStream;

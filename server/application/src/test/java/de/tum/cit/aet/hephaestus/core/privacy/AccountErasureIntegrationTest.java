@@ -5,49 +5,34 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.activity.ActivityFact;
-import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceCaptures;
-import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.agent.context.AttemptInputs;
-import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -61,41 +46,52 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter;
+import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.practices.model.ResultMark;
-import de.tum.cit.aet.hephaestus.practices.result.ResultMarkRepository;
-import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures;
+import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultMark;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -103,15 +99,20 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceReservation;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.work.activity.ActivityFact;
+import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -411,7 +412,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         previousStore,
                         requestId)));
-        erasureWithShipping(shipping).run(requestId);
+        erasure(shipping, beans.getBean(AccountDeletion.class)).run(requestId);
 
         var paused = personData.get(requestId).request();
         assertThat(paused.getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -431,13 +432,50 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(withdrawnWords, withdrawn.getId().toString());
     }
 
-    private PersonDataService erasureWithShipping(PrivacyJournalShipping shipping) {
+    /** A direct purge marks the account through Accounts once, in the transaction that admits its erasure. */
+    @Test
+    void shouldMarkTheAccountThroughAccountsOnceWhenADirectPurgeAdmitsItsErasure() {
+        long accountId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Purged directly")).getId());
+        var bean = beans.getBean(AccountDeletion.class);
+        var marks = new ArrayList<String>();
+        var recording = new AccountDeletion() {
+            @Override
+            public void softDelete(Long id) {
+                marks.add("softDelete " + id);
+                bean.softDelete(id);
+            }
+
+            @Override
+            public void startErasure(long id) {
+                marks.add("startErasure " + id);
+                bean.startErasure(id);
+            }
+
+            @Override
+            public void startErasureOnce(long id) {
+                marks.add("startErasureOnce " + id);
+                bean.startErasureOnce(id);
+            }
+        };
+
+        erasure(beans.getBean(PrivacyJournalShipping.class), recording).eraseForAccount(accountId);
+
+        assertThat(marks).containsExactly("startErasureOnce " + accountId);
+        var tombstone = accounts.findById(accountId).orElseThrow();
+        assertThat(tombstone.getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(tombstone.getDeletedAt())
+                .as("the mark set the deletion time")
+                .isNotNull();
+    }
+
+    private PersonDataService erasure(PrivacyJournalShipping shipping, AccountDeletion accountDeletion) {
         var service = new PersonDataService(
                 beans.getBean(PersonDataScopeResolver.class),
                 registry,
                 beans.getBean(PersonDataRequestRepository.class),
                 beans.getBean(PersonDataErasureHold.class),
-                issuedTokens,
+                accountDeletion,
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,
@@ -2086,8 +2124,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 ownedTurn.getId(),
                 ownedTurn.getAttempt(),
                 Objects.requireNonNull(ownedTurn.getRunId()),
-                ConversationTurnAdmission.of(model, Objects.requireNonNull(model.priceSnapshot()))
-                        .toJson()));
+                ConversationTurnStarter.admission(model).toJson()));
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
         for (Account addressed : List.of(targetAccount, otherAccount)) {
@@ -2901,7 +2938,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         null));
         ConversationTurn turn = claims.claimNext().orElseThrow();
         var llm = LlmCatalogTestFixtures.admittedConversationConfig();
-        var admitted = ConversationTurnAdmission.of(llm, Objects.requireNonNull(llm.priceSnapshot()));
+        var price = LlmPriceJson.read(llm.price()).orElseThrow();
+        var admitted = ConversationTurnStarter.admission(llm);
 
         // The preview freezes the claimed turn before any call of it has a row.
         long providerId = Objects.requireNonNull(provider.getId());
@@ -2918,11 +2956,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
                 admitted.toJson()));
-        UUID ended = openCall(
-                workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
+        UUID ended =
+                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
         completeCall(workspaceId, ended, 100_000, 0);
-        UUID stillOut = openCall(
-                workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
+        UUID stillOut =
+                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
@@ -3108,7 +3146,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .kind(FeedbackCopyKind.CHAT_TURN)
                 .position(1)
                 .state(FeedbackCopyState.POSTED)
-                .body("Target guidance copied into another conversation")
                 .writeStartedAt(Instant.now())
                 .conversationEntryId(copied.getId())
                 .postedAt(Instant.now())
@@ -3302,7 +3339,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .feedbackId(delivered.getId())
                 .kind(FeedbackCopyKind.CHAT_TURN)
                 .state(FeedbackCopyState.POSTED)
-                .body("Delivered guidance")
                 .writeStartedAt(Instant.now())
                 .conversationEntryId(message.getId())
                 .postedAt(Instant.now())

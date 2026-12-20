@@ -42,18 +42,32 @@ const DOCUMENT: SelectionDocument = {
 	],
 };
 
-await test("the selection names only included notes and counts columns without guessing phases", () => {
-	assert.equal(selectionLabel(DOCUMENT), "Journey · 2 columns · 1 note");
+await test("the selection names its section, a table's whole grid and the included notes", () => {
+	assert.equal(selectionLabel(DOCUMENT), "Journey · Table, 1 row × 2 columns · 1 note");
 	assert.equal(
 		selectionLabel({
 			...DOCUMENT,
 			elements: DOCUMENT.elements.filter((e) => e.kind !== "section"),
 		}),
-		"Board · 2 columns · 1 note",
+		"Table, 1 row × 2 columns · 1 note",
 	);
 	assert.equal(
 		selectionLabel({ ...DOCUMENT, elements: DOCUMENT.elements.filter((e) => e.kind !== "sticky") }),
-		"Journey · 2 columns",
+		"Journey · Table, 1 row × 2 columns",
+	);
+	const headed = DOCUMENT.elements.map((e) =>
+		e.kind === "table" ? { ...e, rows: 3, columns: 3, headerRow: true, headerColumn: true } : e,
+	);
+	const second = headed.find((e) => e.kind === "table");
+	assert.ok(second);
+	assert.equal(
+		selectionLabel({ ...DOCUMENT, elements: [...headed, { ...second, id: "1:9" }] }),
+		"Journey · 2 tables · 1 note",
+	);
+	assert.equal(
+		selectionLabel({ ...DOCUMENT, elements: headed }),
+		"Journey · Table, 3 rows × 3 columns · 1 note",
+		"headers count as rows and columns of the table",
 	);
 	assert.equal(selectionLabel({ ...DOCUMENT, elements: [] }), "No items included");
 });

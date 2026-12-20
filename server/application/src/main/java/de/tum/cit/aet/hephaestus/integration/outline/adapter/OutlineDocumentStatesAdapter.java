@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.outline.adapter;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import java.util.Collection;
 import java.util.Set;
 import org.springframework.stereotype.Component;

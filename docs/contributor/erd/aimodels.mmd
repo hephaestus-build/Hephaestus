@@ -1,0 +1,278 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    FxRate {
+        BIGINT id PK
+        DATE rate_date UK "NOT NULL"
+        NUMERIC(12,6) usd_per_eur "NOT NULL"
+        TIMESTAMPTZ fetched_at "NOT NULL"
+    }
+
+    InstanceLlmSetting {
+        SMALLINT id PK
+        TEXT allowed_egress_hosts
+        BOOLEAN allow_workspace_connections "NOT NULL"
+        TIMESTAMPTZ updated_at
+        BIGINT updated_by_account_id FK
+        NUMERIC(10,2) personal_monthly_budget_usd
+        NUMERIC(10,2) personal_account_monthly_budget_usd
+    }
+
+    LlmCallPermit {
+        UUID id PK
+        TIMESTAMPTZ acquired_at "NOT NULL"
+        VARCHAR(16) band "NOT NULL"
+        BIGINT pool_id FK "NOT NULL"
+        TIMESTAMPTZ renewed_at "NOT NULL"
+        VARCHAR(255) worker_id "NOT NULL"
+        BIGINT workspace_id
+        UUID source_id "NOT NULL"
+        INTEGER attempt "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ granted_at
+        TIMESTAMPTZ closed_at
+        INTEGER requests "NOT NULL"
+        BIGINT tokens "NOT NULL"
+        BIGINT input_tokens "NOT NULL"
+        BIGINT output_tokens "NOT NULL"
+        BOOLEAN lapsed "NOT NULL"
+        INTEGER session_rank
+    }
+
+    LlmCallPool {
+        BIGINT id PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(128) display_name "NOT NULL"
+        INTEGER max_concurrent_calls
+        TIMESTAMPTZ no_call_before
+        VARCHAR(64) slug UK "NOT NULL"
+        TIMESTAMPTZ updated_at
+        INTEGER requests_per_minute
+        BIGINT tokens_per_minute
+        BIGINT tokens_per_call
+        INTEGER learned_limit "NOT NULL"
+        INTEGER limit_credit "NOT NULL"
+        TIMESTAMPTZ throttled_at
+        BOOLEAN dedicated "NOT NULL"
+        INTEGER baseline_first_token_ms
+        INTEGER window_first_token_ms
+        INTEGER window_samples "NOT NULL"
+        BIGINT input_tokens_per_minute
+        BIGINT output_tokens_per_minute
+    }
+
+    LlmConnection {
+        BIGINT id PK
+        VARCHAR(64) slug UK "NOT NULL"
+        VARCHAR(128) display_name "NOT NULL"
+        VARCHAR(2048) base_url "NOT NULL"
+        VARCHAR(40) api_protocol "NOT NULL"
+        VARCHAR(16) auth_mode "NOT NULL"
+        TEXT api_key
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at
+        VARCHAR(32) connection_platform
+    }
+
+    LlmModel {
+        BIGINT id PK
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) slug UK "NOT NULL"
+        VARCHAR(128) display_name "NOT NULL"
+        VARCHAR(256) upstream_model_id UK "NOT NULL"
+        INTEGER context_window
+        INTEGER max_output_tokens
+        VARCHAR(16) visibility "NOT NULL"
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at
+        VARCHAR(16) reasoning_effort
+        VARCHAR(200) data_handling_note
+        VARCHAR(24) operated_by
+        VARCHAR(16) brand
+        BIGINT call_pool_id FK "NOT NULL"
+        BOOLEAN forced_tool_choice
+        INTEGER discovered_context_window
+        INTEGER discovered_max_output_tokens
+    }
+
+    LlmModelPrice {
+        BIGINT id PK
+        BIGINT model_id FK "NOT NULL"
+        VARCHAR(16) pricing_mode "NOT NULL"
+        NUMERIC(18,8) per_1m_input_usd
+        NUMERIC(18,8) per_1m_output_usd
+        NUMERIC(18,8) per_1m_cache_read_usd
+        NUMERIC(18,8) per_1m_cache_write_usd
+        VARCHAR(3) currency "NOT NULL"
+        VARCHAR(500) note
+        TIMESTAMPTZ effective_from "NOT NULL"
+        TIMESTAMPTZ effective_to
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    LlmModelWorkspaceGrant {
+        BIGINT model_id PK,FK
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ granted_at "NOT NULL"
+    }
+
+    LlmUsageEvent {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK
+        VARCHAR(40) job_type "NOT NULL"
+        VARCHAR(32) source_type "NOT NULL"
+        UUID source_id
+        INTEGER source_attempt "NOT NULL"
+        VARCHAR(128) model
+        BIGINT input_tokens "NOT NULL"
+        BIGINT output_tokens "NOT NULL"
+        BIGINT cache_read_tokens "NOT NULL"
+        BIGINT cache_write_tokens "NOT NULL"
+        BIGINT reasoning_tokens "NOT NULL"
+        INTEGER total_calls "NOT NULL"
+        NUMERIC(18,6) cost_usd
+        VARCHAR(16) pricing_state "NOT NULL"
+        VARCHAR(16) funding_source "NOT NULL"
+        BIGINT applied_price_id
+        BIGINT applied_workspace_model_id
+        NUMERIC(18,8) applied_per_1m_input_usd
+        NUMERIC(18,8) applied_per_1m_output_usd
+        NUMERIC(18,8) applied_per_1m_cache_read_usd
+        NUMERIC(18,8) applied_per_1m_cache_write_usd
+        TIMESTAMPTZ occurred_at "NOT NULL"
+        VARCHAR(16) usage_provenance
+        VARCHAR(16) measurement_verification "NOT NULL"
+        UUID review_id FK
+        BIGINT search_units "NOT NULL"
+        INTEGER unreported_calls "NOT NULL"
+        UUID run_id FK
+        INTEGER lease_epoch
+        VARCHAR(16) initial_pricing_state "NOT NULL"
+        VARCHAR(8) call_state "NOT NULL"
+        VARCHAR(16) model_kind "NOT NULL"
+        BIGINT practice_id
+        TIMESTAMPTZ started_at "NOT NULL"
+        NUMERIC(18,6) cost_bound_usd
+        JSONB call_failure
+        TIMESTAMPTZ failed_at
+        UUID action_id
+        TIMESTAMPTZ settle_after
+        BIGINT applied_instance_model_id
+        BIGINT payer_account_id FK
+    }
+
+    PersonalModelAssignment {
+        VARCHAR(16) tier PK
+        TIMESTAMPTZ changed_at "NOT NULL"
+        BIGINT llm_model_id FK "NOT NULL"
+    }
+
+    WorkspaceLlmConnection {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) slug UK "NOT NULL"
+        VARCHAR(128) display_name "NOT NULL"
+        VARCHAR(2048) base_url "NOT NULL"
+        VARCHAR(40) api_protocol "NOT NULL"
+        VARCHAR(16) auth_mode "NOT NULL"
+        TEXT api_key
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at
+        VARCHAR(32) connection_platform
+    }
+
+    WorkspaceLlmModel {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) slug UK "NOT NULL"
+        VARCHAR(128) display_name "NOT NULL"
+        VARCHAR(256) upstream_model_id UK "NOT NULL"
+        INTEGER context_window
+        INTEGER max_output_tokens
+        VARCHAR(16) pricing_mode "NOT NULL"
+        NUMERIC(18,8) per_1m_input_usd
+        NUMERIC(18,8) per_1m_output_usd
+        NUMERIC(18,8) per_1m_cache_read_usd
+        NUMERIC(18,8) per_1m_cache_write_usd
+        VARCHAR(3) currency "NOT NULL"
+        VARCHAR(500) price_note
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at
+        VARCHAR(16) reasoning_effort
+        VARCHAR(200) data_handling_note
+        VARCHAR(24) operated_by
+        VARCHAR(16) brand
+        BIGINT call_pool_id FK "NOT NULL"
+        BOOLEAN forced_tool_choice
+        INTEGER discovered_context_window
+        INTEGER discovered_max_output_tokens
+    }
+
+    WorkspaceModelAssignment {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) purpose UK "NOT NULL"
+        BOOLEAN enabled "NOT NULL"
+        INTEGER timeout_seconds "NOT NULL"
+        BIGINT instance_model_id FK
+        BIGINT workspace_model_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at
+        VARCHAR(24) data_handling_tier UK "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    AgentRun["AgentRun · Agent Runs"]
+    Review["Review · Reviews"]
+    Workspace["Workspace · Workspaces"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Account ||--o{ InstanceLlmSetting : has
+    LlmCallPool ||--o{ LlmCallPermit : has
+    LlmConnection ||--o{ LlmModel : has
+    LlmCallPool ||--o{ LlmModel : has
+    LlmModel ||--o{ LlmModelPrice : has
+    Account ||--o{ LlmUsageEvent : has
+    AgentRun ||--o{ LlmUsageEvent : run_id
+    Review ||--o{ LlmUsageEvent : has
+    AgentRun ||--o{ LlmUsageEvent : run_id
+    Workspace ||--o{ LlmUsageEvent : has
+    LlmModel ||--o{ PersonalModelAssignment : has
+    Workspace ||--o{ WorkspaceLlmConnection : has
+    WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : connection_id
+    Workspace ||--o{ WorkspaceLlmModel : has
+    LlmCallPool ||--o{ WorkspaceLlmModel : has
+    WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : connection_id
+    LlmModel ||--o{ WorkspaceModelAssignment : references
+    Workspace ||--o{ WorkspaceModelAssignment : has
+    WorkspaceLlmModel ||--o{ WorkspaceModelAssignment : workspace_model_id
+    WorkspaceLlmModel ||--o{ WorkspaceModelAssignment : workspace_model_id
+
+    %% Many-to-Many relationships
+    LlmModel }o--o{ LlmModelWorkspaceGrant : has
+    Workspace }o--o{ LlmModelWorkspaceGrant : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class AgentRun referenceEntity
+    class Review referenceEntity
+    class Workspace referenceEntity

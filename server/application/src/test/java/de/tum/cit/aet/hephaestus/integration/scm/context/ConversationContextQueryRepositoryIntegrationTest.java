@@ -2,16 +2,15 @@ package de.tum.cit.aet.hephaestus.integration.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -24,16 +23,18 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRe
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Hephaestus's workspace context queries against a real Postgres container. */
 class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationTest {
@@ -92,6 +94,9 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Workspace workspace;
     private User user;
@@ -165,6 +170,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                     IntegrationKind.GITHUB,
                     new ConnectionConfig.GitHubAppConfig(
                             880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl(), Set.of()));
+            listReader(gitLab);
+            listReader(gitHub);
         }
 
         @Test
@@ -305,6 +312,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             repository.setNameWithOwner("conversation-context-org/widgets-"
                     + provider.getType().name().toLowerCase(Locale.ROOT));
             repository.setHtmlUrl(serverUrl + "/" + repository.getNameWithOwner());
+            repository.setVisibility(Repository.Visibility.PRIVATE);
+            repository.setPrivate(true);
             repository.setDefaultBranch("main");
             repository = repositoryRepository.save(repository);
             Workspace scope = provider.getType() == IdentityProviderType.GITLAB
@@ -316,6 +325,15 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             monitor.setNativeId(repository.getNativeId());
             repositoryToMonitorRepository.save(monitor);
             return new Side(scope, repository, reader, person(provider, serverUrl, "author"));
+        }
+
+        /** After the connection: a new connection ends every listing that came before it. */
+        private void listReader(Side side) {
+            WorkspaceTestFixtures.completeListing(
+                    jdbc,
+                    side.repository().getId(),
+                    Duration.ZERO,
+                    Map.of(side.reader().getId(), RepositoryCollaborator.Permission.WRITE));
         }
 
         private User person(IdentityProvider provider, String serverUrl, String login) {

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -73,6 +74,9 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private IdentityProvider gitlabProvider;
     private long providerId;
@@ -191,13 +195,16 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         ObjectNode payload = (ObjectNode)
                 objectMapper.readTree(new ClassPathResource("gitlab/note.issue.create.json").getContentAsByteArray());
         ((ObjectNode) payload.get("issue")).put("iid", 6).put("id", 422_297L);
-        ((ObjectNode) payload.get("object_attributes")).put("note", "Rewritten body");
+        ((ObjectNode) payload.get("object_attributes"))
+                .put("noteable_id", 422_297L)
+                .put("note", "Rewritten body");
+        var event = objectMapper.treeToValue(payload, GitLabNoteEventDTO.class);
+        var context = ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "create");
 
-        IssueComment result = processor.processIssueNote(
-                objectMapper.treeToValue(payload, GitLabNoteEventDTO.class),
-                ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "create"));
-
-        assertThat(result).isNull();
+        transactions.executeWithoutResult(
+                status -> assertThat(processor.resolveParent(event, context)).isNull());
+        assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 6))
+                .isEmpty();
         IssueComment unchanged = commentRepository.findById(stored.getId()).orElseThrow();
         Issue parentIssue = unchanged.getIssue();
         assertNotNull(parentIssue);

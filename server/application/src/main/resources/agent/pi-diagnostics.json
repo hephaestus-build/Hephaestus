@@ -1,5 +1,5 @@
 {
-	"$comment": "The review runtime's diagnostic vocabulary. pi-diagnostics.ts writes only these events and fields. A field's type is count, ratio or flag, or the list of its codes.",
+	"$comment": "The review runtime's diagnostic vocabulary. pi-diagnostics.ts writes only these events and fields. A field's type is count, ratio or flag, or the list of its codes, or codes: the server's reason codes, joined by commas.",
 	"events": [
 		"admission.retrying",
 		"admission.withheld",
@@ -172,6 +172,7 @@
 		"pull_request": "flag",
 		"ratio": "ratio",
 		"reason": [
+			"budget",
 			"ceiling_before_start",
 			"host_check_failed",
 			"identity",
@@ -187,6 +188,7 @@
 			"verification_timeout"
 		],
 		"reason_chars": "count",
+		"reasons": "codes",
 		"reasoning_effort": ["default", "high", "low", "max", "medium", "minimal", "none", "xhigh"],
 		"refused": "count",
 		"repeats": "count",

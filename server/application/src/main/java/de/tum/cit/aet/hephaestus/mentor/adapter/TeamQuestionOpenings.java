@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository;

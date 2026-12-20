@@ -1,6 +1,7 @@
-import { AlertCircle, Users } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 import { type Contributor, ContributorGrid } from "@/components/common/ContributorGrid";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface ContributorSectionProps {
 	contributors: Contributor[];
@@ -10,30 +11,20 @@ interface ContributorSectionProps {
 
 export function ContributorSection({ contributors, loading, isError }: ContributorSectionProps) {
 	return (
-		<div className="space-y-6">
-			<div className="mb-4 flex items-center gap-2">
-				<Users className="h-5 w-5 text-primary" />
-				<h3 className="text-xl font-bold">Contributors</h3>
-			</div>
-			<p className="mb-8 text-muted-foreground">
-				Students, researchers, and open-source contributors have built Hephaestus.
+		<div className="space-y-4">
+			<p className="text-muted-foreground">
+				<strong className="text-foreground">Contributors</strong> — students, researchers and
+				open-source contributors have built Hephaestus.
 			</p>
-
-			<ContributorGrid
-				contributors={contributors}
-				loading={loading}
-				layout="comfortable"
-				size="md"
-			/>
-
+			{(loading || contributors.length > 0) && (
+				<ContributorGrid contributors={contributors} loading={loading} layout="comfortable" />
+			)}
 			{isError && (
-				<div className="rounded-lg border border-muted bg-linear-to-br from-background to-muted/30 p-6 text-center sm:p-8">
-					<AlertCircle className="mx-auto mb-4 h-8 w-8 text-destructive" />
-					<h4 className="mb-2 text-lg font-medium">Contributor data unavailable</h4>
-					<p className="text-muted-foreground">
-						We could not load the contributor list. Reload the page to try again.
-					</p>
-				</div>
+				<Alert variant="destructive">
+					<AlertCircle aria-hidden />
+					<AlertTitle>We could not load the contributor list</AlertTitle>
+					<AlertDescription>Reload the page to try again.</AlertDescription>
+				</Alert>
 			)}
 		</div>
 	);

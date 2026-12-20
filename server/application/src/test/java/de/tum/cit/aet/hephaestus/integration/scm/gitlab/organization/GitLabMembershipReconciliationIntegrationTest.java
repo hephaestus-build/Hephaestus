@@ -9,26 +9,20 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.graphql.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener.MembershipChangedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
@@ -55,6 +49,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabProjectUsersClient;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
@@ -63,33 +58,39 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteAdm
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRepositorySelectionService;
-import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspace.settings.ReviewRepositoryTarget;
-import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspace.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.OrganizationMembershipListener;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.OrganizationMembershipListener.MembershipChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.TeamMembershipListener;
+import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
+import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -339,7 +340,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 gitLabProperties,
                 transactionTemplate,
                 workspaceLinkService,
-                projectAdmission);
+                projectAdmission,
+                mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
                 workspaceLookup, providerAccounts, monitorPort, connectionCommands, connectionQueries, actorSelector);
         // Its persistence context, as the container injects it.
@@ -983,6 +985,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
         assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
         assertThat(workspaceRoleOf(ASSISTANT)).contains(WorkspaceRole.ADMIN);
+    }
+
+    @Test
+    void shouldStoreNoRowForAnErasedPersonWhomTheMirrorNeverHeldWhenAMemberEventNamesThem() {
+        erase(LATE);
+
+        reportAccess(LATE, COURSE_ID, "DEVELOPER", 30);
+
+        assertThat(users.findByNativeIdAndProviderId(LATE, Objects.requireNonNull(gitLab.getId())))
+                .isEmpty();
     }
 
     @Test

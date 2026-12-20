@@ -1,0 +1,97 @@
+package de.tum.cit.aet.hephaestus.reviews.practices.review.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewFeedbackCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+@JsonInclude(JsonInclude.Include.ALWAYS)
+public record ReviewDetailDTO(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewContentState contentState,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewKind kind,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String itemVersion,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewOrigin origin,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatus status,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        Instant completedAt,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "When the review recorded its first observation. Null while it has none.")
+        @Nullable
+        Instant sealedAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ItemEventDTO startedBy,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        UUID batchId,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant orderedAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ReviewStopReason stopReason,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeDTO> practices,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The review's outcome counts; null unless contentState is SHOWN")
+        @Nullable
+        ReviewResultCountsDTO results,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewFeedbackCountsDTO feedback,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int jobCount,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int activeJobCount,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String model,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ReviewRuntimeDTO runtime,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewUsageDTO usage,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        GeneratedPathReviewDTO generatedPaths,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ReviewProgressDTO progress,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ReviewSetupRefDTO setup,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewVersionKind versionKind,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudienceDTO audience,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ReviewedVersionDTO reviewedVersion,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoverageDTO> coverage,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        ReviewChangeDTO change,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewEvidenceDTO> evidence) {
+    public ReviewDetailDTO {
+        practices = List.copyOf(practices);
+        coverage = List.copyOf(coverage);
+        evidence = List.copyOf(evidence);
+    }
+}

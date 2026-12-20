@@ -140,6 +140,11 @@ The installation stays adopted, and a later installation event does not create a
 For a personal account, Hephaestus then removes the account's login and id from the record.
 To use the account again, uninstall the App on GitHub and install it again.
 
+### Suspended workspaces
+
+A server restart checks the installation at GitHub. It cannot end a suspension that an admin requested.
+After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
+
 ### Workspaces without the GitHub App
 
 The web app creates a GitHub workspace only from a GitHub App installation.
@@ -164,7 +169,8 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 ## Undo
 
 Uninstall the App on GitHub to remove its access.
-Hephaestus then purges the workspace of that installation, with the work that it synced.
+Hephaestus then purges the workspace that uses that installation, with the work that it synced.
+A workspace whose GitHub connection ended before stays, and so does one that reads its work through another connection now.
 
 1. Open the settings of the organization on GitHub, then **GitHub Apps**.
 2. Select **Configure** for the App, then **Uninstall**.

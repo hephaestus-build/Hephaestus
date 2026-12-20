@@ -1,8 +1,10 @@
-import { type Move, packageName, type Sources, typeName } from "./plan.ts";
+import { mentor, mentorEvidence } from "./interfaces.ts";
+import { projectedDescriptor, nestedGrant } from "./nested.ts";
+import { type Move, packageName, root, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
 import { publications } from "./publications.ts";
-import { referenceExpression } from "./references.ts";
-import { isStore, projectStores, storeText } from "./store.ts";
+import { javadocLinks, referenceExpression } from "./references.ts";
+import { isStore, projectStores, storeText, tableOwners } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
@@ -134,7 +136,7 @@ function difference(file: string, left: string, right: string, expected = left) 
 }
 
 function qualifiedReferences(file: string, body: string, move: Move) {
-	const expected = metadata(file, body, move);
+	const expected = javadocLinks(metadata(file, body, move), move.types);
 	// Source references must follow their types. A parser can also update
 	// qualified names in documentation, which still belong in the remainder.
 	const qualified = expected.replaceAll(
@@ -158,6 +160,9 @@ function externalFile(file: string, source: string, move: Move, stores: Sources)
 	if (isStore(file)) {
 		return stores.get(file) ?? storeText(source);
 	}
+	if (file === tableOwners) {
+		return stores.get(file) ?? source;
+	}
 	const edits = move.names.edits.get(file);
 	if (!edits) {
 		return source;
@@ -168,10 +173,36 @@ function externalFile(file: string, source: string, move: Move, stores: Sources)
 		.join("\n");
 }
 
+// Read nested permissions from the old declaration, independently of the
+// planned literal edits. In particular, "item" alone cannot identify its owner.
+function expectedDescriptor(file: string, source: string, move: Move, before: Sources) {
+	if (!file.endsWith("/package-info.java")) {
+		return source;
+	}
+	const carry = file === mentor ? mentorEvidence(before, move.paths) : undefined;
+	const projected = projectedDescriptor(file, source, move.paths);
+	const consumer = packageName(move.paths.get(file) ?? file).slice(root.length + 1);
+	return (carry ? projected.replace(carry.anchor, carry.replacement) : projected).replace(
+		/\ballowedDependencies\s*=\s*\{[^}]*\}/u,
+		(list) =>
+			list.replaceAll(
+				/(?:^[\t ]*)?"(?<key>[\w.:-]+)",?(?:[\t ]*\r?\n)?/gmu,
+				(token, key: string) => {
+					const grant = nestedGrant(key, move.paths);
+					if (grant === undefined) {
+						return token;
+					}
+					return grant.startsWith(`${consumer}::`) ? "" : token.replace(key, grant);
+				},
+			),
+	);
+}
+
 export function prove(before: Sources, after: Sources, move: Move) {
 	const remainder: string[] = [];
 	let ok = true;
 	const extra = new Map(after);
+	// Recompute expected stores from the original files. The proof and recipe share the projection rules.
 	const stores = projectStores(before, move.paths);
 	const declared = new Set(
 		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),
@@ -185,7 +216,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			remainder.push(`missing ${target} (from ${file})`);
 			continue;
 		}
-		if (!file.endsWith(".java")) {
+		if (!file.endsWith(".java") || file === tableOwners) {
 			const expected = externalFile(file, source, move, stores);
 			if (expected !== (isStore(file) ? storeText(result) : result)) {
 				ok = false;
@@ -195,7 +226,8 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			}
 			continue;
 		}
-		const left = header(source);
+		const projected = expectedDescriptor(file, source, move, before);
+		const left = header(projected);
 		const right = header(result);
 		if (
 			!left ||
@@ -212,6 +244,8 @@ export function prove(before: Sources, after: Sources, move: Move) {
 		if (qualified !== right.body && withDocs !== right.body) {
 			ok = false;
 			remainder.push(`unexpected ${difference(target, left.body, right.body, qualified)}`);
+		} else if (projected !== source) {
+			remainder.push(`review ${difference(target, source, result)}`);
 		} else if (left.body !== right.body) {
 			remainder.push(`review ${difference(target, left.body, right.body)}`);
 		}

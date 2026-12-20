@@ -278,6 +278,9 @@ Removing accessibility checks or collecting application code into a tool chunk i
 On Windows the runner's automatic input tracking misses a file you add, so run
 `vp run --no-cache check` there.
 
+On macOS the tracker does not see what the native TypeScript 7 compiler reads.
+Thus, the `tsc` gates are uncached on every platform, and `cached` rejects a `tsc` command.
+
 `quality` is a group: its gates run in parallel, and a cacheable gate whose inputs are unchanged replays.
 `vite.config.ts` states which gates are uncached and which name their inputs. Run
 `vp run --last-details` to inspect the latest run and its miss reasons, or `vp cache clean` to

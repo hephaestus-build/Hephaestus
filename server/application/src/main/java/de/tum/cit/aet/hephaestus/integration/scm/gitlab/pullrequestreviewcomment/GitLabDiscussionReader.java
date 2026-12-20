@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import java.util.List;
 import java.util.Map;
@@ -46,9 +47,13 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
         var read = admission.capture(workspaceId, repository).orElse(null);
         if (read == null) return Outcome.NOT_ADMITTED;
         if (work instanceof PullRequest pull) {
-            return discussions
-                    .syncDiscussionsForMergeRequest(workspaceId, repository, target.number(), pull, read)
-                    .outcome();
+            try {
+                return discussions
+                        .syncDiscussionsForMergeRequest(workspaceId, repository, target.number(), pull, read)
+                        .outcome();
+            } catch (RefusedReviewRetry.Failed missing) {
+                return Outcome.NOTE_NOT_STORED;
+            }
         }
         var response = clients.forScope(workspaceId)
                 .documentName("GetIssueNotes")

@@ -3,23 +3,16 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
-import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxClaims;
-import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
-import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
-import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.conversation.spi.ConversationSandboxCopies;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -29,10 +22,17 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.PersonalSpaceFixtures;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -443,7 +443,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 new PersonDataRegistry(catalogs),
                 beans.getBean(PersonDataRequestRepository.class),
                 beans.getBean(PersonDataErasureHold.class),
-                beans.getBean(IssuedJwtRepository.class),
+                beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,
@@ -483,8 +483,9 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 new PersonDataErasureHold(
                         beans.getBean(IdentityRestrictionService.class),
                         beans.getBean(PersonDataWriteFence.class),
-                        beans.getBean(PersonDataCopyFence.class)),
-                beans.getBean(IssuedJwtRepository.class),
+                        beans.getBean(PersonDataCopyFence.class),
+                        beans.getBean(AdministratorWorkspaceHold.class)),
+                beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,

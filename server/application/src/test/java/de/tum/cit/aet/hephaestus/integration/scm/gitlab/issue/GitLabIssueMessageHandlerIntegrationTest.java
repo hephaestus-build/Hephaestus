@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -32,15 +30,17 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhook
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewCaptureDecision;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -177,6 +177,38 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getCommentsCount());
         assertThat(stored).isNull();
+    }
+
+    /** The first event of an erased person whom the mirror never held: an empty row, and an issue without text (#6208). */
+    @Test
+    void shouldStoreAnEmptyRowAndNoTextWhenTheFirstEventNamesAnErasedAuthor() throws IOException {
+        long providerId = persistedId(savedProvider);
+        databaseTestUtils.erase(providerId, Long.toString(NATIVE_USER_ID), null);
+
+        handleOnRoute(loadPayload("issue.open"));
+
+        Map<String, @Nullable Object> row = fixtureJdbc.queryForMap(
+                "SELECT * FROM \"user\" WHERE native_id=? AND provider_id=?", NATIVE_USER_ID, providerId);
+        assertThat(row)
+                .containsEntry("login", "erased:" + row.get("id"))
+                .containsEntry("type", "USER")
+                .containsEntry("avatar_url", "")
+                .containsEntry("html_url", "");
+        assertThat(row.entrySet())
+                .as("the columns that hold a value")
+                .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
+                .extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("id", "native_id", "provider_id", "login", "type");
+        assertThat(fixtureJdbc.queryForMap(
+                        "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
+                                + " WHERE repository_id=? AND number=?",
+                        savedRepo.getId(),
+                        ISSUE_IID))
+                .containsEntry("author_id", null)
+                .containsEntry("title", "Erased work")
+                .containsEntry("body", null)
+                .containsEntry("html_url", null)
+                .containsEntry("authored_text_erased", true);
     }
 
     @Nested

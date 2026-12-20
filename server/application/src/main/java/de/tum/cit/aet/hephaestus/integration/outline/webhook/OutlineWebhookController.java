@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier.VerificationResult;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier.VerificationResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.integration.core.webhook.WebhookIngestPipeline;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;

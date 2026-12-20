@@ -46,14 +46,16 @@ It runs on pull requests, merge groups and version-bump pushes to `main`, and in
 - A finding that the base already has is a warning while its advisory is less than 7 days old.
   The job summary lists it. After 7 days, it fails.
 - The Version PR, a version-bump push and a manual run compare nothing: every finding fails.
+- A change to the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot) compares nothing too.
 
 The native `server/buildscript-gradle.lockfile` also covers the resolved Gradle plugin classpath.
 Trivy reads this file through its [Gradle lockfile analyzer](https://github.com/aquasecurity/trivy/blob/main/pkg/fanal/analyzer/language/java/gradle/lockfile.go).
 Application lockfiles and container scans do not cover build plugins.
 
-An advisory published against a pin that no pull request touches therefore does not stop unrelated changes for its first 7 days.
-Each change reports it as a warning, the daily rescan reports it in code scanning, and the Version PR refuses it.
-It applies the [vulnerability remediation](./vulnerability-remediation.mdx) severity policy: fixable high or critical.
+A pull request and a merge group read the advisory snapshot, so they do not see an advisory that is published after it.
+The daily rescan reports such an advisory in code scanning, and the Version PR refuses it.
+The pull request that moves the snapshot carries the fix or the exception.
+The dependency gate applies the [vulnerability remediation](./vulnerability-remediation.mdx) severity policy: fixable high or critical.
 `security/trivy-dependency-ignore.yaml` records its exceptions, the sole exception path for dependency findings.
 
 Dependency review compares the base and head dependency graphs, so it cannot hold that verdict. It

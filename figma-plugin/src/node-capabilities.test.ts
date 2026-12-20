@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type CapabilityNode, inspectNode, setReviewRelaunch } from "./node-capabilities.ts";
+import {
+	addReviewRelaunch,
+	type CapabilityNode,
+	hasReviewRelaunch,
+	inspectNode,
+	removeReviewRelaunch,
+} from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
 function bareNode(type: string): CapabilityNode {
@@ -41,8 +47,8 @@ await test("node capability guard: inspects a table and its cell without the met
 	}
 });
 
-await test("node capability guard: writes nothing to a node without the method, and says to use Actions", () => {
-	assert.equal(setReviewRelaunch(bareNode("TABLE_CELL"), true), "UNSUPPORTED");
+await test("node capability guard: writes nothing to a node without the method", () => {
+	assert.equal(addReviewRelaunch(bareNode("TABLE_CELL")), false);
 });
 
 await test("node capability guard: catches a refused write", () => {
@@ -52,14 +58,55 @@ await test("node capability guard: catches a refused write", () => {
 			throw new Error("refused");
 		},
 	};
-	assert.equal(setReviewRelaunch(node, true), "REFUSED");
+	assert.equal(addReviewRelaunch(node), false);
 });
 
-await test("node capability guard: stores only the review command, and removes it again", () => {
+await test("node capability guard: stores the command with a static description and no data", () => {
 	const node = capableNode();
-	assert.equal(setReviewRelaunch(node, true), "WRITTEN");
+	assert.equal(addReviewRelaunch(node), true);
+	assert.deepStrictEqual(node.writes, [{ review: "Opens Hephaestus on the selected work" }]);
 	assert.deepStrictEqual(inspectNode(node).relaunchCommands, ["review"]);
-	assert.equal(setReviewRelaunch(node, false), "WRITTEN");
-	assert.deepStrictEqual(node.writes, [{ review: "" }, {}]);
-	assert.deepStrictEqual(inspectNode(node).relaunchCommands, []);
+});
+
+await test("node capability guard: sees whether the node carries the button, and never throws", () => {
+	const node = capableNode();
+	assert.equal(hasReviewRelaunch(node), false);
+	addReviewRelaunch(node);
+	assert.equal(hasReviewRelaunch(node), true);
+	assert.equal(hasReviewRelaunch(bareNode("TABLE_CELL")), false);
+	assert.equal(
+		hasReviewRelaunch({
+			type: "TABLE",
+			getRelaunchData: () => {
+				throw new Error("refused");
+			},
+		}),
+		false,
+	);
+	// Another plugin's command is not ours: Figma shows each plugin only its own, but the name still has to match.
+	assert.equal(
+		hasReviewRelaunch({ type: "SECTION", getRelaunchData: () => ({ other: "" }) }),
+		false,
+	);
+});
+
+await test("node capability guard: removes the button with an empty object", () => {
+	const node = capableNode();
+	addReviewRelaunch(node);
+	assert.equal(removeReviewRelaunch(node), true);
+	assert.deepStrictEqual(node.writes.at(-1), {});
+	assert.equal(hasReviewRelaunch(node), false);
+});
+
+await test("node capability guard: a node without the method or a refused removal reports instead of throwing", () => {
+	assert.equal(removeReviewRelaunch(bareNode("TABLE_CELL")), false);
+	assert.equal(
+		removeReviewRelaunch({
+			type: "TABLE",
+			setRelaunchData: () => {
+				throw new Error("refused");
+			},
+		}),
+		false,
+	);
 });

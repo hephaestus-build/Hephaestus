@@ -108,6 +108,9 @@ A staff read with `@RequireWorkspaceAdminMembership` answers that admin with 403
 `@PreAuthorize("@workspaceSecure.isMember()")` admits any effective role, including elevation, but never anonymous access.
 The Activity endpoints use this check.
 They read only the monitored repositories that the server can confirm every current member may read on the provider (ADR 0125 decision 11).
+The open-work endpoint is the exception. It reads the monitored repositories that the server can confirm the signed-in reader may read.
+`RepositoryReadAccess` answers both questions, and it is the only home of this rule.
+
 The dedicated public activity controller does not use this context. It resolves publication eligibility and public scope separately.
 No publication setting opens member endpoints to non-members.
 
@@ -247,15 +250,14 @@ CompletableFuture.runAsync(
 
 ## Global Routes
 
-Routes that do not belong to a specific workspace (like `/workspaces` listing or creation) stay in a plain `@RestController`:
+Routes that do not belong to a specific workspace stay in a plain `@RestController`.
+Examples are the `/workspaces` listing and workspace creation.
+Connections owns the creation route in `PatWorkspaceRegistryController`, because a personal access token connects the new workspace:
 
 ```java
 @RestController
 @RequestMapping("/workspaces")
 public class WorkspaceRegistryController {
-
-    @PostMapping
-    public WorkspaceDTO create(@RequestBody CreateWorkspaceDTO dto) { ... }
 
     @GetMapping
     public List<WorkspaceListItemDTO> list() { ... }

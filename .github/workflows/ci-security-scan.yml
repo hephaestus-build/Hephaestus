@@ -9,10 +9,15 @@ on:
         type: string
         default: ""
       whole-tree:
-        description: "Fail on every dependency finding, not only on what the change introduced (the Version PR)"
+        description: "Fail on every dependency finding, not only on what the change introduced (the Version PR, a new advisory snapshot)"
         required: false
         type: boolean
         default: false
+      advisory-database:
+        description: "newest, or pinned for the snapshot in security/advisory-database.json (ADR 0190)"
+        required: false
+        type: string
+        default: "newest"
 
 permissions: {}
 
@@ -58,6 +63,8 @@ jobs:
         with:
           install-syft: "false"
       - uses: ./.github/actions/download-trivy-db
+        with:
+          database: ${{ inputs.advisory-database }}
 
       # SARIF output reports every severity whatever `severity` says, so this pass carries no
       # severity or exit code: it is the code-scanning feed, and the pass below is the verdict.
@@ -213,7 +220,7 @@ jobs:
           if grep -rEnI "$NEEDLE" \
                 --exclude-dir=node_modules --exclude-dir=target --exclude-dir=.git \
                 . \
-              | grep -vE '^\./(MIGRATION\.md|docs/decisions/0031-.*\.md|server/application/src/test/java/de/tum/cit/aet/hephaestus/agent/sandbox/AgentImageReferenceGuardTest\.java):' ; then
+              | grep -vE '^\./(MIGRATION\.md|docs/decisions/0031-.*\.md|server/application/src/test/java/de/tum/cit/aet/hephaestus/agentruns/sandbox/AgentImageReferenceGuardTest\.java):' ; then
             echo "::error::A release-channel agent image tag resolves to another release's image (ADR 0031). Leave the reference unset so it follows this deployment's image tag, or pin a digest."
             exit 1
           fi

@@ -78,9 +78,10 @@ Option 4.
     - A member-visible Activity projection follows the provider reader rules of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md). Or it shows only sources that every member may read. So ADR 0093 rule 1 changes.
       Member Activity shows a repository only when the server can confirm that every member may read it.
       A repository counts while the provider recently confirmed it public.
-      It also counts while the last collaborator listing of the repository completed within the visibility bound.
+      It also counts while the last listing of its readers completed within the visibility bound.
       That listing must give the provider link of each current member a role that reads code.
       On GitLab, Guest does not read code.
+      Open work shows no counts of people, so it follows the signed-in reader alone, with the same proof.
     - No member-visible projection shows conversations, personal records or practice feedback.
     - The owner's item cards live on a separate owner-only route with its own cache (ADR 0150, proposed in #4862).
 12. **The copy on the work names its developer,** as the work itself does. The admin guide tells the operator that this copy is public to the employer.
@@ -192,6 +193,6 @@ This amendment changes decision 3 for validation and states the target permissio
 
 Decision 14 applies the floor per overview or timing response, so readers can compare overlapping windows or read a window twice.
 The [December 7 amendment to ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), implemented in [#6245](https://github.com/hephaestus-build/Hephaestus/pull/6245), limits an administrator outside the team to setup and operational status.
-The [review list](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/dto/ReviewContentState.java) gives the status and UTC days of each hidden review, so the reader can already count runs by status and day.
+The [review list](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/review/dto/ReviewContentState.java) gives the status and UTC days of each hidden review, so the reader can already count runs by status and day.
 The [review access rule for figures](0167-a-project-has-one-reviews-workflow.md#update--2026-12-12-practice-review-figures) defines which reviews can contribute.
 We declined whole bucket periods with totals withheld when any bucket is withheld, and adopting them needs a new decision.

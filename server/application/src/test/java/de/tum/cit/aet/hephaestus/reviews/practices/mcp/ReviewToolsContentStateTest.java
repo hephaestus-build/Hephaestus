@@ -1,0 +1,142 @@
+package de.tum.cit.aet.hephaestus.reviews.practices.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewFeedbackCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewAudienceDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewUsageDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.ReviewAudience;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The review tools say what a read does not show, so an empty practice list never reads as a review of nothing. */
+@Tag("unit")
+class ReviewToolsContentStateTest {
+    private static final long WORKSPACE = 10L;
+    private static final long ACCOUNT = 20L;
+    private static final Instant AT = Instant.parse("2026-11-29T10:00:00Z");
+
+    @AfterEach
+    void clearTheWorkspace() {
+        WorkspaceContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldGiveEachListedReviewItsContentState() {
+        for (var state : ReviewContentState.values())
+            assertThat(ListReviewsTool.row(summary(state)).contentState()).isEqualTo(state.name());
+    }
+
+    @Test
+    void shouldGiveTheReviewItsContentStateAndNoPractices() {
+        WorkspaceContextHolder.setContext(
+                new WorkspaceContext(WORKSPACE, "workspace", "Workspace", null, null, Set.of()));
+        var reviews = mock(ReviewSummaryQueryService.class);
+        var hidden = detail(summary(ReviewContentState.HIDDEN));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .subject(Long.toString(ACCOUNT))
+                        .build()));
+        when(reviews.detailForRequester(WORKSPACE, hidden.id(), ACCOUNT)).thenReturn(hidden);
+        var tool = new GetReviewTool(reviews, JsonMapper.builder().build());
+
+        var result = (GetReviewTool.Result) Objects.requireNonNull(
+                tool.call(Map.of("reviewId", hidden.id().toString())).structuredContent());
+
+        assertThat(result.contentState()).isEqualTo("HIDDEN");
+        assertThat(result.practices()).isEmpty();
+    }
+
+    /** A closed team review as the summaries build it: no practices and no outcome counts unless it is shown. */
+    private static ReviewSummaryDTO summary(ReviewContentState state) {
+        return new ReviewSummaryDTO(
+                UUID.randomUUID(),
+                state,
+                ReviewKind.ITEM,
+                new ItemRefDTO("9001", "team.board", null, null, "Team work", null, null, null, null, null),
+                null,
+                ReviewOrigin.REQUEST,
+                ReviewStatus.COMPLETE,
+                AT,
+                AT.plusSeconds(60),
+                null,
+                null,
+                null,
+                AT,
+                null,
+                List.of(),
+                null,
+                ReviewFeedbackCountsDTO.NONE,
+                1,
+                0,
+                null,
+                null,
+                null,
+                ReviewVersionKind.SUBMITTED_VERSION,
+                new ReviewAudienceDTO(ReviewAudience.TEAM, UUID.randomUUID()),
+                null,
+                List.of(),
+                null);
+    }
+
+    private static ReviewDetailDTO detail(ReviewSummaryDTO s) {
+        return new ReviewDetailDTO(
+                s.id(),
+                s.contentState(),
+                s.kind(),
+                s.item(),
+                s.itemVersion(),
+                s.origin(),
+                s.status(),
+                s.createdAt(),
+                s.completedAt(),
+                s.sealedAt(),
+                s.startedBy(),
+                s.batchId(),
+                s.orderedAt(),
+                s.stopReason(),
+                s.practices(),
+                s.results(),
+                s.feedback(),
+                s.jobCount(),
+                s.activeJobCount(),
+                s.model(),
+                null,
+                new ReviewUsageDTO(null, false, false, 0, 0, 0, List.of()),
+                null,
+                s.progress(),
+                s.setup(),
+                s.versionKind(),
+                s.audience(),
+                s.reviewedVersion(),
+                s.coverage(),
+                s.change(),
+                List.of());
+    }
+}

@@ -251,6 +251,34 @@ jobs:
               --body "@hephaestus-build/maintainer: the rescan of what staging and production run failed or found a policy refusal: $RUN_URL. A refusal is also listed in the exposure issue. Close this issue when a run passes."
           fi
 
+  # Pull requests keep judging an old snapshot while its bump waits, and nothing else fails for that.
+  # scheduled-failures.yml opens the issue, because this job has no reporter of its own.
+  advisory-snapshot:
+    name: Check the age of the advisory snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse a snapshot that is 14 days old
+        run: |
+          set -euo pipefail
+          snapshot=$(jq -er '"\(.repository)@\(.digest)"' security/advisory-database.json)
+          trivy=$(docker buildx imagetools inspect "$snapshot" --raw |
+            jq -er '.annotations["org.opencontainers.image.created"] | (now - fromdateiso8601) / 86400 | floor')
+          # The name of Grype's archive ends with the time of its build.
+          grype=$(jq -er '.grype | capture("_(?<built>[0-9]+)\\.tar\\.zst") | (now - (.built | tonumber)) / 86400 | floor' \
+            security/advisory-database.json)
+          echo "The advisory snapshot is $trivy days old for Trivy and $grype days old for Grype."
+          age=$((trivy > grype ? trivy : grype))
+          if [ "$age" -ge 14 ]; then
+            echo "::error file=security/advisory-database.json::Pull requests scan against advisories that are $age days old. Complete Renovate's pull request for security/advisory-database.json."
+            exit 1
+          fi
+
   dependencies-and-platform:
     name: Rescan dependency and platform pins
     # Branch analyses can annotate pull requests. Keep these findings on the default branch.

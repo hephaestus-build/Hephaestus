@@ -197,7 +197,7 @@ describe("practice catalog route", () => {
 });
 
 describe.each([
-	{ palette: "Color", option: "amber", change: { color: "amber" } },
+	{ palette: "Color", option: "Amber", change: { color: "amber" } },
 	{ palette: "Icon", option: "Git branch", change: { icon: "GitBranch" } },
 ])("group $palette picker", ({ palette, option, change }) => {
 	it.each([

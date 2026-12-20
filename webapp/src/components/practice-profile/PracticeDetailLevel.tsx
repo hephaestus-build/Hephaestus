@@ -168,7 +168,7 @@ export interface PracticeDetailLevelProps {
 	error?: unknown;
 	onRetry?: () => void;
 	pending: boolean;
-	/** Every review so far found that the practice did not apply; the level says so. */
+	/** Every observation that counts says that the practice did not apply; the level says so. */
 	neverApplied?: boolean;
 }
 

@@ -2457,7 +2457,10 @@ export type FeedbackCard =
 	  } & DeadlinePassedCard)
 	| ({
 			copyState: "WITHHELD";
-	  } & WithheldCard);
+	  } & WithheldCard)
+	| ({
+			copyState: "UPDATED_LATER";
+	  } & UpdatedLaterCard);
 
 export type FeedbackCardCopyState =
 	| "NONE"
@@ -2467,7 +2470,8 @@ export type FeedbackCardCopyState =
 	| "POSTED"
 	| "WITHDRAWN"
 	| "DEADLINE_PASSED"
-	| "WITHHELD";
+	| "WITHHELD"
+	| "UPDATED_LATER";
 
 export type FeedbackCheck = {
 	allowed: boolean;
@@ -2586,6 +2590,7 @@ export type FeedbackItem = {
 	draftTitle?: string;
 	draftingSince?: string;
 	filedAfter?: string;
+	heldBySilentMode: boolean;
 	id: string;
 	issueClosedAs?: string;
 	issueNumber?: number;
@@ -3588,6 +3593,10 @@ export type IntegrationAttentionChangedEventProblem =
  */
 export type IntegrationCatalogEntry = {
 	/**
+	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
+	 */
+	appInstallation: boolean;
+	/**
 	 * A problem with the connection that an admin should act on; absent while there is none
 	 */
 	attentionProblem?: IntegrationAttentionChangedEventProblem;
@@ -3607,6 +3616,10 @@ export type IntegrationCatalogEntry = {
 	 * Connection state, if connected
 	 */
 	connectionState?: IntegrationState;
+	/**
+	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
+	 */
+	credentialsStored: boolean;
 	/**
 	 * When the stored credential was first found unreadable with the server's keys; absent while it reads
 	 */
@@ -4507,6 +4520,10 @@ export type MyProductFeedback = {
 	 * while the report drafts or is held for a public issue: the end of the time to keep it private
 	 */
 	filedAfter?: string;
+	/**
+	 * the report is ready for GitHub, and it files once an admin turns Silent Mode off
+	 */
+	heldBySilentMode: boolean;
 	id: string;
 	/**
 	 * <code>completed</code>, <code>not_planned</code> or <code>duplicate</code> once the issue is closed
@@ -5670,7 +5687,7 @@ export type PracticeQuestion = {
 	 */
 	key: string;
 	/**
-	 * one question, which a reviewer can answer yes, no or open from the captured work
+	 * one question, which a reviewer can answer yes, no or open from the captured work, without space around it
 	 */
 	text: string;
 };
@@ -7422,6 +7439,9 @@ export type ReviewFeedback = {
 	withdrawn: boolean;
 };
 
+/**
+ * The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ */
 export type ReviewFeedbackCounts = {
 	delivered: number;
 	failed: number;
@@ -10053,7 +10073,7 @@ export type UpdateLlmModelSharingRequest = {
 
 export type UpdateLoginProviderRequest = {
 	/**
-	 * Omit to keep it. The issuer of an OpenID Connect provider cannot change.
+	 * Omit this field. The address of a saved login provider cannot change.
 	 */
 	baseUrl?: string;
 	clientId?: string;
@@ -10399,6 +10419,21 @@ export type UpdateWorkspaceTokenRequest = {
 	 * SCM Personal Access Token for API access
 	 */
 	personalAccessToken: string;
+};
+
+/**
+ * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
+ * offers no command: one copy has one set of controls.
+ */
+export type UpdatedLaterCard = {
+	allowedCommands: Array<CardCommandKind>;
+	copyState: "UPDATED_LATER";
+	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 /**
@@ -10759,7 +10794,7 @@ export type WorkItemList = {
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
 /**
- * Complete workspace information including configuration and settings
+ * A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up
  */
 export type Workspace = {
 	/**
@@ -10775,29 +10810,9 @@ export type Workspace = {
 	 */
 	displayName: string;
 	/**
-	 * Whether a GitLab webhook has been auto-registered for this workspace
-	 */
-	gitlabWebhookRegistered: boolean;
-	/**
-	 * Whether a Personal Access Token is configured
-	 */
-	hasPersonalAccessToken: boolean;
-	/**
-	 * Whether Slack token is configured
-	 */
-	hasSlackToken: boolean;
-	/**
 	 * Unique identifier of the workspace
 	 */
 	id: number;
-	/**
-	 * GitHub App installation ID, if linked
-	 */
-	installationId?: number;
-	/**
-	 * Timestamp when the GitHub App installation was linked
-	 */
-	installationLinkedAt?: string;
 	/**
 	 * Integration kind backing this workspace (GITHUB or GITLAB)
 	 */
@@ -10826,10 +10841,6 @@ export type Workspace = {
 	 * Server URL of the workspace's SCM connection (null if none bound)
 	 */
 	serverUrl?: string;
-	/**
-	 * ID of the active Slack connection, if any — addresses PATCH /connections/{id}/status
-	 */
-	slackConnectionId?: number;
 	/**
 	 * Current lifecycle status of the workspace
 	 */
@@ -14244,6 +14255,10 @@ export type ReleaseResearchDatasetData = {
 };
 
 export type ReleaseResearchDatasetErrors = {
+	/**
+	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day. Or consent changed or a restore lost a release record. Nothing was exported.
+	 */
+	409: ProblemDetail;
 	/**
 	 * research-too-few-participants: the dataset would have fewer participants than hephaestus.research.min-people. Or the window holds too many records. Nothing was recorded.
 	 */

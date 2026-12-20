@@ -1,19 +1,18 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabFieldUtils;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
@@ -21,14 +20,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLab
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * When a diff note webhook arrives, we:
  * <ol>
- *   <li>Find the parent MR (PullRequest) by repository + IID</li>
+ *   <li>Check the native ID of the live merge request in the admitted project</li>
  *   <li>Create/find a thread using the discussion_id from the webhook payload</li>
  *   <li>Create the review comment within that thread</li>
  * </ol>
@@ -76,6 +73,14 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         this.reviewReconciler = reviewReconciler;
     }
 
+    /** A note on an issue or a missing parent cannot claim an existing merge request comment. */
+    public boolean belongsToAnotherParent(long noteId, long providerId, @Nullable PullRequest parent) {
+        return reviewCommentRepository
+                .findByNativeIdAndProviderId(noteId, providerId)
+                .filter(diff -> GitLabItemIdentity.refusesNote(noteId, parent, diff.getPullRequest()))
+                .isPresent();
+    }
+
     /**
      * Processes a diff note webhook event for a merge request.
      */
@@ -89,23 +94,30 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             log.warn("Skipped diff note: reason=missingData");
             return null;
         }
-
-        // Find parent MR, creating a minimal stub if it doesn't exist yet
-        // (diff note webhooks can arrive before the MR webhook)
+        Long providerId = Objects.requireNonNull(context.providerId());
         PullRequest pr = pullRequestRepository
-                .findByRepositoryIdAndNumber(
+                .findForUpdateByRepositoryIdAndNumber(
                         Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
                 .orElse(null);
+        if (pr == null
+                || pr.getDeletedAt() != null
+                || !pr.getNativeId().equals(embeddedMr.id())
+                || !Objects.equals(context.provider(), pr.getProvider())) {
+            log.warn("Skipped diff note: reason=unverifiedParent, noteId={}", attrs.id());
+            return null;
+        }
 
-        if (pr == null) {
-            pr = createMinimalPullRequestWithRetry(embeddedMr, context);
-            if (pr == null) {
-                log.warn(
-                        "Skipped diff note: reason=failedToCreateParent, mrIid={}, noteId={}",
-                        embeddedMr.iid(),
-                        attrs.id());
-                return null;
-            }
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), providerId)) {
+            reviewCommentProcessor.withholdErasedNote(
+                    attrs.id(), providerId, pr, Objects.requireNonNull(context.scopeId()));
+            return null;
+        }
+        // The first read must hold the comment lock. The later write sees this same managed instance.
+        if (reviewCommentRepository
+                .findForUpdateByNativeIdAndProviderId(attrs.id(), Objects.requireNonNull(context.providerId()))
+                .filter(stored -> GitLabItemIdentity.refusesNote(attrs.id(), pr, stored.getPullRequest()))
+                .isPresent()) {
+            return null;
         }
 
         IdentityProvider provider = Objects.requireNonNull(context.provider());
@@ -162,8 +174,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             return null;
         }
 
-        // Resolve author
-        User author = findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
+        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
 
         // Create the diff note data
         String noteGlobalId = "gid://gitlab/DiffNote/" + attrs.id();
@@ -197,11 +208,22 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
                 ? reviewReconciler.findOrCreateCommentedReview(pr, author, discussionGid, createdAt, provider, context)
                 : null;
         var commentContext = new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                thread, pr, author, provider, inReplyTo, review, Objects.requireNonNull(context.scopeId()), false);
+                thread,
+                pr,
+                author,
+                provider,
+                inReplyTo,
+                review,
+                Objects.requireNonNull(context.scopeId()),
+                false,
+                attrs.authorId());
         PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(noteData, commentContext);
 
         if (comment != null) {
             log.debug("Processed diff note webhook: noteId={}, mrIid={}", attrs.id(), embeddedMr.iid());
+        } else {
+            // The writer stored nothing, as for a note it withheld for an erasure committed meanwhile.
+            threadProcessor.deleteIfEmpty(thread, pr);
         }
 
         return comment;
@@ -212,71 +234,5 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         // Delegates to BaseGitLabProcessor which handles both webhook format
         // ("2026-01-31 19:03:35 +0100") and ISO-8601 ("2026-01-31T19:03:35Z")
         return parseGitLabTimestamp(value);
-    }
-
-    /**
-     * Creates a minimal stub PullRequest from the embedded MR data in a note webhook,
-     * with retry on concurrent creation (DataIntegrityViolationException).
-     */
-    @Nullable
-    private PullRequest createMinimalPullRequestWithRetry(
-            GitLabNoteEventDTO.EmbeddedMergeRequest dto, ProcessingContext context) {
-        try {
-            return createMinimalPullRequest(dto, context);
-        } catch (DataIntegrityViolationException e) {
-            log.debug("Concurrent MR creation, looking up: iid={}", dto.iid());
-            return pullRequestRepository
-                    .findByRepositoryIdAndNumber(
-                            Objects.requireNonNull(context.repository()).getId(), dto.iid())
-                    .orElse(null);
-        }
-    }
-
-    @Nullable
-    private PullRequest createMinimalPullRequest(
-            GitLabNoteEventDTO.EmbeddedMergeRequest dto, ProcessingContext context) {
-        Repository repository = Objects.requireNonNull(context.repository());
-        if (repository == null || dto.id() == null) return null;
-
-        Issue.State mappedState = convertMrState(dto.state());
-
-        PullRequest pr = new PullRequest();
-        pr.setNativeId(dto.id());
-        pr.setProvider(Objects.requireNonNull(context.provider()));
-        pr.setNumber(dto.iid());
-        pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
-        pr.setBody(sanitize(dto.description()));
-        pr.setState(mappedState);
-        pr.setHtmlUrl(dto.url());
-        pr.setDraft(dto.draft());
-        pr.setMerged(mappedState == Issue.State.MERGED);
-        pr.setAdditions(0);
-        pr.setDeletions(0);
-        pr.setChangedFiles(0);
-        pr.setCommits(0);
-        pr.setHeadRefName(dto.sourceBranch());
-        pr.setBaseRefName(dto.targetBranch());
-        pr.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
-        pr.setUpdatedAt(parseGitLabTimestamp(dto.updatedAt()));
-        pr.setRepository(repository);
-        pr.setLastSyncAt(Instant.now());
-
-        PullRequest saved = pullRequestRepository.save(pr);
-        log.info(
-                "Created stub PullRequest from diff note webhook: prId={}, iid={}, repo={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    private static Issue.State convertMrState(@Nullable String state) {
-        if (state == null) return Issue.State.OPEN;
-        return switch (state.toLowerCase(Locale.ROOT)) {
-            case "opened" -> Issue.State.OPEN;
-            case "closed" -> Issue.State.CLOSED;
-            case "merged" -> Issue.State.MERGED;
-            default -> Issue.State.OPEN;
-        };
     }
 }

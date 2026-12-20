@@ -1,0 +1,124 @@
+package de.tum.cit.aet.hephaestus.reviews.agent.handler;
+
+import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.agent.proxy.dto.AdmissionRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.agent.proxy.dto.ResultCheckResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.ReviewOutputService;
+import java.util.List;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The one correction that a review session gets for each practice. A check reads one submitted result as staging would
+ * and stores none of it. The first check of a practice that finds a refusal that a correction can answer grants the
+ * correction and records it on the attempt, under {@link #CORRECTIONS}, with the refusal codes and the digest of the
+ * checked candidate. A repeat check of that same candidate answers as the grant did, so a runner that lost the answer
+ * to a timeout can ask again. The corrected result is staged as any result is, and admission admits or withholds it.
+ */
+@Service
+@ConditionalOnServerRole
+@NamedInterface(name = "admission", propagate = false)
+public class ResultCorrections {
+    /** The capture key of the granted corrections: one entry per practice, with its refusal codes. */
+    public static final String CORRECTIONS = "corrections";
+
+    private final ResultAdmissionService admission;
+    private final PracticeResultStaging staging;
+    private final ReviewJobRepository jobs;
+    private final AttemptCopyReceipts receipts;
+    private final ObjectMapper mapper;
+    private final TransactionTemplate transactions;
+
+    public ResultCorrections(
+            ResultAdmissionService admission,
+            PracticeResultStaging staging,
+            ReviewJobRepository jobs,
+            AttemptCopyReceipts receipts,
+            ObjectMapper mapper,
+            PlatformTransactionManager manager) {
+        this.admission = admission;
+        this.staging = staging;
+        this.jobs = jobs;
+        this.receipts = receipts;
+        this.mapper = mapper;
+        this.transactions = new TransactionTemplate(manager);
+    }
+
+    /** Checks one submitted result under the locks that staging takes, and grants its practice's one correction. */
+    public ResultCheckResponseDTO check(
+            ResultAdmissionService.AdmissionIdentity identity, AdmissionRequestDTO request) {
+        receipts.ensureAttemptFolder(identity);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var open = admission.open(identity, false);
+            var job = open.job();
+            ResultAdmissionService.requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
+            if (ResultAdmissionService.isAdmitted(job)
+                    || request.results().size() != 1
+                    || !request.nonResults().isEmpty()) throw new AdmissionConflictException();
+            var entry = request.results().getFirst();
+            String slug = entry.practiceSlug();
+            // An ended version stores nothing; the seal ends the practice.
+            if (open.ended()) return new ResultCheckResponseDTO(slug, false, List.of());
+            var refusals = staging.check(job, request);
+            if (refusals.isEmpty()) return new ResultCheckResponseDTO(slug, false, List.of());
+            String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(entry.candidate()));
+            var granted = granted(job, slug);
+            boolean correctable;
+            if (granted == null) {
+                grant(identity, slug, digest, refusals);
+                correctable = true;
+            } else {
+                correctable = digest.equals(granted.path("candidateDigest").asString());
+            }
+            return new ResultCheckResponseDTO(
+                    slug,
+                    correctable,
+                    refusals.stream()
+                            .map(refused -> new ResultCheckResponseDTO.Refusal(
+                                    refused.reason().wireValue(), refused.message()))
+                            .toList());
+        }));
+    }
+
+    private static @Nullable JsonNode granted(ReviewJob job, String slug) {
+        var capture = job.getCapture();
+        if (capture == null) return null;
+        return capture.path(CORRECTIONS)
+                .valueStream()
+                .filter(used -> slug.equals(used.path("practiceSlug").asString()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void grant(
+            ResultAdmissionService.AdmissionIdentity identity,
+            String slug,
+            String digest,
+            List<ReviewOutputService.Refused> refusals) {
+        var correction = mapper.createArrayNode();
+        var used = correction.addObject().put("practiceSlug", slug).put("candidateDigest", digest);
+        var reasons = used.putArray("refusals");
+        refusals.stream()
+                .map(refused -> refused.reason().wireValue())
+                .distinct()
+                .forEach(reasons::add);
+        int recorded = jobs.recordCorrection(
+                identity.jobId(),
+                identity.workspaceId(),
+                identity.attempt(),
+                identity.runId(),
+                mapper.writeValueAsString(correction));
+        // The attempt row is locked above, so only a lost attempt matches no row.
+        if (recorded != 1) throw new ResultAdmissionService.StaleAttemptException();
+    }
+}

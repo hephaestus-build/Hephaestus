@@ -5,25 +5,26 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnection;
-import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModel;
-import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository;
-import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
-import de.tum.cit.aet.hephaestus.agent.proxy.MentorModelProxy;
-import de.tum.cit.aet.hephaestus.agent.proxy.ProxyRefusal;
-import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnection;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorModelProxy;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRefusal;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
@@ -34,10 +35,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
-import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -164,8 +164,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorReviewRunner runner;
     private @Nullable ProxyRefusal policyRefusal;
     private LongConsumer callEnded;
-    private MentorReviewRouteAdapter routes;
-    private MentorReviewRouteAdapter.Routed routed;
+    private RunModelRouteReader routes;
+    private RunModelRouteReader.Routed routed;
     private Runnable afterPrepare = () -> {};
 
     @BeforeEach
@@ -215,8 +215,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 onWork,
                 (workspaceId, reviewId) -> true,
                 mock(TeamSealCommit.class)));
-        routes = mock(MentorReviewRouteAdapter.class);
-        routed = new MentorReviewRouteAdapter.Routed(
+        routes = mock(RunModelRouteReader.class);
+        routed = new RunModelRouteReader.Routed(
                 new LlmModelResolver.ConnectionRef(
                         UsageFundingSource.WORKSPACE, connectionId, modelId, seeds.workspace()),
                 new ResolvedLlmModel(
@@ -227,7 +227,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         2_048,
                         null,
                         true));
-        when(routes.current(any(), any(), any())).thenReturn(Optional.of(routed));
+        when(routes.read(any())).thenReturn(Optional.of(routed));
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
@@ -514,8 +514,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAskLeanInTheSameClaimAfterTheOutputLimitCutTheAnswer() throws Exception {
         var model = routed.model();
-        when(routes.current(any(), any(), any()))
-                .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+        when(routes.read(any()))
+                .thenReturn(Optional.of(new RunModelRouteReader.Routed(
                         routed.ref(),
                         new ResolvedLlmModel(
                                 model.baseUrl(),

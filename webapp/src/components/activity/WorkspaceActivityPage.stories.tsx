@@ -263,7 +263,7 @@ export const SwitchViews = meta.story({
 			await expect(peoplePanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
-		await expect(canvas.getByRole("button", { name: "Repository" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Copy as Markdown/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
 		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(

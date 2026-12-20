@@ -49,7 +49,7 @@ To keep a side topic apart, [reply in a thread](#reply-in-a-thread).
 4. Ask a follow-up question if you need more detail.
 
 Shift+Enter starts a new line.
-On a touch screen, Enter starts a new line. To send, select **Send message**, or press Cmd+Enter or Ctrl+Enter.
+On a touch screen, Enter starts a new line. To send, select **Send message**. With a keyboard, you can also press Cmd+Enter on an iPad or Ctrl+Enter on other devices.
 
 While Hephaestus answers, a status line shows what it is doing, such as *Reading your practice feedback…*.
 Hephaestus keeps working when you go to another page or close the tab.
@@ -157,20 +157,6 @@ A discussion with your team is not part of your conversation, so it stays.
 Hephaestus does not read your emoji reactions in Slack.
 Use **Helpful** and **Not helpful** to rate an answer.
 
-## Choices after a helpful answer
-
-After you mark an answer **Helpful** for the first time, Hephaestus shows **What Hephaestus can do next** under the conversation.
-It lists only the choices that fit now, such as a **Weekly reflection**.
-Each choice starts unticked, and nothing starts until you save.
-
-- To agree to some choices, tick them and select **Save**.
-  Hephaestus saves all of them at once, or none of them if the save fails.
-  Saving these choices never adds a weekly reflection while one is running.
-- To decline them all, select **Not now**.
-
-Either way, the conversation does not show the choices again.
-To see them again, open [Our work](./our-work) and select **Show choices**.
-
 ## Ask Hephaestus on other pages
 
 On other pages of a workspace, the **Ask Hephaestus** button sits in the header.
@@ -236,14 +222,15 @@ You and your human reviewers stay responsible for decisions about the work.
 Under each answer, select **What Hephaestus used** to see what the answer drew on:
 
 - **Sources** lists what the answer used, in the order of first use.
-  A source can be your goal, a version of your work or an observation.
-  **Your goal** links to [Our work](./our-work.mdx), where you keep it.
+  A source can be a version of your work or an observation.
   A source that you can no longer see keeps a plain description.
   It never shows its old name.
 - **Cited** shows when the answer links to observations, problems or feedback.
 - **Read** names the documents about your work.
   It counts the repositories, files, commands and searches that Hephaestus used.
 - **Could not check** lists what Hephaestus tried to open and could not, or has no record of opening.
+
+When you delete a message, a search that quoted it leaves both lists.
 
 Every answer also reads your conversation, and the list says so.
 A question that you ask from a page of the app also gives Hephaestus that page.
@@ -292,6 +279,7 @@ It does not read what you asked in the app, its answers there, or the feedback w
 If you edit a message in Slack, Hephaestus stores the new text and the app marks it *(edited)*.
 Hephaestus does not answer the edited message again.
 If you delete a message in Slack, Hephaestus erases it too, and stops any answer to it.
+An answer that is already in Slack stays there.
 
 Workspace admins can separately enable monitored channels as context.
 Monitoring starts only after Hephaestus posts a visible announcement.
@@ -313,8 +301,14 @@ Check the current status on GitHub or GitLab before you act on an answer.
 - **Recent work.** Your recent pull requests, merge requests, and issues, and how much you reviewed. For open work, it also sees the latest check result, reviews, and comments, as Hephaestus last recorded them.
 - **Recent feedback.** Feedback that reached you on your work or your Practice profile. It does not see feedback that was rejected, withdrawn, withheld, or replaced.
 - **Recent observations.** A sample of practice review observations about your work from about the last 90 days.
-- **Code.** The repositories that your workspace monitors, with their history. Hephaestus only reads its own copy, which can lag behind your latest push. It cannot run, build, test, or change your code.
+- **Code.** The repositories that your workspace monitors and that Hephaestus can confirm you may read, with their history. Hephaestus only reads its own copy, which can lag behind your latest push. It cannot run, build, test, or change your code.
 - **Other context.** Review requests and issues assigned to you, the page you asked from, and your workspace's practices. Also allowed Slack channel messages and selected Outline documents.
+
+Review requests, issues that others assigned to you, and other people's work come only from repositories that Hephaestus can confirm you may read.
+[Whose access counts for your open work](./activity.mdx#whose-access-counts-for-your-open-work) explains how it confirms that.
+When it cannot confirm a private repository, an answer can miss a review request there. Check GitHub or GitLab if you expect one.
+Your own pull requests, merge requests, issues and commits are in answers from every repository that your workspace monitors.
+If you lose access to a repository but stay in the workspace, Hephaestus can still tell you about your own work there.
 
 If your account is not linked to the workspace's GitHub, GitLab or Slack, Hephaestus cannot see your work or conversations there.
 It then says that it cannot see them, and never that you did nothing.

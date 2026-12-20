@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.RouteAdmission;
 import de.tum.cit.aet.hephaestus.integration.core.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
@@ -292,15 +292,21 @@ public class GitLabRouteAdmission implements RouteAdmission {
                 .orElse(null);
     }
 
-    /** The users whose profiles a handler may store from this payload. */
+    /**
+     * The users whose profiles a handler may store from this payload. An item or note names its own author, who for an
+     * edit is not the user who acted (#6206).
+     */
     private static List<Long> userIds(JsonNode payload) {
         List<Long> ids = new ArrayList<>();
         addId(ids, payload.path("user"), "id");
         addId(ids, payload, "user_id");
+        for (String item : List.of("object_attributes", "issue", "merge_request")) {
+            addId(ids, payload.path(item), "author_id");
+        }
         for (String list : List.of("assignees", "reviewers")) {
             payload.path(list).forEach(user -> addId(ids, user, "id"));
         }
-        return ids;
+        return ids.stream().distinct().toList();
     }
 
     private static void addId(List<Long> ids, JsonNode node, String field) {

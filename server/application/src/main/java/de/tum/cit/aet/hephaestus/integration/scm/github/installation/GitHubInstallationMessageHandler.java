@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.installation;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProvisioningListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProvisioningListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.integration.core.handler.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProvisioningListener.AccountType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProvisioningListener.InstallationData;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProvisioningListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
@@ -93,7 +93,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
             return;
         }
         GitHubEventAction.Installation action = event.actionType();
-        ProviderStatus status = readsStatus(action) ? readStatus(installation.id(), action) : ProviderStatus.NOT_READ;
+        ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
         if (action == GitHubEventAction.Installation.DELETED)
             installationLifecycle.removeAtProvidersBeforePurge(installation.id());
         handleOnce(() -> apply(event, installation, action, status, arrivedAt));
@@ -115,7 +115,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
                 || action == GitHubEventAction.Installation.UNSUSPEND;
     }
 
-    private ProviderStatus readStatus(Long installationId, GitHubEventAction.Installation action) {
+    private ProviderStatus readStatus(Long installationId) {
         try {
             return gitHubAppTokenService.isInstallationSuspended(installationId)
                     ? ProviderStatus.SUSPENDED
@@ -124,21 +124,11 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
             return ProviderStatus.GONE;
         } catch (RuntimeException e) {
             DeliveryInbox.rethrowRejectedWrite();
-            // Network errors, credentials not configured, or other transient issues.
-            if (action == GitHubEventAction.Installation.CREATED) {
-                // Proceed with activation: if the installation is truly suspended, token minting fails fast.
-                log.warn(
-                        "Could not verify installation status for created event, proceeding with activation:"
-                                + " installationId={}, error={}",
-                        installationId,
-                        e.getClass().getSimpleName());
-            } else {
-                log.warn(
-                        "Failed to verify installation status via API, skipping status update: installationId={},"
-                                + " error={}",
-                        installationId,
-                        e.getClass().getSimpleName());
-            }
+            log.warn(
+                    "Failed to verify installation status via API, skipping status update: installationId={},"
+                            + " error={}",
+                    installationId,
+                    e.getClass().getSimpleName());
             return ProviderStatus.UNKNOWN;
         }
     }
@@ -226,9 +216,8 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
                     Objects.requireNonNull(providerId));
         }
 
-        // Handle activation for CREATED events
         if (action == GitHubEventAction.Installation.CREATED) {
-            provisioningListener.onInstallationActivated(installationId);
+            provisioningListener.onInstallationSyncRequested(installationId, status == ProviderStatus.ACTIVE);
         }
     }
 
@@ -244,7 +233,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
             case ACTIVE -> {
                 log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
                 gitHubAppTokenService.markInstallationActive(installationId);
-                provisioningListener.onInstallationActivated(installationId);
+                provisioningListener.onInstallationSyncRequested(installationId, true);
             }
             case GONE ->
                 log.info("Installation no longer exists, skipping status update: installationId={}", installationId);

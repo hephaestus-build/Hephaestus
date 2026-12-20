@@ -2,9 +2,10 @@ import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
 import path from "node:path";
 
 import { run } from "./lib/process.ts";
-import { headerRecipe } from "./verticals/headers.ts";
+import { headerRecipe, sortImports } from "./verticals/headers.ts";
 import { repositoryPath } from "./verticals/paths.ts";
 import { application, type Move, projectPath, recipe, type Sources } from "./verticals/plan.ts";
+import { javadocLinks } from "./verticals/references.ts";
 
 // A source-only Maven project keeps the plugin out of the server build. Only
 // planned external files enter it. Migration resources never enter it.
@@ -63,7 +64,10 @@ async function apply(files: Sources, move: Move, yaml: string, includeResources:
 
 export async function rewrite(files: Sources, move: Move) {
 	const result = await apply(files, move, recipe(move), true);
-	return completeHeaders(result, move, files);
+	const complete = await completeHeaders(result, move, files);
+	return new Map(
+		[...complete].map(([file, body]) => [file, file.endsWith(".java") ? sortImports(body) : body]),
+	);
 }
 
 export async function completeHeaders(result: Map<string, string>, move: Move, before: Sources) {
@@ -75,6 +79,11 @@ export async function completeHeaders(result: Map<string, string>, move: Move, b
 		}
 		for (const [file, body] of changes) {
 			result.set(file, body);
+		}
+	}
+	for (const [file, body] of result) {
+		if (file.endsWith(".java")) {
+			result.set(file, javadocLinks(body, move.types));
 		}
 	}
 	return result;

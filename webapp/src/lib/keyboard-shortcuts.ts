@@ -7,13 +7,12 @@ export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
  * A keyboard shortcut, declared once. Its key caps, its `aria-keyshortcuts` value and its match all
  * derive from `keys`, so no key is spelled twice. The keys use UI SDK's notation: `mod` is Command on
  * Apple platforms and Control elsewhere.
- *
- * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry: the registry's
- * typing check lets a plain letter, such as G then a letter or `?`, through in a combobox or an open
- * menu. Using the registry only for the keys with a modifier would give one job two mechanisms.
  */
 export interface KeyboardShortcut {
-	/** One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. */
+	/**
+	 * One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. A space separates
+	 * keys that do the same, such as `["mod+b ctrl+b"]`; the key cap shows the first.
+	 */
 	keys: readonly [string] | readonly [string, string];
 	/** Command and Control both work on every platform. The key cap names the platform's own. */
 	eitherCommandKey?: boolean;
@@ -21,10 +20,9 @@ export interface KeyboardShortcut {
 
 /** Opens the command palette. Only the platform's key: on a Mac, Ctrl+K deletes to the end of the line. */
 export const COMMAND_PALETTE_SHORTCUT = { keys: ["mod+k"] } as const satisfies KeyboardShortcut;
-/** `ui/sidebar` listens for it, on both command keys. */
+/** Both command keys work on every platform; the key cap shows the platform's own. */
 export const SIDEBAR_SHORTCUT = {
-	keys: ["mod+b"],
-	eitherCommandKey: true,
+	keys: ["mod+b ctrl+b meta+b"],
 } as const satisfies KeyboardShortcut;
 export const FEEDBACK_SHORTCUT = {
 	keys: ["mod+shift+f"],
@@ -73,7 +71,7 @@ export function shortcutAria(shortcut: KeyboardShortcut, apple = APPLE): string 
 	const [keys] = shortcut.keys;
 	return shortcut.eitherCommandKey === true
 		? [...new Set([ariaKeyshortcuts(keys, false), ariaKeyshortcuts(keys, true)])].join(" ")
-		: ariaKeyshortcuts(keys, apple);
+		: [...new Set(ariaKeyshortcuts(keys, apple).split(" "))].join(" ");
 }
 
 /**
@@ -104,19 +102,6 @@ export function isShortcut(
 		second === undefined &&
 		!isComposing(event) &&
 		matchesPress(event, keys, { eitherCommandKey: shortcut.eitherCommandKey, apple })
-	);
-}
-
-/**
- * Whether a key without Command, Control or Option belongs to the focused control, so a shortcut must
- * leave it alone: typing, a combobox, an open menu or list, or a dialog that is open over the page.
- */
-export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
-	return (
-		event.target instanceof Element &&
-		event.target.closest(
-			'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"], [role="dialog"], [role="alertdialog"]',
-		) !== null
 	);
 }
 

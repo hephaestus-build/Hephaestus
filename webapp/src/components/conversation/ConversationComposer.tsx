@@ -18,7 +18,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useDraft, writeDraft } from "@/lib/composer-drafts";
-import { isComposing, isShortcut, SEND_SHORTCUT } from "@/lib/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -74,17 +73,18 @@ export interface ConversationComposerProps {
 
 /**
  * A touch screen, as its main pointer tells: a phone keyboard has no Shift, so Enter there has to
- * start a new line. A tablet with a hardware keyboard may report this too, so Cmd or Ctrl with
- * Enter still sends.
+ * start a new line. A tablet with a hardware keyboard may report this too, so the platform's
+ * command key with Enter still sends.
  */
 const TOUCH = "(pointer: coarse)";
 
 /**
  * Where the developer writes to Hephaestus. Enter sends and Shift+Enter starts a new line. On a touch
- * screen, Enter starts a new line, and Send or Cmd or Ctrl with Enter sends. An empty field
- * is one line tall and grows with what is written. The row below it holds the context and the
- * controls; where they do not fit side by side, as a long page name with Stop in a phone's panel,
- * the controls wrap below the context, and the context's name shortens before it leaves the row.
+ * screen, Enter starts a new line, and Send or the platform's command key with Enter (Cmd on Apple,
+ * Ctrl elsewhere) sends. An empty field is one line tall and grows with what is written. The row
+ * below it holds the context and the controls; where they do not fit side by side, as a long page
+ * name with Stop in a phone's panel, the controls wrap below the context, and the context's name
+ * shortens before it leaves the row.
  */
 export function ConversationComposer(props: ConversationComposerProps) {
 	const { draftKey, audience } = props;
@@ -158,18 +158,9 @@ function ComposerForm({
 					className="max-h-48 min-h-0"
 					placeholder={placeholder}
 					value={input}
-					onChange={(event) => setInput(event.target.value)}
+					onValueChange={setInput}
+					submitShortcut={touch ? "mod+enter" : "enter"}
 					enterKeyHint={touch ? "enter" : "send"}
-					onKeyDown={(event) => {
-						// On a touch screen Enter starts a new line, and the send shortcut sends.
-						const sends = touch
-							? isShortcut(event.nativeEvent, SEND_SHORTCUT)
-							: event.key === "Enter" && !event.shiftKey && !isComposing(event.nativeEvent);
-						if (sends) {
-							event.preventDefault();
-							event.currentTarget.form?.requestSubmit();
-						}
-					}}
 					// oxlint-disable-next-line jsx-a11y/no-autofocus -- Only where the composer is the one field of a surface the developer just opened: the Hephaestus panel, or a thread they chose to reply in.
 					autoFocus={focusOnMount}
 					// A popup the composer opens in moves its focus after mount; UI SDK sends it here.

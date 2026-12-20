@@ -1,12 +1,12 @@
 {
 	"tool": "rg",
-	"version": "15.1.0",
-	"url": "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/",
+	"githubRelease": "BurntSushi/ripgrep",
 	"assets": {
 		"linux-x64": {
-			"name": "ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz",
+			"version": "15.1.0",
 			"sha256": "1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599",
-			"member": "ripgrep-15.1.0-x86_64-unknown-linux-musl/rg"
+			"name": "ripgrep-{version}-x86_64-unknown-linux-musl.tar.gz",
+			"member": "ripgrep-{version}-x86_64-unknown-linux-musl/rg"
 		}
 	}
 }

@@ -23,6 +23,10 @@ import { buttonVariants } from "@/components/ui/button";
  *    the primary fill when chosen.
  * 3. `tabIndex={0}`, which a caller can override, for the reason in `button.tsx`. In a group, the
  *    group's roving tab stop decides it.
+ * 4. `action`, `button` and `quiet` take the button's look, so a toggle in a row of such buttons matches them.
+ *    The button's variants style a pressed state from `data-pressed`, which the toggle sets.
+ * 5. `pressedTone`, the status tone that a pressed toggle of a group wears when each choice means
+ *    something different, such as Helpful and Not helpful.
  */
 const TOGGLE_BASE =
 	"inline-flex items-center justify-center gap-1 rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:z-10 data-pressed:border-primary data-pressed:font-semibold data-pressed:text-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
@@ -37,14 +41,32 @@ const toggleVariants = cva(
 				chip: `${TOGGLE_BASE} rounded-full p-0 data-pressed:ring-2 data-pressed:ring-primary data-pressed:ring-offset-1`,
 				filled: `${TOGGLE_BASE} p-0 text-muted-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:bg-primary data-pressed:hover:text-primary-foreground`,
 				action: buttonVariants({ variant: "action", size: null }),
+				button: buttonVariants({ variant: "outline", size: null }),
+				quiet: buttonVariants({ variant: "quiet", size: null }),
+			},
+			pressedTone: {
+				success:
+					"data-pressed:border-success/40 data-pressed:bg-success-pressed data-pressed:text-success data-pressed:hover:bg-success-pressed-hover data-pressed:hover:text-success",
+				destructive:
+					"data-pressed:border-destructive/40 data-pressed:bg-destructive-pressed data-pressed:text-destructive data-pressed:hover:bg-destructive-pressed-hover data-pressed:hover:text-destructive",
+				neutral:
+					"data-pressed:border-foreground/25 data-pressed:bg-muted data-pressed:text-foreground data-pressed:hover:bg-muted data-pressed:hover:text-foreground",
 			},
 			size: {
 				default: "h-8 min-w-8 px-2",
 				sm: "h-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-1.5 text-xs",
 				lg: "h-9 min-w-9 px-2.5",
 				icon: "size-8",
+				"icon-sm": "size-7 rounded-[min(var(--radius-md),12px)]",
 			},
 		},
+		compoundVariants: [
+			{ variant: "button", size: "default", className: "gap-1.5 px-2.5" },
+			{
+				pressedTone: ["success", "destructive", "neutral"],
+				className: "data-pressed:focus-visible:border-ring data-pressed:focus-visible:ring-ring",
+			},
+		],
 		defaultVariants: {
 			variant: "default",
 			size: "default",
@@ -59,7 +81,7 @@ function Toggle({
 	tabIndex = 0,
 	...props
 }: Omit<ComponentProps<typeof TogglePrimitive>, "className"> &
-	VariantProps<typeof toggleVariants> & { className?: string }) {
+	Pick<VariantProps<typeof toggleVariants>, "variant" | "size"> & { className?: string }) {
 	return (
 		<TogglePrimitive
 			className={cn(toggleVariants({ variant, size, className }))}

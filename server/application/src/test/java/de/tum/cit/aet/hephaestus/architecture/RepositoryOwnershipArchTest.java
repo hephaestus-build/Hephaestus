@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
 import jakarta.persistence.Entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
@@ -21,9 +21,10 @@ import org.springframework.data.repository.Repository;
 /**
  * A module reaches another module's persistence only through that module's interface (ADR 0099). This covers entities
  * too, so no JPA association crosses a module (ADR 0138). Main's earlier entity uses are listed in
- * {@code legacy-entity-uses.txt} by class and entity, with the count of their dependency sites. The code-host adapters
- * use the shared SCM mirror's repositories and entities ({@link SharedMirror}). An edge that touches a mentoring module
- * has no exception.
+ * {@code legacy-entity-uses.txt} by class and entity, with the count of their dependency sites. The ten-owner move
+ * (ADR 0188) exposed the uses in {@code moved-entity-uses.txt} and {@code moved-repository-uses.txt}. Only these lists may
+ * hold an edge that touches a mentoring module, and no change can extend them. The code-host adapters use the shared
+ * SCM mirror's repositories and entities ({@link SharedMirror}).
  */
 class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
     @Test
@@ -38,14 +39,16 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
                 if (!source.equals(target)
                         && !SharedMirror.allows(source, target)
                         && dependency.getTargetType().isAssignableTo(Repository.class)) {
-                    violations.add(dependency.getSourceType().getName() + " -> "
-                            + dependency.getTargetType().getName());
+                    violations.add(
+                            LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType()));
                 }
             });
         }
-        assertThat(violations)
-                .as("Reach another module's persistence through its interface, such as a port in its spi package")
-                .isEmpty();
+        LegacyBoundaryBaseline.assertMatches(
+                "moved-repository-uses",
+                violations,
+                "Reach another module's persistence through its interface, such as a port in its spi package, and remove"
+                        + " the line of a use that is gone");
     }
 
     @Test
@@ -58,10 +61,8 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
                     type -> modules.getModuleByType(type)
                             .map(owner -> owner.getIdentifier().toString()));
         }
-        assertThat(uses.mentoring)
-                .as("Refer to another module's row by its id and read it through the module's interface")
-                .isEmpty();
-        LegacyBoundaryBaseline.assertMatches("legacy-entity-uses", uses.legacy());
+        LegacyBoundaryBaseline.assertMatches(
+                List.of("legacy-entity-uses", "moved-entity-uses"), counted(uses.counts), counted(uses.mentoring));
     }
 
     @Test
@@ -70,7 +71,7 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
         var acrossMentoring = new EntityUses();
         acrossMentoring.scan(
                 fixtures, type -> Optional.of(type.equals(AccountExport.class.getName()) ? "mentor" : "practices"));
-        assertThat(acrossMentoring.mentoring)
+        assertThat(acrossMentoring.mentoring.keySet())
                 .containsExactlyInAnyOrder(
                         TwoUses.class.getName() + " -> " + AccountExport.class.getName(),
                         OneUse.class.getName() + " -> " + AccountExport.class.getName());
@@ -84,10 +85,24 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
                         legacy.counts.getOrDefault(OneUse.class.getName() + " -> " + AccountExport.class.getName(), 0));
     }
 
+    /** A reason in an earlier list must not let a use of the Mentor through: only the list that no change can extend may. */
+    @Test
+    void shouldRefuseAUseOfTheMentorThatOnlyAnEarlierListHolds() {
+        var earlier = LegacyBoundaryBaseline.listed("legacy-entity-uses");
+        var moved = LegacyBoundaryBaseline.listed("moved-entity-uses");
+        var all = Stream.concat(earlier.stream(), moved.stream()).toList();
+        var lists = List.of("legacy-entity-uses", "moved-entity-uses");
+        LegacyBoundaryBaseline.assertMatches(lists, all, moved);
+        assertThatThrownBy(() -> LegacyBoundaryBaseline.assertMatches(
+                        lists, all, List.of("accounts.Reader -> mentor.conversation.Entry x1")))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Reach the Mentor");
+    }
+
     /** The uses of another module's entities, by class and entity, each with the count of its dependency sites. */
     private static final class EntityUses {
         private final Map<String, Integer> counts = new TreeMap<>();
-        private final Set<String> mentoring = new TreeSet<>();
+        private final Map<String, Integer> mentoring = new TreeMap<>();
 
         void scan(List<JavaClass> types, Function<String, Optional<String>> moduleOf) {
             for (JavaClass type : types) {
@@ -99,17 +114,17 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
                     String target = moduleOf.apply(entity.getName()).orElse(source);
                     if (target.equals(source) || SharedMirror.allows(source, target)) continue;
                     String use = type.getName() + " -> " + entity.getName();
-                    if (MentoringModules.touches(source, target)) mentoring.add(use);
-                    else counts.merge(use, 1, Integer::sum);
+                    counts.merge(use, 1, Integer::sum);
+                    if (MentoringModules.touches(source, target)) mentoring.merge(use, 1, Integer::sum);
                 }
             }
         }
+    }
 
-        List<String> legacy() {
-            return counts.entrySet().stream()
-                    .map(use -> use.getKey() + " x" + use.getValue())
-                    .toList();
-        }
+    private static List<String> counted(Map<String, Integer> uses) {
+        return uses.entrySet().stream()
+                .map(use -> use.getKey() + " x" + use.getValue())
+                .toList();
     }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.

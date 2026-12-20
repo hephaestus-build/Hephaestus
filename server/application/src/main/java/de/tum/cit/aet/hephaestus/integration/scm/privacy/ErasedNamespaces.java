@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionLoginErasure;
 import de.tum.cit.aet.hephaestus.core.auth.spi.ErasedNamespaceRemedyAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionLoginErasure;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceErasure;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;

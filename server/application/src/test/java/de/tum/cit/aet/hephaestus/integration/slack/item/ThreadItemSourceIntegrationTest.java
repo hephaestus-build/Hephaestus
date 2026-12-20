@@ -6,40 +6,22 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventOffered;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEvent;
-import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessage;
@@ -53,24 +35,43 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.practices.review.model.Review;
-import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integration.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventOffered;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEvent;
+import de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
@@ -394,6 +395,44 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         @Autowired
         private ApplicationEventPublisher publisher;
 
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldReviewTheResumedThreadAtTheGapVersionInOneSweep(boolean retryFirst) {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread(fixture(true).item());
+                assertThat(source.capture(source.pin(item, null), request()).completeness())
+                        .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.COMPLETE);
+                return recordAndPause(item);
+            }));
+            var item = recording.item();
+            var held = occasion(item, recording.eventId());
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            assertNoReviewOrResult(recording);
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            var resumed = source.pin(item, null);
+            assertThat(resumed.version().value()).isNotEqualTo(held.getItemVersion());
+            assertThat(source.capture(resumed, request()).completeness())
+                    .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
+            if (retryFirst) offer(recording);
+
+            scheduler.sweepNow();
+
+            assertThat(jdbc.queryForList(
+                            "SELECT item_version FROM review WHERE workspace_id=? AND item_id=?",
+                            String.class,
+                            item.workspaceId(),
+                            item.itemId()))
+                    .containsExactly(resumed.version().value());
+            var original = occasion(item, recording.eventId());
+            assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(original.getReason())
+                    .isEqualTo(
+                            retryFirst
+                                    ? ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE
+                                    : ReviewRequestReason.COALESCED);
+        }
+
         @Test
         void shouldWithholdTheOriginalVersionWhenResumeAddsAHistoryGap() {
             var recording = recordBeforePause();
@@ -536,7 +575,10 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private ItemRef reviewableThread() {
-            var item = fixture().item();
+            return reviewableThread(fixture().item());
+        }
+
+        private ItemRef reviewableThread(ItemRef item) {
             var workspace = workspaces.findById(item.workspaceId()).orElseThrow();
             workspace.getFeatures().setPracticesEnabled(true);
             workspaces.saveAndFlush(workspace);
@@ -637,6 +679,10 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private record Recording(ItemRef item, UUID eventId) {}
 
     private Fixture fixture() {
+        return fixture(false);
+    }
+
+    private Fixture fixture(boolean eligibleForSweep) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
@@ -662,12 +708,16 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");
-        thread.setLastTs("1700000001.000000");
-        thread.setMessageCount(2);
+        thread.setLastTs(eligibleForSweep ? "1700000003.000000" : "1700000001.000000");
+        thread.setMessageCount(eligibleForSweep ? 4 : 2);
         thread.setParticipantAccountIds(new long[] {first, second});
         threads.saveAndFlush(thread);
         message(workspaceId, teamId, first, "U1", "1700000000.000000", "First turn");
         message(workspaceId, teamId, second, "U2", "1700000001.000000", "Second turn");
+        if (eligibleForSweep) {
+            message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
+            message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
+        }
         var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null));
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }

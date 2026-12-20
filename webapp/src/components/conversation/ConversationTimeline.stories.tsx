@@ -87,7 +87,7 @@ const STORED = entry({
 
 /** The row of the message that shows `text`, as the scroller lays it out. */
 function rowOf(text: HTMLElement): HTMLElement {
-	const row = text.closest<HTMLElement>("[data-slot=message-scroller-item]");
+	const row = text.closest<HTMLElement>("[data-slot=message-log-row]");
 	if (row === null) {
 		throw new Error("Expected the message inside a scroller row");
 	}
@@ -557,7 +557,7 @@ export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
 		await expect(question).toBeVisible();
 		// The rows above the question render only while the view opens, then skip rendering again
 		// when away from the view, and keep their real height.
-		const rows = [...viewport.querySelectorAll<HTMLElement>("[data-slot='message-scroller-item']")];
+		const rows = [...viewport.querySelectorAll<HTMLElement>("[data-slot='message-log-row']")];
 		const above = rows.slice(0, rows.indexOf(question));
 		await waitFor(async () => {
 			await expect(above.map((row) => getComputedStyle(row).contentVisibility)).toStrictEqual(
@@ -697,7 +697,7 @@ export const AnchoredSend = meta.story({
 			const offset = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
 			await expect(offset).toBeLessThanOrEqual(viewport.clientHeight / 3);
 		});
-		await expect(canvasElement.querySelector("[data-message-scroller-spacer]")).not.toBeNull();
+		await expect(canvasElement.querySelector("[data-slot=message-log-room]")).not.toBeNull();
 	},
 });
 
@@ -932,7 +932,6 @@ export const StreamingKeepsPlace = meta.story({
 		const jump = canvas.getByRole("button", { name: "Jump to latest" });
 		await canvas.findByText("Writing…", { selector: "span" });
 		// The reader scrolls up, as a wheel does, which the scroller reads as leaving the end.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await waitFor(async () => {
 			await expect(jump).toHaveAttribute("data-visible");
@@ -977,7 +976,6 @@ export const RemoteQuestionKeepsPlace = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Your conversation" });
 		await canvas.findByText("And my latest one?");
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await nextFrame();
 		await userEvent.click(canvas.getByRole("button", { name: "Next" }));
@@ -1312,8 +1310,7 @@ export const LoadsEarlier = meta.story({
 		await waitFor(async () => {
 			await expect(viewport.scrollTop).toBeGreaterThan(0);
 		});
-		// The reader scrolls up, as a wheel does, which releases the opening anchor.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
+		// The reader scrolls to the top, which lets go of the opening anchor.
 		viewport.scrollTop = 0;
 		const { top } = oldest.getBoundingClientRect();
 		await canvas.findByText("The message the link points to");

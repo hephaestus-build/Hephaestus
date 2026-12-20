@@ -6,26 +6,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.Application;
-import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceDeliveryAuthorization;
-import de.tum.cit.aet.hephaestus.agent.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.agent.gateway.SandboxDispatcher;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper;
-import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchParticipationQuery;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.integration.core.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmRepositoryItemLifecycle;
@@ -44,17 +42,21 @@ import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionPurge
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackWebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.practices.result.ResultAdmissionPolicy;
-import de.tum.cit.aet.hephaestus.practices.result.ResultMarkService;
-import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceDeliveryAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.CitedSourceAccess;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultAdmissionPolicy;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkService;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.servlet.Filter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -177,6 +179,11 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackWorkspaceContentEraser.class);
             assertThat(application).hasSingleBean(SlackWorkspacePurgeAdapter.class);
+            // Reviews and AI Models read these in every role, also where no gateway or sandbox runs.
+            assertThat(application).hasSingleBean(GatewayLimits.class);
+            assertThat(application).hasSingleBean(ReviewSandboxDefaults.class);
+            // The name of the health component that the operator's documentation shows.
+            assertThat(application).hasBean("practiceReviewHealthIndicator");
             if (agents) {
                 assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
                 assertThat(application).hasSingleBean(SandboxDispatcher.class);
@@ -199,11 +206,11 @@ class RuntimeRoleContextIntegrationTest {
      * how many are connected at a given moment depends on timing.
      */
     private static final List<String> LISTENERS = List.of(
-            "de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.agent.adapter.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.agent.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agent.run.AgentRunNotifications",
-            "de.tum.cit.aet.hephaestus.integration.core.sync.push.SyncPushService");
+            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
+            "de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolNotifications",
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
+            "de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncPushService");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session

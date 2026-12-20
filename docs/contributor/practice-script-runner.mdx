@@ -41,6 +41,7 @@ The sandbox container and the host's IPC checks are the boundary.
 The host binds no model slot to a stored script, and it accepts only the reads that it receipts.
 
 A new public name needs at least 3 scripts that use it. Until then, the helper stays in its script.
+If a second format can hold the same structure, the helper must also pass a test on that format.
 Promoting a helper is additive. Demoting a helper is a breaking change.
 
 ### What can change, and when
@@ -87,6 +88,9 @@ Custom code cannot choose a different developer or workspace.
 
 A domain kit validates its own record before it supplies domain tools.
 SCM supports changes and repository files. Chat and docs support their own ITEM records.
+A kit holds no meaning of one course or template. The practice holds that meaning.
+[The practice script API](/admin/practice-scripts#keep-the-meaning-of-a-course-in-the-practice) gives the rules for script authors.
+
 A scan's script scope is one file at the pinned repository version.
 Its product review concerns the repository. About is null.
 
@@ -183,6 +187,19 @@ Then `ctx.review` does not open one free session.
 It asks each question in a session of its own, and the only tool of that session is `answer_question`.
 The runner forces that tool on each call where the provider supports a forced tool choice.
 One call answers one question.
+
+A question session gets neither the orchestrator prompt nor the task prompt.
+Both tell the model to use tools that the session does not have.
+Its system prompt is `QUESTION_PROMPT`, which names only `answer_question` and tells the model to answer from the brief alone.
+When you change a rule for every review in `pi-orchestrator.md`, decide whether `QUESTION_PROMPT` needs it too.
+
+The brief of such a session says that nothing else is open to the model.
+It says that every captured file of the practice is shown whole, unless a size limit left a file out.
+Then it names that file as too large to show.
+It also names each source that was captured only in part.
+The prompt forbids a claim that something is absent from such a source.
+
+A correction in such a session names no read or search tool.
 
 `pi-question-review.ts` holds the loop and the derivation. The runner injects the model call and the check.
 

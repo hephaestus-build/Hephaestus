@@ -33,7 +33,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void contributorsDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..contributors..")
+                    .resideInAPackage("..work.contributors..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..practices..")
@@ -48,7 +48,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void contributorsDoesNotDependOnConversation() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..contributors..")
+                    .resideInAPackage("..work.contributors..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..conversation..")
@@ -70,10 +70,12 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void accountDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..account..")
+                    .resideInAPackage(
+                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..conversation..", "..notification..", "..contributors..")
+                    .resideInAnyPackage(
+                            "..activity..", "..conversation..", "..delivery.notification..", "..work.contributors..")
                     .because("Account is a foundational module - feature modules depend on it");
             rule.check(classes);
         }
@@ -87,7 +89,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void accountDoesNotDependOnGitproviderSync() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..account..")
+                    .resideInAPackage(
+                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..integration.scm.sync..")
@@ -111,11 +114,15 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
             // which is undesired — we want the framework-foundation `core` only. Anchor to the FQN root.
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.core..")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.[accounts.core|core|operations.core]..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
-                            "..activity..", "..conversation..", "..notification..", "..contributors..", "..workspace..")
+                            "..activity..",
+                            "..conversation..",
+                            "..delivery.notification..",
+                            "..work.contributors..",
+                            "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
                     .because("Core is a foundation layer - should not depend on feature modules");
             rule.check(classes);
         }
@@ -134,10 +141,11 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceAdaptersAreInternal() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideOutsideOfPackage("..workspace..")
+                    .resideOutsideOfPackage(
+                            "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..workspace.adapter..")
+                    .resideInAPackage("[..workspace.adapter..|de.tum.cit.aet.hephaestus.workspaces.adapter..]")
                     .because("Workspace adapters are internal - use workspace public API");
             rule.check(classes);
         }
@@ -152,7 +160,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceValidationHasMinimalDependencies() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..workspace.validation..")
+                    .resideInAPackage("..workspaces.validation..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage("..activity..", "..conversation..", "..integration.scm.sync..")
@@ -170,7 +178,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceContextInternalsAreProtected() {
             ArchRule rule = classes()
                     .that()
-                    .resideInAPackage("..workspace.context..")
+                    .resideInAPackage("..workspaces.context..")
                     .and()
                     .areNotMemberClasses()
                     .should()

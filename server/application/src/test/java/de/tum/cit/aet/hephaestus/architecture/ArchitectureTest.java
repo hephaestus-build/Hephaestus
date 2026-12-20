@@ -52,32 +52,25 @@ class ArchitectureTest extends HephaestusArchitectureTest {
         /**
          * No cyclic dependencies between bounded contexts.
          *
-         * <p>Three top-level packages fold into one {@code scm-data-platform} slice. The set
-         * is derived from the actual cycle paths, and each member is here for a specific,
-         * documented reason — not a blanket "they share entities" claim:
+         * <p>The integration modules are open, and Workspaces, Work, Connections and Delivery share their rows and
+         * events with them. The five fold into one {@code integration-platform} slice. An open module is in no slice,
+         * as in Spring Modulith's own check.
          *
-         * <ul>
-         *   <li><b>integration ↔ workspace</b> — the one irreducible cycle. {@code Connection}
-         *       (integration.core) and {@code Workspace} are a single aggregate: Connection
-         *       rows are workspace-owned and the GitHub/GitLab workspace bridges mutate
-         *       {@code Workspace}/{@code RepositoryToMonitor}. Splitting them means relocating
-         *       the Workspace aggregate — wrong and out of scope.</li>
-         *   <li><b>activity</b> — sync adapters request activity repair through
-         *       {@code ActivityLedgerRepair} ({@code integration → activity}).
-         *       {@code ActivityEvent} maps SCM entities and {@code ActivityEventListener}
-         *       consumes {@code ScmDomainEvent} ({@code activity → integration}).</li>
-         * </ul>
+         * <p>So this rule does not yet separate Workspaces, Work, Connections and Delivery from the integration
+         * modules, and it does not see Reviews. Reviews is closed, but the source-control integration
+         * implements its ports, so in this coarser view the platform slice and Reviews use each other. Spring Modulith's
+         * own check refuses a cycle of Reviews with closed modules only. Each owner leaves the slice,
+         * {@code open-modules.txt} or this exception when its cut lands.
          *
-         * <p>No frozen baseline — the rule passes cleanly and still fails on any NEW cycle that
-         * pulls a genuinely-independent module (agent, conversation, practices, account, notification,
-         * config, analytics, …) into the platform or into each other. Finer boundaries inside
-         * the platform stay policed by {@code ModuleBoundaryTest},
+         * <p>No frozen baseline — the rule fails on any NEW cycle that pulls an independent module into the platform
+         * or into another one. Finer boundaries inside the platform stay policed by {@code ModuleBoundaryTest},
          * {@code CrossCuttingModuleBoundaryTest}, {@code IntegrationCoreVendorNeutralityTest}, and
          * {@code ExternalVendorImportAllowlistTest}.
          */
         @Test
         void noCyclesBetweenModules() {
-            Set<String> dataPlatform = Set.of("integration", "workspace", "activity");
+            Set<String> platform = Set.of("integration", "workspaces", "work", "connections", "delivery");
+            Set<String> open = LegacyBoundaryBaseline.listed("open-modules");
             SliceAssignment boundedContexts = new SliceAssignment() {
                 @Override
                 public SliceIdentifier getIdentifierOf(JavaClass javaClass) {
@@ -90,27 +83,26 @@ class ArchitectureTest extends HephaestusArchitectureTest {
                     String top = dot < 0 ? tail : tail.substring(0, dot);
                     // integration.slack and integration.outline are each their own bounded context — a
                     // distinct integration modeled as its own Spring Modulith module (see the respective
-                    // integration/<vendor>/package-info.java), not part of the folded SCM data platform.
-                    // Folding one in would falsely couple its edges to feature modules (Slack->practices
-                    // /account/agent, Outline->agent) to the SCM data platform's own dependencies.
+                    // integration/<vendor>/package-info.java), not part of the folded platform.
+                    // Folding one in would falsely couple its edges to the verticals to the platform's own
+                    // dependencies.
                     if (tail.equals("integration.slack") || tail.startsWith("integration.slack.")) {
                         return SliceIdentifier.of("integration-slack");
                     }
                     if (tail.equals("integration.outline") || tail.startsWith("integration.outline.")) {
                         return SliceIdentifier.of("integration-outline");
                     }
-                    // Submitted work has no provider connection and asks the project module who receives it.
-                    if (tail.equals("integration.submission") || tail.startsWith("integration.submission.")) {
-                        return SliceIdentifier.of("integration-submission");
+                    if (open.contains(top) || top.equals("reviews")) {
+                        return SliceIdentifier.ignore();
                     }
-                    return dataPlatform.contains(top)
-                            ? SliceIdentifier.of("scm-data-platform")
+                    return platform.contains(top)
+                            ? SliceIdentifier.of("integration-platform")
                             : SliceIdentifier.of(top);
                 }
 
                 @Override
                 public String getDescription() {
-                    return "bounded contexts (SCM data platform folded; feature modules per top-level package)";
+                    return "bounded contexts (integration platform folded; closed modules per top-level package)";
                 }
             };
             ArchRule rule = slices().assignedFrom(boundedContexts)

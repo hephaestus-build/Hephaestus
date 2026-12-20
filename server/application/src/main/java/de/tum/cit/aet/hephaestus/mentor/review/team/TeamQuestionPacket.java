@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestions;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Item;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Role;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Section;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestions;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SourceRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.SourceScope;

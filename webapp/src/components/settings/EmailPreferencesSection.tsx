@@ -44,42 +44,34 @@ const choices = [
 		key: "workspaceAlerts",
 		label: "Workspace connection alerts",
 		confirm:
-			"Turns emails about lost and recovered workspace connections on or off for your account.",
+			"Turns emails about workspace connections that need attention or recover on or off for your account.",
 		description:
-			"Get an email when Slack access is revoked or GitHub access is suspended in a workspace you administer, and when access recovers.",
+			"Get an email when a connection in a workspace you administer needs attention, such as a refused or expiring token, and when it recovers. These emails are on by default.",
 	},
 	{
 		key: "productFeedback",
 		label: "New product feedback",
 		confirm: "Turns emails about new product feedback on or off for your account.",
 		description:
-			"Get an email when new product feedback arrives. Review it in the private instance-admin inbox.",
+			"Get an email when new product feedback arrives. Review it in the private instance-admin inbox. These emails are off by default.",
 	},
 ] as const;
 
+/** Without email delivery no choice can send, so a stored "on" is not shown as one. */
 export function hasEmailPreferences(state: EmailPreferencesState) {
-	return (
-		state.status !== "ready" ||
-		state.preferences.deliveryConfigured ||
-		choices.some((choice) => state.preferences[choice.key])
-	);
+	return state.status !== "ready" || state.preferences.deliveryConfigured;
 }
 
 export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesSectionProps) {
 	const id = useId();
 	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
 	const busy = state.status === "ready" && (state.pending || showSpinner);
-	const optOutOnly = state.status === "ready" && !state.preferences.deliveryConfigured;
-	const visibleChoices = choices.filter((choice) => {
-		if (optOutOnly) {
-			return state.preferences[choice.key];
-		}
-		return (
+	const visibleChoices = choices.filter(
+		(choice) =>
 			choice.key !== "productFeedback" ||
 			isAppAdmin ||
-			(state.status === "ready" && state.preferences[choice.key])
-		);
-	});
+			(state.status === "ready" && state.preferences[choice.key]),
+	);
 
 	if (!hasEmailPreferences(state)) {
 		return null;
@@ -109,9 +101,8 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 					</p>
 				</div>
 				<p className="text-sm text-muted-foreground">
-					{optOutOnly
-						? "You can turn off your existing email subscriptions below."
-						: "Updates on your own product feedback are on by default. Other optional emails are off until you choose to receive them. You can turn each kind off at any time. Essential account emails, such as account-deletion confirmations, are separate."}
+					You can turn each kind off at any time. Essential account emails, such as account-deletion
+					confirmations, are separate.
 				</p>
 			</div>
 			{state.status === "loading" && (
@@ -137,13 +128,13 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 			)}
 			{state.status === "ready" && (
 				<>
-					{!optOutOnly && !isAppAdmin && state.preferences.productFeedback && (
+					{!isAppAdmin && state.preferences.productFeedback && (
 						<p className="text-sm text-muted-foreground">
 							You can turn off your previous instance admin subscriptions here. They do not send
 							while you lack instance admin access.
 						</p>
 					)}
-					{!optOutOnly && !state.preferences.emailAvailable && (
+					{!state.preferences.emailAvailable && (
 						<p className="text-sm text-muted-foreground">
 							Your account has no verified email address. A connected sign-in provider must supply
 							one before you can turn on more emails. You can still turn off existing subscriptions.

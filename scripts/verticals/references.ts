@@ -1,10 +1,13 @@
 import {
 	architectureLiteral,
 	architectureReference,
+	changedMatches,
+	namesMovedPackage,
 	referenceExpression as architectureExpression,
 	testFixture,
 } from "./architecture.ts";
 import { splitInterfaces } from "./interfaces.ts";
+import { nestedDescriptor } from "./nested.ts";
 import type { Sources } from "./plan.ts";
 import { trackedReferences } from "./tracked.ts";
 
@@ -67,6 +70,25 @@ function lookup(move: Names) {
 export const javaTokens =
 	/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:[^'\\\n]|\\.)'|"""(?:[^"\\]|"(?!"")|\\[\s\S])*"""|"(?:[^"\\\n]|\\.)*"/gu;
 const className = /\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
+
+// OpenRewrite can leave package Javadoc unresolved. Only the reference before
+// the label is a binding. A split package can also contain types that stay put.
+export function javadocLinks(source: string, types: Sources) {
+	if (!source.includes("{@link")) {
+		return source;
+	}
+	return source.replaceAll(javaTokens, (token) => {
+		if (!token.startsWith("/**")) {
+			return token;
+		}
+		return token.replaceAll(
+			/\{@link(?:plain)?\s+(?:\*\s*)?[\w.$]*(?:#[\w$]+(?:\([^)}]*\))?)?/gu,
+			(target) =>
+				target.replaceAll(/\b(?:[a-z]\w*\.)+[A-Z]\w*/gu, (name) => types.get(name) ?? name),
+		);
+	});
+}
+
 const scans =
 	/@(?:[\w.]+\.)?(?:EntityScan|EnableJpaRepositories|ComponentScan|ConfigurationPropertiesScan)\b/u;
 const hints =
@@ -233,12 +255,22 @@ function inLogging(source: string, index: number) {
 	}
 	return false;
 }
+function isArchitectureTest(file: string, source: string) {
+	return (
+		file.includes("/architecture/") ||
+		/Arch(?:itecture)?Test\.java$/u.test(file) ||
+		/\bextends HephaestusArchitectureTest\b/u.test(source)
+	);
+}
+
 export function externalNames(files: Sources, move: Names) {
 	const entries = new Set<string>();
 	const blocked = new Set<string>();
 	const edits = new Map<string, Map<string, string>>();
 	const target = lookup(move);
+	let found = 0;
 	function reference(surface: string, file: string, name: string, from?: string, to?: string) {
+		found += 1;
 		const line = `${surface} ${name} in ${file}`;
 		entries.add(line);
 		if (from === undefined || to === undefined || to.includes("?")) {
@@ -297,6 +329,12 @@ export function externalNames(files: Sources, move: Names) {
 	}
 	function architecturePackage(file: string, source: string, text: string, index: number) {
 		const key = text.slice(1, -1);
+		// A test can join a bare name to the base package. No edit can tell that
+		// name from a table or a topic, so a reviewer must read the list.
+		if (/^[a-z]\w*(?:\.[a-z]\w*)*$/u.test(key) && target(`${move.root}.${key}`) !== undefined) {
+			reference("bare package name", file, key, text, text);
+			return;
+		}
 		if (
 			key === ".integration.identity" &&
 			file.endsWith("/EntryPointArchTest.java") &&
@@ -329,11 +367,42 @@ export function externalNames(files: Sources, move: Names) {
 			}
 		}
 	}
+	const packages = new Set<string>();
+	for (const type of [...move.types.keys(), ...move.unchanged]) {
+		let pkg = type.slice(0, type.lastIndexOf("."));
+		while (pkg.length > move.root.length && !packages.has(pkg)) {
+			packages.add(pkg);
+			pkg = pkg.slice(0, pkg.lastIndexOf("."));
+		}
+	}
+	// The plan cannot correct these patterns, so a reviewer must read them.
+	function openPattern(file: string, source: string, text: string, index: number, read: boolean) {
+		const key = text.slice(1, -1);
+		const planned = edits.get(file);
+		const edited = planned?.get(text) ?? text.replace(key, () => planned?.get(key) ?? key);
+		const change = changedMatches(move, text, edited, source.slice(0, index));
+		if (change === null) {
+			const moves = (name: string) => target(name) !== undefined;
+			if (!read && namesMovedPackage(move.root, text, (name) => packages.has(name), moves)) {
+				entries.add(`unread package pattern ${key} in ${file}`);
+			}
+			return;
+		}
+		// An edit of a whole expression can keep the classes that the literal alone loses.
+		if (change.gained > 0 || (change.lost > 0 && !read)) {
+			const counts = `${String(change.gained)} gained, ${String(change.lost)} lost`;
+			entries.add(`package pattern (${counts}) ${key} in ${file}`);
+		}
+	}
 	function java(file: string, source: string) {
-		const arch = file.includes("/architecture/") || /Arch(?:itecture)?Test\.java$/u.test(file);
+		const arch = isArchitectureTest(file, source);
 		const info = file.endsWith("/package-info.java");
-
-		for (const literal of source.matchAll(javaTokens)) {
+		let input = source;
+		for (const [from, to] of nestedDescriptor(file, source, move.paths) ?? []) {
+			reference("Modulith nested contract", file, to || "remove child module", from, to);
+			input = input.replace(from, " ".repeat(from.length));
+		}
+		for (const literal of input.matchAll(javaTokens)) {
 			if (!literal[0].startsWith('"')) {
 				continue;
 			}
@@ -351,10 +420,14 @@ export function externalNames(files: Sources, move: Names) {
 			if (arch && architectureLiteral(file, source, text, literal.index, move, reference)) {
 				continue;
 			}
+			const earlier = found;
 			if (arch) {
 				architecturePackage(file, source, text, literal.index);
 			}
 			qualified(file, source, text, literal.index, arch);
+			if (arch) {
+				openPattern(file, source, text, literal.index, found > earlier);
+			}
 		}
 	}
 	// The package splits between the two tools. Pass their full names to the

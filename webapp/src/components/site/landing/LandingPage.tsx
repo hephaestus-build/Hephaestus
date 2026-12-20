@@ -1,8 +1,8 @@
-import { LandingCtaSection } from "./LandingCtaSection";
+import { LandingClosingSection } from "./LandingClosingSection";
+import { LandingExampleSection } from "./LandingExampleSection";
 import { LandingFaqSection } from "./LandingFaqSection";
-import { LandingFeaturesSection } from "./LandingFeaturesSection";
+import { LandingFeedbackSection } from "./LandingFeedbackSection";
 import { LandingHeroSection } from "./LandingHeroSection";
-import { LandingProductFeaturesSection } from "./LandingProductFeaturesSection";
 import { LandingProjectOriginsSection } from "./LandingProjectOriginsSection";
 
 interface LandingPageProps {
@@ -12,12 +12,12 @@ interface LandingPageProps {
 export function LandingPage({ onSignIn }: LandingPageProps) {
 	return (
 		<div className="flex flex-col">
-			<LandingHeroSection onSignIn={onSignIn} />
-			<LandingFeaturesSection />
-			<LandingProductFeaturesSection />
+			<LandingHeroSection />
+			<LandingExampleSection />
+			<LandingFeedbackSection />
 			<LandingProjectOriginsSection />
 			<LandingFaqSection />
-			<LandingCtaSection onSignIn={onSignIn} />
+			<LandingClosingSection onSignIn={onSignIn} />
 		</div>
 	);
 }

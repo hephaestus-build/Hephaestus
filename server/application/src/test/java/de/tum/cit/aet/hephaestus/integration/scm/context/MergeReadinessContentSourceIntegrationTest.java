@@ -2,23 +2,17 @@ package de.tum.cit.aet.hephaestus.integration.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agent.handler.RetainedFeedbackTestData;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -43,16 +37,23 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.reviews.agent.handler.RetainedFeedbackTestData;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -170,6 +171,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         connect(workspace, INSTANCE);
         course = repository(instance, "course/intro");
         monitor(workspace, course);
+        WorkspaceTestFixtures.everyMemberReads(jdbcTemplate, workspace.getId(), Set.of());
     }
 
     @Test
@@ -286,6 +288,52 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(entry.path("latestReviewsStatus").asString()).isEqualTo("TRUNCATED");
         assertThat(entry.path("latestReviews")).isEmpty();
+    }
+
+    /**
+     * An erasure leaves an erased person's comment without words on another developer's pull request. The read leaves
+     * the comment out and still gives every pull request (#6208).
+     */
+    @Test
+    void shouldGiveThePullRequestWithoutAnErasedGeneralComment() {
+        PullRequest mr = mergeRequest(course, 27, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
+        erased("issue_comment", note(mr, tutor, "Erased words", at("10:00")).getId());
+        note(mr, tutor, "Please merge after the review.", at("10:01"));
+
+        JsonNode entry = inspect(mr);
+
+        assertThat(entry.path("generalNotes")
+                        .valueStream()
+                        .map(n -> n.path("body").asString()))
+                .containsExactly("Please merge after the review.");
+        assertThat(entry.path("generalNotesStatus").asString()).isEqualTo("COMPLETE");
+    }
+
+    /** The same for an inline comment. Its open thread stays listed, because it still waits for a resolution (#6208). */
+    @Test
+    void shouldGiveTheOpenThreadOfAnErasedInlineCommentWithoutTheComment() {
+        PullRequest mr = mergeRequest(course, 28, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
+        PullRequestReviewThread answered = thread(mr, PullRequestReviewThread.State.UNRESOLVED);
+        erased(
+                "pull_request_review_comment",
+                reply(answered, tutor, "Erased words").getId());
+        reply(answered, student, "I will rename it.");
+        PullRequestReviewThread unanswered = thread(mr, PullRequestReviewThread.State.UNRESOLVED);
+        erased(
+                "pull_request_review_comment",
+                reply(unanswered, tutor, "Erased words").getId());
+
+        JsonNode entry = inspect(mr);
+
+        assertThat(entry.path("threads")
+                        .valueStream()
+                        .map(t -> t.path("state").asString() + " "
+                                + t.path("comments")
+                                        .valueStream()
+                                        .map(c -> c.path("body").asString())
+                                        .toList()))
+                .containsExactly("UNRESOLVED []", "UNRESOLVED [I will rename it.]");
+        assertThat(entry.path("threadsStatus").asString()).isEqualTo("COMPLETE");
     }
 
     @Test
@@ -783,6 +831,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         connectionRepository.saveAndFlush(connection);
         Repository app = repository(github, "gh-course/app");
         monitor(team, app);
+        WorkspaceTestFixtures.everyMemberReads(jdbcTemplate, team.getId(), Set.of());
         PullRequest pr = mergeRequest(app, 3, true, MergeStateStatus.CLEAN, CheckState.NONE, HEAD);
         pr.setAuthor(author);
         pr.setBody("Fixes #2");
@@ -1137,6 +1186,15 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         comment.setHtmlUrl(mr.getHtmlUrl() + "#note_" + comment.getNativeId());
         comment.setCreatedAt(Instant.now());
         return reviewCommentRepository.save(comment);
+    }
+
+    /** Leaves the comment as its author's erasure does: no author, no words, and the mark. */
+    private void erased(String table, Long id) {
+        assertThat(jdbcTemplate.update(
+                        "UPDATE " + table
+                                + " SET author_id = NULL, body = NULL, authored_text_erased = TRUE WHERE id = ?",
+                        id))
+                .isEqualTo(1);
     }
 
     /** Records {@code mr} as merged, as a provider sync stores it. */

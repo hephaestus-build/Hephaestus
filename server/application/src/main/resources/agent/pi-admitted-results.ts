@@ -38,7 +38,11 @@ export const admissionResponseSchema = z.looseObject({
 export function parseAdmission(value: unknown) {
 	const response = admissionResponseSchema.parse(value);
 	if (response.withheld.length > 0) {
-		diagnose("admission.withheld", { withheld: response.withheld.length });
+		const reasons = [...new Set(response.withheld.map((entry) => entry.reason))].toSorted();
+		diagnose("admission.withheld", {
+			withheld: response.withheld.length,
+			reasons: reasons.join(","),
+		});
 	}
 	return { results: response.admitted, digest: response.admissionDigest };
 }

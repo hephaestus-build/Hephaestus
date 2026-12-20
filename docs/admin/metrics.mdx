@@ -12,7 +12,7 @@ This page lists the metrics that the runtime roles export on their management po
 | Question | Query | Healthy |
 | --- | --- | --- |
 | Does commit link correction make progress? | `commit_identity_pending{job="hephaestus"}` and `sum by (outcome) (increase(commit_identity_resolutions_total{job="hephaestus"}[1d]))` | The queue shrinks while the job is enabled. `commit_identity_link_changes_total` counts the changed links. |
-| Which monitored repositories wait for proof of who can see them? | `sum by (visibility_class, proof_state, proof_reason) (monitored_repository_readers{job="hephaestus"})` | After a daily sync, the public GitHub repositories show `WORKSPACE` and `PROVEN`. The private GitHub repositories show `RESTRICTED` and `PROVEN`. An internal GitHub repository shows `READERS_NOT_LISTABLE`, because no listing names the enterprise members who can read it. A GitLab project shows it too, until a later release lists GitLab members. If GitHub or GitLab refuses the credential, the affected proofs show `FAILED` with `CREDENTIAL_REVOKED`. If GitHub suspends the installation, they show `FAILED` with `PROVIDER_SUSPENDED`. The metric shows the stored proof. A proof that no sync renewed within its maximum age counts as unproven when Hephaestus reads it. If a sample fails, the metric keeps its last values and the server log records `Repository readers count failed`. |
+| Which monitored repositories wait for proof of who can see them? | `sum by (visibility_class, proof_state, proof_reason) (monitored_repository_readers{job="hephaestus"})` | After a daily sync, the public GitHub repositories show `WORKSPACE` and `PROVEN`. The private GitHub repositories show `RESTRICTED` and `PROVEN`. The private GitLab projects show the same after each sync. An internal GitHub repository shows `READERS_NOT_LISTABLE`, because no listing names the enterprise members who can read it. A GitLab project shows it too if it is not private, or if GitLab refuses the list of readers to the token. If GitHub or GitLab refuses the credential, the affected proofs show `FAILED` with `CREDENTIAL_REVOKED`. If GitHub suspends the installation, they show `FAILED` with `PROVIDER_SUSPENDED`. The metric shows the stored proof. A proof that no sync renewed within its maximum age counts as unproven when Hephaestus reads it. If a sample fails, the metric keeps its last values and the server log records `Repository readers count failed`. |
 | How long has the longest-waiting proof waited? | `max(monitored_repository_readers_waiting_seconds{job="hephaestus"})` | Below one day. The gauge includes only pending and proven proofs in active workspaces. After a connection repair, an unavailable repository stays `FAILED` with `RESOURCE_UNAVAILABLE` until the provider confirms access. A pending proof counts from the moment it began to wait. A proven proof counts from the sync that last renewed it. A proven proof that no sync renews expires, and then mentoring waits on it too. No result means that no proof in an active workspace waits for a sync. If a sample fails, the metric keeps its last value and the server log records `Repository readers count failed`. |
 | Did tenancy report or refuse a read? | `sum by (table, mode) (increase(tenancy_violation_total{job="hephaestus"}[1d]))` | No result |
 
@@ -168,6 +168,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_result_source_gaps_total` | Counter | `item`, `source`, `gap`, `declared` | Results that admission withheld because the capture left out part of a source that the result speaks for |
 
 `kind` is `item` or `scan`.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
@@ -188,6 +189,36 @@ The `review.stop_reason` and `review_item.reason` columns keep the same reasons 
 The server registers each status and stop reason of `practice_review_ended_total` at zero when it starts.
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
+
+### Results withheld for a capture gap
+
+`practice_result_source_gaps_total` splits the withheld reason `source_unavailable` by the gap that caused it.
+The server counts a result when its attempt records it as withheld. It does not count trials.
+
+- `item` is the kind of the reviewed item, for example `scm.pull_request`.
+- `source` is the source that the capture did not hold whole, for example `scm.pull-request.core`.
+- `gap` is the limitation code of the capture in lowercase, for example `retained_body_unknown` or `changed_file_not_captured`. It is `none` when the capture is partial without a code. A code that is not a constant name counts as `other`.
+- `declared` is `true` if the practice declares the source, else `false`.
+
+A result whose capture names two codes counts once for each code.
+The sum over `gap` can exceed the number of withheld results.
+The `practice_review_items_ended_total` counter counts each item once when its review ends.
+A result that cites text the capture never held also has the reason `source_unavailable`. It names no gap, so this counter does not count it.
+A series starts with its first count, so `increase()` does not count the first result of a new series.
+
+A practice is not a label, because each workspace can add practices.
+To compare practices, read the database. The recorded message names the source and the codes, and no text of the work:
+
+```sql
+SELECT i.workspace_id, p.slug, i.detail ->> 'withholdingMessage' AS message, count(*) AS results
+FROM review_item i
+JOIN review r ON r.workspace_id = i.workspace_id AND r.id = i.review_id
+JOIN practice p ON p.workspace_id = i.workspace_id AND p.id = i.practice_id
+WHERE r.origin <> 'TRIAL' AND i.state = 'WITHHELD' AND i.reason = 'source_unavailable'
+  AND i.attempted_at > now() - interval '7 days'
+GROUP BY i.workspace_id, p.slug, message
+ORDER BY results DESC;
+```
 
 ## Feedback readback metric
 
@@ -323,6 +354,8 @@ An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `tran
 
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
+Private questions with attached team work also record no first-token time.
+Hephaestus sends the entire reply after the final access check, so these turns contribute no sample to `agent_run_first_token_seconds`.
 
 A turn that receives context now almost always starts in a new sandbox, even if the sandbox started before the question.
 Expect few samples of `agent_run_first_token_seconds{kind="turn",start="warm"}`.

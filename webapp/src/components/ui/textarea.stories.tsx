@@ -5,6 +5,7 @@ import preview from "#.storybook/preview";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { pageBridge } from "@/lib/page-tools/bridge";
+import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
 import { expectFocusRing } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
@@ -177,7 +178,7 @@ export const FoundByPageTools = meta.story({
 	render: () => <Page />,
 	play: async ({ canvas }) => {
 		const { agent } = await pageBridge();
-		await expect(await agent.query({ kind: "textarea" })).toMatchObject([
+		await expect(await toolsOnPage(agent).query({ kind: "textarea" })).toMatchObject([
 			{ component: "textarea", label: "Why it matters" },
 		]);
 		const filled = await agent.act({

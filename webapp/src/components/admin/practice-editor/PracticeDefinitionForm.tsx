@@ -380,6 +380,12 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										<FieldError match>{fieldError(FIELD_IDS.criteria)}</FieldError>
 									)}
 								</Field>
+								{draft.questions !== null && draft.reviewedBy.by === "HEPHAESTUS" && (
+									<p className="text-sm text-muted-foreground">
+										This practice also asks questions, and their answers decide the outcome. This
+										form keeps them as they are.
+									</p>
+								)}
 
 								<GuidanceField
 									id="practice-why"

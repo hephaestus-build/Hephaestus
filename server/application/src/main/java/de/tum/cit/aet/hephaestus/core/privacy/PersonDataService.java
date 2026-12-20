@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -67,7 +68,7 @@ public class PersonDataService implements AccountErasure {
     private final PersonDataRegistry registry;
     private final PersonDataRequestRepository requests;
     private final PersonDataErasureHold hold;
-    private final ErasureTokens issuedTokens;
+    private final AccountDeletion accounts;
     private final PlatformTransactionManager transactions;
     private final ObjectMapper mapper;
     private final JdbcTemplate jdbc;
@@ -281,13 +282,7 @@ public class PersonDataService implements AccountErasure {
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
-        if (person.accountId() != null) {
-            jdbc.update(
-                    "UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP,version=version+1"
-                            + " WHERE id=? AND status<>'DELETED'",
-                    person.accountId());
-            issuedTokens.revokeForErasure(person.accountId());
-        }
+        if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
         if (unresolved != null) {
             r.fail(WAITING_FOR_ADMINISTRATOR);
@@ -379,15 +374,7 @@ public class PersonDataService implements AccountErasure {
         var request = tx.execute(status -> {
             var admitted = admitAccount(accountId);
             // A direct purge can admit an active account without going through the HTTP deletion admission.
-            if (admitted != null
-                    && jdbc.update(
-                                    "UPDATE account SET status='DELETING',"
-                                            + "deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP),version=version+1"
-                                            + " WHERE id=? AND status NOT IN ('DELETING','DELETED')",
-                                    accountId)
-                            != 0) {
-                issuedTokens.revokeForErasure(accountId);
-            }
+            if (admitted != null) accounts.startErasureOnce(accountId);
             return admitted;
         });
         if (request == null) return;
@@ -494,6 +481,16 @@ public class PersonDataService implements AccountErasure {
                             activeStore.set(store.store());
                             rows.holdWorkspaceRows(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
                             activeStore.set(null);
+                        } else {
+                            // A store that holds its own workspaces meets a purge there. Every other store meets it at
+                            // the administrator's. Never both: two passes would not keep the id order. Nothing to hold
+                            // without an administrator: a purge does not update the account of the person being erased.
+                            jdbc.query(
+                                            "SELECT administrator_account_id FROM person_data_request WHERE id=? AND"
+                                                    + " state='ERASING' AND administrator_account_id IS NOT NULL",
+                                            (rs, row) -> rs.getLong(1),
+                                            id)
+                                    .forEach(hold::holdWorkspacesOfAdministrator);
                         }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
@@ -568,19 +565,31 @@ public class PersonDataService implements AccountErasure {
                                     ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                             .run(() -> replies.settledRemovals(id, store.store(), scope(r)));
                             }
+                            // A step that re-applies its redaction redacts only the rows that still name the person, on
+                            // its first pass too: a row that a sync gave another author by now is no longer theirs.
+                            boolean stillMatching = PersonDataStoreReceipt.reappliesOnRetry(store);
+                            boolean reapplying = previous != null && stillMatching;
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                    .call(() -> store.erase(erasing, scope(r)));
+                                    .call(() -> stillMatching
+                                            ? StillMatchingErasure.class
+                                                    .cast(store)
+                                                    .eraseStillMatching(erasing, scope(r))
+                                            : store.erase(erasing, scope(r)));
                             activeStore.set(null);
                             // The database clock, which every runtime shares.
                             Instant erasedAt = Objects.requireNonNull(
                                             jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant();
                             // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
-                            // earlier count, which the Resume kept with the selection.
+                            // earlier count, which the Resume kept with the selection. A step that only re-applies its
+                            // redaction keeps its receipt: it erased those rows already (#6208).
                             long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
                             completed.put(
                                     store.store(),
-                                    new PersonDataStoreReceipt(total, erasedAt, r.getAdministratorAccountId()));
+                                    reapplying
+                                            ? Objects.requireNonNull(previous)
+                                            : new PersonDataStoreReceipt(
+                                                    total, erasedAt, r.getAdministratorAccountId()));
                             r.setCompletedJson(mapper.writeValueAsString(completed));
                             if (!selection.unerased().isEmpty()) {
                                 // With the receipt, so no later pass erases or counts these rows again.
@@ -622,7 +631,7 @@ public class PersonDataService implements AccountErasure {
                         .addKeyValue("person_data.request.id", id);
                 if (store == null)
                     deferred.log("Person data erasure left for a later pass: another transaction holds a row that the"
-                            + " pass itself needs, such as the request or its accounts");
+                            + " pass itself needs: the request, its accounts or a workspace of the administrator");
                 else
                     deferred.addKeyValue("person_data.store", store)
                             .log("Person data erasure left for a later pass: another transaction holds a lock that the"

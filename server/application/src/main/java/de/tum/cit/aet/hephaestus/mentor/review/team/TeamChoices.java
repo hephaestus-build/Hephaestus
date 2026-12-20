@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

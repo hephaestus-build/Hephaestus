@@ -1,5 +1,5 @@
 // A message list on UI SDK's scroll area: it follows the reader's own scrolling, the end button and the
-// edge state come from the area, and `message-scroller-engine.ts` places the view on a row.
+// edge state come from the area, and the message log (`message-log.ts`) places the view on a row.
 import {
 	createScrollAreaController,
 	ScrollArea,
@@ -9,52 +9,46 @@ import {
 } from "@ui-sdk/react/scroll-area";
 import { cn } from "cn";
 import { ArrowDownIcon } from "lucide-react";
-import {
-	type ComponentProps,
-	createContext,
-	type ReactNode,
-	use,
-	useLayoutEffect,
-	useState,
-	useSyncExternalStore,
-} from "react";
+import { type ComponentProps, createContext, type ReactNode, use, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { createMessageScroller, type MessageScrollerEngine } from "./message-scroller-engine";
+import { createMessageLogController } from "./message-log";
+import { MessageLogList, MessageLogRoom, MessageLogRoot, MessageLogRow } from "./message-log-parts";
 
-const EngineContext = createContext<{
-	engine: MessageScrollerEngine;
-	controller: ReturnType<typeof createScrollAreaController>;
+const ScrollerContext = createContext<{
+	scrollArea: ReturnType<typeof createScrollAreaController>;
+	log: ReturnType<typeof createMessageLogController>;
 } | null>(null);
 
 function useScroller() {
-	const scroller = use(EngineContext);
+	const scroller = use(ScrollerContext);
 	if (scroller === null) {
 		throw new Error("A message scroller part needs a MessageScrollerProvider around it.");
 	}
 	return scroller;
 }
 
-/** The keys that scroll a viewport, and so let go of the row the view holds. */
-const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp", " "]);
-
 function MessageScrollerProvider({
 	anchorPeek = 64,
+	onStart,
 	children,
 }: {
 	/** How much of the row above an anchor stays in view when the anchor scrolls near the top. */
 	anchorPeek?: number;
+	/** Runs when the view is at the start of the list, once for each number of rows. */
+	onStart?: () => void;
 	children: ReactNode;
 }) {
-	const [controller] = useState(createScrollAreaController);
-	const [engine] = useState(() => createMessageScroller({ peek: anchorPeek, controller }));
-	// The parts attach their elements first. Rows that mounted with the scroller place the opening view
-	// here, before the first paint.
-	useLayoutEffect(() => {
-		engine.contentChanged();
-	}, [engine]);
-	return <EngineContext value={{ engine, controller }}>{children}</EngineContext>;
+	const [scrollArea] = useState(createScrollAreaController);
+	const [log] = useState(createMessageLogController);
+	return (
+		<ScrollerContext value={{ scrollArea, log }}>
+			<MessageLogRoot peek={anchorPeek} scrollArea={scrollArea} controller={log} onStart={onStart}>
+				{children}
+			</MessageLogRoot>
+		</ScrollerContext>
+	);
 }
 
 function MessageScroller({
@@ -63,10 +57,10 @@ function MessageScroller({
 }: Omit<ComponentProps<typeof ScrollArea>, "className" | "controller" | "stickToEnd"> & {
 	className?: string;
 }) {
-	const { controller } = useScroller();
+	const { scrollArea } = useScroller();
 	return (
 		<ScrollArea
-			controller={controller}
+			controller={scrollArea}
 			className={cn(
 				"group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
 				className,
@@ -79,40 +73,15 @@ function MessageScroller({
 function MessageScrollerViewport({
 	className,
 	children,
-	onWheel,
-	onTouchMove,
-	onKeyDown,
-	onScroll,
 	...props
 }: Omit<ComponentProps<typeof ScrollAreaViewport>, "className"> & { className?: string }) {
-	const { engine } = useScroller();
-	const { attachViewport } = engine;
 	return (
 		<ScrollAreaViewport
-			ref={attachViewport}
 			role="region"
 			className={cn(
 				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content",
 				className,
 			)}
-			onWheel={(event) => {
-				engine.release();
-				onWheel?.(event);
-			}}
-			onTouchMove={(event) => {
-				engine.release();
-				onTouchMove?.(event);
-			}}
-			onKeyDown={(event) => {
-				if (SCROLL_KEYS.has(event.key)) {
-					engine.release();
-				}
-				onKeyDown?.(event);
-			}}
-			onScroll={(event) => {
-				engine.scrolled();
-				onScroll?.(event);
-			}}
 			{...props}
 		>
 			<ScrollAreaContent>{children}</ScrollAreaContent>
@@ -120,22 +89,20 @@ function MessageScrollerViewport({
 	);
 }
 
-/** The log of rows. Its last child is the spacer that the view uses to place an anchor near the top. */
-function MessageScrollerContent({ className, children, ...props }: ComponentProps<"div">) {
-	const { engine } = useScroller();
-	const { attachContent, attachSpacer } = engine;
+/** The log of rows. Its last child is the room that lets an anchor scroll near the top. */
+function MessageScrollerContent({
+	className,
+	children,
+	...props
+}: Omit<ComponentProps<typeof MessageLogList>, "className" | "children"> & {
+	className?: string;
+	children: ReactNode;
+}) {
 	return (
-		<div
-			ref={attachContent}
-			role="log"
-			aria-relevant="additions"
-			data-slot="message-scroller-content"
-			className={cn("flex h-max min-h-full flex-col gap-6", className)}
-			{...props}
-		>
+		<MessageLogList className={cn("flex h-max min-h-full flex-col gap-6", className)} {...props}>
 			{children}
-			<div ref={attachSpacer} aria-hidden="true" hidden data-message-scroller-spacer="" />
-		</div>
+			<MessageLogRoom className="-mt-(--message-log-gap) h-(--message-log-room)" />
+		</MessageLogList>
 	);
 }
 
@@ -144,23 +111,21 @@ function MessageScrollerItem({
 	messageId,
 	scrollAnchor = false,
 	...props
-}: ComponentProps<"div"> & {
+}: Omit<ComponentProps<typeof MessageLogRow>, "className" | "value" | "anchor"> & {
+	className?: string;
 	messageId: string;
 	/** A row that scrolls near the top as it appears, and where the view opens. */
 	scrollAnchor?: boolean;
 }) {
-	const { engine } = useScroller();
 	return (
-		<div
-			data-slot="message-scroller-item"
-			data-message-id={messageId}
-			data-scroll-anchor={scrollAnchor ? "" : undefined}
+		<MessageLogRow
+			value={messageId}
+			anchor={scrollAnchor}
 			className={cn(
 				"min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
 				className,
 			)}
 			{...props}
-			ref={(element) => (element === null ? undefined : engine.registerMessage(messageId, element))}
 		/>
 	);
 }
@@ -178,7 +143,7 @@ function MessageScrollerButton({
 	...props
 }: Omit<ComponentProps<typeof ScrollAreaScrollToEnd>, "className" | "render"> &
 	Pick<ComponentProps<typeof Button>, "variant" | "size"> & { className?: string }) {
-	const { engine } = useScroller();
+	const { log } = useScroller();
 	return (
 		<ScrollAreaScrollToEnd
 			data-variant={variant}
@@ -189,7 +154,7 @@ function MessageScrollerButton({
 			)}
 			render={<Button variant={variant} size={size} />}
 			onClick={(event) => {
-				engine.leaveAnchor();
+				log.leaveAnchor();
 				onClick?.(event);
 			}}
 			{...props}
@@ -204,23 +169,9 @@ function MessageScrollerButton({
 	);
 }
 
-/** `scrollToEnd` and `scrollToMessage`. */
+/** `scrollToEnd`, `scrollToMessage` and `endWasInView`. */
 function useMessageScroller() {
-	return useScroller().engine;
-}
-
-/** Whether rows reach below the view, read a frame after the view or the rows change. */
-function useMessageScrollerScrollable() {
-	const { scrollable } = useScroller().engine;
-	return useSyncExternalStore(scrollable.subscribe, scrollable.get, scrollable.get);
-}
-
-/** The ids of the messages in view, top to bottom. */
-function useMessageScrollerVisibility() {
-	const { visibility } = useScroller().engine;
-	return {
-		visibleMessageIds: useSyncExternalStore(visibility.subscribe, visibility.get, visibility.get),
-	};
+	return useScroller().log;
 }
 
 export {
@@ -231,6 +182,4 @@ export {
 	MessageScrollerItem,
 	MessageScrollerButton,
 	useMessageScroller,
-	useMessageScrollerScrollable,
-	useMessageScrollerVisibility,
 };

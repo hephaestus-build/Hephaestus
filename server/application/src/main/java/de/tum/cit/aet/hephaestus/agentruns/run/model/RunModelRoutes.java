@@ -1,0 +1,38 @@
+package de.tum.cit.aet.hephaestus.agentruns.run.model;
+
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+/** Which model serves whom: a person's AI choice and the workspace's assignments, decided by AI Models. */
+public interface RunModelRoutes {
+    /**
+     * The route of a run for one developer, or for nobody when {@code developerId} is null. For nobody, it is the ready
+     * assignment with the strictest data handling: In-house, then Cloud, then Undeclared.
+     */
+    Optional<ModelRoute> route(long workspaceId, RunModelUse use, @Nullable Long developerId);
+
+    /**
+     * The route of a run whose work concerns all of {@code people}. A null entry is work of nobody in particular. The
+     * list is never empty: a review declares its subjects.
+     */
+    Optional<ModelRoute> routeForPeople(long workspaceId, RunModelUse use, List<@Nullable Long> people);
+
+    /** Whether any assignment of the workspace for this use is ready, whoever it may serve. */
+    boolean hasReadyModel(long workspaceId, RunModelUse use);
+
+    /** Whether a person's choice, not an outage, rules out every ready assignment for this use. */
+    boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
+
+    /**
+     * Whether a call for {@code developerId} alone may go to {@code model}: their conversation, or mentor work for them.
+     * A null id is work of nobody in particular, which needs a model with a declared data-handling tier.
+     */
+    boolean allows(long workspaceId, @Nullable Long developerId, ModelTarget model);
+
+    /** Whether a review's call for {@code developerId} may go to {@code model}. */
+    boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model);
+
+    /** Whether {@code model} is the workspace's model for team work. */
+    boolean isTeamModel(long workspaceId, ModelTarget model);
+}

@@ -47,6 +47,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,7 +71,7 @@ jobs:
       # The browser install runs node and vp, so it starts after the toolchain.
       - uses: ./.github/actions/setup-browsers
       - name: Download the packaged server
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ env.SERVER_BUILD_ARTIFACT }}
           path: server
@@ -162,6 +163,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,7 +187,7 @@ jobs:
       # The browser install runs node and vp, so it starts after the toolchain.
       - uses: ./.github/actions/setup-browsers
       - name: Download the packaged server
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ env.SERVER_BUILD_ARTIFACT }}
           path: server

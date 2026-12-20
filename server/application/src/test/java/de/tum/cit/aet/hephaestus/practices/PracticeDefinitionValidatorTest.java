@@ -8,24 +8,24 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.evidence.CompletenessPolicy;
-import de.tum.cit.aet.hephaestus.evidence.SourceCatalog;
-import de.tum.cit.aet.hephaestus.evidence.SourceContract;
-import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.CompletenessPolicy;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ReviewCapabilities;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -306,6 +306,10 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         List.of(new PracticeQuestion("names", ask), new PracticeQuestion("names", ask)),
                         "its own key"),
                 Arguments.of("a blank question", List.of(new PracticeQuestion("names", " ")), "for the question"),
+                Arguments.of(
+                        "a question of no-break spaces",
+                        List.of(new PracticeQuestion("names", "\u00a0")),
+                        "for the question"),
                 Arguments.of(
                         "a question on two lines",
                         List.of(new PracticeQuestion("names", "Does it name the change?\nAnd why?")),

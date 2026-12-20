@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiffPositions.Point;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiffPositions.Position;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiffPositions.Range;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;

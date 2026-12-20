@@ -1,6 +1,7 @@
 import java.time.Duration
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
 import org.gradle.testing.jacoco.tasks.JacocoReportBase
 
 plugins {
@@ -301,7 +302,7 @@ val testTiers =
 // (docs/contributor/ci-cd.mdx § Integration shards).
 val reviewShardTests =
     listOf(
-        "de.tum.cit.aet.hephaestus.practices.review.ReviewEndToEndIntegrationTest",
+        "de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewEndToEndIntegrationTest",
         "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.core.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
@@ -435,6 +436,11 @@ tasks.withType<Test>().configureEach {
     // test that runs main from changing the zone for later classes.
     systemProperty("user.timezone", "Europe/Berlin")
     systemProperty("hephaestus.test.postgres-image", testPostgresImage.get())
+    // The cached test contexts end with the JVM. Spring's exit hook would close each one after
+    // Testcontainers has
+    // removed PostgreSQL, when CI runs without Ryuk, and each close then waits 10 s for a
+    // connection.
+    systemProperty("spring.main.register-shutdown-hook", "false")
     releaseVersion.orNull?.let { systemProperty("hephaestus.releaseVersion", it) }
     // PersonalDataLogScan: a record with personal data or a credential fails the run.
     systemProperty("hephaestus.test.personal-data-scan", "fail")
@@ -507,6 +513,8 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         group = "verification"
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
+        // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
+        if (tag == "database") timeout.set(Duration.ofMinutes(30))
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
@@ -649,7 +657,7 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 }
             filter {
                 includeTestsMatching(
-                    "de.tum.cit.aet.hephaestus.agent.practice.live.$criteriaMethod"
+                    "de.tum.cit.aet.hephaestus.agentruns.practice.live.$criteriaMethod"
                 )
             }
         }
@@ -699,8 +707,49 @@ tasks.jacocoTestReport {
     }
 }
 
+// The ten-owner move split agent.handler between the Mentor and Reviews. Its one floor still covers
+// the same classes, so it counts both parts together. When the Mentor's part reaches 0.73, give
+// each part this floor below and delete the task.
+val splitHandlerCoverage =
+    tasks.register<JacocoCoverageVerification>("splitHandlerCoverage") {
+        dependsOn(tasks.test)
+        executionData(tasks.test.get())
+        // The source set output brings compileJava with it. A packaged run must not compile, so it
+        // reads the restored classes in the same directory.
+        val root = layout.buildDirectory.dir("classes/java/main").get()
+        val mainClasses =
+            if (packagedServer.get()) files(root) else sourceSets.main.get().output.classesDirs
+        val packages =
+            listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/agent/handler" }
+        classDirectories.setFrom(
+            mainClasses.asFileTree.matching { include(packages.map { "$it/*.class" }) }
+        )
+        // Local variables: the action may not capture the script, which the configuration cache
+        // cannot store.
+        val rootDirectory = root.asFile
+        val counted = classDirectories
+        doFirst {
+            val found =
+                counted.asFileTree.files
+                    .map { it.parentFile.relativeTo(rootDirectory).invariantSeparatorsPath }
+                    .toSet()
+            require(found == packages.toSet()) {
+                "The floor must count exactly $packages, but it counts ${found.size} packages: ${found.sorted().take(5)}"
+            }
+        }
+        violationRules {
+            rule {
+                limit {
+                    counter = "BRANCH"
+                    value = "COVEREDRATIO"
+                    minimum = "0.73".toBigDecimal()
+                }
+            }
+        }
+    }
+
 tasks.jacocoTestCoverageVerification {
-    dependsOn(tasks.test)
+    dependsOn(tasks.test, splitHandlerCoverage)
     violationRules {
         rule {
             element = "PACKAGE"
@@ -710,8 +759,12 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.integration.scm.github.webhook",
                     "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook",
                     "de.tum.cit.aet.hephaestus.integration.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.agent.context",
-                    "de.tum.cit.aet.hephaestus.agent.context.providers",
+                    "de.tum.cit.aet.hephaestus.agentruns.context",
+                    "de.tum.cit.aet.hephaestus.mentor.agent.context",
+                    "de.tum.cit.aet.hephaestus.reviews.agent.context",
+                    "de.tum.cit.aet.hephaestus.work.agent.context",
+                    "de.tum.cit.aet.hephaestus.mentor.agent.context.providers",
+                    "de.tum.cit.aet.hephaestus.reviews.agent.context.providers",
                 )
             limit {
                 counter = "BRANCH"
@@ -724,7 +777,7 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.integration.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.evidence",
+                    "de.tum.cit.aet.hephaestus.work.evidence",
                 )
             limit {
                 counter = "BRANCH"
@@ -733,10 +786,9 @@ tasks.jacocoTestCoverageVerification {
             }
         }
         mapOf(
-                "agent.handler" to "0.73",
-                "practices.review.admission" to "0.81",
-                "practices.review.admission.candidate" to "0.83",
-                "practices.feedback.text" to "0.85",
+                "reviews.practices.review.admission" to "0.81",
+                "reviews.practices.review.admission.candidate" to "0.83",
+                "mentor.practices.feedback.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {
@@ -782,12 +834,12 @@ pitest {
             "de.tum.cit.aet.hephaestus.core.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.core.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.integration.core.oauth.state.HmacOAuthStateService",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.AdminBootstrapPolicy",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.ReturnToValidator",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
-            "de.tum.cit.aet.hephaestus.integration.core.connection.EncryptionContext",
+            "de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AdminBootstrapPolicy",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.ReturnToValidator",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AuthIntentCookie",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
+            "de.tum.cit.aet.hephaestus.connections.integration.core.connection.EncryptionContext",
             "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredential",
         )
     )
@@ -796,12 +848,12 @@ pitest {
             "de.tum.cit.aet.hephaestus.core.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.core.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.integration.core.oauth.state.HmacOAuthStateServiceTest",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.AdminBootstrapPolicyTest",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.ReturnToValidatorTest",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookieTest",
-            "de.tum.cit.aet.hephaestus.core.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
-            "de.tum.cit.aet.hephaestus.integration.core.connection.EncryptionContextTest",
+            "de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AdminBootstrapPolicyTest",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.ReturnToValidatorTest",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AuthIntentCookieTest",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
+            "de.tum.cit.aet.hephaestus.connections.integration.core.connection.EncryptionContextTest",
             "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredentialTest",
         )
     )
@@ -905,8 +957,11 @@ if (packagedServer.get()) {
     }
     // The coverage floors read the restored main classes; the default source set output would
     // schedule compileJava.
+    // splitHandlerCoverage already reads them, and only its own packages.
     tasks.withType<JacocoReportBase>().configureEach {
-        classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
+        if (name != splitHandlerCoverage.name) {
+            classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
+        }
     }
 }
 

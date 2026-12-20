@@ -7,7 +7,7 @@ import { updateToken } from "../../sdk/updateToken.gen.js";
 import type { UpdateTokenData, UpdateTokenError, UpdateTokenResponse } from "../../types.gen.js";
 
 /**
- * Update workspace Personal Access Token
+ * Update the workspace Personal Access Token
  */
 export const updateTokenMutation = (
 	options?: Partial<Options<UpdateTokenData>>,

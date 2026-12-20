@@ -18,34 +18,22 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.conversation.ConversationStatements;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackProperties;
@@ -59,26 +47,39 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackRateLimitTrack
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.integration.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
-import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationStatements;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionService;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1493,11 +1494,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         UUID feedback =
                 ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
         endWithFeedback(running, feedback);
-        Runnable withdraw = () -> decisions.decide(
-                workspace.getId(),
-                feedback,
-                account,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Incorrect advice."));
+        Runnable withdraw = () -> withdrawFeedback(feedback);
         var sent = new AtomicInteger();
         when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(invocation -> {
             SlackMessageService.Outgoing post = invocation.getArgument(1);
@@ -1529,6 +1526,57 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject(
                         "SELECT write_started_at IS NULL FROM agent_action WHERE id=?", Boolean.class, action(asked)))
                 .isTrue();
+    }
+
+    private void withdrawFeedback(UUID feedback) {
+        decisions.decide(
+                workspace.getId(),
+                feedback,
+                account,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Incorrect advice."));
+    }
+
+    @Test
+    void shouldSendOnlyTheRestOfTheAnswerWhenTheNextClaimFollowsARefusedQuote() {
+        var support = readableFeedbackSupport();
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback =
+                ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        var sent = new ArrayList<SlackMessageService.Outgoing>();
+        var send = admittedPost(invocation -> {
+            sent.add(invocation.getArgument(1));
+            return new SlackMessageService.Posted("D9", "200.1");
+        });
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(invocation -> {
+                    SlackMessageService.Outgoing post = invocation.getArgument(1);
+                    assertThat(post.text()).contains(FEEDBACK_TEXT);
+                    withdrawFeedback(feedback);
+                    return send.answer(invocation);
+                })
+                .thenAnswer(send);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .containsInstanceOf(ActionResult.Abandoned.class);
+        assertThat(sent).isEmpty();
+        expired(asked);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).containsInstanceOf(ActionResult.Done.class);
+        ConversationReceipts.awaitSettled(jdbc);
+
+        assertThat(sent).singleElement().satisfies(post -> {
+            assertThat(mapper.writeValueAsString(post)).doesNotContain(FEEDBACK_TEXT, feedback.toString());
+            assertThat(post.text()).contains("Here is what I saw.", "What do you think?");
+            assertThat(post.blocks().getFirst())
+                    .isInstanceOfSatisfying(
+                            MarkdownBlock.class,
+                            block -> assertThat(block.getText())
+                                    .isEqualToNormalizingWhitespace("Here is what I saw. What do you think?"));
+        });
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(ConversationFeedbackRows.settled(jdbc, feedback)).isEqualTo("FAILED/FAILED/-");
     }
 
     @Test

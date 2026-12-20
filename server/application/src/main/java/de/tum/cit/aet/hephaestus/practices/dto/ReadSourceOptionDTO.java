@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import java.util.List;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)

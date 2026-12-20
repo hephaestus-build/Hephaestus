@@ -7,7 +7,7 @@ page_type: reference
 An agent run (`agent_run`) is the lease of one piece of agent work on one subject.
 A subject is the review, conversation or action that the work belongs to, such as `review:<id>`.
 Each kind's domain row points to its run and keeps its own lifecycle.
-Review jobs and conversation turns are on runs. Every transition that a caller makes on a run goes through `AgentRuns` in `agent.run`.
+Review jobs and conversation turns are on runs. Every transition that a caller makes on a run goes through `AgentRuns` in `agentruns.run`.
 `AgentRunReaper` is the only other writer: it takes back expired leases and ends overdue runs.
 
 ## Retired digests
@@ -356,7 +356,7 @@ The sandbox's next pull answers `410`, and its driver stops. The dispatch starts
 A composition, a conversation and product feedback do not count and are not held.
 A held review starts no clock: its deadline, lease and work deadline start at its claim, and a review run has no start window.
 Its provider outage window counts from its first admission, not from its submission.
-`agent_review_pool_held` shows the reviews that the last dispatch pass with room held for each pool, by the reason of the refusal (`practices.spi.ReviewHoldReason`). `agent_review_pool_starting_age_seconds` shows how long the oldest starting sandbox of each pool has kept its place. `ReviewDispatchHolds` gives the same reasons for the due reviews of one workspace. It reads the rows at call time, so every server gives the same answer, and it names no pool. A pool that would admit a review takes one in each pass, so it counts its reviews as `ADMITTED`. `agent_review_pool_admission_wait_seconds` shows how long reviews waited for their first admission.
+`agent_review_pool_held` shows the reviews that the last dispatch pass with room held for each pool, by the reason of the refusal (`reviews.practices.spi.ReviewHoldReason`). `agent_review_pool_starting_age_seconds` shows how long the oldest starting sandbox of each pool has kept its place. `ReviewDispatchHolds` gives the same reasons for the due reviews of one workspace. It reads the rows at call time, so every server gives the same answer, and it names no pool. A pool that would admit a review takes one in each pass, so it counts its reviews as `ADMITTED`. `agent_review_pool_admission_wait_seconds` shows how long reviews waited for their first admission.
 
 An unavailable observation leaves the review queued.
 The Kubernetes readiness check also fails while a namespace informer cannot list or watch its resources.
@@ -797,7 +797,7 @@ a queued turn needs a queued run. A running turn needs a leased run. A stopped t
 ## Sandboxes
 
 A subject's sandbox is one agent-sandbox `Sandbox`, and its row in `agent_sandbox` is the single owner of its `SandboxClaim` (ADR 0079 § Subject and sandbox).
-`AgentSandboxes` in `agent.sandbox.claim` writes the rows, and `KubernetesSandboxClaims` writes the claims. The claim is the only agent-sandbox object that the server writes. The controller owns the `Sandbox` and its Pod.
+`AgentSandboxes` in `agentruns.sandbox.claim` writes the rows, and `KubernetesSandboxClaims` writes the claims. The claim is the only agent-sandbox object that the server writes. The controller owns the `Sandbox` and its Pod.
 
 | State | Meaning | Next states |
 | --- | --- | --- |
@@ -826,7 +826,7 @@ A sandbox token expires at the sandbox's shutdown time, which is at most the lif
 `POST /internal/agent/next` leases the subject's next run to the sandbox with `AgentRuns.claimSubject`: the same rule and order as a claim, within one subject. It holds the sandbox's row in the same transaction, so the reaper cannot take the sandbox back between the check and the lease.
 It offers only the run kinds that the sandbox's kind drives.
 
-Each run kind that a sandbox drives has one `SandboxRunKind` bean in `agent.gateway`:
+Each run kind that a sandbox drives has one `SandboxRunKind` bean from `agentruns.gateway`:
 
 - `sandbox()` names the sandbox kind that drives it. The pull of a sandbox of that kind offers its runs, and no other pull does.
 - `claimed(run)` runs in the transaction of the lease. The kind moves its domain row with the run, so the two always agree. The kind can instead end or requeue the run, for example after erasure. That pull gives the sandbox no run.

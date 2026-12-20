@@ -40,19 +40,13 @@ const course: Wire<AdminWorkspaceView> = {
 
 const fileHeader = {
 	schema: "hephaestus.research-dataset",
-	schemaVersion: 1,
+	schemaVersion: 3,
 	datasetId: DATASET,
 	classification: "PSEUDONYMOUS_PERSONAL_DATA",
 	purpose: "RESEARCH_PARTICIPATION",
 	window: { from: "2026-04-01", to: "2026-10-01" },
 	useUntil: "2027-10-01",
-	counts: {
-		participants: 12,
-		results: 340,
-		problems: 81,
-		feedback: 57,
-		feedbackExcludedIncompleteBasis: 0,
-	},
+	minimumParticipants: 50,
 	participants: [{ key: KEY }],
 };
 
@@ -233,6 +227,7 @@ describe("research datasets route", () => {
 		expect(revoked).toStrictEqual([]);
 		screen.getByText("2026-04-01 to 2026-09-30 (UTC)");
 		screen.getByText("2027-09-30 (UTC)");
+		screen.getByText("50 or more");
 		// The release proved a fresh passkey, so the open datasets are read again from the server.
 		await waitFor(() => expect(research.checks).toBe(1));
 		await screen.findByRole("heading", { name: /Intro Course, exported 20 October 2026/u });
@@ -243,6 +238,43 @@ describe("research datasets route", () => {
 		await vi.advanceTimersByTimeAsync(40_000);
 		expect(revoked).toStrictEqual(["blob:research-1"]);
 	});
+
+	it.each([
+		{
+			reason: "overlap",
+			type: problemType("research-window-overlap"),
+			detail: "An earlier export includes one or more of these days.",
+			message: /Choose days that no earlier export/u,
+		},
+		{
+			reason: "a change in consent",
+			type: "about:blank",
+			detail: "Research consent changed while the dataset was built. Nothing was released.",
+			message: /Research consent changed/u,
+		},
+	])(
+		"shows a refusal for $reason without suggesting a file was recorded",
+		async ({ type, detail, message }) => {
+			serveResearch({ organization: "TUM AET", open: [] });
+			server.use(
+				http.post("*/admin/research-disclosures", () =>
+					HttpResponse.json({ type, status: 409, detail }, { status: 409 }),
+				),
+			);
+			const { downloads } = captureDownloads();
+			const user = userEvent.setup();
+			renderRouteAt("/admin/research");
+			await screen.findByText("TUM AET", undefined, ROUTE_RENDER_WAIT);
+			await fillRelease(user);
+			await user.click(
+				screen.getByRole("checkbox", { name: /I give this file only to the research team/u }),
+			);
+			await user.click(screen.getByRole("button", { name: "Export and download" }));
+			await screen.findByText(message);
+			expect(screen.queryByText(/Check open datasets before you export again/u)).toBeNull();
+			expect(downloads).toStrictEqual([]);
+		},
+	);
 
 	it("never retries a failed release and points to the open datasets instead", async () => {
 		serveResearch({ organization: "TUM AET", open: [] });

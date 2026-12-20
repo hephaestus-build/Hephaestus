@@ -25,7 +25,14 @@ function entry(
 	displayName: string,
 	connectable: boolean,
 ): IntegrationCatalogEntry {
-	return { kind, displayName, connected: false, connectable };
+	return {
+		kind,
+		displayName,
+		connected: false,
+		connectable,
+		appInstallation: false,
+		credentialsStored: false,
+	};
 }
 
 /** An admin of a workspace with no connection, on an instance whose catalog is `catalog`. */
@@ -33,9 +40,6 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 	const listed = workspaceListItem(SLUG);
 	const workspace = {
 		...listed,
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: false,
-		hasSlackToken: false,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

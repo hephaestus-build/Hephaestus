@@ -1,7 +1,7 @@
 import { Folder, Rocket } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
-import { ICON_NAMES, iconLabel, iconSearchText, pickedGroupIcon } from "./group-icons";
+import { iconLabel, pickedGroupIcon } from "./group-icons";
 import { getGroupVisual, groupInk, PILL, UNASSIGNED_GROUP_VISUAL } from "./group-visuals";
 import { PracticeGroupIcon } from "./level-icons";
 
@@ -23,23 +23,8 @@ describe("groupVisuals", () => {
 		expect(visual.pill).toBe(PILL.slate);
 	});
 
-	it.each([
-		["GitBranch", "git branch"],
-		["ShieldX", "shield x"],
-		["Code2", "code2"],
-		["MessageSquareReply", "message square reply"],
-	])("splits the PascalCase icon name %s into searchable %s", (name, expected) => {
-		expect(iconSearchText(name)).toBe(expected);
-	});
-
 	it("turns icon identifiers into human labels", () => {
 		expect(iconLabel("MessageSquareReply")).toBe("Message square reply");
-	});
-
-	it("matches icons by a word fragment of their split name", () => {
-		const hits = ICON_NAMES.filter((n) => iconSearchText(n).includes("git"));
-		expect(hits).toStrictEqual(expect.arrayContaining(["GitBranch", "GitPullRequest", "GitMerge"]));
-		expect(hits).not.toContain("ShieldX");
 	});
 });
 

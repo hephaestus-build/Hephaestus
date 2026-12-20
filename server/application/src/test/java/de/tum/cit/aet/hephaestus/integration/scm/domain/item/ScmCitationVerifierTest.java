@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
-import de.tum.cit.aet.hephaestus.integration.core.spi.BasisToCheck;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationToCheck;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.BasisToCheck;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationCheck;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationRefusal;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemVersion;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

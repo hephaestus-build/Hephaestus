@@ -1,0 +1,69 @@
+package de.tum.cit.aet.hephaestus.workspaces.audit;
+
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Audit snapshots for workspace-administration changes. Records carry no secrets.
+ */
+public final class WorkspaceAuditSnapshots {
+
+    private WorkspaceAuditSnapshots() {}
+
+    public record FeaturesSnapshot(
+            @Nullable Boolean practicesEnabled,
+            @Nullable Boolean practiceReviewEventEnabled,
+            @Nullable Boolean practiceReviewRequestEnabled,
+            @Nullable Boolean teamMentorEnabled)
+            implements ConfigAuditSnapshot {
+        public static FeaturesSnapshot of(WorkspaceFeatures f) {
+            return new FeaturesSnapshot(
+                    f.getPracticesEnabled(),
+                    f.getPracticeReviewEventEnabled(),
+                    f.getPracticeReviewRequestEnabled(),
+                    f.getTeamMentorEnabled());
+        }
+    }
+
+    public record PasskeyPolicySnapshot(boolean required) implements ConfigAuditSnapshot {}
+
+    public record VisibilitySnapshot(
+            @Nullable Boolean publicActivityEnabled, boolean allowSearchEngines, boolean contributorsWithoutAccount)
+            implements ConfigAuditSnapshot {}
+
+    /** Whether the workspace has its own support resources, and the SHA-256 of the text: never the text itself. */
+    public record SupportResourcesSnapshot(
+            boolean set, @Nullable String digest) implements ConfigAuditSnapshot {
+        public static SupportResourcesSnapshot of(@Nullable String text) {
+            if (text == null) {
+                return new SupportResourcesSnapshot(false, null);
+            }
+            try {
+                return new SupportResourcesSnapshot(
+                        true,
+                        HexFormat.of()
+                                .formatHex(MessageDigest.getInstance("SHA-256")
+                                        .digest(text.getBytes(StandardCharsets.UTF_8))));
+            } catch (NoSuchAlgorithmException missing) {
+                throw new IllegalStateException("Every Java platform provides SHA-256", missing);
+            }
+        }
+    }
+
+    /** {@code roleSource} is null in rows written before the source was recorded. */
+    public record RoleSnapshot(
+            @Nullable String role, boolean hidden, @Nullable String roleSource) implements ConfigAuditSnapshot {}
+
+    public record StatusSnapshot(@Nullable String status) implements ConfigAuditSnapshot {
+        public static StatusSnapshot of(Workspace w) {
+            return new StatusSnapshot(
+                    w.getStatus() == null ? null : w.getStatus().name());
+        }
+    }
+}

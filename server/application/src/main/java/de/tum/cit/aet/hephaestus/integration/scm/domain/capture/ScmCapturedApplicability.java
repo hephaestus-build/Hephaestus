@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
-import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
-import de.tum.cit.aet.hephaestus.evidence.EvidenceCollection;
-import de.tum.cit.aet.hephaestus.evidence.SourceCapture;
-import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CapturedApplicability;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceCollection;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CapturedApplicability;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

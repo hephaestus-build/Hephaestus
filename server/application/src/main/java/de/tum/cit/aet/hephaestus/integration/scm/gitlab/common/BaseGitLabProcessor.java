@@ -97,6 +97,81 @@ public abstract class BaseGitLabProcessor {
         return gitLabUserService.findOrCreateUser(lookup, providerId);
     }
 
+    /** As {@link #findOrCreateUser(GitLabUserLookup, Long)}, for the author of an item (#6208). */
+    @Nullable
+    public User findOrCreateAuthor(GitLabUserLookup lookup, Long providerId) {
+        User user = findOrCreateUser(lookup, providerId);
+        return user != null ? user : gitLabUserService.erasedAuthor(GitLabUserService.userId(lookup), providerId);
+    }
+
+    /**
+     * The author that a webhook names by native ID, for an item, a note, or a note's parent. The envelope {@code user}
+     * is who acted, which for an edit is the editor, so it is the author only when the IDs match. The route admission
+     * fetches every named author's profile, so the author is stored as GitLab reports them, else the stored user with
+     * that ID. No author ID names nobody: the actor never stands in (#6206). An erased author is their empty row, also
+     * when GitLab no longer reports them (#6208).
+     */
+    @Nullable
+    protected User findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long providerId) {
+        if (authorId == null) {
+            return null;
+        }
+        User author = actor != null && authorId.equals(actor.id())
+                ? findOrCreateUser(actor, providerId)
+                : reportedOrStored(authorId, providerId);
+        return author != null ? author : gitLabUserService.erasedAuthor(authorId, providerId);
+    }
+
+    private @Nullable User reportedOrStored(Long authorId, Long providerId) {
+        User reported = gitLabUserService.findOrCreateReportedUser(authorId, providerId);
+        return reported != null
+                ? reported
+                : userRepository
+                        .findByNativeIdAndProviderId(authorId, providerId)
+                        .orElse(null);
+    }
+
+    /**
+     * Whether GitLab names an erased person as a note's author. Their new note is stored on no path, as a refresh links
+     * an erased person to nothing again (#6188). Their stored note keeps no author and no words, as their erasure leaves
+     * it. The caller counts the note as handled.
+     */
+    public boolean skipsNoteOfErasedAuthor(@Nullable Long authorId, Long providerId) {
+        return skipped(gitLabUserService.erased(providerId, authorId));
+    }
+
+    /** {@link #skipsNoteOfErasedAuthor(Long, Long)} for a note that a sync reads. */
+    public boolean skipsNoteOfErasedAuthor(@Nullable GitLabUserLookup author, Long providerId) {
+        return skipped(author != null && gitLabUserService.isErased(author, providerId));
+    }
+
+    /**
+     * Whether GitLab's author of a stored note replaces the stored one. GitLab knows who wrote a note, so its author
+     * corrects a stored author that differs, such as an editor that an earlier release stored. A caller with no resolved
+     * author keeps the stored one (#6206).
+     */
+    public static boolean replacesAuthor(User author, @Nullable User stored) {
+        return stored == null || !Objects.equals(author.getId(), stored.getId());
+    }
+
+    /**
+     * Logs an erased author's skipped note with its reason only: the line carries no content and no ID. Each sync reads
+     * the note again, so the line is DEBUG. A writer checks again right before it saves, as an erasure can commit after
+     * the first check (#6206).
+     */
+    public static boolean skipped(boolean erasedAuthor) {
+        if (erasedAuthor) log.debug("Skipped note: reason=erasedAuthor");
+        return erasedAuthor;
+    }
+
+    /**
+     * Whether GitLab's user ID names an erased person, without the skip log. A writer that withheld a note on its last
+     * check returns null, and its caller tells the withheld note from a missing one by this: an erasure never ends.
+     */
+    public boolean erased(Long providerId, @Nullable Long nativeId) {
+        return gitLabUserService.erased(providerId, nativeId);
+    }
+
     /** Whether a listed user is an erased person, whom an item refresh links to nothing again (#6188). */
     public boolean isErased(GitLabUserLookup lookup, Long providerId) {
         return gitLabUserService.isErased(lookup, providerId);

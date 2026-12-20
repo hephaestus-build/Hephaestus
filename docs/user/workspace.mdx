@@ -248,7 +248,9 @@ Sync cannot continue until you replace the token.
 Your repositories and synced work stay.
 If the GitLab connection was disconnected, the button reads **Reconnect GitLab**.
 Then Hephaestus syncs the work again, and you select your projects again.
-To get an email when a token needs replacement, turn on **Workspace connection alerts** in **User settings → Email notifications**.
+
+Owners and admins get an email when a token needs replacement.
+You can turn it off with **Workspace connection alerts** in **User settings → Email notifications**.
 GitHub App tokens renew automatically.
 Hephaestus does not track the expiry of GitHub personal access tokens.
 
@@ -281,25 +283,20 @@ Any page of it opens its **Workspace settings**, which say that it is suspended.
 2. Select **Resume workspace**.
 
 If GitHub suspended the app, unsuspend the installation in the GitHub settings of the organization or account instead.
-The workspace then resumes by itself.
+If an admin also suspended the workspace, select **Resume workspace** after GitHub restores the installation.
+Otherwise the workspace resumes by itself.
 Until then, Hephaestus refuses **Resume workspace** and says why.
 
-## Set support resources
+## Remove saved support resources
 
-Support resources tell members where they find human help, such as a trusted contact or a counselling service.
-By default, a workspace has no text of its own, and the text of the instance admin applies.
+Earlier versions let an admin save a text that says where members find help.
+No page shows this text to members.
+They read the text of the instance under **User settings → Who runs this server**.
+
+If your workspace still has a saved text, **Workspace settings** shows it under **Support resources**.
 
 1. Open **Workspace settings**.
-2. Under **Support resources**, write the text for this workspace.
-   Web addresses become links.
-3. Select **Save**.
-
-Hephaestus saves your text for this workspace.
-No screen shows it to the members yet.
-Members still read the instance text under **User settings → Who runs this server**.
-To use the instance text again, empty the field and save.
-The configuration audit records that the text changed, but not the text itself.
-Personal spaces have no support resources of their own.
+2. Under **Support resources**, select **Remove text**, and confirm. You cannot undo this.
 
 ## More admin tasks
 

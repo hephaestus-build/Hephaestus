@@ -108,21 +108,15 @@ function ToastHost() {
 					<Toast
 						className={toastStyle}
 						onKeyDownCapture={(event) => {
-							if (event.key !== "Escape") {
-								return;
-							}
-							if (dismissible === false) {
+							// UI SDK gap: it lets Escape on a toast that cannot close reach the dialog under it.
+							if (event.key === "Escape" && dismissible === false) {
 								event.preventDefault();
 								event.stopPropagation();
-								return;
 							}
-							// Skip the exit motion so Escape can hand focus straight to the next toast.
-							event.currentTarget.dataset.instant = "dismiss";
 						}}
 						onMouseDownCapture={(event) => {
 							const { target } = event;
-							// A pointer press leaves focus where the person was. Focused, the button would let
-							// UI SDK move focus to the next toast after dismissal, which pauses its timer.
+							// UI SDK gap: after a pointer close it focuses the next toast, or a fallback, not the page.
 							if (
 								target instanceof Element &&
 								target.closest('[data-slot="toast-action"], [data-slot="toast-close"]')

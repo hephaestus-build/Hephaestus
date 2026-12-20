@@ -212,6 +212,28 @@ export const SavedScan = meta.story({
 	},
 });
 
+/** The form does not edit a practice's questions, so it says that they exist and keeps them on save. */
+export const KeepsQuestions = meta.story({
+	args: editing(
+		practiceValueOf({
+			questions: [{ key: "names-goal", text: "Does the description name the goal?" }],
+		}),
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(
+			canvas.getByText(/This practice also asks questions, and their answers decide the outcome/u),
+		).toBeVisible();
+		const name = canvas.getByRole("textbox", { name: /^Name/u });
+		await userEvent.clear(name);
+		await userEvent.type(name, "Explain every change");
+		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
+		await expect(lastSaved()?.definition.questions).toEqual([
+			{ key: "names-goal", text: "Does the description name the goal?" },
+		]);
+	},
+});
+
 export const SavePending = meta.story({
 	args: { ...editing(), pending: true },
 	play: async ({ canvas }) => {

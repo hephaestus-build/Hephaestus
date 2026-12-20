@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExemption;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues.Unknown;
 import java.net.URI;
@@ -71,9 +72,9 @@ final class GitHubProductFeedbackApi {
         }
     }
 
-    /** Silent Mode holds every write; the caller retries later and reconciles by the marker first. */
+    /** Silent Mode holds every write before it reaches GitHub; the caller waits without spending an attempt. */
     void allowWrite(String operation) {
-        if (!egress.deliveryAllowed(operation)) throw new Unknown("Silent Mode holds product feedback writes.", null);
+        if (!egress.deliveryAllowed(operation)) throw new Held("Silent Mode holds product feedback writes.");
     }
 
     Optional<String> reachableInstallationToken(long installationId) {

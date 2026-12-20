@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.integration.apollon.adapter;
 
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.CONTAINS_ASSESSMENTS;
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.CONTAINS_CREDENTIAL;
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.MALFORMED;
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.TOO_LARGE;
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNKNOWN_FIELD;
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNSUPPORTED_CONTENT;
-import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNSUPPORTED_VERSION;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.CONTAINS_ASSESSMENTS;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.CONTAINS_CREDENTIAL;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.MALFORMED;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.TOO_LARGE;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.UNKNOWN_FIELD;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.UNSUPPORTED_CONTENT;
+import static de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal.UNSUPPORTED_VERSION;
 
 import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusedException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;

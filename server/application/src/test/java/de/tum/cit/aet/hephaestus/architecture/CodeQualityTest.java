@@ -21,7 +21,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import java.util.Map;
@@ -51,8 +51,19 @@ import org.springframework.web.bind.annotation.RestController;
  *
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
-    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS =
-            Map.of("de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor", 9);
+    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS = Map.of(
+            "de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor",
+            9,
+            // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
+            // SyncTargetProvider, a composite of about 30 methods that this port serves.
+            "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
+            32);
+
+    // Exact counts: a contracted bean can only shrink.
+    private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
+            // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. It implements
+            // SyncTargetProvider, a composite of about 30 methods that the GitHub and GitLab adapters inject.
+            "RepositorySyncTargets", 28);
 
     @Nested
     class GodClassTests {
@@ -123,8 +134,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // declared gateway that consults the write guard, so a read split out of it would need a second
                     // gateway that guards reads.
                     "SlackMessageService",
-                    // Its public methods are the composite SyncTargetProvider and RepositoryScopeProvider SPIs that the
-                    // GitHub and GitLab adapters inject.
+                    // Its public methods are RepositorySyncScope, main's sync contract that RepositorySyncTargets
+                    // reads across the Workspaces/Work boundary, and the RepositoryScopeProvider SPI.
                     "WorkspaceSyncTargetProvider");
 
             ArchRule rule = classes()
@@ -133,7 +144,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // A Spring Data repository interface declares one query per method and holds no logic.
                     .and()
                     .areNotInterfaces()
-                    .should(haveAtMostBusinessMethods(MAX_SERVICE_METHODS, singleJobExceptions))
+                    .should(haveAtMostBusinessMethods(MAX_SERVICE_METHODS, singleJobExceptions, CONTRACT_BEAN_METHODS))
                     .because("Beans with many methods violate SRP and should be split into focused beans");
 
             rule.check(classes);
@@ -396,7 +407,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * counts toward ISP width exactly like an abstract method. Static and private (helper)
          * methods are excluded — they are not part of the implementable contract.
          *
-         * Applies to every interface under ..spi..; the two frozen domain contracts have exact budgets.
+         * Applies to every interface under ..spi..; each contracted interface has an exact budget.
          */
         @Test
         void spiInterfacesAreFocused() {
@@ -519,6 +530,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
+                    "ConversationBasis", // Redaction runs on every role. Only the server can check submitted team work
+                    // through TeamEvidenceAccess.
                     "TeamDiscussionReader", // TeamQuestionAnswers is the mentor's port; a server without it shows
                     // no answer state
                     "TeamQuestionService", // TeamQuestionAnswers is the mentor's port; a server without it stores

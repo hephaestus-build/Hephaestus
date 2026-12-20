@@ -16,7 +16,7 @@ const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "read
 	preferences: {
 		productFeedback: false,
 		productFeedbackUpdates: true,
-		workspaceAlerts: false,
+		workspaceAlerts: true,
 		emailAvailable: true,
 		deliveryConfigured: true,
 	},

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;

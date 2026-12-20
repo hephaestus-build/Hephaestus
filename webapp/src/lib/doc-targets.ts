@@ -21,6 +21,10 @@ export interface DocTarget {
 export const DOC_TARGETS = {
 	// The public pages of the site.
 	contributorGuide: { path: "contributor/overview" },
+	firstSteps: { path: "admin/first-steps" },
+	privacy: { path: "user/privacy" },
+	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },
+	useInACourse: { path: "user/use-in-a-course" },
 	userGuide: { path: "user/overview" },
 	whoCanSeeWhat: { path: "user/privacy", anchor: "who-can-see-what" },
 

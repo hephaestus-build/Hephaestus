@@ -40,7 +40,7 @@ class SharedEventRecorderConventionTest extends HephaestusArchitectureTest {
             "the shared recorder itself",
             "de.tum.cit.aet.hephaestus.core.evaluation.EvaluationIntegrationTest$EvaluationRunListener",
             "holds durable module work before it queues a run, so settle must still see its incomplete publication",
-            "de.tum.cit.aet.hephaestus.notification.RegistryProbeConfiguration$ProbeListener",
+            "de.tum.cit.aet.hephaestus.delivery.notification.RegistryProbeConfiguration$ProbeListener",
             "throws on demand, so the publication registry records a failed delivery",
             "de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecoveryStartupIntegrationTest$Ordering",
             "observes the recovery's state at the moment each startup event fires",

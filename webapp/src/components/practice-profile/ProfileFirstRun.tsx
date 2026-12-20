@@ -148,7 +148,7 @@ function firstReviewSentences(review: ProfileReviewRef): string {
 	return progress === undefined ? status : `${status} ${progress}.`;
 }
 
-const NO_REVIEW_TITLE = "No review of your work yet";
+const NO_REVIEW_TITLE = "No review recorded for your work yet";
 
 /**
  * What the first-run state says, apart from where it shows: on the Practice profile's empty feedback

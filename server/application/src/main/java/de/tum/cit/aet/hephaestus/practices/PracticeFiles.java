@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;

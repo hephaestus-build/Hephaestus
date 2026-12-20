@@ -9,10 +9,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationTokenProvider.ScmAccess;
-import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.InstallationTokenProvider.ScmAccess;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;

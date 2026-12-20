@@ -315,7 +315,11 @@ void test("a code change whose arms run different models is INVALID, never decid
 	assert.equal(verdict.expected, false);
 });
 
-const COMPOSER = "server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/composer";
+// Whole paths, so that a package move can follow each file.
+const COMPOSITION_SESSIONS =
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/agent/composer/CompositionSessions.java";
+const COMPOSER_REQUESTS =
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/agent/composer/ComposerRequests.java";
 
 void test("each changed path declares what it varies, and every change keeps the code trigger", () => {
 	const [prompt, other] = PROMPT_FILES;
@@ -333,19 +337,17 @@ void test("each changed path declares what it varies, and every change keeps the
 	// The model, the practice criteria and the loop are code: no factor of the configuration comes from them.
 	for (const code of [
 		"server/application/src/main/resources/agent/review-composer-model.ts",
-		`${COMPOSER}/ModelSession.java`,
-		`${COMPOSER}/CompositionSessions.java`,
-		`${COMPOSER}/ComposerRequests.java`,
+		COMPOSITION_SESSIONS,
+		COMPOSER_REQUESTS,
 		"server/application/src/main/resources/practices/default-catalog.json",
 		"server/application/src/main/resources/agent/review-composer.ts",
 		"server/application/src/main/resources/agent/review-composer-gateway.ts",
-		`${COMPOSER}/ComposerLoop.java`,
 		"pnpm-lock.yaml",
 	]) {
 		assert.deepEqual(changeDeclaration([code]), { trigger: "code", varies: [] }, code);
 	}
 	// Several kinds of path declare their union.
-	assert.deepEqual(changeDeclaration([`${COMPOSER}/ModelSession.java`, GATE_FILE, other, prompt]), {
+	assert.deepEqual(changeDeclaration([COMPOSITION_SESSIONS, GATE_FILE, other, prompt]), {
 		trigger: "code",
 		varies: [
 			"parameter.composer.maxOutputTokens",

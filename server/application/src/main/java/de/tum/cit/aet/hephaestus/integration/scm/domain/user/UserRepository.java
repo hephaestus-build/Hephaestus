@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.user;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import java.time.Instant;
 import java.util.Collection;
@@ -150,6 +150,22 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """, nativeQuery = true)
     void freeLoginConflicts(
             @Param("login") String login, @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+
+    /**
+     * Stores the tombstone of an erased person whom the mirror does not hold yet. An item that names them as author then
+     * names this row, and the item's erasure trigger removes their text as it does for every other erased person: with
+     * no row, the item would keep their text under no author (#6208). The insert trigger gives the row its tombstone, so
+     * the statement sends no profile value. It stores nothing for an identity that is not erased, also when the
+     * restriction changed after the caller's check, and it leaves a stored row alone.
+     */
+    @Modifying
+    @Query(value = """
+        INSERT INTO "user" (native_id, provider_id, login, avatar_url, html_url, type)
+        SELECT :nativeId, :providerId, 'erased', '', '', 'USER'
+        WHERE public.person_identity_erased(:providerId, CAST(:nativeId AS text), '')
+        ON CONFLICT (provider_id, native_id) DO NOTHING
+        """, nativeQuery = true)
+    void storeErasedTombstone(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
 
     /**
      * Upserts by immutable provider/native id. Acquire the login lock first and either reject a

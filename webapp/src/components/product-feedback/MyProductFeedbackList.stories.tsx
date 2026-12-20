@@ -13,6 +13,7 @@ import {
 	privateIssue,
 	publicIssue,
 	securityReport,
+	silentModeReport,
 	stoppedReport,
 	waitingForModelReport,
 } from "./fixtures";
@@ -124,6 +125,15 @@ export const Filing = meta.story({
 		await expect(canvas.getByText("Filing")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /private|Edit/u })).toBeNull();
 		await expect(canvas.queryByRole("switch")).toBeNull();
+	},
+});
+
+/** Silent mode keeps the report from GitHub, and the report says so instead of looking stuck. */
+export const WaitingForSilentMode = meta.story({
+	args: { state: { status: "ready", reports: [silentModeReport] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Filing")).toBeVisible();
+		await expect(canvas.getByText(/Silent mode is on, so nothing goes to GitHub/u)).toBeVisible();
 	},
 });
 

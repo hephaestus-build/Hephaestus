@@ -1,0 +1,33 @@
+# debt: shrink-only
+# The accounts and operations split exposed these reads within former modules.
+# Each reason names the reader and table owner before the Accounts and Operations move. Remove or lower the entry when a read goes away.
+accounts de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository reads account_public_activity_hidden_by_default of core x1 | core.auth.AccountErasureRepository read this table within core.
+accounts de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository reads auth_event of core x1 | core.auth.AccountErasureRepository read this table within core.
+accounts de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository reads config_audit_event of core x1 | core.auth.AccountErasureRepository read this table within core.
+accounts de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository reads account_public_activity_hidden_by_default of core x1 | core.auth.domain.AccountRepository read this table within core.
+accounts de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository reads identity_restriction of core x2 | core.auth.domain.AccountRepository read this table within core.
+core de.tum.cit.aet.hephaestus.core.action.ActionPersonDataCatalog reads identity of accounts x1 | core.action.ActionPersonDataCatalog read this table within core.
+core de.tum.cit.aet.hephaestus.core.database.RowSweepAdmissionKey reads jwt_signing_key of accounts x1 | core.database.RowSweepAdmissionKey read this table within core.
+core de.tum.cit.aet.hephaestus.core.evaluation.EvaluationConfiguration reads login_provider of accounts x1 | core.evaluation.EvaluationConfiguration read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.CorePrivacyPersonDataCatalog reads account_export of accounts x1 | core.privacy.CorePrivacyPersonDataCatalog read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService reads account of accounts x1 | core.privacy.IdentityRestrictionService read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService reads identity of accounts x1 | core.privacy.IdentityRestrictionService read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.NativePersonDataWriteFence reads account of accounts x2 | core.privacy.NativePersonDataWriteFence read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.NativePersonDataWriteFence reads identity of accounts x1 | core.privacy.NativePersonDataWriteFence read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.PersonDataDelivery reads account of accounts x1 | core.privacy.PersonDataDelivery read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.PersonDataService reads account of accounts x3 | core.privacy.PersonDataService read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.RecoveryJournal reads instance_settings of operations x1 | core.privacy.RecoveryJournal read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.RestoredOwnerContent reads account of accounts x1 | core.privacy.RestoredOwnerContent read this table within core.
+core de.tum.cit.aet.hephaestus.core.privacy.RestoredPersonErasures reads account of accounts x1 | core.privacy.RestoredPersonErasures read this table within core.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads practice of practices x1 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads practice_version of practices x1 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads problem of reviews x1 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads result of reviews x30 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads result_mark of reviews x1 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads review of reviews x31 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads review_practice of reviews x3 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads practice of practices x1 | practices.usage.UsageReleaseRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads result of reviews x2 | practices.usage.UsageReleaseRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads review of reviews x4 | practices.usage.UsageReleaseRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads review_item of reviews x1 | practices.usage.UsageReleaseRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads review_practice of reviews x1 | practices.usage.UsageReleaseRepository read this table within practices.

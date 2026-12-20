@@ -10,8 +10,8 @@ import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.proxy.LlmModelProbeGateway;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmModelProbeGateway;
 import java.util.function.Function;
 import okhttp3.OkHttpClient;
 import org.jspecify.annotations.Nullable;
@@ -26,9 +26,10 @@ import reactor.netty.http.client.HttpClient;
  * Connection setup still reads a stored key for its metadata lookups (`LlmConnectionProbeService`), which call no model.
  */
 class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String PROXY = "de.tum.cit.aet.hephaestus.agent.proxy..";
+    private static final String PROXY =
+            "de.tum.cit.aet.hephaestus.[agentruns.proxy|aimodels.agent.proxy|mentor.agent.proxy|reviews.agent.proxy]..";
 
-    private static final String PROXY_SERVICE = "de.tum.cit.aet.hephaestus.agent.proxy.LlmProxyService";
+    private static final String PROXY_SERVICE = "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyService";
 
     /** A call and a method reference both count: either hands the key to the caller. */
     static final ArchRule ONLY_THE_PROXY_READS_A_MODEL_KEY = noClasses()
@@ -43,7 +44,8 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
             .because("only the model proxy authenticates a model call");
 
     /** A mentor attempt has no run: its lease owns its call, and its dispatch fence holds around the send. */
-    private static final String MENTOR_REVIEW_CALLS = "de.tum.cit.aet.hephaestus.agent.proxy.MentorReviewCallAdapter";
+    private static final String MENTOR_REVIEW_CALLS =
+            "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.RunModelCallsAdapter";
 
     /** No other JVM caller can make a model call on its own routing, including report drafting. */
     static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()

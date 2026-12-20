@@ -47,6 +47,17 @@ await test("a state read through an imported type needs a story for each state",
 	});
 });
 
+await test("a component in an area needs a story for each state", async () => {
+	const file = "webapp/src/areas/accounts/settings/Panel.tsx";
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Placeholder.tsx`]: "export function Placeholder() { return null; }",
+			[file]: PANEL,
+		}),
+		{ [file]: ["loading", "error", "empty"] },
+	);
+});
+
 await test("extension components need sibling stories for each state their props carry", async () => {
 	const panelFile = `${EXTENSION_COMPONENTS}/Panel.tsx`;
 	const storyFile = `${EXTENSION_COMPONENTS}/Panel.stories.tsx`;

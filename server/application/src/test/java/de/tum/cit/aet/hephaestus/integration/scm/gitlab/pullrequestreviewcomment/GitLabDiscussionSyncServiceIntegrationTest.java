@@ -4,20 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResp
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueSyncService;
@@ -47,8 +47,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -58,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,6 +75,7 @@ import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
@@ -114,6 +118,12 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private ApplicationEventPublisher applicationEvents;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private long providerId;
     private long repositoryId;
@@ -174,14 +184,19 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 new GitLabPullRequestReviewThreadProcessor(
                         reviewThreads, pullRequests, publisher, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 new GitLabPullRequestReviewCommentProcessor(
-                        reviewComments, pullRequests, reviews, publisher, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
+                        reviewComments,
+                        pullRequests,
+                        reviews,
+                        publisher,
+                        userService,
+                        entityManager,
+                        Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 reviewComments,
                 new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
             var author = users.findById(authorId).orElseThrow();
-            when(userService.findOrCreateUser((GitLabWebhookUser) null, providerId))
-                    .thenReturn(author);
+            when(userService.findOrCreateReportedUser(2L, providerId)).thenReturn(author);
             var context =
                     ProcessingContext.forWebhook(workspaceId, Objects.requireNonNull(pr.getRepository()), "create");
             assertThat(processor.processDiffNote(note(30, at), context)).isNotNull();
@@ -202,6 +217,232 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
+    /**
+     * Diff notes that an earlier release stored under their editor leave the editor's synthetic review when a sync names
+     * their author. The review stays while it holds a note, then goes with its activity. An APPROVED review with no note
+     * is not a synthetic one and stays (#6206).
+     */
+    @Test
+    void shouldDeleteTheEditorsReviewAndItsActivityOnceItsLastNoteTakesItsAuthor() {
+        fixture(IdentityProviderType.GITLAB);
+        // The test stores facts under each ID with the other's type, so the note's ID must not equal the review's.
+        jdbc.queryForObject(
+                "SELECT setval(pg_get_serial_sequence('pull_request_review_comment', 'id'),"
+                        + " greatest(nextval(pg_get_serial_sequence('pull_request_review_comment', 'id')),"
+                        + " nextval(pg_get_serial_sequence('pull_request_review', 'id')) + 1))",
+                Long.class);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long editorId = author(3, "editor");
+        long otherWorkspaceId = otherWorkspace();
+        var publisher = correctionsReachTheApplication();
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var threads = new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock);
+        var comments = new GitLabPullRequestReviewCommentProcessor(
+                reviewComments, pullRequests, reviews, publisher, mock(GitLabUserService.class), entityManager, clock);
+        var reconciler =
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class));
+        var discussion = "gid://gitlab/Discussion/abcdef1234567890";
+        var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
+                discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
+        var write = new TransactionTemplate(transactions);
+        long reviewId = Objects.requireNonNull(write.execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var provider = Objects.requireNonNull(pr.getProvider());
+            var editor = users.findById(editorId).orElseThrow();
+            var review = Objects.requireNonNull(
+                    reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));
+            for (long note : List.of(40L, 41L))
+                assertThat(comments.findOrCreateComment(
+                                diffNote(note),
+                                new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                        Objects.requireNonNull(
+                                                threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                        pr,
+                                        editor,
+                                        provider,
+                                        null,
+                                        review,
+                                        workspaceId,
+                                        false,
+                                        3L)))
+                        .isNotNull();
+            return review.getId();
+        }));
+        long noteId = commentId(40L);
+        // Every workspace that monitors the repository holds the review as an item and facts about it and the note.
+        for (long workspace : List.of(workspaceId, otherWorkspaceId)) {
+            jdbc.update(
+                    "INSERT INTO item(workspace_id, kind, source_id, created_at)"
+                            + " VALUES (?, 'scm.pull_request_review', ?, now())",
+                    workspace,
+                    reviewId);
+            fact(workspace, "REVIEW_COMMENTED", editorId, "review", reviewId);
+            fact(workspace, "REVIEW_COMMENT_CREATED", editorId, "review_comment", noteId);
+        }
+        // Another kind of target with the same ID is not the review, nor the note.
+        fact(workspaceId, "REVIEW_COMMENT_EDITED", editorId, "review_comment", reviewId);
+        fact(workspaceId, "REVIEW_APPROVED", editorId, "review", noteId);
+
+        write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 40L));
+
+        assertThat(reviewRows(reviewId)).isOne();
+        assertThat(reviewActivity(reviewId)).isEqualTo(2);
+        assertThat(actors("REVIEW_COMMENT_CREATED", noteId)).containsExactly(authorId, authorId);
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_id FROM activity_event WHERE event_type='REVIEW_APPROVED' AND target_type='review'"
+                                + " AND target_id=?",
+                        Long.class,
+                        noteId))
+                .as("the move takes only the note's facts")
+                .containsExactly(editorId);
+
+        write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 41L));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id FROM pull_request_review_comment WHERE pull_request_id=? AND review_id IS NULL",
+                        Long.class,
+                        prId))
+                .containsExactly(authorId, authorId);
+        assertThat(reviewRows(reviewId)).isZero();
+        assertThat(reviewActivity(reviewId)).isZero();
+        assertThat(actors("REVIEW_COMMENT_EDITED", reviewId)).hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM item WHERE kind='scm.pull_request_review' AND source_id=?"
+                                + " AND removed_at IS NOT NULL",
+                        Integer.class,
+                        reviewId))
+                .isEqualTo(2);
+
+        long approved = Objects.requireNonNull(write.execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var other = reconciler.findOrCreateCommentedReview(
+                    pr,
+                    users.findById(editorId).orElseThrow(),
+                    "gid://gitlab/Discussion/fedcba0987654321",
+                    at,
+                    Objects.requireNonNull(pr.getProvider()),
+                    null);
+            return Objects.requireNonNull(other).getId();
+        }));
+        jdbc.update("UPDATE pull_request_review SET state='APPROVED' WHERE id=?", approved);
+        Integer deleted = write.execute(status -> reviews.deleteEmptyCommented(approved));
+        assertThat(deleted).isZero();
+        assertThat(reviewRows(approved)).isOne();
+    }
+
+    /** A sync names note {@code note}'s real author, as GitLab knows them. */
+    private void correct(
+            GitLabPullRequestReviewCommentProcessor comments,
+            GitLabPullRequestReviewThreadProcessor threads,
+            GitLabPullRequestReviewThreadProcessor.ThreadData thread,
+            long prId,
+            long note) {
+        var pr = pullRequests.findById(prId).orElseThrow();
+        var provider = Objects.requireNonNull(pr.getProvider());
+        assertThat(comments.findOrCreateComment(
+                        diffNote(note),
+                        new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                Objects.requireNonNull(threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                pr,
+                                users.findById(authorId).orElseThrow(),
+                                provider,
+                                null,
+                                null,
+                                workspaceId,
+                                true,
+                                2L)))
+                .isNotNull();
+    }
+
+    private GitLabPullRequestReviewCommentProcessor.DiffNoteData diffNote(long id) {
+        return new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
+                "gid://gitlab/DiffNote/" + id,
+                "Review comment",
+                "https://example.com/note",
+                "file.java",
+                1,
+                null,
+                "file.java",
+                "file.java",
+                null,
+                null,
+                null,
+                at,
+                at);
+    }
+
+    private int reviewRows(long reviewId) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM pull_request_review WHERE id=?", Integer.class, reviewId));
+    }
+
+    /** The review's facts in every workspace. */
+    private int reviewActivity(long reviewId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM activity_event WHERE target_type='review' AND target_id=?",
+                Integer.class,
+                reviewId));
+    }
+
+    /** The actors of a review comment's facts of one type in every workspace. */
+    private List<@Nullable Long> actors(String type, long commentId) {
+        return jdbc.queryForList(
+                "SELECT actor_id FROM activity_event WHERE event_type=? AND target_type='review_comment'"
+                        + " AND target_id=? ORDER BY workspace_id",
+                Long.class,
+                type,
+                commentId);
+    }
+
+    private void fact(long workspace, String type, long actor, String targetType, long targetId) {
+        jdbc.update(
+                """
+                INSERT INTO activity_event(id,event_key,event_type,occurred_at,actor_id,workspace_id,repository_id,target_type,target_id)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                """,
+                UUID.randomUUID(),
+                type + ":" + targetType + ":" + targetId,
+                type,
+                Timestamp.from(at),
+                actor,
+                workspace,
+                repositoryId,
+                targetType,
+                targetId);
+    }
+
+    private long otherWorkspace() {
+        return Objects.requireNonNull(workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("other-" + UUID.randomUUID()))
+                .getId());
+    }
+
+    private long commentId(long nativeId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM pull_request_review_comment WHERE native_id=? AND provider_id=?",
+                Long.class,
+                nativeId,
+                providerId));
+    }
+
+    /** A publisher whose review deletions and author corrections reach the application's listeners. */
+    private ApplicationEventPublisher correctionsReachTheApplication() {
+        var publisher = mock(ApplicationEventPublisher.class);
+        doAnswer(call -> {
+                    applicationEvents.publishEvent(call.<Object>getArgument(0));
+                    return null;
+                })
+                .when(publisher)
+                .publishEvent(any(ScmDomainEvent.ReviewDeleted.class));
+        doAnswer(call -> {
+                    applicationEvents.publishEvent(call.<Object>getArgument(0));
+                    return null;
+                })
+                .when(publisher)
+                .publishEvent(any(ScmDomainEvent.ReviewCommentAuthorCorrected.class));
+        return publisher;
+    }
+
     private GitLabNoteEventDTO note(long id, Instant createdAt) {
         return new GitLabNoteEventDTO(
                 "note",
@@ -220,7 +461,10 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         createdAt.toString(),
                         createdAt.toString(),
                         "abcdef1234567890",
-                        "DiffNote"),
+                        "DiffNote",
+                        2L,
+                        1L,
+                        null),
                 null,
                 new GitLabNoteEventDTO.EmbeddedMergeRequest(
                         1L,
@@ -234,6 +478,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         "https://example.com/mr",
                         at.toString(),
                         at.toString(),
+                        null,
+                        null,
                         null));
     }
 
@@ -387,86 +633,11 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, prId, true, UnstoredNotes.REFUSED, null))
                 .isOne();
         long replyAuthorId = author(3, "reply-author");
-        var clients = mock(GitLabGraphQlClientProvider.class);
-        var client = mock(HttpGraphQlClient.class);
-        var request = mock(RequestSpec.class);
-        var response = mock(ClientGraphQlResponse.class);
-        var nodes = mock(ClientResponseField.class);
-        var page = mock(ClientResponseField.class);
-        var responses = mock(GitLabGraphQlResponseHandler.class);
-        var properties = mock(GitLabProperties.class);
-        var userLookup = mock(GitLabIssueCommentProcessor.class);
-        var ignoredEvents = mock(ApplicationEventPublisher.class);
-        Map<String, Object> root = Map.of(
-                "id",
-                "gid://gitlab/DiffNote/30",
-                "body",
-                "Original comment",
-                "createdAt",
-                at.toString(),
-                "author",
-                Map.of("id", "gid://gitlab/User/2", "username", "author"),
-                "position",
-                Map.of("filePath", "file.java", "newPath", "file.java", "newLine", 1));
-        Map<String, Object> reply = Map.of(
-                "id",
-                "gid://gitlab/DiffNote/31",
-                "body",
-                "Reply",
-                "createdAt",
-                at.plusSeconds(1).toString(),
-                "author",
-                Map.of("id", "gid://gitlab/User/3", "username", "reply-author"));
-        Map<String, Object> discussion = Map.of(
-                "id",
-                "gid://gitlab/Discussion/abcdef1234567890",
-                "resolved",
-                false,
-                "notes",
-                Map.of("nodes", List.of(root, reply), "pageInfo", Map.of("hasNextPage", false)));
-        when(clients.forScope(workspaceId)).thenReturn(client);
-        when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
-        when(request.variable(anyString(), any())).thenReturn(request);
-        when(request.execute()).thenReturn(Mono.just(response));
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
-        when(responses.handle(eq(response), anyString(), any()))
-                .thenReturn(new GitLabGraphQlResponseHandler.HandleResult(
-                        GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE, null));
-        when(responses.isWholePage(response, "project.mergeRequest.discussions"))
-                .thenReturn(true);
-        when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
-        when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));
-        when(response.field("project.mergeRequest.discussions.pageInfo")).thenReturn(page);
-        when(page.toEntity(GitLabPageInfo.class)).thenReturn(new GitLabPageInfo(false, null));
-        var service = new GitLabDiscussionSyncService(
-                clients,
-                responses,
-                new GitLabPullRequestReviewThreadProcessor(
-                        reviewThreads, pullRequests, ignoredEvents, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
-                new GitLabPullRequestReviewCommentProcessor(
-                        reviewComments,
-                        pullRequests,
-                        reviews,
-                        ignoredEvents,
-                        Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
-                userLookup,
-                new GitLabReviewReconciler(
-                        reviews, pullRequests, ignoredEvents, mock(PersonProcessingSuppression.class)),
-                properties,
-                projectAdmission,
-                pullRequests);
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var pr = pullRequests.findById(prId).orElseThrow();
-            when(userLookup.findOrCreateUser(any(GitLabUserLookup.class), eq(providerId)))
-                    .thenAnswer(invocation -> {
-                        GitLabUserLookup lookup = invocation.getArgument(0);
-                        return users.findById("author".equals(lookup.username()) ? authorId : replyAuthorId)
-                                .orElseThrow();
-                    });
-            assertThat(service.syncDiscussionsForMergeRequest(
-                            workspaceId, Objects.requireNonNull(pr.getRepository()), 1, pr))
-                    .isEqualTo(2);
-        });
+        var people = people(replyAuthorId, new AtomicBoolean());
+
+        assertThat(syncDiscussion(prId, List.of(root(), reply()), people, mock(GitLabUserService.class), mock()))
+                .isEqualTo(2);
+
         assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
         assertThat(jdbc.queryForList(
@@ -483,5 +654,301 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         prId))
                 .isEqualTo(1);
+    }
+
+    /**
+     * An erased person's note that was never stored stays unstored. Their discussion keeps one thread, which holds only
+     * the reply, and the reply is the first note that the thread stores, so it starts the review, as on the webhook.
+     */
+    @Test
+    void shouldStoreOnlyTheReplyOfADiscussionThatAnErasedPersonStarted() {
+        fixture(IdentityProviderType.GITLAB);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long replyAuthorId = author(3, "reply-author");
+        var userService = mock(GitLabUserService.class);
+        when(userService.erased(providerId, 2L)).thenReturn(true);
+
+        syncDiscussion(
+                prId, List.of(root(), reply()), people(replyAuthorId, new AtomicBoolean(true)), userService, mock());
+
+        assertThat(threads(prId)).isOne();
+        assertThat(jdbc.queryForList(
+                        "SELECT native_id FROM pull_request_review_comment WHERE pull_request_id=? AND in_reply_to_id IS NULL",
+                        Long.class,
+                        prId))
+                .containsExactly(31L);
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id FROM pull_request_review WHERE pull_request_id=?", Long.class, prId))
+                .containsExactly(replyAuthorId);
+    }
+
+    /**
+     * The erasure of the discussion's starter commits after the sync checked the starter and before it inserts their
+     * review. The database refuses the review and the whole discussion rolls back. The second attempt reads the erasure,
+     * so the other person's reply is stored and the erased person's note is not (#6208).
+     */
+    @Test
+    void shouldStoreTheOtherNotesWhenAnErasureCommitsDuringTheWriteOfTheReview() {
+        fixture(IdentityProviderType.GITLAB);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long replyAuthorId = author(3, "reply-author");
+        var erased = new AtomicBoolean();
+        var userService = mock(GitLabUserService.class);
+        when(userService.erased(providerId, 2L)).thenAnswer(call -> erased.get());
+        var suppression = mock(PersonProcessingSuppression.class);
+        when(suppression.isSuppressed(providerId, "2", null)).thenAnswer(call -> {
+            // The check reads the state before the erasure, which commits on its own connection right after it.
+            var erasure = new TransactionTemplate(transactions);
+            erasure.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            erasure.executeWithoutResult(status -> databaseTestUtils.erase(providerId, "2", null));
+            erased.set(true);
+            return false;
+        });
+        var service = discussionService(
+                List.of(root(), reply()), people(replyAuthorId, erased), userService, mock(), suppression);
+        var pr = (PullRequest) issues.findDiscussionTarget(workspaceId, prId).orElseThrow();
+
+        assertThat(service.syncDiscussionsForMergeRequest(workspaceId, pr.requireRepository(), 1, pr))
+                .isOne();
+
+        verify(suppression).isSuppressed(providerId, "2", null);
+        assertThat(jdbc.queryForList(
+                        "SELECT native_id FROM pull_request_review_comment WHERE pull_request_id=?", Long.class, prId))
+                .containsExactly(31L);
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id FROM pull_request_review WHERE pull_request_id=?", Long.class, prId))
+                .containsExactly(replyAuthorId);
+        assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
+    }
+
+    /**
+     * Erasure leaves the root of a discussion with no author and no words. The next sync keeps it as the root, so the
+     * reply stays its reply and earns no review, as on the webhook, where the reply finds the stored root (#6206).
+     */
+    @Test
+    void shouldKeepAWithheldRootThatTheReplyAnswers() {
+        fixture(IdentityProviderType.GITLAB);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long replyAuthorId = author(3, "reply-author");
+        var erased = new AtomicBoolean();
+        var people = people(replyAuthorId, erased);
+        var userService = mock(GitLabUserService.class);
+        when(userService.erased(providerId, 2L)).thenAnswer(call -> erased.get());
+        syncDiscussion(prId, List.of(root(), reply()), people, userService, mock());
+        // As the erasure catalog leaves the root author's rows: a GitLab review also loses its derived ID.
+        jdbc.update(
+                "UPDATE pull_request_review_comment SET author_id=NULL, body=NULL WHERE author_id=? AND provider_id=?",
+                authorId,
+                providerId);
+        jdbc.update(
+                "UPDATE pull_request_review SET author_id=NULL, body=NULL, native_id=-id WHERE author_id=?", authorId);
+        erased.set(true);
+
+        syncDiscussion(prId, List.of(root(), reply()), people, userService, mock());
+
+        long rootId = commentId(30L);
+        assertThat(threads(prId)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT in_reply_to_id FROM pull_request_review_comment WHERE native_id=31 AND provider_id=?",
+                        Long.class,
+                        providerId))
+                .isEqualTo(rootId);
+        assertThat(jdbc.queryForList("SELECT body FROM pull_request_review_comment WHERE id=?", String.class, rootId))
+                .containsExactly((String) null);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM pull_request_review WHERE pull_request_id=? AND author_id=?",
+                        Integer.class,
+                        prId,
+                        replyAuthorId))
+                .isZero();
+    }
+
+    /**
+     * A note that an earlier release stored under its editor keeps its erased author's words until a sync reads it, as
+     * the erasure finds a person's notes by their author. The sync withholds the note as the erasure would, and the
+     * editor's emptied review goes with every workspace's facts about it and the note (#6206).
+     */
+    @Test
+    void shouldWithholdANoteStoredUnderItsEditorOnceASyncNamesItsErasedAuthor() {
+        fixture(IdentityProviderType.GITLAB);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long editorId = author(3, "editor");
+        long otherWorkspaceId = otherWorkspace();
+        var publisher = correctionsReachTheApplication();
+        var userService = mock(GitLabUserService.class);
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var threads = new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock);
+        var comments = new GitLabPullRequestReviewCommentProcessor(
+                reviewComments, pullRequests, reviews, publisher, userService, entityManager, clock);
+        var reconciler =
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class));
+        var discussion = "gid://gitlab/Discussion/abcdef1234567890";
+        long reviewId = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var provider = Objects.requireNonNull(pr.getProvider());
+            var editor = users.findById(editorId).orElseThrow();
+            var review = Objects.requireNonNull(
+                    reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));
+            var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
+                    discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
+            assertThat(comments.findOrCreateComment(
+                            diffNote(30L),
+                            new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                    Objects.requireNonNull(
+                                            threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                    pr,
+                                    editor,
+                                    provider,
+                                    null,
+                                    review,
+                                    workspaceId,
+                                    false,
+                                    3L)))
+                    .isNotNull();
+            return review.getId();
+        }));
+        long noteId = commentId(30L);
+        for (long workspace : List.of(workspaceId, otherWorkspaceId)) {
+            fact(workspace, "REVIEW_COMMENTED", editorId, "review", reviewId);
+            fact(workspace, "REVIEW_COMMENT_CREATED", editorId, "review_comment", noteId);
+        }
+        when(userService.erased(providerId, 2L)).thenReturn(true);
+
+        syncDiscussion(prId, List.of(root()), people(editorId, new AtomicBoolean(true)), userService, publisher);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT author_id, body, review_id, thread_id FROM pull_request_review_comment WHERE id=?",
+                        noteId))
+                .containsEntry("author_id", null)
+                .containsEntry("body", null)
+                .containsEntry("review_id", null)
+                .doesNotContainEntry("thread_id", null);
+        assertThat(reviewRows(reviewId)).isZero();
+        assertThat(reviewActivity(reviewId)).isZero();
+        assertThat(actors("REVIEW_COMMENT_CREATED", noteId)).isEmpty();
+        assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
+    }
+
+    private int threads(long prId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM pull_request_review_thread WHERE pull_request_id=?", Integer.class, prId));
+    }
+
+    /** The discussion's root note by user 2, who is erased in some tests. */
+    private Map<String, Object> root() {
+        return Map.of(
+                "id",
+                "gid://gitlab/DiffNote/30",
+                "body",
+                "Original comment",
+                "createdAt",
+                at.toString(),
+                "author",
+                Map.of("id", "gid://gitlab/User/2", "username", "author"),
+                "position",
+                Map.of("filePath", "file.java", "newPath", "file.java", "newLine", 1));
+    }
+
+    /** User 3's reply to the root note. */
+    private Map<String, Object> reply() {
+        return Map.of(
+                "id",
+                "gid://gitlab/DiffNote/31",
+                "body",
+                "Reply",
+                "createdAt",
+                at.plusSeconds(1).toString(),
+                "author",
+                Map.of("id", "gid://gitlab/User/3", "username", "reply-author"));
+    }
+
+    /**
+     * GitLab's people: user 2 is {@link #authorId}, erased while {@code erased} holds, and user 3 is {@code otherId}.
+     */
+    private GitLabIssueCommentProcessor people(long otherId, AtomicBoolean erased) {
+        var people = mock(GitLabIssueCommentProcessor.class);
+        when(people.findOrCreateAuthor(any(GitLabUserLookup.class), eq(providerId)))
+                .thenAnswer(call -> users.findById(
+                                "author"
+                                                .equals(call.<GitLabUserLookup>getArgument(0)
+                                                        .username())
+                                        ? authorId
+                                        : otherId)
+                        .orElseThrow());
+        when(people.skipsNoteOfErasedAuthor(any(GitLabUserLookup.class), eq(providerId)))
+                .thenAnswer(call -> erased.get()
+                        && "author".equals(call.<GitLabUserLookup>getArgument(0).username()));
+        when(people.isErased(any(GitLabUserLookup.class), eq(providerId)))
+                .thenAnswer(call -> erased.get()
+                        && "author".equals(call.<GitLabUserLookup>getArgument(0).username()));
+        when(people.erased(providerId, 2L)).thenAnswer(call -> erased.get());
+        return people;
+    }
+
+    /** Syncs merge request {@code prId}'s one diff discussion, which GitLab lists with {@code notes}. */
+    private int syncDiscussion(
+            long prId,
+            List<Map<String, Object>> notes,
+            GitLabIssueCommentProcessor people,
+            GitLabUserService userService,
+            ApplicationEventPublisher publisher) {
+        var service = discussionService(notes, people, userService, publisher, mock(PersonProcessingSuppression.class));
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            return service.syncDiscussionsForMergeRequest(
+                    workspaceId, Objects.requireNonNull(pr.getRepository()), 1, pr);
+        }));
+    }
+
+    /** The sync over one diff discussion, which GitLab lists with {@code notes}. */
+    private GitLabDiscussionSyncService discussionService(
+            List<Map<String, Object>> notes,
+            GitLabIssueCommentProcessor people,
+            GitLabUserService userService,
+            ApplicationEventPublisher publisher,
+            PersonProcessingSuppression suppression) {
+        var clients = mock(GitLabGraphQlClientProvider.class);
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(RequestSpec.class);
+        var response = mock(ClientGraphQlResponse.class);
+        var nodes = mock(ClientResponseField.class);
+        var page = mock(ClientResponseField.class);
+        var responses = mock(GitLabGraphQlResponseHandler.class);
+        var properties = mock(GitLabProperties.class);
+        Map<String, Object> discussion = Map.of(
+                "id",
+                "gid://gitlab/Discussion/abcdef1234567890",
+                "resolved",
+                false,
+                "notes",
+                Map.of("nodes", notes, "pageInfo", Map.of("hasNextPage", false)));
+        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
+        when(request.variable(anyString(), any())).thenReturn(request);
+        when(request.execute()).thenReturn(Mono.just(response));
+        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
+        when(responses.handle(eq(response), anyString(), any()))
+                .thenReturn(new GitLabGraphQlResponseHandler.HandleResult(
+                        GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE, null));
+        when(responses.isWholePage(response, "project.mergeRequest.discussions"))
+                .thenReturn(true);
+        when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
+        when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));
+        when(response.field("project.mergeRequest.discussions.pageInfo")).thenReturn(page);
+        when(page.toEntity(GitLabPageInfo.class)).thenReturn(new GitLabPageInfo(false, null));
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        return new GitLabDiscussionSyncService(
+                clients,
+                responses,
+                new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock),
+                new GitLabPullRequestReviewCommentProcessor(
+                        reviewComments, pullRequests, reviews, publisher, userService, entityManager, clock),
+                people,
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, suppression),
+                properties,
+                projectAdmission,
+                pullRequests);
     }
 }

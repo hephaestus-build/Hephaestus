@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionController;
 import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionService;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = CatalogAdoptionController.class, method = "list")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class ListCatalogPracticesTool implements McpTool {
+public class ListCatalogPracticesTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["practices"], "additionalProperties": false,
@@ -73,9 +73,9 @@ class ListCatalogPracticesTool implements McpTool {
         return McpTools.result(new Result(rows));
     }
 
-    record Result(List<Practice> practices) {}
+    public record Result(List<Practice> practices) {}
 
-    record Practice(
+    public record Practice(
             String slug,
             String name,
             String kind,

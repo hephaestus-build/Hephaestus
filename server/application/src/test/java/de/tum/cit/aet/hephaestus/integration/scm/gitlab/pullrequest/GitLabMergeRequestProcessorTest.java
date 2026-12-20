@@ -17,8 +17,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -254,6 +254,59 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         anyBoolean());
+    }
+
+    /** A hook sent by someone else stores the author that GitLab names, never the user who acted (#6206). */
+    @Test
+    void shouldStoreTheAuthorThatGitLabNamesWhenSomeoneElseActs() {
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.empty());
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(createPullRequestEntity()));
+        User author = new User();
+        author.setId(4_242L);
+        when(gitLabUserService.findOrCreateReportedUser(RAW_USER_ID + 1, PROVIDER_ID))
+                .thenReturn(author);
+
+        processor.process(createEvent("close", "closed", false, RAW_USER_ID + 1), createContext());
+
+        verify(pullRequestRepository)
+                .upsertCore(
+                        eq(RAW_MR_ID),
+                        eq(PROVIDER_ID),
+                        eq(MR_IID),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        eq(4_242L),
+                        eq(REPO_ID),
+                        any(),
+                        any(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyBoolean());
+        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
     }
 
     @Nested
@@ -2462,6 +2515,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     }
 
     private GitLabMergeRequestEventDTO createEvent(String action, @Nullable String state, boolean confidential) {
+        return createEvent(action, state, confidential, RAW_USER_ID);
+    }
+
+    private GitLabMergeRequestEventDTO createEvent(
+            String action, @Nullable String state, boolean confidential, long authorId) {
         var attrs = new GitLabMergeRequestEventDTO.ObjectAttributes(
                 RAW_MR_ID,
                 MR_IID,
@@ -2472,7 +2530,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 "feature/awesome-feature",
                 "main",
                 false,
-                RAW_USER_ID,
+                authorId,
                 null,
                 null,
                 "2024-01-15T10:00:00Z",

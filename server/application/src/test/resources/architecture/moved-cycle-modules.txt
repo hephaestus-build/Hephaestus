@@ -1,0 +1,12 @@
+# debt: shrink-only
+# Closed modules that share a cycle with an open module (ADR 0188).
+# A module can enter only in the change that removes it from open-modules.txt. Remove a line when the module leaves the cycle.
+
+# Only the open integration modules close these cycles.
+agentruns
+connections
+delivery
+practices
+reviews
+work
+workspaces

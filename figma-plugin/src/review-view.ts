@@ -4,6 +4,16 @@ import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
 // Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
 // The open codes belong to separate vocabularies. A new severity can share an outcome's name.
+/** What the panel says about the relaunch button on the reviewed item. */
+export const relaunchText = {
+	added:
+		"The work you reviewed now has a Review with Hephaestus button. Select it to see the button.",
+	notAdded: "Figma did not let Hephaestus add the review button to the work you reviewed.",
+	notRemoved: "Figma did not let Hephaestus remove the button from the selected work.",
+	notRemovedSelection:
+		"Select one section, frame or table that has the review button, then remove it.",
+} as const;
+
 export const badgeTones = {
 	outcome: new Map([
 		["MET", "success"],
@@ -122,6 +132,7 @@ export function reviewRenderer(
 		form: byId("review-form", dom.HTMLElement, root),
 		team: byId("review-team", dom.HTMLSelectElement, root),
 		target: byId("review-target", dom.HTMLSelectElement, root),
+		targetField: byId("review-target-field", dom.HTMLLabelElement, root),
 		destination: byId("review-destination", dom.HTMLParagraphElement, root),
 		submit: byId("review-submit", dom.HTMLElement, root),
 		back: byId("review-back", dom.HTMLButtonElement, root),
@@ -174,7 +185,8 @@ export function reviewRenderer(
 		controls.destination.textContent = view.destination;
 		controls.team.disabled = view.locked;
 		controls.target.disabled = view.locked;
-		controls.target.hidden = view.targets.length === 1;
+		// With nothing to choose, the field and its label say nothing: new work is the only choice.
+		controls.targetField.hidden = view.targets.length === 1;
 		controls.submit.toggleAttribute("disabled", !view.canSubmit);
 		if (message.textContent !== view.message) {
 			message.textContent = view.message;

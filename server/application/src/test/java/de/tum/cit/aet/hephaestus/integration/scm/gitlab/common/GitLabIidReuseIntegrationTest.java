@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.dto.GitLabMe
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -96,18 +97,22 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
                 .orElseGet(() -> providers.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
-        repository = new Repository();
-        repository.setNativeId(990001L);
-        repository.setName("widgets");
-        repository.setNameWithOwner("acme/widgets");
-        repository.setHtmlUrl("https://gitlab.example.com/acme/widgets");
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setPushedAt(CREATED);
-        repository.setCreatedAt(CREATED);
-        repository.setUpdatedAt(CREATED);
-        repository.setProvider(provider);
-        repository = repositories.save(repository);
+        repository = projectOn(provider);
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-iid-reuse"));
+    }
+
+    private Repository projectOn(IdentityProvider host) {
+        Repository project = new Repository();
+        project.setNativeId(990001L);
+        project.setName("widgets");
+        project.setNameWithOwner("acme/widgets");
+        project.setHtmlUrl(host.getServerUrl() + "/acme/widgets");
+        project.setVisibility(Repository.Visibility.PRIVATE);
+        project.setPushedAt(CREATED);
+        project.setCreatedAt(CREATED);
+        project.setUpdatedAt(CREATED);
+        project.setProvider(host);
+        return repositories.save(project);
     }
 
     @Nested
@@ -186,6 +191,93 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldHideTheStoredIssueWhenASyncReadsItAsConfidential() {
+            Row before = storeIssueA(false);
+
+            var result = issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertThat(row("ISSUE").id()).isEqualTo(before.id());
+            assertThat(issueRepository.findLiveIssueNumbersByRepositoryId(repository.getId()))
+                    .doesNotContain(IID);
+        }
+
+        @Test
+        void shouldLeaveTheStoredIssueAloneWhenASyncReadsAnotherConfidentialIssueAtItsNumber() {
+            Row before = storeIssueA(false);
+
+            issues.processFromSync(confidentialSync(ITEM_B, CREATED.plusSeconds(60)), syncContext());
+
+            assertUnchanged("ISSUE", before);
+        }
+
+        @Test
+        void shouldStoreNothingWhenASyncReadsAnUnknownConfidentialIssue() {
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED), syncContext());
+
+            assertThat(issueRepository.findByRepositoryIdAndNumber(repository.getId(), IID))
+                    .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldKeepTheIssueHiddenWhenAnOlderPublicReadArrivesLate(boolean hiddenByHook) throws IOException {
+            storeIssueA(false);
+            if (hiddenByHook) issues.purgeConfidential(confidentialHook(ITEM_A), webhookContext("update"));
+            else issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+        }
+
+        @Test
+        void shouldKeepThePublicVersionHiddenAfterAnUndatedConfidentialRead() throws IOException {
+            storeIssueA(false);
+            issues.processFromSync(confidentialSync(ITEM_A, null), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertThat(issues.process(issueHook("update", ITEM_A, CREATED), webhookContext("update")))
+                    .isNull();
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+        }
+
+        @Test
+        void shouldKeepTheLatestConfidentialVersionEvenWhenTheIssueWasAlreadyHidden() {
+            storeIssueA(true);
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(120)), syncContext());
+
+            for (long offset : List.of(90L, 120L)) {
+                var result =
+                        issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(offset)), syncContext());
+                assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
+                assertThat(row("ISSUE").deletedAt()).isNotNull();
+            }
+        }
+
+        @Test
+        void shouldShowTheIssueAgainWhenALaterReadFindsItPublic() {
+            storeIssueA(false);
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(120)), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNull();
+        }
+
+        @Test
+        void shouldKeepTheIssueVisibleWhenAnOlderConfidentialReadArrivesLate() {
+            storeIssueA(false);
+            issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(120)), syncContext());
+
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNull();
+        }
+
+        @Test
         void shouldReviveTheTombstonedIssueWhenTheSameIssueIsReadAgain() {
             Row before = storeIssueA(true);
 
@@ -193,9 +285,29 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
             Row after = row("ISSUE");
-            assertThat(after.id()).isEqualTo(before.id());
-            assertThat(after.nativeId()).isEqualTo(ITEM_A);
-            assertThat(after.deletedAt()).isNull();
+            assertThat(after).isEqualTo(new Row(before.id(), ITEM_A, before.title(), null));
+        }
+
+        @Test
+        void shouldKeepTheOriginalIssueThroughDelayedHooksAndRepeatedAttemptsToUseItsNumber() throws IOException {
+            Row original = storeIssueA(true);
+            var replacement = issueHook("open", ITEM_B, CREATED.plusSeconds(120));
+            var delayed = issueHook("update", ITEM_A, CREATED.minusSeconds(60));
+
+            issues.processUpdated(delayed, webhookContext("update"));
+            assertUnchanged("ISSUE", original);
+            assertThat(issues.process(replacement, webhookContext("open"))).isNull();
+            issues.processUpdated(delayed, webhookContext("update"));
+            assertUnchanged("ISSUE", original);
+
+            assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(60)), syncContext()))
+                    .isInstanceOf(GitLabItemWrite.Stored.class);
+            Row restored = row("ISSUE");
+            assertThat(restored).isEqualTo(new Row(original.id(), ITEM_A, original.title(), null));
+
+            assertThat(issues.process(replacement, webhookContext("open"))).isNull();
+            issues.processUpdated(delayed, webhookContext("update"));
+            assertUnchanged("ISSUE", restored);
         }
 
         @Test
@@ -324,15 +436,21 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldReviveTheTombstonedMergeRequestWhenTheSameOneIsReadAgain() {
             Row before = storeMergeRequestA(true);
+            var replacement = mergeRequestSync(ITEM_B, "Another merge request", CREATED.plusSeconds(120));
+            assertThat(mergeRequests.processFromSync(replacement, syncContext()))
+                    .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertUnchanged("PULL_REQUEST", before);
 
             var result = mergeRequests.processFromSync(
                     mergeRequestSync(ITEM_A, TITLE_A, CREATED.plusSeconds(60)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
             Row after = row("PULL_REQUEST");
-            assertThat(after.id()).isEqualTo(before.id());
-            assertThat(after.nativeId()).isEqualTo(ITEM_A);
-            assertThat(after.deletedAt()).isNull();
+            assertThat(after).isEqualTo(new Row(before.id(), ITEM_A, before.title(), null));
+
+            assertThat(mergeRequests.processFromSync(replacement, syncContext()))
+                    .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertUnchanged("PULL_REQUEST", after);
         }
 
         private Row storeMergeRequestA(boolean tombstoned) {
@@ -345,6 +463,25 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             events.clear();
             return row("PULL_REQUEST");
         }
+    }
+
+    @Test
+    void shouldKeepTheSameIssueIdIndependentOnTwoGitLabInstances() {
+        var otherProvider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://other.example.com")
+                .orElseGet(() ->
+                        providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
+        var otherRepository = projectOn(otherProvider);
+        var otherContext = ProcessingContext.forSync(workspace.getId(), otherRepository);
+
+        assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext()))
+                .isInstanceOf(GitLabItemWrite.Stored.class);
+        Row original = row("ISSUE");
+        var other =
+                issues.processFromSync(issueSync(ITEM_A, "Other issue", CREATED, otherRepository, false), otherContext);
+        assertThat(other).isInstanceOf(GitLabItemWrite.Stored.class);
+        assertThat(Objects.requireNonNull(other.item()).getId()).isNotEqualTo(original.id());
+        assertThat(row("ISSUE")).isEqualTo(original);
     }
 
     @Test
@@ -403,16 +540,25 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitLabIssueProcessor.SyncIssueData issueSync(long nativeId, String title, Instant updatedAt) {
+        return issueSync(nativeId, title, updatedAt, repository, false);
+    }
+
+    private GitLabIssueProcessor.SyncIssueData confidentialSync(long nativeId, @Nullable Instant updatedAt) {
+        return issueSync(nativeId, "Now confidential", updatedAt, repository, true);
+    }
+
+    private GitLabIssueProcessor.SyncIssueData issueSync(
+            long nativeId, String title, @Nullable Instant updatedAt, Repository project, boolean confidential) {
         return new GitLabIssueProcessor.SyncIssueData(
                 "gid://gitlab/Issue/" + nativeId,
                 Integer.toString(IID),
                 title,
                 null,
                 "opened",
-                false,
-                "https://gitlab.example.com/acme/widgets/-/issues/" + IID,
+                confidential,
+                project.getHtmlUrl() + "/-/issues/" + IID,
                 CREATED.toString(),
-                updatedAt.toString(),
+                updatedAt == null ? null : updatedAt.toString(),
                 null,
                 null,
                 null,

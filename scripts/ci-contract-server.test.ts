@@ -486,9 +486,11 @@ void describe("ci-contract: server", () => {
 			};
 			const packaged = jobRuns(caller, "server-package", "pull_request", results);
 			results["server-package"] = { result: packaged ? "success" : "skipped" };
-			assert.equal(packaged, light !== "true", JSON.stringify(run));
-			assert.equal(jobRuns(caller, "Build", "pull_request", results), packaged);
-			assert.equal(jobRuns(caller, "Test", "pull_request", results), packaged);
+			assert.ok(packaged, JSON.stringify(run));
+			assert.ok(jobRuns(caller, "Test", "pull_request", results), JSON.stringify(run));
+			// A layer of a stack packages the server for Unit alone: ci-cd.mdx § Light tier for stacked layers.
+			const built = jobRuns(caller, "Build", "pull_request", results);
+			assert.equal(built, light !== "true", JSON.stringify(run));
 			const inputs = Object.fromEntries(
 				["contracts_changed", "queue_tier", "migrations_changed"].map((name) => [
 					name,
@@ -501,8 +503,8 @@ void describe("ci-contract: server", () => {
 			// A draft leaves the database tests and the drills to its ready run: ci-cd.mdx § Draft tier.
 			for (const name of ["server-database", "postgres-drill"]) {
 				assert.equal(
-					packaged && jobRuns(build, name, "pull_request", {}, false, inputs),
-					packaged && !draft,
+					built && jobRuns(build, name, "pull_request", {}, false, inputs),
+					built && !draft,
 					`${name}: ${JSON.stringify(run)}`,
 				);
 			}
@@ -922,7 +924,7 @@ void describe("ci-contract: server", () => {
 					uses.some(
 						(action) =>
 							action === "./.github/actions/restore-server-build" ||
-							action.startsWith("actions/download-artifact@"),
+							action === "./.github/actions/download-artifact-retry",
 					),
 					`${name} does not hold the packaged server before its consumer`,
 				);
@@ -932,7 +934,7 @@ void describe("ci-contract: server", () => {
 		for (const name of ["webapp-e2e", "extension-e2e"]) {
 			const e2e = job(build, name);
 			assert.doesNotMatch(e2e, /needs:/u);
-			assert.equal((e2e.match(/actions\/download-artifact@/gu) ?? []).length, 1);
+			assert.equal((e2e.match(/actions\/download-artifact-retry$/gmu) ?? []).length, 1);
 			assert.match(e2e, /name: Upload diagnostics\s+if: always\(\)/u);
 			assert.match(e2e, /e2e-server\.log/u);
 			assert.match(e2e, /http:\/\/localhost:8080\/readyz/u);

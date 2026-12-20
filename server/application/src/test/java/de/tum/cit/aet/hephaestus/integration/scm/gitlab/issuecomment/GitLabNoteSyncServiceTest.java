@@ -16,7 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -164,6 +164,20 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         verify(issues, never())
                 .recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
         verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
+    }
+
+    /** A note that the writer withholds, as GitLab names an erased author, counts as handled: the read is whole. */
+    @Test
+    void shouldCountANoteThatTheWriterWithheldForAnErasedAuthorAsHandled() {
+        var issue = parent();
+        scriptedResponses.add(page(true));
+        scriptedResponses.add(page(false));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(null);
+        when(issueCommentProcessor.isErasedAuthor(any(), any())).thenReturn(true);
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue);
+
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.NONE, null);
     }
 
     @Test

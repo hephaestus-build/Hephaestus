@@ -105,15 +105,15 @@ function fingerprint(container: string): string {
 
 try {
 	if (targetImage === undefined) {
-		run("docker", ["build", "-t", `${id}:18`, "docker/postgres"]);
+		run("docker", ["build", "-t", `${id}:local`, "docker/postgres"]);
 	} else {
 		docker("image", "inspect", targetImage);
 	}
 	docker("volume", "create", volume);
 
-	const sourcePort = start(source, volume, "/var/lib/postgresql", targetImage ?? `${id}:18`);
-	if (!sql(source, "SHOW server_version_num").startsWith("18")) {
-		throw new Error("source is not PostgreSQL 18");
+	const sourcePort = start(source, volume, "/var/lib/postgresql", targetImage ?? `${id}:local`);
+	if (!sql(source, "SHOW server_version_num").startsWith("19")) {
+		throw new Error("source is not PostgreSQL 19");
 	}
 	const sized = sql(
 		source,
@@ -171,7 +171,7 @@ try {
 	docker("volume", "rm", volume);
 	docker("volume", "create", volume);
 
-	start(target, volume, "/var/lib/postgresql", targetImage ?? `${id}:18`);
+	start(target, volume, "/var/lib/postgresql", targetImage ?? `${id}:local`);
 	docker("exec", target, "dropdb", "-U", "root", "hephaestus");
 	docker("exec", target, "createdb", "-U", "root", "hephaestus");
 	applyDatabaseRoles(target, "hephaestus", credentials);
@@ -207,8 +207,8 @@ try {
 		throw new Error("a restored Hephaestus role can create temporary tables");
 	}
 
-	if (!sql(target, "SHOW server_version_num").startsWith("18")) {
-		throw new Error("target is not PostgreSQL 18");
+	if (!sql(target, "SHOW server_version_num").startsWith("19")) {
+		throw new Error("target is not PostgreSQL 19");
 	}
 	if (sql(target, "SELECT extversion FROM pg_extension WHERE extname='pg_partman'") !== "5.5.0") {
 		throw new Error("target pg_partman is not 5.5.0");
@@ -274,6 +274,6 @@ try {
 	}
 	spawnSync("docker", ["volume", "rm", "-f", volume], bounded(60_000));
 	if (targetImage === undefined) {
-		spawnSync("docker", ["rmi", "-f", `${id}:18`], bounded(60_000));
+		spawnSync("docker", ["rmi", "-f", `${id}:local`], bounded(60_000));
 	}
 }

@@ -26,7 +26,6 @@ final class TableOwners {
             "shedlock", "core",
             "auth_rate_limit_bucket", "core",
             "account_public_activity_hidden_by_default", "core",
-            "workspace_agent_binding", "agent",
             "restore_barrier", "core",
             "reply_coverage", "mentor");
 
@@ -53,6 +52,21 @@ final class TableOwners {
             }
         }
         owners.remove("");
+        return owners;
+    }
+
+    /** Each entity name that JPQL can use and the module of its class. */
+    static Map<String, String> byEntity(ApplicationModules modules) {
+        Map<String, String> owners = new TreeMap<>();
+        for (var module : modules) {
+            for (JavaClass type : module.getBasePackage().stream().toList()) {
+                if (!type.isAnnotatedWith(Entity.class)) continue;
+                String name = type.getAnnotationOfType(Entity.class).name();
+                owners.put(
+                        name.isEmpty() ? type.getSimpleName() : name,
+                        module.getIdentifier().toString());
+            }
+        }
         return owners;
     }
 

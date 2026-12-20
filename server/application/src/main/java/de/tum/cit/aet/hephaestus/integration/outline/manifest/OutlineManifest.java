@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.outline.manifest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.Capability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentEvents;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;

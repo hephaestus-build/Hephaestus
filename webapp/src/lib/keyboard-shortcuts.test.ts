@@ -6,7 +6,6 @@ import {
 	goToShortcut,
 	isComposing,
 	isInModalDialog,
-	isKeyForFocusedControl,
 	isShortcut,
 	matchesPress,
 	SEND_SHORTCUT,
@@ -26,14 +25,6 @@ const opensFeedback = (event: KeyboardEvent, apple = false) =>
 	isShortcut(event, FEEDBACK_SHORTCUT, apple);
 const opensPalette = (event: KeyboardEvent, apple: boolean) =>
 	isShortcut(event, COMMAND_PALETTE_SHORTCUT, apple);
-
-/** A key press on this element, as the page's listener sees it. */
-function keyOn(element: HTMLElement) {
-	document.body.replaceChildren(element);
-	const event = new KeyboardEvent("keydown", { key: "g", bubbles: true });
-	element.dispatchEvent(event);
-	return isKeyForFocusedControl(event);
-}
 
 /** Drops UI SDK's left-to-right isolates, which keep a key cap in order on a right-to-left page. */
 const plain = (text: string | undefined) => text?.replaceAll(/[⁦⁩]/gu, "");
@@ -157,7 +148,7 @@ describe("key caps and aria-keyshortcuts", () => {
 	});
 
 	it("lists both command keys where both work, and only the platform's elsewhere", () => {
-		expect(shortcutAria(SIDEBAR_SHORTCUT, true)).toBe("Control+B Meta+B");
+		expect(shortcutAria(SIDEBAR_SHORTCUT, true)).toBe("Meta+B Control+B");
 		expect(shortcutAria(SIDEBAR_SHORTCUT, false)).toBe("Control+B Meta+B");
 		expect(shortcutAria(COMMAND_PALETTE_SHORTCUT, true)).toBe("Meta+K");
 		expect(shortcutAria(COMMAND_PALETTE_SHORTCUT, false)).toBe("Control+K");
@@ -165,30 +156,6 @@ describe("key caps and aria-keyshortcuts", () => {
 
 	it("gives a sequence no aria-keyshortcuts, which would read it as two alternatives", () => {
 		expect(shortcutAria(goToShortcut("p"))).toBeUndefined();
-	});
-});
-
-describe("isKeyForFocusedControl", () => {
-	it("leaves a plain key to a field, a combobox, a menu and a dialog", () => {
-		expect(keyOn(document.createElement("input"))).toBe(true);
-		expect(keyOn(document.createElement("textarea"))).toBe(true);
-		const editable = document.createElement("div");
-		editable.setAttribute("contenteditable", "true");
-		expect(keyOn(editable)).toBe(true);
-		for (const role of ["combobox", "menu", "dialog"]) {
-			const owner = document.createElement("div");
-			owner.setAttribute("role", role);
-			const inside = document.createElement("button");
-			owner.append(inside);
-			document.body.replaceChildren(owner);
-			const event = new KeyboardEvent("keydown", { key: "g", bubbles: true });
-			inside.dispatchEvent(event);
-			expect(isKeyForFocusedControl(event)).toBe(true);
-		}
-	});
-
-	it("lets a key on the page or a button through", () => {
-		expect(keyOn(document.createElement("button"))).toBe(false);
 	});
 });
 

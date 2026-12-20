@@ -11,7 +11,7 @@ import type {
 } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, Problem } from "./host-session.ts";
-import { createReviewFlow, newRequestKey } from "./review-flow.ts";
+import { createReviewFlow, newRequestKey, type ReviewedNode } from "./review-flow.ts";
 import { textElements } from "./review-view.ts";
 
 const team: HostTeam = {
@@ -105,11 +105,15 @@ function setup() {
 		),
 	};
 	const reloadTeams = mock.fn();
+	const reviewed = mock.fn((_report: ReviewedNode) => {
+		/* The tests read what it was given. */
+	});
 	const flow = createReviewFlow({
 		session,
 		render() {
 			/* The tests read the view. */
 		},
+		reviewed,
 		reloadTeams,
 		now: () => time,
 		async wait(delay, signal) {
@@ -133,6 +137,7 @@ function setup() {
 		flow,
 		session,
 		reloadTeams,
+		reviewed,
 		sleepers,
 		/** Wakes the oldest sleeper after its delay. */
 		async tick() {
@@ -190,7 +195,7 @@ await test("one team is selected, several are never guessed, and a file never pi
 	assert.equal(view.canSubmit, true);
 	assert.match(
 		view.destination,
-		/^Sends this preview to Workshop\. Only current members of the team can see it\.$/u,
+		/^Get feedback sends this preview to Workshop\. Only current members of the team can see it\.$/u,
 	);
 
 	const single = setup();
@@ -332,10 +337,13 @@ await test("a spent budget shows whom to ask, not a time to wait", async () => {
 	const h = setup();
 	await ready(h);
 	h.session.requestReview.mock.mockImplementationOnce(async () =>
-		refused({ status: 429, detail: "The monthly budget is spent. Ask an admin." }),
+		refused({ status: 429, detail: "The monthly budget is spent. Ask whoever manages the team." }),
 	);
 	await h.flow.submit();
-	assert.match(h.flow.view().message, /The monthly budget is spent\. Ask an admin\./u);
+	assert.match(
+		h.flow.view().message,
+		/The monthly budget is spent\. Ask whoever manages the team\./u,
+	);
 	h.session.requestReview.mock.mockImplementationOnce(async () =>
 		refused({ status: 429, detail: "Too many requests.", retryAfterMs: 3_500_000 }),
 	);
@@ -923,6 +931,117 @@ await test("an item with a latest review offers it, so a reopened panel finds th
 	await setImmediate();
 	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
 	assert.equal(h.session.submitVersion.mock.callCount(), 0);
+});
+
+await test("a created review names the node it was for, once, and a refused one names nothing", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.setPreview({ ...preview, root: "1:9" });
+	h.session.requestReview.mock.mockImplementationOnce(async () =>
+		refused({ status: 422, detail: "The setup was withdrawn." }),
+	);
+	await h.flow.submit();
+	assert.equal(h.reviewed.mock.callCount(), 0);
+	await h.flow.retry();
+	assert.deepEqual(
+		h.reviewed.mock.calls.map((call) => call.arguments),
+		[[{ node: "1:9", workspaceSlug: "autumn", teamId: "team-1", itemId: 7 }]],
+	);
+});
+
+await test("a preview that is not one section, frame or table names no node", async () => {
+	const h = setup();
+	await ready(h);
+	await h.flow.submit();
+	assert.equal(h.session.requestReview.mock.callCount(), 1);
+	assert.equal(h.reviewed.mock.callCount(), 0);
+});
+
+await test("the file's button opens the latest feedback of its item, also before the teams arrive", async () => {
+	const h = setup();
+	h.session.getTeam.mock.mockImplementation(async () =>
+		ok(detail([{ ...board, latestReview }, untitled])),
+	);
+	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	await setImmediate();
+	assert.equal(h.session.getTeam.mock.callCount(), 0);
+	h.flow.setTeams([team, other]);
+	await setImmediate();
+	assert.equal(h.flow.view().team !== "", true);
+	assert.equal(h.flow.view().target, "7");
+	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
+	assert.equal(h.session.submitVersion.mock.callCount(), 0);
+});
+
+await test("the file's button with a single team opens the review, and the slower plain read does not clear its message", async () => {
+	const h = setup();
+	const releases: (() => void)[] = [];
+	h.session.getTeam.mock.mockImplementation(async () => {
+		// oxlint-disable-next-line promise/avoid-new -- The test answers the two parallel reads in the order it chooses.
+		await new Promise<void>((resolve) => {
+			releases.push(resolve);
+		});
+		return ok(detail([{ ...board, latestReview }, untitled]));
+	});
+	h.session.readReview.mock.mockImplementation(async () => {
+		// oxlint-disable-next-line promise/avoid-new -- The review read stays open, as a slow one does.
+		await new Promise<void>(() => {
+			/* Never answers. */
+		});
+		return ok(review);
+	});
+	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	h.flow.setTeams([team]);
+	await setImmediate();
+	// The plain read of the team and the quiet read of the relaunch run in parallel.
+	assert.equal(releases.length, 2);
+	releases[1]?.();
+	await setImmediate();
+	assert.equal(h.flow.view().message, "Reading the review…");
+	releases[0]?.();
+	await setImmediate();
+	assert.equal(h.flow.view().message, "Reading the review…");
+	assert.equal(h.flow.view().target, "7");
+	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
+});
+
+await test("the file's button while a submission runs opens nothing, and does not open later", async () => {
+	const h = setup();
+	h.session.getTeam.mock.mockImplementation(async () =>
+		ok(detail([{ ...board, latestReview }, untitled])),
+	);
+	await ready(h);
+	let finish: (() => void) | undefined;
+	h.session.submitVersion.mock.mockImplementationOnce(async () => {
+		// oxlint-disable-next-line promise/avoid-new -- The submission stays open while the button is chosen.
+		await new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		return refused(documented(500, "unavailable"));
+	});
+	const submitting = h.flow.submit();
+	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	await setImmediate();
+	finish?.();
+	await submitting;
+	await setImmediate();
+	assert.equal(h.session.readReview.mock.callCount(), 0);
+});
+
+await test("the file's button changes nothing when its team, item or review is gone", async () => {
+	const h = setup();
+	h.session.getTeam.mock.mockImplementation(async () =>
+		ok(detail([{ ...board, latestReview }, untitled])),
+	);
+	await ready(h, [other]);
+	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	await setImmediate();
+	h.flow.showFeedback({ workspaceSlug: "winter", teamId: "team-2", itemId: 99 });
+	await setImmediate();
+	h.flow.showFeedback({ workspaceSlug: "winter", teamId: "team-2", itemId: 8 });
+	await setImmediate();
+	assert.equal(h.session.readReview.mock.callCount(), 0);
+	assert.equal(h.flow.view().target, "new");
 });
 
 await test("a request key is a version 4 UUID from Web Crypto's random bytes", () => {

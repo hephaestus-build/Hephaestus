@@ -120,8 +120,8 @@ gradle.projectsEvaluated {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
     private static org.slf4j.spi.LoggingEventBuilder event() { return logger.atWarn(); }
     public void log(String accountLogin, String workspaceSlug,
-            de.tum.cit.aet.hephaestus.workspace.Workspace workspace,
-            de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession session) {
+            de.tum.cit.aet.hephaestus.workspaces.Workspace workspace,
+            de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncSession session) {
         logger.info("Scope {}", workspace.getAccountLogin());
         logger.info("Scope {}", session.accountLogin());
         logger.info("Scope {}", session.slug());
@@ -140,7 +140,7 @@ gradle.projectsEvaluated {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
     public void log(de.tum.cit.aet.hephaestus.integration.scm.domain.user.User orgMember,
             String organizationMemberLogin, String safeSlug,
-            de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext context) {
+            de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext context) {
         logger.info("Member {}", orgMember.getLogin());
         logger.info("Member {}", organizationMemberLogin);
         logger.info("Scope {}", context.slug());
@@ -163,7 +163,7 @@ public class Canary {
 			// Each class that a class-wide exemption once covered: its own name and package, with the call it used to make.
 			{
 				name: "a login in the public contributor list",
-				source: `package de.tum.cit.aet.hephaestus.contributors;
+				source: `package de.tum.cit.aet.hephaestus.work.contributors;
 public class ContributorService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ContributorService.class);
     public void skip(String login) { log.debug("Skipping excluded contributor: {}", login); }
@@ -185,7 +185,7 @@ public class GitHubOrganizationProcessor {
 			},
 			{
 				name: "a dev fixture login",
-				source: `package de.tum.cit.aet.hephaestus.core.auth.dev;
+				source: `package de.tum.cit.aet.hephaestus.accounts.core.auth.dev;
 public class DevLoginService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DevLoginService.class);
     public void signedIn(long id, String username, boolean admin) {

@@ -163,31 +163,18 @@ export function componentViolations(
 const acceptance = z.object({
 	/** `entry`, or a lazy chunk's facade module. */
 	load: z.string().min(1),
-	gzipBytes: z.number().int().nonnegative(),
+	/** What the change adds to the load, so a parallel change that grows it too does not spend this. */
+	growthBytes: z.number().int().positive(),
 	/** The pull request, or the branch before it has one. */
 	acceptedBy: z.string().min(1),
-	/** Why the growth is worth it. Update mode requires it; acceptances recorded before it have none. */
-	reason: z.string().min(1).optional(),
+	/** Why the growth is worth it. */
+	reason: z.string().min(1),
 });
 
 /** A file in `accepted-growth/`: the acceptances of the one change that it is named after. */
 export const acceptedGrowth = z.object({ accepted: z.array(acceptance) });
 
 export type Acceptance = z.infer<typeof acceptance>;
-
-const sameAcceptance = (a: Acceptance, b: Acceptance) =>
-	a.load === b.load && a.gzipBytes === b.gzipBytes && a.acceptedBy === b.acceptedBy;
-
-/**
- * The acceptances that this change adds. One that the base already holds was spent by the change
- * that added it: its growth is in the base build, so it grants nothing more.
- */
-export function ownAcceptances(
-	head: readonly Acceptance[],
-	base: readonly Acceptance[],
-): Acceptance[] {
-	return head.filter((entry) => !base.some((spent) => sameAcceptance(entry, spent)));
-}
 
 /** Every load of a build: the entry first, then each lazy chunk by its facade module. */
 function loads(sizes: BundleSizes): [string, number][] {
@@ -198,9 +185,11 @@ function sizeOf(sizes: BundleSizes, load: string): number | undefined {
 	return load === "entry" ? sizes.entry : sizes.lazy[load];
 }
 
-/** The loads that this change grew by more than the tolerance against the build it merges onto. */
+/** What this change adds to each load that it grew by more than the tolerance against the build it merges onto. */
 function grownLoads(head: BundleSizes, base: BundleSizes): [string, number][] {
-	return loads(head).filter(([load, now]) => now > (sizeOf(base, load) ?? 0) + TOLERANCE_BYTES);
+	return loads(head)
+		.map(([load, now]): [string, number] => [load, now - (sizeOf(base, load) ?? 0)])
+		.filter(([, growth]) => growth > TOLERANCE_BYTES);
 }
 
 /**
@@ -215,10 +204,12 @@ export function growthViolations(
 	accepted: readonly Acceptance[],
 ): string[] {
 	const grown = grownLoads(head, base).filter(
-		([load, now]) =>
-			!accepted.some((entry) => entry.load === load && now <= entry.gzipBytes + TOLERANCE_BYTES),
+		([load, growth]) =>
+			!accepted.some(
+				(entry) => entry.load === load && growth <= entry.growthBytes + TOLERANCE_BYTES,
+			),
 	);
-	const violations = grown.map(([load, now]) => {
+	const violations = grown.map(([load, growth]) => {
 		const then = sizeOf(base, load);
 		let what = load;
 		if (load === "entry") {
@@ -230,7 +221,7 @@ export function growthViolations(
 			load === "entry"
 				? " Find the route option (validateSearch, beforeLoad, loader, pendingComponent) that imports a component module."
 				: "";
-		return `${what} grew from ${then ?? 0} to ${now} gzip bytes.${hint}`;
+		return `${what} grew from ${then ?? 0} to ${(then ?? 0) + growth} gzip bytes.${hint}`;
 	});
 	// The build metadata does not say which modules a chunk holds, so a lazy chunk that is gone counts as
 	// moved into the entry when the entry grew past the tolerance.
@@ -251,9 +242,9 @@ export function acceptGrowth(
 	acceptedBy: string,
 	reason: string,
 ): Acceptance[] {
-	return grownLoads(head, base).map(([load, gzipBytes]) => ({
+	return grownLoads(head, base).map(([load, growthBytes]) => ({
 		load,
-		gzipBytes,
+		growthBytes,
 		acceptedBy,
 		reason,
 	}));

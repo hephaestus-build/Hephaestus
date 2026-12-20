@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { FeedbackResponse, OwnFeedbackRef } from "@/api/types.gen";
 import { detailFeedback } from "@/stories/practice-detail-story-mock-data";
+import { expectOnlyThePersonPresses } from "@/test/page-tools";
 
 import { OwnFeedbackList } from "./OwnFeedbackList";
 import { type FeedbackResponseControls, responseRequestOf } from "./reviews";
@@ -29,6 +30,20 @@ function renderList(feedback = answered) {
 }
 
 describe("OwnFeedbackList", () => {
+	it("lets a page tool read the answer, and leaves answering to the person", async () => {
+		const { responses } = renderList();
+
+		const group = await expectOnlyThePersonPresses(
+			"Your response to the feedback on the work",
+			"NOT_APPLICABLE",
+			"Not applicable",
+		);
+
+		expect(group.value).toStrictEqual(["ADDRESSED"]);
+		expect(responses.write).not.toHaveBeenCalled();
+		expect(screen.queryByRole("textbox")).toBeNull();
+	});
+
 	it("writes a disagreement without a reason when the reader gives none", () => {
 		const { feedback, responses } = renderList();
 
@@ -72,6 +87,26 @@ describe("OwnFeedbackList", () => {
 		expect(screen.getByRole("button", { name: "Addressed" }).getAttribute("aria-pressed")).toBe(
 			"true",
 		);
+	});
+
+	it("drops only the draft when the reader presses the recorded answer instead of sending", () => {
+		const { feedback, responses } = renderList();
+		const addressed = screen.getByRole("button", { name: "Addressed" });
+
+		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
+		expect(addressed.getAttribute("aria-pressed")).toBe("false");
+		fireEvent.click(addressed);
+
+		expect(responses.write).not.toHaveBeenCalled();
+		expect(screen.queryByRole("textbox")).toBeNull();
+		expect(addressed.getAttribute("aria-pressed")).toBe("true");
+
+		// With the draft gone, the same press withdraws the answer again.
+		fireEvent.click(addressed);
+		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
+			resolution: undefined,
+			comment: undefined,
+		});
 	});
 
 	it("withdraws a recorded resolution, comment and all, when its button is pressed again", () => {

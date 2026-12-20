@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WorkspaceProviderAvailability;
 import de.tum.cit.aet.hephaestus.integration.scm.github.GitHubProperties;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.WorkspaceProviderAvailability;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 

@@ -1,167 +1,169 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
-de.tum.cit.aet.hephaestus.account.AccountPreferencesService
-de.tum.cit.aet.hephaestus.account.PersonalGoalController
-de.tum.cit.aet.hephaestus.account.PersonalGoalRepository
-de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
-de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.findWorkspaceIdsByRepositoryIds(java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.isReplyOnlyReview(long)
-de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.unresolvedCommitAuthors(java.lang.Long)
-de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.correctCommitActors(long, java.util.List)
-de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findCeiling(long)
-de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findChunkActors(long, java.lang.String, long, long)
-de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findChunkParents(long, long, long, int)
-de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findCorrectedCommitAuthors(long)
-de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.insertChunk(long, long, java.lang.String, long, long, java.util.List)
-de.tum.cit.aet.hephaestus.activity.overview.PublicActivityService
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findAllByIdIn(java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findRequestedReviewers(java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findRequestedTeams(java.util.Collection, java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findStandingReviews(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.attempt.AttemptPublicKeyRepository
-de.tum.cit.aet.hephaestus.agent.catalog.InstanceLlmSettingsRepository
-de.tum.cit.aet.hephaestus.agent.catalog.InstanceLlmSettingsService
-de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPermitRepository
-de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolRepository
-de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolService
-de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionProbeService
-de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository
-de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionService
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelService
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelId(java.lang.Long)
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelIdIn(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.catalog.ReviewModelToolChoiceGauge.sample()
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionRepository.lockAllForKeyRotation()
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionService.resealWithActiveKey(de.tum.cit.aet.hephaestus.core.security.SystemSecrets)
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllEnabledWithEnabledConnection()
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findUntestedEnabled()
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
-de.tum.cit.aet.hephaestus.agent.config.PersonalAiController
-de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignmentRepository
-de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
-de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.findUnforcedInstanceModels(de.tum.cit.aet.hephaestus.agent.config.ModelPurpose)
-de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.findUnforcedWorkspaceModels(de.tum.cit.aet.hephaestus.agent.config.ModelPurpose)
-de.tum.cit.aet.hephaestus.agent.context.JobEvidenceMaintenanceConfiguration
-de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptInputRepository.deleteEnded()
-de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSampler
-de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationLiveHub.heartbeat()
-de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures.fail(de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService$AdmissionIdentity, de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException)
-de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository.deleteUnusable(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobClaimService
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService.tick()
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.databaseClock()
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.databaseNow()
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.deleteUnreferencedTerminalRowsOlderThan(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.failCompositionUnconfirmed(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.findQueuedModels(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.findStartingModels()
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.findTerminalForProcessing(int)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.hasEarlierFirstMeasurement(java.util.UUID, long, long, int, long, java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.handOffToRun(java.util.UUID, java.util.UUID, int, java.util.UUID)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockById(java.util.UUID)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockByRun(java.util.UUID, long)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockParentByRun(java.util.UUID, long)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockParentForQueuedClaim(java.util.UUID)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockParentOfJob(java.util.UUID)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.markExecutionStarted(java.util.UUID, java.util.UUID, int, java.time.Instant)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.poolLoad(long)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.queueOnNextRun(java.util.UUID, java.util.UUID, int, java.util.UUID)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.renewScanCallLeases(java.util.Collection, java.util.Collection, long)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.requeueRunning(java.util.UUID, java.util.UUID, int)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.stripTerminalPayloads(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.transitionStatus(java.util.UUID, de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus, java.time.Instant, java.lang.String, java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.transitionStatusOwnedBy(java.util.UUID, de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus, java.time.Instant, java.lang.String, java.util.UUID, int)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.transitionToCancelled(java.util.UUID, java.time.Instant, java.lang.String, de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason, java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.transitionToRefused(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRetentionService
-de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository.deleteExpired(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.cancelAll(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.claim(java.util.Collection, java.util.Collection, long, long, long, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.countLeased(java.lang.String)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.databaseClock()
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.deleteAllEndedById(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findDue(java.util.Collection, int, int, long, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findDueOfSubjects(java.util.Collection, java.util.Collection, java.util.Collection, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findExpired(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findOverdueQueued(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.lockKindClaims(java.lang.String)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.notifyQueued(java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.open(de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.settleOpenCallsOfRuns(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.tryLockKindClaims(java.lang.String)
-de.tum.cit.aet.hephaestus.agent.run.AgentRunSampler
-de.tum.cit.aet.hephaestus.agent.run.AgentRuns.cancelAll(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.run.AgentRuns.leasedReviews()
-de.tum.cit.aet.hephaestus.agent.run.AgentRuns.retireAll(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.countLive(java.lang.String)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findClaimNames(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findDeleting(int)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findLiveSubjects(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findRows()
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.limitClaimTransaction(long)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.maintenanceBarrierLifted()
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.retire(long, long, long, int)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.retireIdleConversation()
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.takeBackFinished(java.util.Collection, int)
-de.tum.cit.aet.hephaestus.agent.scan.ScanDriver.tick()
-de.tum.cit.aet.hephaestus.agent.usage.InstanceCallRecovery
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageAdminService.getReport(java.time.YearMonth)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.applyResolvedPrice(java.util.UUID, java.math.BigDecimal, de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot, de.tum.cit.aet.hephaestus.agent.usage.UnpricedLedgerRow)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.databaseClock()
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.deleteExpired(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.findAppliedInstanceModelId(java.util.UUID)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.findUnpriced(org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.findUnpricedAfter(java.time.Instant, java.util.UUID, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.insertPersonalOpen(de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder$PersonalOpenCall, java.math.BigDecimal)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.raisePersonalBound(java.util.UUID, java.math.BigDecimal)
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.settleAbandonedInstanceCalls()
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.unknownCostCallsThisMonth()
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRepricingSweeper
-de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRetentionSweeper
-de.tum.cit.aet.hephaestus.agent.usage.UnknownCostSampler
-de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateFetchScheduler
-de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateRepository
-de.tum.cit.aet.hephaestus.contributors.ContributorController
-de.tum.cit.aet.hephaestus.contributors.ContributorService
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository$DuePage, int)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findOwnMessages(long)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findRedactionTargets([Ljava.util.UUID;, [Ljava.util.UUID;, boolean, boolean, boolean, [Ljava.util.UUID;)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.lockTreesOf([Ljava.util.UUID;)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.ownedAmong([Ljava.util.UUID;, long)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.redactWithCopies([Ljava.util.UUID;, [Ljava.util.UUID;, java.lang.String, boolean, boolean, boolean)
-de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.unredactedAmong([Ljava.util.UUID;)
-de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspaceIds(long)
-de.tum.cit.aet.hephaestus.conversation.ConversationRepository.holdsExclusively(java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryLockScope(java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryShare(java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.commitWithoutFlushWait()
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.countByStatusAndSurfaceNot(de.tum.cit.aet.hephaestus.conversation.ConversationTurn$Status, de.tum.cit.aet.hephaestus.conversation.ConversationTurn$Surface)
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.countHeld()
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.databaseClock()
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.databaseNow()
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.findClaimable(int)
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.findRunAttempt(long, java.util.UUID, int)
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.findRunningAttempt(long, java.util.UUID, int, java.util.UUID)
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.isHeld(java.util.UUID)
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.lockById(java.util.UUID)
-de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.notifyLedger(java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.TeamMessageExportRepository.findOwnTeamMessages(long)
-de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.boundLocks(java.lang.String)
-de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.findIsolation()
-de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.findLockBound()
-de.tum.cit.aet.hephaestus.conversation.support.SupportShareRepository
-de.tum.cit.aet.hephaestus.conversation.support.SupportShareRetentionSweeper
-de.tum.cit.aet.hephaestus.conversation.support.SupportShareService
+de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
+de.tum.cit.aet.hephaestus.accounts.PersonalGoalController
+de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.findWorkspaceIdsByRepositoryIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.isReplyOnlyReview(long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.moveTargetEvents(java.lang.String, long, long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.unresolvedCommitAuthors(java.lang.Long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.correctCommitActors(long, java.util.List)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findCeiling(long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findChunkActors(long, java.lang.String, long, long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findChunkParents(long, long, long, int)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.findCorrectedCommitAuthors(long)
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository.insertChunk(long, long, java.lang.String, long, long, java.util.List)
+de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityService
+de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.findAllByIdIn(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.findRequestedReviewers(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.findRequestedTeams(java.util.Collection, java.util.Collection)
+de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.findStandingReviews(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptPublicKeyRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.InstanceLlmSettingsRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.InstanceLlmSettingsService
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallPermitRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallPoolRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallPoolService
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionProbeService
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionService
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelService
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelId(java.lang.Long)
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelIdIn(java.util.Collection)
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ReviewModelToolChoiceGauge.sample()
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnectionRepository.lockAllForKeyRotation()
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnectionService.resealWithActiveKey(de.tum.cit.aet.hephaestus.core.security.SystemSecrets)
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository.findAllEnabledWithEnabledConnection()
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository.findUntestedEnabled()
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
+de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
+de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalAiController
+de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAssignmentRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
+de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository.findUnforcedInstanceModels(de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose)
+de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository.findUnforcedWorkspaceModels(de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose)
+de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceMaintenanceConfiguration
+de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptInputRepository.deleteEnded()
+de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnQueueSampler
+de.tum.cit.aet.hephaestus.mentor.agent.conversation.web.ConversationLiveHub.heartbeat()
+de.tum.cit.aet.hephaestus.reviews.agent.job.AttemptCaptureFailures.fail(de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService$AdmissionIdentity, de.tum.cit.aet.hephaestus.work.integration.core.spi.CheckoutUnverifiedException)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository.deleteUnusable(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCompletionService.tick()
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.databaseClock()
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.databaseNow()
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.deleteUnreferencedTerminalRowsOlderThan(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.failCompositionUnconfirmed(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.findQueuedModels(java.util.Collection)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.findStartingModels()
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.findTerminalForProcessing(int)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.hasEarlierFirstMeasurement(java.util.UUID, long, long, int, long, java.util.Collection)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.handOffToRun(java.util.UUID, java.util.UUID, int, java.util.UUID)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.lockById(java.util.UUID)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.lockByRun(java.util.UUID, long)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.lockParentByRun(java.util.UUID, long)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.lockParentForQueuedClaim(java.util.UUID)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.lockParentOfJob(java.util.UUID)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.markExecutionStarted(java.util.UUID, java.util.UUID, int, java.time.Instant)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.poolLoad(long)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.queueOnNextRun(java.util.UUID, java.util.UUID, int, java.util.UUID)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.renewScanCallLeases(java.util.Collection, java.util.Collection, long)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.requeueRunning(java.util.UUID, java.util.UUID, int)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.stripTerminalPayloads(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.transitionStatus(java.util.UUID, de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus, java.time.Instant, java.lang.String, java.util.Collection)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.transitionStatusOwnedBy(java.util.UUID, de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus, java.time.Instant, java.lang.String, java.util.UUID, int)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.transitionToCancelled(java.util.UUID, java.time.Instant, java.lang.String, de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCancellationReason, java.util.Collection)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository.transitionToRefused(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
+de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRetentionService
+de.tum.cit.aet.hephaestus.mentor.agent.job.WorkPlaceHandoffRepository.deleteExpired(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.cancelAll(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.claim(java.util.Collection, java.util.Collection, long, long, long, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.countLeased(java.lang.String)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.databaseClock()
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.deleteAllEndedById(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findDue(java.util.Collection, int, int, long, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findDueOfSubjects(java.util.Collection, java.util.Collection, java.util.Collection, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findExpired(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findOverdueQueued(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.lockKindClaims(java.lang.String)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.notifyQueued(java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.open(de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.settleOpenCallsOfRuns(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.tryLockKindClaims(java.lang.String)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns.cancelAll(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns.leasedReviews()
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns.retireAll(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.countLive(java.lang.String)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.findClaimNames(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.findDeleting(int)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.findLiveSubjects(java.util.Collection)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.findRows()
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.limitClaimTransaction(long)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.maintenanceBarrierLifted()
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.retire(long, long, long, int)
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.retireIdleConversation()
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.takeBackFinished(java.util.Collection, int)
+de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanDriver.tick()
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.InstanceCallRecovery
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageAdminService.getReport(java.time.YearMonth)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.applyResolvedPrice(java.util.UUID, java.math.BigDecimal, de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot, de.tum.cit.aet.hephaestus.aimodels.agent.usage.UnpricedLedgerRow)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.databaseClock()
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.deleteExpired(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.findAppliedInstanceModelId(java.util.UUID)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.findUnpriced(org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.findUnpricedAfter(java.time.Instant, java.util.UUID, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.insertPersonalOpen(de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder$PersonalOpenCall, java.math.BigDecimal)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.raisePersonalBound(java.util.UUID, java.math.BigDecimal)
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.settleAbandonedInstanceCalls()
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.unknownCostCallsThisMonth()
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRepricingSweeper
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRetentionSweeper
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.UnknownCostSampler
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateFetchScheduler
+de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateRepository
+de.tum.cit.aet.hephaestus.work.contributors.ContributorController
+de.tum.cit.aet.hephaestus.work.contributors.ContributorService
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DuePage, int)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findOwnMessages(long)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findRedactionTargets([Ljava.util.UUID;, [Ljava.util.UUID;, boolean, boolean, boolean, [Ljava.util.UUID;)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.lockTreesOf([Ljava.util.UUID;)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.ownedAmong([Ljava.util.UUID;, long)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.redactWithCopies([Ljava.util.UUID;, [Ljava.util.UUID;, java.lang.String, boolean, boolean, boolean)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.unredactedAmong([Ljava.util.UUID;)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository.findMemberWorkspaceIds(long)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository.holdsExclusively(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository.lockScope(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository.shareHistory(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository.tryLockScope(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository.tryShare(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.commitWithoutFlushWait()
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.countByStatusAndSurfaceNot(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn$Status, de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn$Surface)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.countHeld()
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.databaseClock()
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.databaseNow()
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.findClaimable(int)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.findRunAttempt(long, java.util.UUID, int)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.findRunningAttempt(long, java.util.UUID, int, java.util.UUID)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.isHeld(java.util.UUID)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.lockById(java.util.UUID)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository.notifyLedger(java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository.findOwnTeamMessages(long)
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.boundLocks(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.findIsolation()
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.findLockBound()
+de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRepository
+de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper
+de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareService
 de.tum.cit.aet.hephaestus.core.action.ActionBacklogSampler
 de.tum.cit.aet.hephaestus.core.action.ActionExecutor
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.backlog(java.lang.String)
@@ -201,57 +203,57 @@ de.tum.cit.aet.hephaestus.core.audit.ConfigAuditEventRepository.countForAdmin(ja
 de.tum.cit.aet.hephaestus.core.audit.ConfigAuditEventRepository.deleteOlderThan(int)
 de.tum.cit.aet.hephaestus.core.audit.ConfigAuditEventRepository.findForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditFilter, java.time.Instant, java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.core.audit.ConfigAuditRetentionJob.sweep()
-de.tum.cit.aet.hephaestus.core.auth.AccountBootstrapService
-de.tum.cit.aet.hephaestus.core.auth.AccountContactQueryService
-de.tum.cit.aet.hephaestus.core.auth.AccountDirectoryService
-de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository
-de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository.unlinkConfigAuditEvents(java.lang.Long)
-de.tum.cit.aet.hephaestus.core.auth.AccountHardDeleteSweeper
-de.tum.cit.aet.hephaestus.core.auth.AccountIdentityQueryService
-de.tum.cit.aet.hephaestus.core.auth.AccountPublicActivityService
-de.tum.cit.aet.hephaestus.core.auth.AccountRecoveryAdapter
-de.tum.cit.aet.hephaestus.core.auth.AccountService
-de.tum.cit.aet.hephaestus.core.auth.AccountSummaryQueryService
-de.tum.cit.aet.hephaestus.core.auth.AuthSessionService
-de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountBootstrapService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountContactQueryService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountDirectoryService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository.unlinkConfigAuditEvents(java.lang.Long)
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountHardDeleteSweeper
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountIdentityQueryService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountPublicActivityService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountRecoveryAdapter
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AccountSummaryQueryService
+de.tum.cit.aet.hephaestus.accounts.core.auth.AuthSessionService
+de.tum.cit.aet.hephaestus.accounts.core.auth.PeopleRegistryService
 de.tum.cit.aet.hephaestus.core.auth.audit.AuthAuditService
 de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository
-de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientHostSessions
-de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSessionCleanupJob
-de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSessionRepository
-de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSessionService
-de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSignInHandoffRepository
-de.tum.cit.aet.hephaestus.core.auth.consent.ConsentDecisionRepository
-de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService
-de.tum.cit.aet.hephaestus.core.auth.dev.DevLoginService
-de.tum.cit.aet.hephaestus.core.auth.domain.AccountFeatureRepository
-de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository
-de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository
-de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository
-de.tum.cit.aet.hephaestus.core.auth.export.AccountExportService
-de.tum.cit.aet.hephaestus.core.auth.export.ExportRetentionSweeper
-de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtCleanupJob
-de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository
-de.tum.cit.aet.hephaestus.core.auth.jwt.JwtSigningKeyRepository
-de.tum.cit.aet.hephaestus.core.auth.jwt.JwtSigningKeyService
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantCleanupJob
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.deleteEndedBefore(java.time.Instant)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.expireStale(java.time.Instant, java.time.Instant)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.findActiveBySession(java.util.UUID)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.findSessionId(java.util.UUID)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.findTarget(java.util.UUID)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.lockById(java.util.UUID)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.revokeAllForAccount(java.lang.Long, java.time.Instant)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.revokeAllForAccountExceptSession(java.lang.Long, java.util.UUID, java.time.Instant)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.revokeBySession(java.util.UUID, java.time.Instant)
-de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository.revokeIfOpen(java.util.UUID, java.time.Instant)
-de.tum.cit.aet.hephaestus.core.auth.oauth.AccountProvisioningService
-de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository
-de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderService
-de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitBucketSweeper
-de.tum.cit.aet.hephaestus.core.auth.webauthn.PasskeyChallengeRepository
-de.tum.cit.aet.hephaestus.core.auth.webauthn.PasskeyCredentialRepository
-de.tum.cit.aet.hephaestus.core.auth.webauthn.PasskeyRecoveryCodeRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientHostSessions
+de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSessionCleanupJob
+de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSessionRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSessionService
+de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSignInHandoffRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.consent.ConsentDecisionRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.consent.ConsentService
+de.tum.cit.aet.hephaestus.accounts.core.auth.dev.DevLoginService
+de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountFeatureRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportService
+de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportRetentionSweeper
+de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtCleanupJob
+de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.JwtSigningKeyRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.JwtSigningKeyService
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantCleanupJob
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.deleteEndedBefore(java.time.Instant)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.expireStale(java.time.Instant, java.time.Instant)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.findActiveBySession(java.util.UUID)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.findSessionId(java.util.UUID)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.findTarget(java.util.UUID)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.lockById(java.util.UUID)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.revokeAllForAccount(java.lang.Long, java.time.Instant)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.revokeAllForAccountExceptSession(java.lang.Long, java.util.UUID, java.time.Instant)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.revokeBySession(java.util.UUID, java.time.Instant)
+de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository.revokeIfOpen(java.util.UUID, java.time.Instant)
+de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AccountProvisioningService
+de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderService
+de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitBucketSweeper
+de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn.PasskeyChallengeRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn.PasskeyCredentialRepository
+de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn.PasskeyRecoveryCodeRepository
 de.tum.cit.aet.hephaestus.core.browserfaults.BrowserFaultsController
 de.tum.cit.aet.hephaestus.core.database.AuthEventPartitionMaintenance
 de.tum.cit.aet.hephaestus.core.database.DatabaseSizeMonitor
@@ -269,44 +271,44 @@ de.tum.cit.aet.hephaestus.core.privacy.PrivacyJournalMaintenance
 de.tum.cit.aet.hephaestus.core.provenance.ProvenanceKeys
 de.tum.cit.aet.hephaestus.core.provenance.ProvenanceKeysController
 de.tum.cit.aet.hephaestus.core.provenance.ProvenanceSigningKeyRepository
-de.tum.cit.aet.hephaestus.core.release.ReleaseActivationRepository
-de.tum.cit.aet.hephaestus.core.release.ReleaseCheckService.poll()
-de.tum.cit.aet.hephaestus.core.release.ReleaseHistory.report()
+de.tum.cit.aet.hephaestus.operations.core.release.ReleaseActivationRepository
+de.tum.cit.aet.hephaestus.operations.core.release.ReleaseCheckService.poll()
+de.tum.cit.aet.hephaestus.operations.core.release.ReleaseHistory.report()
 de.tum.cit.aet.hephaestus.core.security.StoredSystemSecretRepository
 de.tum.cit.aet.hephaestus.core.security.SystemKeyRotation.rotate()
-de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsRepository
-de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService
-de.tum.cit.aet.hephaestus.core.settings.OperatorStatementService
-de.tum.cit.aet.hephaestus.core.settings.PublicActivityPolicyService
-de.tum.cit.aet.hephaestus.core.settings.PublicUsagePolicyService
-de.tum.cit.aet.hephaestus.core.settings.RestoreNoticeController
+de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsRepository
+de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService
+de.tum.cit.aet.hephaestus.operations.core.settings.OperatorStatementService
+de.tum.cit.aet.hephaestus.operations.core.settings.PublicActivityPolicyService
+de.tum.cit.aet.hephaestus.operations.core.settings.PublicUsagePolicyService
+de.tum.cit.aet.hephaestus.operations.core.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.core.webvitals.WebVitalsController
-de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository.scrubOlderThan(int)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRetentionJob.sweep()
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMaintenanceQueries.findActiveInstallationSnapshot(long)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMaintenanceQueries.findSuspendedGitLabWebhookCandidates()
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionQuery.findActiveOutlineRoutes()
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.lang.String, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findAllByKindAndStateIn(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState, java.time.Instant)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtNotNull(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
-de.tum.cit.aet.hephaestus.integration.core.connection.CredentialRotationService.rotateBatch()
-de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository
-de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService
-de.tum.cit.aet.hephaestus.integration.core.connection.ProviderTeardown
-de.tum.cit.aet.hephaestus.integration.core.connection.api.ProviderResourceRepairAdminService.listInstance(int, int)
-de.tum.cit.aet.hephaestus.integration.core.connection.api.ProviderResourceRepairAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.integration.core.connection.api.ReleaseProviderResourceRepairRequestDTO)
-de.tum.cit.aet.hephaestus.integration.core.connection.repair.ConnectionProviderRepairRepository.findByRepair_Id(java.util.UUID)
-de.tum.cit.aet.hephaestus.integration.core.connection.repair.ConnectionProviderRepairRepository.readOwners(java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.connection.repair.ConnectionProviderRepairRepository.readReplacementCandidates(java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations.suspendedOutlineHooks()
-de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairDispatcher
-de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairRepository
+de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionAuditRepository.scrubOlderThan(int)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionAuditRetentionJob.sweep()
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMaintenanceQueries.findActiveInstallationSnapshot(long)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMaintenanceQueries.findSuspendedGitLabWebhookCandidates()
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionQuery.findActiveOutlineRoutes()
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.lang.String, java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.findAllByKindAndStateIn(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState, java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtNotNull(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialRotationService.rotateBatch()
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.ProviderTeardown
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ProviderResourceRepairAdminService.listInstance(int, int)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ProviderResourceRepairAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ReleaseProviderResourceRepairRequestDTO)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ConnectionProviderRepairRepository.findByRepair_Id(java.util.UUID)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ConnectionProviderRepairRepository.readOwners(java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ConnectionProviderRepairRepository.readReplacementCandidates(java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRegistrations.suspendedOutlineHooks()
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairDispatcher
+de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairRepository
 de.tum.cit.aet.hephaestus.integration.core.consumer.ConsumerDeadLetterReplayService.replayInstallation(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ConsumerDeadLetterService.listInstallation(java.lang.String, int)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventBacklogSampler
@@ -348,33 +350,33 @@ de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.renew(lon
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.replay(java.lang.Long, long, long)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.retry(long, int, java.time.Duration, boolean)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.store(java.util.List)
-de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository.findWorkspaceIdsHoldingSources(java.lang.String, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository.findWorkspaceIdsWithSources(java.util.Collection, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.claimDue(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.deleteUnreferenced(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.expire(java.time.Instant, java.time.Instant, de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason)
-de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.findClosedWindows(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.forgetExpiredEvidence(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.integration.core.itemevent.PendingItemEventReaper
-de.tum.cit.aet.hephaestus.integration.core.itemevent.QuietWindowCloser
-de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateNonceCleanupJob.cleanupExpired()
-de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateNonceRepository.deleteByIssuedAtBefore(java.time.Instant)
-de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateNonceRepository.existsById(java.lang.String)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.completeActiveJob(long, de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobStatus, java.lang.String, java.lang.Integer, java.lang.Integer, java.util.Map, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.findAbandoned(long)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.findAbandonedForConnection(long, long)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.findCancelFlags(java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.maintenanceBarrierLifted()
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.markAbandoned(long, java.lang.String, long)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.markCancelRequested(long, java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.markRunning(long)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.notifySyncStatus(java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.pruneOldJobs(long, int)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository.touchHeartbeat(java.util.Collection)
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService.flushBufferedProgress()
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService.refreshLeases()
-de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobZombieSweeper
-de.tum.cit.aet.hephaestus.integration.core.sync.push.SyncEventHub.sendHeartbeats()
+de.tum.cit.aet.hephaestus.work.integration.core.item.ItemRepository.findWorkspaceIdsHoldingSources(java.lang.String, java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.item.ItemRepository.findWorkspaceIdsWithSources(java.util.Collection, java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEventRepository.claimDue(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEventRepository.deleteUnreferenced(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEventRepository.expire(java.time.Instant, java.time.Instant, de.tum.cit.aet.hephaestus.work.integration.core.spi.ReviewRequestReason)
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEventRepository.findClosedWindows(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.ItemEventRepository.forgetExpiredEvidence(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.PendingItemEventReaper
+de.tum.cit.aet.hephaestus.work.integration.core.itemevent.QuietWindowCloser
+de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceCleanupJob.cleanupExpired()
+de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceRepository.deleteByIssuedAtBefore(java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceRepository.existsById(java.lang.String)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.completeActiveJob(long, de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobStatus, java.lang.String, java.lang.Integer, java.lang.Integer, java.util.Map, java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.findAbandoned(long)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.findAbandonedForConnection(long, long)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.findCancelFlags(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.maintenanceBarrierLifted()
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.markAbandoned(long, java.lang.String, long)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.markCancelRequested(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.markRunning(long)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.notifySyncStatus(java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.pruneOldJobs(long, int)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository.touchHeartbeat(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService.flushBufferedProgress()
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService.refreshLeases()
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobZombieSweeper
+de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncEventHub.sendHeartbeats()
 de.tum.cit.aet.hephaestus.integration.outline.client.OutlineRateLimitTracker
 de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar.healRoutes()
@@ -427,7 +429,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.findHoldi
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.lockByRepositoryIdAndNumber(long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.moveToRepository(long, long, java.lang.String, int, long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.registeredAsItem(java.lang.String, long)
-de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneIssueOfNativeId(long, int, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneConfidentialIssue(long, int, long, long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneIssuesByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository
@@ -439,6 +441,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentReposi
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentCeiling(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentChunk(long, long, long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.moveToCanonicalPullRequest(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.withhold(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository.closingIssues(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository.listReviews(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository.listWork(long, java.lang.String)
@@ -461,12 +464,14 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestReposito
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository.findByRepositoryIdAndNumber(long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository.countGroupedByRepositoryIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository.deleteEmptyCommented(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository.findAll()
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.clearDeletedReplies(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.countGroupedByRepositoryIds(java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteByNativeIdAndProviderId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteReconciled(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.withhold(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.clearDeletedRoots(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeNodeId(long, java.lang.String)
@@ -534,10 +539,10 @@ de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackRateLimitTracker
 de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackOnboardingService
 de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper
 de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler
-de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.existsDue()
-de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.expireDue(int)
-de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
-de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamVersionExpirySweeper
+de.tum.cit.aet.hephaestus.work.integration.submission.TeamItemVersionRepository.existsDue()
+de.tum.cit.aet.hephaestus.work.integration.submission.TeamItemVersionRepository.expireDue(int)
+de.tum.cit.aet.hephaestus.work.integration.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
+de.tum.cit.aet.hephaestus.work.integration.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
 de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
@@ -559,125 +564,124 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
-de.tum.cit.aet.hephaestus.notification.NotificationRedeliveryJob
-de.tum.cit.aet.hephaestus.notification.OverduePublicationMeter
-de.tum.cit.aet.hephaestus.notification.email.EmailUnsubscribeController
-de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionRepository
-de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionService
+de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob
+de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter
+de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController
+de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionRepository
+de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService
 de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository
 de.tum.cit.aet.hephaestus.practices.PracticeRepository
 de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository
-de.tum.cit.aet.hephaestus.practices.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind)
-de.tum.cit.aet.hephaestus.practices.adapter.DeliveredCommentLookupService.findForRepository(long, long, de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind)
-de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.page(java.util.UUID, int)
-de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionResultSweeper
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.deferConstraints()
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.hasAccountResults(long)
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.lockAccountResults(long, long)
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.lockAccountReviews(long, long)
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.reassignMembers(long, long)
-de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.reassignResults(long, long)
+de.tum.cit.aet.hephaestus.mentor.practices.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind)
+de.tum.cit.aet.hephaestus.mentor.practices.adapter.DeliveredCommentLookupService.findForRepository(long, long, de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.EndedVersionRepository.page(java.util.UUID, int)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.EndedVersionResultSweeper
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.deferConstraints()
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.hasAccountResults(long)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.lockAccountResults(long, long)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.lockAccountReviews(long, long)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.reassignMembers(long, long)
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository.reassignResults(long, long)
 de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryRepository
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository.absorbDeveloper(long, long)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository.deferDeveloperConstraints()
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository.validateDeveloperConstraints()
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryFreshness
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findPostedPieces(long, java.util.Collection)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findReceived(long, java.util.Collection)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findResponses(long)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository.issueReceipts(long, java.lang.String, java.lang.String, java.util.List)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository.orderedPackageDigest(java.lang.String)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository.repositoryReceipts(long, long, java.lang.String, java.lang.String, java.util.List)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.absorbDeveloper(long, long)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.countAwaitingMarkRestoration(java.lang.String)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.oldestWaitingOnWorkSeconds()
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
-de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
-de.tum.cit.aet.hephaestus.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasisRepository.absorbDeveloper(long, long)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasisRepository.deferDeveloperConstraints()
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasisRepository.validateDeveloperConstraints()
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackDeliveryFreshness
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackExportRepository.findPostedPieces(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackExportRepository.findReceived(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackExportRepository.findResponses(long)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryRepository.issueReceipts(long, java.lang.String, java.lang.String, java.util.List)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryRepository.orderedPackageDigest(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryRepository.repositoryReceipts(long, long, java.lang.String, java.lang.String, java.util.List)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository.absorbDeveloper(long, long)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository.countAwaitingMarkRestoration(java.lang.String)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository.oldestWaitingOnWorkSeconds()
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
 de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
-de.tum.cit.aet.hephaestus.practices.research.ResearchDatasetRepository.cutoff()
-de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
-de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureRepository.findOpen()
-de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureRepository.unlinkCreator(long)
-de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureService
-de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureSubjectRepository.stateOf(java.util.Collection)
-de.tum.cit.aet.hephaestus.practices.result.PracticeStagingService.discardUnusable(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService.purge()
-de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository.countEndedPracticesByJob(java.util.List)
-de.tum.cit.aet.hephaestus.practices.review.ReviewRepository.activeScans(org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.practices.review.ReviewRepository.modelDigest(java.lang.String)
-de.tum.cit.aet.hephaestus.practices.review.ReviewRepository.workspacesWithExpiredProof(java.time.Instant, java.time.Instant)
-de.tum.cit.aet.hephaestus.practices.review.ReviewStagedPayloadRepository.discardUnusable(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchDriver
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchRepository.findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchStatus, de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchPauseReason, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchRepository.findByStatusOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchStatus, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduleBatchOpener.deferAfterFailure(java.util.UUID, java.time.Instant)
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduleBatchOpener.openDueRun(java.util.UUID, java.time.Instant)
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduleRepository.findDue(java.time.Instant, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler
-de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.findScheduled(java.util.Collection)
-de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler
-de.tum.cit.aet.hephaestus.practices.usage.UsageReleaseJob
-de.tum.cit.aet.hephaestus.practices.usage.UsageReleaseRepository
-de.tum.cit.aet.hephaestus.practices.usage.UsageReleaseRepository.count(java.time.LocalDateTime, java.time.LocalDateTime)
-de.tum.cit.aet.hephaestus.productfeedback.CleanupService
-de.tum.cit.aet.hephaestus.productfeedback.DestinationService
-de.tum.cit.aet.hephaestus.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces()
-de.tum.cit.aet.hephaestus.productfeedback.DestinationService.refreshSnapshot()
-de.tum.cit.aet.hephaestus.productfeedback.FeedbackService
-de.tum.cit.aet.hephaestus.productfeedback.FilingService
-de.tum.cit.aet.hephaestus.productfeedback.FollowService
-de.tum.cit.aet.hephaestus.productfeedback.MyReportsService
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackCleanupRepository
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackConsentRepository
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackDestinationRepository
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.countDraftedByAccountSince(long, java.time.Instant)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.countPublicFiledByAccountSince(long, java.time.Instant)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.countSavedForAdmins()
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.findAllByAccount(long)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.lockAllByAccount(long)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.savedForAdmins(int)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackNotificationQueryService
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.countByAccountIdAndCreatedAtGreaterThanEqual(long, java.time.Instant)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.lockSubmission(long)
-de.tum.cit.aet.hephaestus.productfeedback.RoutingService
-de.tum.cit.aet.hephaestus.project.HostPairingRepository
-de.tum.cit.aet.hephaestus.project.HostPairingSweeper
-de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository.deleteAllLinks()
-de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.absorbAccount(long, long)
-de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
-de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.findStandingWorkspaceOf(long, java.util.UUID)
-de.tum.cit.aet.hephaestus.project.TeamJoinBlockRepository.absorbAccount(long, long)
-de.tum.cit.aet.hephaestus.workspace.MembershipRepository.absorbAccount(long, long)
-de.tum.cit.aet.hephaestus.workspace.MembershipRepository.deleteByAccountId(long)
-de.tum.cit.aet.hephaestus.workspace.MembershipRepository.findById_AccountId(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.MembershipRepository.lockByAccountIds(java.util.Collection)
-de.tum.cit.aet.hephaestus.workspace.RepositoryReadersMeter
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.countByReadersProof()
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.countForRepository(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.findAllWithWorkspaceByNameIgnoringCase(java.lang.String)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.findByNativeIdOnSourceProvider(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.findSourceRepositoryIdsForWithdrawal(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
-de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)
-de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository.endListings(long, long)
-de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository.forgetReader(long, [Ljava.lang.Long;, long)
-de.tum.cit.aet.hephaestus.workspace.WorkspaceAdminService
-de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService
-de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository
-de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository.findByIdForUpdate(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository.findByWorkspaceSlugForUpdate(java.lang.String)
-de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository.lockForMembershipChangeOf(java.util.Collection)
-de.tum.cit.aet.hephaestus.workspace.WorkspaceService
-de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugHistoryRepository
-de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugReservationRepository
-de.tum.cit.aet.hephaestus.workspace.adapter.RepositoryMonitorQueryAdapter.findByNameIgnoringCase(java.lang.String)
-de.tum.cit.aet.hephaestus.workspace.onboarding.PublicActivityOnboardingService
-de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepositoryRepository
+de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository.cutoff()
+de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
+de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureRepository.findOpen()
+de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureRepository.unlinkCreator(long)
+de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureService
+de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureSubjectRepository.stateOf(java.util.Collection)
+de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeStagingService.discardUnusable(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService.purge()
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewItemRepository.countEndedPracticesByJob(java.util.List)
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository.activeScans(org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository.modelDigest(java.lang.String)
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository.workspacesWithExpiredProof(java.time.Instant, java.time.Instant)
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewStagedPayloadRepository.discardUnusable(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchDriver
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchRepository.findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchStatus, de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchPauseReason, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchRepository.findByStatusOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchStatus, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleBatchOpener.deferAfterFailure(java.util.UUID, java.time.Instant)
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleBatchOpener.openDueRun(java.util.UUID, java.time.Instant)
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleRepository.findDue(java.time.Instant, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler
+de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseJob
+de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository
+de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository.count(java.time.LocalDateTime, java.time.LocalDateTime)
+de.tum.cit.aet.hephaestus.operations.productfeedback.CleanupService
+de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService
+de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces()
+de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.refreshSnapshot()
+de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackService
+de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService
+de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService
+de.tum.cit.aet.hephaestus.operations.productfeedback.MyReportsService
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackCleanupRepository
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackConsentRepository
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackDestinationRepository
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.countDraftedByAccountSince(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.countPublicFiledByAccountSince(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.countSavedForAdmins()
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.findAllByAccount(long)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.lockAllByAccount(long)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.savedForAdmins(int)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.countByAccountIdAndCreatedAtGreaterThanEqual(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.lockSubmission(long)
+de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService
+de.tum.cit.aet.hephaestus.workspaces.project.HostPairingRepository
+de.tum.cit.aet.hephaestus.workspaces.project.HostPairingSweeper
+de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamJoinLinkRepository.deleteAllLinks()
+de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
+de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findStandingWorkspaceOf(long, java.util.UUID)
+de.tum.cit.aet.hephaestus.workspaces.project.TeamJoinBlockRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.deleteByAccountId(long)
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findById_AccountId(java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.lockByAccountIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countByReadersProof()
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countForRepository(java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findAllWithWorkspaceByNameIgnoringCase(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findByNativeIdOnSourceProvider(java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsForWithdrawal(java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository.endListings(long, long)
+de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository.forgetReader(long, [Ljava.lang.Long;, long)
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.findByIdForUpdate(java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.findByWorkspaceSlugForUpdate(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockForMembershipChangeOf(java.util.Collection)
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockTeamWorkspacesForShareOf(long)
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceService
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository
+de.tum.cit.aet.hephaestus.workspaces.adapter.RepositoryMonitorQueryAdapter.findByNameIgnoringCase(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService
+de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository

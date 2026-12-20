@@ -23,6 +23,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Does a review by a person's own mentor wait or end with no decision? | `mentor_review_waiting_seconds`, by `stage`, and `mentor_review_request_ended_total`, by `state`, `end_reason` and `work` | `HephaestusMentorReviewStalled` |
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
+| How many results does a partial capture cost, and which gap causes it? | `practice_result_source_gaps_total`, by `item`, `source`, `gap` and `declared` | None. The [runbook](./production-operations-runbook#practice-reviews-and-sandboxes) gives the action |
 | Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing` |
 | Can the composer write copies on the work that pass the guardrails? | `practice_copy_guardrail_checks_total`, by `outcome` | `HephaestusCopyGuardrailRefusing` |
 | How long after a push or a request does the developer get feedback? | `practice_review_first_delivery_seconds` | `HephaestusFeedbackDeliverySlow` |
@@ -47,6 +48,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Did the kernel kill a container, or a process in it, for its memory? | kube-state-metrics, `container_oom_events_total` from cAdvisor | `HephaestusContainerOomKilled` |
 | Did the kernel kill any process on a node for its memory? | `node_vmstat_oom_kill` from node-exporter | `HephaestusNodeOomKill` |
 | Does a server container restart repeatedly? | `kube_pod_container_status_restarts_total` from kube-state-metrics | `HephaestusServerRestarting` |
+| Did the upgrade of the bundled PostgreSQL to a new major version fail? | `kube_pod_init_container_status_restarts_total` and `kube_pod_init_container_status_ready` from kube-state-metrics | `HephaestusPostgresUpgradeFailed` |
 | Does a node run out of disk? | `node_filesystem_avail_bytes`, `node_filesystem_size_bytes` from node-exporter | `HephaestusNodeDiskFilling` |
 | Does a node run low on RAM? | `node_memory_MemAvailable_bytes`, `node_memory_MemTotal_bytes` from node-exporter | `HephaestusNodeMemoryLow` |
 | How long does a model call take, how many tokens does it use, and how does it end? | `gen_ai_client_operation_duration_seconds`, `gen_ai_client_tokens_total`, `gen_ai_client_calls_total` by `outcome` | None |

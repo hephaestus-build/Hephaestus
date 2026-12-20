@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception;
 
+import de.tum.cit.aet.hephaestus.core.TransientFailure;
 import java.io.Serial;
 
 /**
@@ -15,7 +16,7 @@ import java.io.Serial;
  * <li>Gracefully degrade functionality</li>
  * </ul>
  */
-public class CircuitBreakerOpenException extends RuntimeException {
+public class CircuitBreakerOpenException extends RuntimeException implements TransientFailure {
 
     @Serial
     private static final long serialVersionUID = 1L;

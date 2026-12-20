@@ -29,6 +29,7 @@ import {
 import { reviewRangeStart } from "@/components/practice-profile/practice-profile-search";
 import { formatDayTime } from "@/lib/dates";
 import { isRecord } from "@/lib/is-record";
+import { pageBridge } from "@/lib/page-tools/bridge";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -923,6 +924,32 @@ describe("practice profile route", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: /^Open/u, selected: false }));
 
 		await waitFor(() => expect(router.state.location.searchStr).toBe(""));
+	});
+
+	it("lets an agent pick a feedback tab, and keeps the reader's tab in the page behind it", async () => {
+		const router = await renderProfile();
+		await screen.findByRole("tab", { name: /^Resolved/u }, ROUTE_RENDER_WAIT);
+		const { agent } = await pageBridge();
+		const feedback = agent.snapshot().find((entry) => entry.label === "Feedback");
+		const resolved = feedback?.items?.find((item) => item.label.startsWith("Resolved"));
+		assert(resolved, "The Feedback tabs list Resolved and closed");
+
+		const result = await agent.act({
+			steps: [{ ref: "Feedback", action: "setValue", args: [resolved.value] }],
+		});
+
+		expect(result.ok, result.error?.message).toBe(true);
+		await waitFor(() => expect(router.state.location.search.feedback).toBe("resolved"));
+		expect(
+			screen.getByRole("tabpanel", { name: /^Resolved/u }).hidden,
+			"the chosen tab's own panel shows",
+		).toBe(false);
+		// Each tab has its own panel, so the one the reader was on stays mounted and hidden. A hidden
+		// panel has no accessible name, so the Open tab finds it.
+		const open = screen.getByRole("tab", { name: /^Open/u, selected: false });
+		const controls = open.getAttribute("aria-controls");
+		assert(controls !== null, "The Open tab names the panel it controls");
+		expect(document.getElementById(controls)?.hidden).toBe(true);
 	});
 
 	it("links to itself without the default view, as the sidebar does", async () => {
@@ -1950,6 +1977,40 @@ describe("practice profile response controls", () => {
 			responses: 0,
 		});
 	});
+
+	it.each([
+		["a rating", "Helpful", { usefulness: "HELPFUL" }],
+		["an answer", "I fixed this", { resolution: "ADDRESSED" }],
+	])("saves %s at one press and keeps its name while it saves", async (_, name, expected) => {
+		const written: unknown[] = [];
+		const held = deferred();
+		server.use(
+			http.put(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
+				async ({ request, params }) => {
+					const body = await request.json();
+					written.push([params.feedbackId, body]);
+					await held.promise;
+					return HttpResponse.json(body);
+				},
+			),
+		);
+		await renderProfile();
+		const control = await screen.findByRole("button", { name }, ROUTE_RENDER_WAIT);
+		expect(control.getAttribute("aria-pressed")).toBe("false");
+
+		await userEvent.click(control);
+
+		// Pressed and held before the server answers: a second press sends nothing.
+		await waitFor(() => expect(control.getAttribute("aria-pressed")).toBe("true"));
+		await waitFor(() => expect(control.getAttribute("aria-disabled")).toBe("true"));
+		expect(control).toBe(screen.getByRole("button", { name }));
+		expect(document.activeElement).toBe(control);
+		await userEvent.click(control);
+		held.resolve();
+		await waitFor(() => expect(control.getAttribute("aria-disabled")).not.toBe("true"));
+		expect(written).toStrictEqual([[feedback.id, expected]]);
+	});
 });
 
 const pullRequestEvidence = (number: number) => ({
@@ -2557,7 +2618,7 @@ describe("a profile without feedback", () => {
 	it("says what starts a first review, from the server's events", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		await renderProfile();
-		await screen.findByText("No review of your work yet", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No review recorded for your work yet", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText(/ready for review$/u);
 	});
 
@@ -2572,7 +2633,7 @@ describe("a profile without feedback", () => {
 		const href = new URL(String(link.getAttribute("href")), "https://app.invalid");
 		expect(href.pathname).toBe("/w/acme/onboarding");
 		expect(href.searchParams.get("returnTo")).toBe("/w/acme/practice-profile");
-		expect(screen.queryByText("No review of your work yet")).toBeNull();
+		expect(screen.queryByText("No review recorded for your work yet")).toBeNull();
 	});
 
 	it("shows a workspace admin the way to the setup summary, from their own membership", async () => {

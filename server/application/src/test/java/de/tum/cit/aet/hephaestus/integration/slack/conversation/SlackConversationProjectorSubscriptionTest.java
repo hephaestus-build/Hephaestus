@@ -6,13 +6,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.Optional;

@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
-import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
@@ -12,6 +9,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -115,24 +116,29 @@ public class IssueDetailSource implements ContentSource {
         Optional<ScmConversationWorkQuery.Actors> actors = work.actors(workspaceId, accountId);
         // A list: two monitor rows with one path would make a single-result query throw.
         Optional<Issue> found = actors.filter(scope -> !scope.userIds().isEmpty())
-                .flatMap(scope ->
-                        queryRepository
-                                .findOwnIssueOnInstance(workspaceId, scope.userIds(), scope.providerId(), issueId)
-                                .stream()
-                                .findFirst());
+                .flatMap(scope -> queryRepository
+                        .findOwnIssueOnInstance(
+                                workspaceId, scope.userIds(), scope.providerId(), scope.confirmed(), issueId)
+                        .stream()
+                        .findFirst());
         if (actors.isEmpty() || found.isEmpty()) {
             root.put("status", "NOT_FOUND");
             root.put(
                     "reason",
-                    "No issue this developer authored or is assigned to has that sourceId in this workspace. Copy the "
-                            + "resource of an issue in recent_authored_work.json, workspace.json or activity.json.");
+                    "Hephaestus can show no issue with that sourceId in this workspace. It shows one that this developer "
+                            + "authored, or one assigned to them in a repository that they are confirmed to read. Copy "
+                            + "the resource of an issue in recent_authored_work.json, workspace.json or activity.json.");
             return root;
         }
+        root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
         describe(root.putObject("issue"), workspaceId, actors.get(), found.get(), repositories);
         return root;
     }
 
-    /** Every related item the issue names is read under the scope the issue was read with. */
+    /**
+     * Every related item the issue names is read under the scope the issue was read with. Someone else's needs a
+     * repository that the developer is confirmed to read.
+     */
     private void describe(
             ObjectNode node,
             long workspaceId,
@@ -207,7 +213,10 @@ public class IssueDetailSource implements ContentSource {
 
         PageRequest related = PageRequest.of(0, MAX_RELATED + 1);
         long providerId = scope.providerId();
-        queryRepository.findParentInScope(workspaceId, providerId, issue.getId(), related).stream()
+        Set<Long> confirmed = scope.confirmed();
+        queryRepository
+                .findParentInScope(workspaceId, providerId, developer, confirmed, issue.getId(), related)
+                .stream()
                 .findFirst()
                 .ifPresent(parent -> putRelated(node.putObject("parentIssue"), parent, repositories));
         ObjectNode subIssues = node.putObject("subIssues");
@@ -222,21 +231,29 @@ public class IssueDetailSource implements ContentSource {
         putRelatedList(
                 subIssues,
                 "items",
-                queryRepository.findSubIssuesInScope(workspaceId, providerId, issue.getId(), related),
+                queryRepository.findSubIssuesInScope(
+                        workspaceId, providerId, developer, confirmed, issue.getId(), related),
                 repositories);
         putRelatedList(
                 node,
                 "blockedBy",
-                queryRepository.findBlockersInScope(workspaceId, providerId, issue.getId(), related),
+                queryRepository.findBlockersInScope(
+                        workspaceId, providerId, developer, confirmed, issue.getId(), related),
                 repositories);
         putRelatedList(
                 node,
                 "blocking",
-                queryRepository.findBlockedInScope(workspaceId, providerId, issue.getId(), related),
+                queryRepository.findBlockedInScope(
+                        workspaceId, providerId, developer, confirmed, issue.getId(), related),
                 repositories);
 
         List<PullRequest> closing = queryRepository.findPullRequestsClosingIssue(
-                workspaceId, providerId, issue.getId(), PageRequest.of(0, MAX_CLOSING_PULL_REQUESTS + 1));
+                workspaceId,
+                providerId,
+                developer,
+                confirmed,
+                issue.getId(),
+                PageRequest.of(0, MAX_CLOSING_PULL_REQUESTS + 1));
         ArrayNode closedBy = node.putArray("closingPullRequests");
         for (PullRequest pr : closing.subList(0, Math.min(closing.size(), MAX_CLOSING_PULL_REQUESTS))) {
             ObjectNode entry = closedBy.addObject();

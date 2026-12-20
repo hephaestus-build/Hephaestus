@@ -7,15 +7,18 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -26,6 +29,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
     private final JdbcTemplate jdbc;
+    private final ItemIndexService index;
     private static final String ROLES = """
         SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT id,merged_by_id FROM issue
@@ -101,28 +105,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         sourceIds.forEach(id -> identities.put(id, new ArrayList<>()));
         if (identities.isEmpty()) return identities;
         var ids = new SqlArrayValue("bigint", identities.keySet().toArray());
-        Map<Long, RepositorySource> repositoryOf = new HashMap<>();
-        jdbc.query(
-                """
-                SELECT i.id,r.native_id,p.type,p.server_url FROM issue i
-                JOIN repository r ON r.id=i.repository_id JOIN identity_provider p ON p.id=r.provider_id
-                WHERE i.id=ANY(?)
-                """,
-                rs -> {
-                    repositoryOf.put(
-                            rs.getLong(1),
-                            new RepositorySource(
-                                    rs.getLong(2),
-                                    Objects.requireNonNull(rs.getString(3)),
-                                    ScmOrigin.of(rs.getString(4))));
-                },
-                ids);
-        Map<RepositorySource, Boolean> connectedRepository = new HashMap<>();
-        var connected = repositoryOf.entrySet().stream()
-                .filter(entry ->
-                        connectedRepository.computeIfAbsent(entry.getValue(), source -> connected(workspaceId, source)))
-                .map(Map.Entry::getKey)
-                .toArray();
+        var connected = connected(workspaceId, ids);
         // Constrain the union key directly. The joined issue filter alone does not reach every commit role branch.
         jdbc.query(
                 "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + ROLES + """
@@ -140,12 +123,78 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                             .add(new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), null));
                 },
                 ids,
-                new SqlArrayValue("bigint", connected),
+                new SqlArrayValue("bigint", connected.toArray()),
                 workspaceId,
                 itemKind,
-                itemKind.equals(ScmItemEvents.PULL_REQUEST.value()) ? "PULL_REQUEST" : "ISSUE");
+                issueType(itemKind));
         identities.replaceAll((id, people) -> List.copyOf(people));
         return identities;
+    }
+
+    /**
+     * The issues and pull requests whose author an erasure took off them (#6208). A submitted review is an erased
+     * person's work when they wrote the review or its pull request.
+     */
+    @Override
+    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return Set.of();
+        var ids = new SqlArrayValue("bigint", sourceIds.toArray());
+        boolean submittedReview = itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value());
+        List<Long> erased;
+        if (submittedReview) erased = jdbc.query("""
+                    SELECT review.id FROM pull_request_review review JOIN issue pull ON pull.id=review.pull_request_id
+                    WHERE review.id=ANY(?) AND (review.authored_text_erased OR pull.authored_text_erased)
+                    """, (rs, row) -> rs.getLong(1), ids);
+        else if (itemKind.equals(ScmItemEvents.ISSUE.value()) || itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+            erased = jdbc.query(
+                    "SELECT id FROM issue WHERE id=ANY(?) AND issue_type=? AND authored_text_erased",
+                    (rs, row) -> rs.getLong(1),
+                    ids,
+                    issueType(itemKind));
+        else return Set.of();
+        Set<Long> ofWorkspace = index
+                .idsOfSources(
+                        workspaceId,
+                        erased.stream()
+                                .map(id -> new ItemIndexService.Source(itemKind, id))
+                                .toList())
+                .keySet()
+                .stream()
+                .map(ItemIndexService.Source::sourceId)
+                .collect(Collectors.toCollection(HashSet::new));
+        if (!submittedReview && !ofWorkspace.containsAll(erased))
+            ofWorkspace.addAll(connected(workspaceId, new SqlArrayValue("bigint", erased.toArray())));
+        return Set.copyOf(ofWorkspace);
+    }
+
+    private static String issueType(String itemKind) {
+        return itemKind.equals(ScmItemEvents.PULL_REQUEST.value()) ? "PULL_REQUEST" : "ISSUE";
+    }
+
+    /** The issues and pull requests among {@code ids} whose repository is connected to the workspace. */
+    private Set<Long> connected(long workspaceId, SqlArrayValue ids) {
+        Map<Long, RepositorySource> repositoryOf = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT i.id,r.native_id,p.type,p.server_url FROM issue i
+                JOIN repository r ON r.id=i.repository_id JOIN identity_provider p ON p.id=r.provider_id
+                WHERE i.id=ANY(?)
+                """,
+                rs -> {
+                    repositoryOf.put(
+                            rs.getLong(1),
+                            new RepositorySource(
+                                    rs.getLong(2),
+                                    Objects.requireNonNull(rs.getString(3)),
+                                    ScmOrigin.of(rs.getString(4))));
+                },
+                ids);
+        Map<RepositorySource, Boolean> connectedRepository = new HashMap<>();
+        return repositoryOf.entrySet().stream()
+                .filter(entry ->
+                        connectedRepository.computeIfAbsent(entry.getValue(), source -> connected(workspaceId, source)))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
     }
 
     private boolean connected(long workspaceId, RepositorySource source) {

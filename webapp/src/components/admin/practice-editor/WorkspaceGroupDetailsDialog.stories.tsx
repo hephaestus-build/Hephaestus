@@ -133,7 +133,7 @@ export const ChoosingAnIcon = meta.story({
 		await userEvent.click(await screen.findByRole("button", { name: "Shield alert" }));
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
-			expect(screen.queryByRole("textbox", { name: "Search icons" })).not.toBeInTheDocument(),
+			expect(screen.queryByRole("searchbox", { name: "Search icons" })).not.toBeInTheDocument(),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Create group" }));
 		await expect(args.onSubmit).toHaveBeenCalledWith(

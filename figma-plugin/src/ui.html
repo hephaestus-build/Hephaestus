@@ -18,7 +18,7 @@
 		}
 		.figma-dark { color-scheme: dark; }
 		* { box-sizing: border-box; }
-		[hidden], p:empty:not([role="status"]), ul:empty, label:has(select[hidden]) { display: none !important; }
+		[hidden], p:empty:not([role="status"]), ul:empty { display: none !important; }
 		body { background:var(--background);color:var(--foreground);font:13px/1.48 Inter, system-ui, sans-serif;margin:0;padding:16px 20px 26px;overflow-wrap:anywhere; }
 		button, select { font:inherit; color:inherit; border:1px solid var(--border); background:var(--background); border-radius:7px; padding:6px 10px; min-height:32px; cursor:pointer; }
 		button:hover, summary:hover { background:var(--muted); }
@@ -43,12 +43,15 @@
 		body:has(#review:not([hidden])) #session { padding:0 0 12px; min-height:0;flex-direction:row;justify-content:space-between; }
 		body:has(#review:not([hidden])) :is(#intro,#privacy) { display:none; }
 		body:has(#review:not([hidden])) #session-action, #preview-show, #review-back { color:inherit;background:transparent;width:auto;min-height:28px;border:0;font-size:12px;padding:4px 6px; }
+		#relaunch { margin-top:16px; }
+		#relaunch-remove { font-size:12px; }
+		#relaunch-status { margin:6px 0 0;color:var(--muted-foreground);font-size:12px; }
 		#samples { display:flex;gap:8px;margin-block:12px; }
 		#samples:empty { display:none; }
 		#samples span { background:#ffdf89;color:#241e14;flex:1;min-width:0;box-shadow:0 1px 3px #0002;padding:7px;line-height:16px;font-size:11px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden; }
 		#samples span:nth-child(2) { background:#b3defc; }
 		#samples span:nth-child(3) { background:#d8c6ff; }
-		#review-form:has(#preview[hidden]) :is(#review-submit,#review-destination) { display:none; }
+		#review-form:has(#preview[hidden]) :is(#review-submit,#review-destination,#review-target-field) { display:none; }
 		#review-form { display:grid;gap:14px; }
 		#preview { background:var(--muted);border-radius:10px;padding:14px; }
 		#preview-show { background:transparent;text-decoration:underline; }
@@ -118,21 +121,18 @@
 				</details>
 				<button id="preview-show" type="button">Refresh selection</button>
 			</section>
-			<label>Save as<select id="review-target"></select></label>
+			<label id="review-target-field">Save the selection as<select id="review-target"></select></label>
 			<p id="review-destination"></p>
 			<ui-button id="review-submit" disabled focusable-when-disabled><button class="primary">Get feedback</button></ui-button>
 			<ui-button><button id="review-latest" hidden>Show latest feedback</button></ui-button>
-			<details>
-				<summary>For instructors</summary>
-				<p>Add a “Review with Hephaestus” button to the selected section, frame or table.</p>
-				<button id="relaunch-add" type="button">Add button</button>
-				<button id="relaunch-remove" type="button">Remove button</button>
-				<p id="relaunch-status" role="status"></p>
-			</details>
 		</div>
 		<p id="review-announcement" class="sr-only" role="status"></p>
 		<div id="review-result" hidden></div>
 		<ui-button><button id="review-check" hidden>Check again</button></ui-button>
+	</section>
+	<section id="relaunch" hidden>
+		<button id="relaunch-remove" type="button">Remove the review button from the selected work</button>
+		<p id="relaunch-status" role="status"></p>
 	</section>
 	<button id="resize" aria-label="Resize panel with arrow keys. Press Enter to reset." title="Drag to resize or click to reset">
 		<svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" aria-hidden="true"><path d="M2 12 12 2M8 12l4-4"/></svg>

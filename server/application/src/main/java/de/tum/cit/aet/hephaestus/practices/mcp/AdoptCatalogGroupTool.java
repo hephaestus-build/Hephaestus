@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionController;
 import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionService;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = CatalogAdoptionController.class, method = "adoptGroup")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class AdoptCatalogGroupTool implements McpTool {
+public class AdoptCatalogGroupTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "required": ["slug", "previewEtag"], "additionalProperties": false,

@@ -1,11 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
-import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery.Reach;
-import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
@@ -23,6 +19,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery.Reach;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -172,11 +173,11 @@ public class MergeReadinessContentSource implements ContentSource {
      */
     private ObjectNode inspectPayload(
             long workspaceId, long developerId, long pullRequestId, LongConsumer repositories) {
-        return build(workspaceId, developerId, (root, providerId) -> {
+        return build(workspaceId, developerId, (root, actors) -> {
             // A list: two monitor rows with one path would make a single-result query throw.
             Optional<PullRequest> pr = queryRepository
                     .findAuthoredPullRequestOnInstance(
-                            workspaceId, work.actorIds(workspaceId, developerId), providerId, pullRequestId)
+                            workspaceId, actors.userIds(), actors.providerId(), pullRequestId)
                     .stream()
                     .findFirst();
             if (pr.isEmpty()) {
@@ -189,23 +190,23 @@ public class MergeReadinessContentSource implements ContentSource {
             }
             Repository repository = pr.get().getRepository();
             if (repository != null && repository.getId() != null) repositories.accept(repository.getId());
-            root.putArray("pullRequests").add(describe(workspaceId, developerId, providerId, pr.get(), true));
+            root.putArray("pullRequests").add(describe(workspaceId, actors, pr.get(), true));
             root.putArray("notLoaded");
         });
     }
 
     ObjectNode buildPayload(Long workspaceId, Long developerId) {
-        return build(workspaceId, developerId, (root, providerId) -> {
+        return build(workspaceId, developerId, (root, actors) -> {
             List<PullRequest> open = queryRepository.findOpenAuthoredPullRequestsOnInstance(
                     workspaceId,
-                    work.actorIds(workspaceId, developerId),
-                    providerId,
+                    actors.userIds(),
+                    actors.providerId(),
                     PageRequest.of(0, MAX_DETAILED + MAX_LISTED + 1));
             ArrayNode detailed = root.putArray("pullRequests");
             ArrayNode notLoaded = root.putArray("notLoaded");
             for (int i = 0; i < Math.min(open.size(), MAX_DETAILED + MAX_LISTED); i++) {
                 if (i < MAX_DETAILED) {
-                    detailed.add(describe(workspaceId, developerId, providerId, open.get(i), false));
+                    detailed.add(describe(workspaceId, actors, open.get(i), false));
                 } else {
                     notLoaded.add(indexEntry(open.get(i)));
                 }
@@ -214,7 +215,8 @@ public class MergeReadinessContentSource implements ContentSource {
         });
     }
 
-    private ObjectNode build(Long workspaceId, Long developerId, BiConsumer<ObjectNode, Long> fill) {
+    private ObjectNode build(
+            Long workspaceId, Long developerId, BiConsumer<ObjectNode, ScmConversationWorkQuery.Actors> fill) {
         ObjectNode root = objectMapper.createObjectNode();
         // When this was read from the stored copy; nothing stored proves the provider has not changed since.
         root.put("readAt", Instant.now().toString());
@@ -227,7 +229,7 @@ public class MergeReadinessContentSource implements ContentSource {
             root.put("reason", reach.unknownReason());
             return root;
         }
-        fill.accept(root, actors.get().providerId());
+        fill.accept(root, actors.get());
         return fitted(root);
     }
 
@@ -279,7 +281,8 @@ public class MergeReadinessContentSource implements ContentSource {
      * @param change whether to add what changed — reviewers asked, labels, refs, commits and files — as one detail
      *     does
      */
-    private ObjectNode describe(long workspaceId, long developerId, long providerId, PullRequest pr, boolean change) {
+    private ObjectNode describe(
+            long workspaceId, ScmConversationWorkQuery.Actors actors, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
         var kind = pr.getProvider().kind();
         boolean notReadWhole =
@@ -378,7 +381,8 @@ public class MergeReadinessContentSource implements ContentSource {
                 IssueComment::getNativeId,
                 false,
                 (note, own) -> {
-                    if (!own && !note.getBody().isBlank()) {
+                    // An erased comment keeps its row and no body.
+                    if (!own && note.getBody() != null && !note.getBody().isBlank()) {
                         notes.add(note);
                     }
                     return notes.size() <= MAX_NOTES;
@@ -392,7 +396,7 @@ public class MergeReadinessContentSource implements ContentSource {
                     noteArray,
                     pr.getAuthor(),
                     note.getAuthor(),
-                    note.getBody(),
+                    Objects.requireNonNull(note.getBody()),
                     note.getCreatedAt(),
                     note.getHtmlUrl());
         }
@@ -420,7 +424,11 @@ public class MergeReadinessContentSource implements ContentSource {
                         others.put(thread, List.of());
                         return false;
                     }
-                    others.computeIfAbsent(thread, t -> new ArrayList<>()).add(comment);
+                    // The thread of an erased comment stays: while it is open, it still waits for a resolution.
+                    var kept = others.computeIfAbsent(thread, t -> new ArrayList<>());
+                    if (comment.getBody() != null) {
+                        kept.add(comment);
+                    }
                     return true;
                 });
         boolean threadsCut = threadsUnread || others.size() > MAX_THREADS;
@@ -454,7 +462,7 @@ public class MergeReadinessContentSource implements ContentSource {
                         shown,
                         pr.getAuthor(),
                         comment.getAuthor(),
-                        comment.getBody(),
+                        Objects.requireNonNull(comment.getBody()),
                         comment.getCreatedAt(),
                         comment.getHtmlUrl());
             }
@@ -463,8 +471,9 @@ public class MergeReadinessContentSource implements ContentSource {
 
         List<Issue> closing = queryRepository.findClosingIssuesOfAuthoredPullRequest(
                 workspaceId,
-                work.actorIds(workspaceId, developerId),
-                providerId,
+                actors.userIds(),
+                actors.providerId(),
+                actors.confirmed(),
                 pr.getId(),
                 PageRequest.of(0, MAX_CLOSING_ISSUES + 1));
         boolean closingCut = closing.size() > MAX_CLOSING_ISSUES;
@@ -481,7 +490,10 @@ public class MergeReadinessContentSource implements ContentSource {
                 closingCut |= ScmContextJson.putBody(entry, issue.getBody());
             }
         }
-        node.put("closingIssuesStatus", closingCut ? "TRUNCATED" : "COMPLETE");
+        // Every closing issue is in the pull request's repository, so one question covers those that were left out.
+        Repository repository = pr.getRepository();
+        boolean confirmed = repository != null && actors.confirmed().contains(repository.getId());
+        node.put("closingIssuesStatus", !confirmed ? "UNKNOWN" : closingCut ? "TRUNCATED" : "COMPLETE");
         return node;
     }
 

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.figma.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusedException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

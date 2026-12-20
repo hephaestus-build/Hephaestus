@@ -105,19 +105,14 @@ export const QUEUE_TIER_JOBS = [
 ];
 
 /**
- * A PR that exercised server tests without browser suites or numbered integration shards.
- * Migration-only PRs exercise review instead of Unit; their database checks stay in this cohort.
+ * A PR that ran `review` without browser suites or numbered integration shards. Every fast-tier run with
+ * server tests has `review`. Unit does not identify the tier: a layer of a stack and a draft run it too.
  */
 export function isFastTier(jobs: readonly { name: string }[]) {
 	const names = jobs.map((job) => canonicalCiJobName(job.name));
 	return (
-		names.some((name) =>
-			[
-				"Server tests / Unit",
-				"Server tests / Unit and architecture",
-				"Server tests / Integration (review)",
-			].includes(name),
-		) && !names.some((name) => QUEUE_ONLY_JOBS.some((pattern) => pattern.test(name)))
+		names.includes("Server tests / Integration (review)") &&
+		!names.some((name) => QUEUE_ONLY_JOBS.some((pattern) => pattern.test(name)))
 	);
 }
 
@@ -555,12 +550,16 @@ export const QUEUE_TIER_STEP = "Record that this run verifies the queue tier";
 /** The `Changes` step that runs only when a pull request's run uses the draft tier. */
 export const DRAFT_TIER_STEP = "Record that this run uses the draft tier";
 
+/** The `Changes` step that runs only when a pull request's run skips legs that its draft run passed. */
+export const REUSED_DRAFT_STEP = "Record that this run reuses its draft run";
+
 /**
  * The tier that a pull request's run verified, read from the run's own `Changes` job, so the labels
  * and the draft state the pull request has later do not move the run. `unknown` is a run from before
- * that job recorded both tiers; the fast-tier sample leaves it out, as it leaves out a draft run.
+ * that job recorded both tiers. `reused` ran only the part of the fast tier that its draft run had not.
+ * The fast-tier sample leaves out both, as it leaves out a draft run.
  */
-export function pullRequestTier(jobs: unknown): "queue" | "draft" | "fast" | "unknown" {
+export function pullRequestTier(jobs: unknown): "queue" | "draft" | "reused" | "fast" | "unknown" {
 	for (const value of asArray(asRecord(jobs, "jobs response").jobs, "jobs")) {
 		const job = asRecord(value, "job");
 		if (job.name !== "Changes") {
@@ -577,6 +576,9 @@ export function pullRequestTier(jobs: unknown): "queue" | "draft" | "fast" | "un
 		}
 		if (recorded.get(DRAFT_TIER_STEP) === "success") {
 			return "draft";
+		}
+		if (recorded.get(REUSED_DRAFT_STEP) === "success") {
+			return "reused";
 		}
 		return recorded.get(QUEUE_TIER_STEP) === "success" ? "queue" : "fast";
 	}

@@ -127,7 +127,98 @@ void test("ArchUnit keeps both halves of a split without matching unrelated pack
 		],
 	);
 	files.set(`${main}accounts/core/Unrelated.java`, "");
+	const narrowed = inventory(files, auth);
+	assert.deepEqual(narrowed.blocked, []);
+	assert.equal(narrowed.edits.get(testFile)?.get('".core.."'), '".[accounts.core.auth..|core..]"');
+	files.set(`${main}accounts/core/auth/spi/Mixed.java`, "");
 	assert.ok(inventory(files, auth).blocked.length > 0);
+});
+
+void test("a test that extends the architecture base moves its patterns wherever its file is", () => {
+	const testFile = `${testRoot}core/auth/BoundaryTest.java`;
+	const pattern = `resideInAPackage("${root}.core..")`;
+	const edit = (source: string) =>
+		inventory(
+			new Map([
+				[moved, ""],
+				[kept, ""],
+				[testFile, source],
+			]),
+			auth,
+		).edits.get(testFile);
+	const body = `{ Object rule = ${pattern}; }`;
+	assert.equal(
+		edit(`class BoundaryTest extends HephaestusArchitectureTest ${body}`)?.get(`"${root}.core.."`),
+		`"${root}.[accounts.core|core].."`,
+	);
+	assert.equal(edit(`class BoundaryTest ${body}`), undefined);
+});
+
+void test("the inventory lists a bare package name without an edit", () => {
+	const testFile = `${testRoot}architecture/ListTest.java`;
+	const files = new Map([
+		[moved, ""],
+		[kept, ""],
+		[testFile, 'Set.of("core.auth.spi", "core_auth", "unrelated");'],
+	]);
+	const result = inventory(files, auth);
+	assert.deepEqual(result.blocked, []);
+	assert.equal(result.edits.has(testFile), false);
+	assert.deepEqual(
+		result.entries.filter((line) => line.startsWith("bare package name")),
+		[`bare package name core.auth.spi in ${testFile}`],
+	);
+});
+
+void test("the inventory lists each pattern of a moved package that the plan cannot read", () => {
+	const testFile = `${testRoot}architecture/PatternTest.java`;
+	for (const text of [
+		'".core.auth.(*).."',
+		'"..core.auth.*.."',
+		'"..[core.auth|agent].."',
+		'"core.auth."',
+		String.raw`"^de\\\\.tum\\\\.cit\\\\.aet\\\\.hephaestus\\\\.core\\\\.auth\\\\.[a-z]+"`,
+	]) {
+		const files = new Map([
+			[moved, ""],
+			[kept, ""],
+			[testFile, `slices().matching(BASE_PACKAGE + ${text}); log("core (auth)", "..spi..");`],
+		]);
+		const result = inventory(files, auth);
+		assert.deepEqual(result.blocked, [], text);
+		assert.equal(result.edits.has(testFile), false, text);
+		assert.deepEqual(
+			result.entries.filter((line) => line.includes("package pattern")),
+			[`unread package pattern ${text.slice(1, -1)} in ${testFile}`],
+		);
+	}
+});
+
+void test("the inventory lists a pattern whose package receives classes or loses them", () => {
+	const testFile = `${testRoot}architecture/PatternTest.java`;
+	const listed = (source: string, paths: ReadonlyMap<string, string>) =>
+		inventory(
+			new Map([
+				[moved, ""],
+				[kept, ""],
+				[`${main}accounts/Account.java`, ""],
+				[testFile, source],
+			]),
+			paths,
+		).entries.filter((line) => line.startsWith("package pattern"));
+	const name = `in ${testFile}`;
+	assert.deepEqual(
+		listed(
+			`resideOutsideOfPackage(BASE_PACKAGE + ".accounts.."); resideInAPackage("..accounts..");`,
+			auth,
+		),
+		[
+			`package pattern (1 gained, 0 lost) ..accounts.. ${name}`,
+			`package pattern (1 gained, 0 lost) .accounts.. ${name}`,
+		],
+	);
+	// The last segments stay, so the wildcard still matches exactly the same classes.
+	assert.deepEqual(listed(`resideInAPackage("..auth.spi..");`, auth), []);
 });
 
 void test("role guards check both prefixes and unknown string comparisons stop the move", () => {

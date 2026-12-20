@@ -1,11 +1,9 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Integration Identity",
         allowedDependencies = {
-            "core::auth-reference",
-            "core::auth-spi",
+            "accounts::auth-reference",
             "core::person-data",
             "core::security",
-            "integration.core::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.integration;

@@ -264,6 +264,24 @@ No server claims them, a handler holds the order of a resource, or the workspace
 
 **Check:** `integration.consumer.oldest.due.seconds` stays below 5 minutes.
 
+## A GitLab sync logs `integration.mirror.write.refused`
+
+**Cause:** A person erasure committed while a merge request sync stored a review of that person.
+The database refuses the review, and the write of that merge request or discussion rolls back.
+The sync then writes the merge request or the discussion once more.
+It logs this event only if the database refuses the review again.
+The log event has `error.type` `erased_reviewer`.
+`repository.id` and `merge_request.number` name the merge request.
+
+The sync stores the other merge requests and discussions of the repository, and its start point does not move.
+The sync job shows the warning `Merge request sync did not complete.`
+
+**Fix:** No action is necessary.
+The next sync reads the erasure and stores the merge request and its discussions without the review.
+
+**Check:** The next sync of the repository logs no `integration.mirror.write.refused` event.
+If the event repeats with the same `repository.id` and `merge_request.number`, report it as a defect.
+
 ## A repository stays unmonitored after a rename
 
 **Cause:** Another monitor of the workspace holds the new name.

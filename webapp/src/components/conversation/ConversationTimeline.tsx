@@ -22,7 +22,6 @@ import {
 	MessageScrollerProvider,
 	MessageScrollerViewport,
 	useMessageScroller,
-	useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import type { PendingMessage } from "@/lib/conversation-entry";
 import { hasText } from "@/lib/text";
@@ -123,11 +122,6 @@ export interface ConversationTimelineProps {
 	/** Shown when the scope has no message yet. */
 	empty?: ReactNode;
 	/**
-	 * Below the messages, in the scroll, once they are read: an offer that follows the conversation,
-	 * such as the first agreement card.
-	 */
-	trail?: ReactNode;
-	/**
 	 * Below the messages once they are read. While the first read loads or has failed, a message sent
 	 * then has no page to land in, so it would not show; the skeleton or Retry stands in. A composer
 	 * with a `draftKey` keeps its words, so it gives them back once the messages are read.
@@ -148,27 +142,12 @@ export interface ConversationTimelineProps {
 const JUMP_READ_LIMIT = 250;
 
 /**
- * Above the oldest loaded message: loads the older page once that message comes into view. The
- * button serves a keyboard and a failed load. Show earlier messages stands alone on the separator's
+ * Above the oldest loaded message. The scroller loads the older page once the view reaches the start;
+ * the button serves a keyboard and a failed load. Show earlier messages stands alone on the separator's
  * line, so it is 24 px tall (WCAG 2.5.8). Retry follows a sentence, where the inline exception
  * would allow less; it takes the same size, so the recovery actions in Hephaestus read as one kind.
  */
-function EarlierMessagesControl({
-	earlier,
-	oldestId,
-}: {
-	earlier: EarlierMessages;
-	oldestId: string | undefined;
-}) {
-	const { visibleMessageIds } = useMessageScrollerVisibility();
-	const inView = oldestId !== undefined && visibleMessageIds[0] === oldestId;
-	const onLoad = earlier.status === "available" ? earlier.onLoad : undefined;
-	useEffect(() => {
-		if (inView && onLoad) {
-			onLoad();
-		}
-	}, [inView, onLoad]);
-
+function EarlierMessagesControl({ earlier }: { earlier: EarlierMessages }) {
 	switch (earlier.status) {
 		case "none": {
 			return null;
@@ -468,17 +447,7 @@ function useSettledRows(keys: string[], tail: number): ReadonlySet<string> {
  * The same region announces the final paragraph when the stored answer replaces the stream.
  */
 export function ConversationTimeline(props: ConversationTimelineProps) {
-	const {
-		label,
-		state,
-		developer,
-		lead,
-		empty,
-		trail,
-		livePaused = false,
-		jumpTo,
-		workspaceName,
-	} = props;
+	const { label, state, developer, lead, empty, livePaused = false, jumpTo, workspaceName } = props;
 	const disclosureId = useId();
 	const composer = state.status === "ready" ? props.composer : undefined;
 	const [deleting, setDeleting] = useState<ConversationEntry | null>(null);
@@ -528,7 +497,15 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	const firstDay = first !== undefined && first.kind !== "live" ? first.day : undefined;
 
 	return (
-		<MessageScrollerProvider anchorPeek={64}>
+		<MessageScrollerProvider
+			anchorPeek={64}
+			// One older page at a time: `onLoad` is there only while no read runs and more pages wait.
+			onStart={
+				state.status === "ready" && state.earlier.status === "available"
+					? state.earlier.onLoad
+					: undefined
+			}
+		>
 			<div className="flex h-full min-h-0 flex-col">
 				<MessageScroller className="flex-1">
 					<MessageScrollerViewport aria-label={label}>
@@ -536,9 +513,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 						<div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
 							{state.status === "error" && <TimelineError onRetry={state.onRetry} />}
 							{lead}
-							{state.status === "ready" && (
-								<EarlierMessagesControl earlier={state.earlier} oldestId={first?.messageId} />
-							)}
+							{state.status === "ready" && <EarlierMessagesControl earlier={state.earlier} />}
 							{state.status === "ready" && rows.length === 0 && empty}
 							{firstDay && <DayMarker date={firstDay} />}
 							<MessageScrollerContent
@@ -578,7 +553,6 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 									);
 								})}
 							</MessageScrollerContent>
-							{state.status === "ready" && trail}
 						</div>
 					</MessageScrollerViewport>
 					<MessageScrollerButton>

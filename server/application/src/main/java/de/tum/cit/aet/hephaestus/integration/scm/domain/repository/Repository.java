@@ -163,6 +163,11 @@ public class Repository extends BaseGitServiceEntity {
         return visibility == Visibility.PUBLIC && !isPrivate;
     }
 
+    /** Whether only people with a grant read it, so that the provider can list them all. */
+    public boolean isPrivateOnProvider() {
+        return visibility == Visibility.PRIVATE;
+    }
+
     public enum Visibility {
         PUBLIC,
         PRIVATE,

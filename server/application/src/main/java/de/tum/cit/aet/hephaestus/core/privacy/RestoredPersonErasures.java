@@ -42,7 +42,7 @@ class RestoredPersonErasures {
     private final PersonDataService service;
     private final PersonDataRequestRepository requests;
     private final JdbcTemplate jdbc;
-    private final ErasureTokens tokens;
+    private final AccountDeletion accounts;
     private final TransactionTemplate transactions;
 
     boolean accountExists(long accountId) {
@@ -86,13 +86,7 @@ class RestoredPersonErasures {
             if (admitted == null) return null;
             PersonDataRequest request = requests.lock(admitted.getId()).orElseThrow();
             resumeStopped(request);
-            if (jdbc.update("""
-                            UPDATE account SET status = 'DELETING', deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP),
-                                version = version + 1
-                            WHERE id = ? AND status NOT IN ('DELETING', 'DELETED')
-                            """, accountId) != 0) {
-                tokens.revokeForErasure(accountId);
-            }
+            accounts.startErasureOnce(accountId);
             return request.getId();
         });
     }

@@ -427,7 +427,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
      * A single attempt through the circuit breaker. Translates the raw wire failures: HTTP 429 →
      * {@link OutlineRateLimitedException} (with {@code Retry-After}), a 5xx / transport failure →
      * retryable {@link OutlineApiException}, a 4xx → permanent {@link OutlineApiException}, an open breaker
-     * → a distinct permanent {@link OutlineApiException}.
+     * → {@link OutlineCircuitOpenException}, which the retry decorator does not repeat.
      */
     private <T> T executeOnce(
             String resolvedUrl,
@@ -466,7 +466,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
                     e,
                     e.getStatusCode().is5xxServerError());
         } catch (CallNotPermittedException e) {
-            throw new OutlineApiException("Outline API is temporarily unavailable (circuit open)", e);
+            throw new OutlineCircuitOpenException(e);
         } catch (OutlineApiException e) {
             throw e;
         } catch (Exception e) {

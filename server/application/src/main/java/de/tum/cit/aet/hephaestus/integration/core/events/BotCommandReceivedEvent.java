@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.core.events;
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceControlContract;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.events.ReviewCommand;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -41,7 +41,7 @@ export const PracticeNotReviewed = meta.story({
 		await userEvent.hover(canvas.getByRole("button", { name: "No standing yet" }));
 		const tooltip = await settledPopup();
 		await expect(tooltip).toHaveTextContent(
-			"No review has looked at this practice in your work yet.",
+			"This practice has no standing from your work in the last 90 days.",
 		);
 	},
 });

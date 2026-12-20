@@ -350,11 +350,9 @@ export const PracticesStillLoading = meta.story({
 /** The Group filter narrows the rows to the practices in the chosen groups. */
 export const FilteredByGroup = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Code quality" }));
-		await expect(canvas.getByRole("button", { name: /^Group/u })).toHaveAccessibleName(
-			"Group Code quality",
-		);
+		await expect(canvas.getByRole("combobox", { name: "Group" })).toHaveTextContent("Code quality");
 		const rows = within(canvas.getByRole("table")).getAllByRole("row").slice(1);
 		await expect(rows.map((row) => within(row).getAllByRole("cell")[0]?.textContent)).toEqual([
 			expect.stringContaining("Errors carry their context"),
@@ -377,7 +375,7 @@ export const FilteredByGroup = meta.story({
 export const GroupNotInRange = meta.story({
 	args: { filter: { groups: ["no-such-group"], showTurnedOff: false, onChange: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /^Group/u })).toHaveAccessibleName("Group");
+		await expect(canvas.getByRole("combobox", { name: "Group" })).toHaveTextContent(/^Group$/u);
 		canvas.getByRole("row", { name: /Thin controllers/u });
 	},
 });

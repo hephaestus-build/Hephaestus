@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.repository;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.StoredRepositoryVisibility;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

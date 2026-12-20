@@ -30,7 +30,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 AND p.type=de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType.OUTLINE
                 AND p.outlineOrigin=c.outlineOrigin
                 AND i.teamKey=COALESCE(c.instanceKey,'')
-                AND a.aiChoice=de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI
+                AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice.NO_AI
                 AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
                   OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE))
         """;

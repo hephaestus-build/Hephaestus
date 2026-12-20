@@ -159,6 +159,18 @@ function recordPageReads(path: string): (string | null)[] {
 	return cursors;
 }
 
+/** Fails the first read of an older page, the one with a cursor, and lets every other read through. */
+function failFirstOlderRead(path: string) {
+	let failed = false;
+	return http.get(path, ({ request }) => {
+		if (failed || !new URL(request.url).searchParams.has("cursor")) {
+			return;
+		}
+		failed = true;
+		return HttpResponse.json({ status: 503 }, { status: 503 });
+	});
+}
+
 it("leaves an unsent draft behind in its own workspace", async () => {
 	const acme = new ConversationFake("acme");
 	const beta = new ConversationFake("beta");
@@ -215,7 +227,8 @@ it("opens at the newest messages and reads older ones above them", async () => {
 	renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByText("The newest question", {}, ROUTE_RENDER_WAIT);
 	screen.getByText("A middle answer");
-	await userEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+	// jsdom lays out nothing, so the view is at the start of the list and reads the older page itself,
+	// as a browser does when the newest page fits the view.
 	await screen.findByText("The oldest question");
 	expect(reads).toStrictEqual([null, "2"]);
 });
@@ -227,18 +240,12 @@ it("says older messages are loading once Retry reads them again after they faile
 	fake.add({ kind: "USER", text: "The newest question" });
 	serve(fake);
 	const held = deferred();
+	// The view starts at the start of the list in jsdom, so the older page is read at once. It fails.
+	server.use(failFirstOlderRead("*/workspaces/acme/conversation/entries"));
 
 	renderRouteAtWithRouter("/w/acme/conversation");
 	try {
 		await screen.findByText("The newest question", {}, ROUTE_RENDER_WAIT);
-		server.use(
-			http.get(
-				"*/workspaces/acme/conversation/entries",
-				() => HttpResponse.json({ status: 503 }, { status: 503 }),
-				{ once: true },
-			),
-		);
-		await userEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
 		const retry = await screen.findByRole("button", { name: "Retry" });
 		screen.getByText("We could not load earlier messages.");
 
@@ -1818,7 +1825,7 @@ it("keeps every loaded message when a reconnect rereads the conversation after o
 
 	renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByText("The newest question", {}, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+	// The view starts at the start of the list in jsdom, so the older page is read at once.
 	await screen.findByText("The oldest question");
 	const stream = await liveStream();
 	act(() => {
@@ -1858,7 +1865,7 @@ it("keeps every loaded reply when a reconnect rereads a thread after older repli
 	renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
 	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
 	await within(panel).findByText("They waited for review.");
-	await userEvent.click(within(panel).getByRole("button", { name: "Show earlier messages" }));
+	// The view starts at the start of the list in jsdom, so the older page is read at once.
 	await within(panel).findByText("Share blockers earlier next time.");
 	const stream = await liveStream();
 	act(() => {

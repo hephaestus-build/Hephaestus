@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextArgumentResolver;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextArgumentResolver;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Configuration;

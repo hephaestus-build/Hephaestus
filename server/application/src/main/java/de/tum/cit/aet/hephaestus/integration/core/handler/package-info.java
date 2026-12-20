@@ -1,7 +1,7 @@
 /**
  * Unified message-handler registry.
  *
- * <p>One {@link de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey} → one
+ * <p>One {@link de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey} → one
  * {@link de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandler}, across
  * every {@link de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind}. Vendor-specific
  * handlers live under {@code integration/<kind>/handler/...} and are auto-wired into the

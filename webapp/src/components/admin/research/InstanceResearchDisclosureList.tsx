@@ -109,8 +109,8 @@ export function InstanceResearchDisclosureList({
 				<CardDescription>
 					A dataset stays open until you close it, also when this instance no longer runs a research
 					program. Check before the research team uses a dataset again. A withdrawal, a newer
-					answer, a changed question or an erased account makes a removal owed. The removal covers
-					the participant’s own rows and every review fact that lists their key.
+					answer, a changed question or an erased account makes a removal owed. Remove the
+					participant’s data from every copy. If you cannot, delete the copy.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

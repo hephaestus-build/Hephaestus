@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.config.CorsProperties;
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
@@ -152,7 +152,7 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldExposeRetryAfterToTheSinglePageApp() {
+    void shouldExposeTheHeadersThatTheSinglePageAppReads() {
         var config = new SecurityConfig(
                 new CorsProperties(List.of("https://example.com")),
                 noClients(),
@@ -165,7 +165,8 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         request.setServletPath("/user");
         var cors = config.corsConfigurationSource().getCorsConfiguration(request);
         assertThat(cors).isNotNull();
-        assertThat(cors.getExposedHeaders()).contains(HttpHeaders.RETRY_AFTER);
+        assertThat(cors.getExposedHeaders())
+                .containsExactlyInAnyOrder("X-Request-Id", "X-Conversation-Scope-Epoch", HttpHeaders.RETRY_AFTER);
     }
 
     @Test

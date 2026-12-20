@@ -1,0 +1,132 @@
+[
+  {
+    "name": "exact words of the criteria",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "explains its goal, its risk and its check",
+    "quoted": true
+  },
+  {
+    "name": "the whole criteria",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "quoted": true
+  },
+  {
+    "name": "a quote across a line break as the criteria have it",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "its check.\nName the risk",
+    "quoted": true
+  },
+  {
+    "name": "a quote that differs from the criteria by one word",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "explains its goal, its risks and its check",
+    "quoted": false
+  },
+  {
+    "name": "a quote that leaves one word out",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "explains its goal, its risk and check",
+    "quoted": false
+  },
+  {
+    "name": "a quote in another letter case",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "Explains its goal",
+    "quoted": false
+  },
+  {
+    "name": "a quote with a space where the criteria have a line break",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "its check. Name the risk",
+    "quoted": false
+  },
+  {
+    "name": "a quote with a space where the criteria have a no-break space",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "the risk first",
+    "quoted": false
+  },
+  {
+    "name": "a quote with a space that the criteria do not have",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "its check. ",
+    "quoted": false
+  },
+  {
+    "name": "an empty quote",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "",
+    "quoted": false
+  },
+  {
+    "name": "a space",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": " ",
+    "quoted": false
+  },
+  {
+    "name": "a no-break space",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "\u00a0",
+    "quoted": false
+  },
+  {
+    "name": "the exact text of a question",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [
+      "Does the description name the goal of the change?"
+    ],
+    "quote": "Does the description name the goal of the change?",
+    "quoted": true
+  },
+  {
+    "name": "part of a question",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [
+      "Does the description name the goal of the change?"
+    ],
+    "quote": "name the goal",
+    "quoted": false
+  },
+  {
+    "name": "a question that the practice does not ask",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "Does the description name the goal of the change?",
+    "quoted": false
+  },
+  {
+    "name": "a quote with a composed letter where the criteria have a decomposed one",
+    "criteria": "## Standard\nEach cafe\u0301 entry names its source.",
+    "questions": [],
+    "quote": "Each caf\u00e9 entry",
+    "quoted": false
+  },
+  {
+    "name": "a quote with a decomposed letter where the criteria have a composed one",
+    "criteria": "## Standard\nEach caf\u00e9 entry names its source.",
+    "questions": [],
+    "quote": "Each cafe\u0301 entry",
+    "quoted": false
+  },
+  {
+    "name": "a quote with the same composed letter as the criteria",
+    "criteria": "## Standard\nEach caf\u00e9 entry names its source.",
+    "questions": [],
+    "quote": "Each caf\u00e9 entry",
+    "quoted": true
+  }
+]

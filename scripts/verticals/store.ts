@@ -1,3 +1,4 @@
+import { nestedGrant } from "./nested.ts";
 import {
 	application,
 	javaRoot,
@@ -25,8 +26,30 @@ export function isDebt(source: string) {
 	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
 
-export function isFrozenScm(name: string) {
+function isScm(name: string) {
 	return name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt";
+}
+
+/** Lists that no reason can extend. An entry leaves when its cause is gone, and nothing takes its place. */
+export function isFrozen(name: string) {
+	return (
+		isScm(name) ||
+		name.startsWith("moved-") ||
+		name === "hidden-types.txt" ||
+		name === "open-modules.txt"
+	);
+}
+
+/** The length of `split-foreign-keys.txt` before the ten-owner move exposed more keys. */
+const SETTLED_KEYS = 10;
+
+/**
+ * Modules that declare each other have no lower module, so every new key between them needs an entry. Each one gives its
+ * own reason. This ends when the list is back at its length before the ten-owner move. The total of every other list can
+ * only shrink.
+ */
+export function acceptsNewReasons(name: string, total: number) {
+	return name === "split-foreign-keys.txt" && total > SETTLED_KEYS;
 }
 
 // LegacyBoundaryBaseline separates a reason with " |". A field name can contain a literal #.
@@ -63,22 +86,52 @@ type MovedDescriptor = (file: string) => string;
 
 const moduleAnnotation = /@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u;
 
+export const tableOwners = `${testRoot}architecture/TableOwners.java`;
+
+// Only the owner in a literal table/owner pair may change. The same label
+// elsewhere in the test (including a table name) is not a module reference.
+function nativeOwnership(files: Sources, resolve: (previous: string) => string) {
+	const source = files.get(tableOwners);
+	const tables = new Map<string, { previous: string; target: string }>();
+	if (source === undefined) {
+		return { tables, result: source };
+	}
+	const declarations = [
+		...javaCode(source).matchAll(/\bNATIVE_TABLES\s*=\s*Map\.of\((?<entries>[^)]*)\)/gu),
+	];
+	const [declaration] = declarations;
+	if (!declaration || declarations.length !== 1 || source.split(declaration[0]).length !== 2) {
+		throw new Error("Unresolved native table declaration");
+	}
+	const entries = declaration.groups?.entries ?? "";
+	const pair = /"(?<table>\w+)"(?<separator>\s*,\s*)"(?<owner>[\w.]+)"/gu;
+	if (entries.trim() && !/^#(?:\s*,\s*#)*$/u.test(entries.trim().replaceAll(pair, "#"))) {
+		throw new Error("Unresolved native table assignment");
+	}
+	const projected = entries.replaceAll(
+		pair,
+		(_, name: string, separator: string, previous: string) => {
+			if (tables.has(name)) {
+				throw new Error(`Duplicate native table: ${name}`);
+			}
+			const target = resolve(previous);
+			tables.set(name, { previous, target });
+			return `"${name}"${separator}"${target}"`;
+		},
+	);
+	const result =
+		entries === projected
+			? source
+			: source.replace(declaration[0], declaration[0].replace(entries, projected));
+	return { tables, result };
+}
+
 // TableOwnershipArchTest and ForeignKeyDirectionDatabaseTest name the module
 // owning each table. A split can change that label without moving the reader.
 function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor) {
 	const before = new Set<string>();
 	const after = new Set<string>();
 	const tables = new Map<string, Set<string>>();
-	// Tables without a JPA type keep the owner assigned by the architecture test.
-	const manual = javaCode(files.get(`${testRoot}architecture/TableOwners.java`) ?? "");
-	const native =
-		/\bNATIVE_TABLES\s*=\s*Map\.of\((?<entries>[^)]*)\)/u.exec(manual)?.groups?.entries ?? "";
-	const nativeTables = new Map(
-		[...native.matchAll(/"(?<table>\w+)"\s*,\s*"(?<owner>[\w.]+)"/gu)].map(([, name, module]) => [
-			name,
-			module,
-		]),
-	);
 	for (const [file, source] of files) {
 		if (!file.startsWith(main)) {
 			continue;
@@ -90,8 +143,9 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 			const destination = paths.get(file);
 			if (
 				destination === undefined ||
-				descriptor === undefined ||
-				moduleAnnotation.test(javaCode(descriptor(destination)))
+				(descriptor === undefined
+					? nestedGrant(packageName(file).slice(root.length + 1), paths) === undefined
+					: moduleAnnotation.test(javaCode(descriptor(destination))))
 			) {
 				after.add(packageName(destination ?? file).slice(root.length + 1));
 			}
@@ -103,6 +157,19 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 			tables.set(name, entities);
 		}
 	}
+	// A native table has no entity. Follow its module declaration, even if
+	// some of the module's types move to a different owner.
+	const native = nativeOwnership(files, (previous) => {
+		const destination = paths.get(`${main}${previous.replaceAll(".", "/")}/package-info.java`);
+		if (destination === undefined) {
+			return previous;
+		}
+		const target = packageName(destination).slice(root.length + 1);
+		if (!before.has(previous) || !after.has(target)) {
+			throw new Error(`Unresolved native table owner: ${previous}`);
+		}
+		return target;
+	});
 	function owner(file: string, previous: string) {
 		if (moduleOf(before, file) !== previous) {
 			throw new Error(`Unexpected module ${previous} for ${file}`);
@@ -111,8 +178,9 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 	}
 	function table(name: string, previous: string) {
 		const targets = new Set([...(tables.get(name) ?? [])].map((file) => owner(file, previous)));
-		if (targets.size === 0 && nativeTables.get(name) === previous) {
-			return previous;
+		const assignment = native.tables.get(name);
+		if (targets.size === 0 && assignment?.previous === previous) {
+			return assignment.target;
 		}
 		const [target] = targets;
 		if (targets.size !== 1 || target === undefined) {
@@ -120,7 +188,7 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 		}
 		return target;
 	}
-	return { owner, table };
+	return { owner, table, manual: native.result };
 }
 
 const qualified =
@@ -131,7 +199,10 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 	if (paths.size === 0) {
 		return changed;
 	}
-	const { owner, table } = ownership(files, paths, descriptor);
+	const { owner, table, manual } = ownership(files, paths, descriptor);
+	if (manual !== undefined && manual !== files.get(tableOwners)) {
+		changed.set(tableOwners, manual);
+	}
 	function source(name: string) {
 		const file = javaRoot + (name.endsWith(".java") ? name : `${name.replaceAll(".", "/")}.java`);
 		if (!files.has(file)) {
@@ -140,7 +211,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 		return file;
 	}
 	function project(name: string, key: string) {
-		if (isFrozenScm(name)) {
+		if (isScm(name)) {
 			const edge = key.split(" -> ");
 			if (edge.length !== 2) {
 				throw new Error(`Unresolved SCM link: ${key}`);
@@ -167,7 +238,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			const file = source(path);
 			return (paths.get(file) ?? file).slice(javaRoot.length) + key.slice(path.length);
 		}
-		if (name === "legacy-foreign-keys.txt") {
+		if (name === "legacy-foreign-keys.txt" || name === "split-foreign-keys.txt") {
 			if (!/^\w+: \w+ \([\w.]+\) -> \w+ \([\w.]+\)$/u.test(key)) {
 				throw new Error(`Unresolved foreign key: ${key}`);
 			}
@@ -176,7 +247,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				(_, relation: string, old: string) => `${relation} (${table(relation, old)})`,
 			);
 		}
-		if (name === "legacy-native-table-reads.txt" || name === "split-native-table-reads.txt") {
+		if (name.endsWith("-table-reads.txt")) {
 			const match =
 				/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
 			if (!match) {
@@ -191,12 +262,32 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			return target === undefined ? type : typeName(target);
 		});
 	}
+	// The gate reads only marked lists, and a list can shorten a name. Refuse each name that stays behind.
+	const stale = new Set<string>();
+	for (const [from] of paths) {
+		if (from.startsWith(main) && from.endsWith(".java") && !files.has(paths.get(from) ?? from)) {
+			stale.add(typeName(from).slice(root.length + 1));
+		}
+	}
+	function refuseStale(file: string, body: string) {
+		for (const line of body.split("\n")) {
+			for (const [name] of (storeEntry(line)?.key ?? "").matchAll(/(?:[a-z]\w*\.)+[A-Z]\w*/gu)) {
+				if (stale.has(name.startsWith(`${root}.`) ? name.slice(root.length + 1) : name)) {
+					throw new Error(`${file} still names ${name} after the move`);
+				}
+			}
+		}
+	}
 	for (const file of [...files.keys()].filter(isStore).toSorted()) {
 		const body = storeText(files.get(file) ?? "");
 		const name = file.slice(BASELINE_DIRECTORY.length + 1);
 		// Nested vertical stores already use destination names. Scope declarations
 		// and edge cuts belong to separate changes.
-		if (name.includes("/") || (!isDebt(body) && name !== "workspace-agnostic-bypasses.txt")) {
+		if (name.includes("/")) {
+			continue;
+		}
+		if (!isDebt(body) && name !== "workspace-agnostic-bypasses.txt") {
+			refuseStale(file, body);
 			continue;
 		}
 		const seen = new Set<string>();
@@ -215,6 +306,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				return line.replace(entry.key, () => key);
 			})
 			.join("\n");
+		refuseStale(file, result);
 		if (body !== result) {
 			changed.set(file, result);
 		}

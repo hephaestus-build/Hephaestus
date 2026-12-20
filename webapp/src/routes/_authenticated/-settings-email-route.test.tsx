@@ -156,8 +156,9 @@ describe("account email choices", () => {
 		{ appRole: "APP_USER", roles: ["ROLE_USER"] },
 		{ appRole: "APP_ADMIN", roles: ["ROLE_ADMIN"] },
 	])(
-		"hides unconfigured email choices without retained subscriptions for $appRole",
+		"hides email choices without email delivery, also stored ones, for $appRole",
 		async ({ appRole, roles }) => {
+			const writes: unknown[] = [];
 			server.use(
 				http.get("*/user", () =>
 					HttpResponse.json({
@@ -167,8 +168,18 @@ describe("account email choices", () => {
 					}),
 				),
 				http.get("*/user/notification-preferences", () =>
-					HttpResponse.json({ ...preferences, deliveryConfigured: false }),
+					HttpResponse.json({
+						...preferences,
+						deliveryConfigured: false,
+						productFeedback: true,
+						productFeedbackUpdates: true,
+						workspaceAlerts: true,
+					}),
 				),
+				http.put("*/user/notification-preferences", async ({ request }) => {
+					writes.push(await request.json());
+					return HttpResponse.json(preferences);
+				}),
 			);
 			const queryClient = renderRouteAt("/settings");
 			await waitFor(
@@ -179,62 +190,8 @@ describe("account email choices", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			expect(screen.queryByRole("region", { name: "Email notifications" })).toBeNull();
-			expect(screen.queryByText(/Email delivery is not configured/u)).toBeNull();
-		},
-	);
-
-	it.each([
-		{ appRole: "APP_USER", roles: ["ROLE_USER"] },
-		{ appRole: "APP_ADMIN", roles: ["ROLE_ADMIN"] },
-	])(
-		"allows only retained opt-outs without SMTP for %s and removes the section after the last",
-		async ({ appRole, roles }) => {
-			const user = userEvent.setup();
-			const retained = {
-				...preferences,
-				deliveryConfigured: false,
-				emailAvailable: false,
-				productFeedback: true,
-			};
-			const writes: unknown[] = [];
-			server.use(
-				http.get("*/user", () =>
-					HttpResponse.json({
-						...currentUser,
-						appRole,
-						roles,
-					}),
-				),
-				http.get("*/user/notification-preferences", () => HttpResponse.json(retained)),
-				http.put("*/user/notification-preferences", async ({ request }) => {
-					writes.push(await request.json());
-					return HttpResponse.json({
-						...retained,
-						productFeedback: false,
-						productFeedbackUpdates: false,
-						etag: '"2"',
-					});
-				}),
-			);
-			renderRouteAt("/settings");
-			const feedback = await screen.findByRole(
-				"switch",
-				{ name: "New product feedback" },
-				ROUTE_RENDER_WAIT,
-			);
 			expect(screen.queryByRole("switch", { name: "Workspace connection alerts" })).toBeNull();
-			expect(screen.queryByText(/Email delivery is not configured/u)).toBeNull();
-			await user.click(feedback);
-			await waitFor(() =>
-				expect(screen.queryByRole("region", { name: "Email notifications" })).toBeNull(),
-			);
-			expect(writes).toStrictEqual([
-				{
-					productFeedback: false,
-					productFeedbackUpdates: false,
-					workspaceAlerts: false,
-				},
-			]);
+			expect(writes).toStrictEqual([]);
 		},
 	);
 
