@@ -26,7 +26,6 @@ export function canExpose(name: string) {
 		(groups.some((group) => group.includes(name)) ||
 			name.endsWith("-table-reads.txt") ||
 			name === "mentor-provider-names.txt" ||
-			name === "moved-spi-implementations.txt" ||
 			name === "moved-mentor-packages.txt")
 	);
 }
@@ -155,14 +154,6 @@ export function movedUses(
 		);
 	}
 
-	/** A moved class that keeps its code also keeps the contracts that it implements. */
-	function implementation(key: string) {
-		const file = source(
-			/^(?<type>\S+) implements SPI but is not in adapter package$/u.exec(key)?.groups?.type ?? "",
-		);
-		return file !== undefined && moved.has(file) && sameCode(file);
-	}
-
 	/** A type or a field of a moved class that had this name before: `type a.B$C` or `field a.B$C#d`. */
 	function declared(key: string) {
 		const { type = "", field } =
@@ -205,9 +196,6 @@ export function movedUses(
 		}
 		if (name === "mentor-provider-names.txt") {
 			return declared(key);
-		}
-		if (name === "moved-spi-implementations.txt") {
-			return counted && implementation(key);
 		}
 		return (
 			(counted || uncounted.has(name)) &&
