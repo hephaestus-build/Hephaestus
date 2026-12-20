@@ -701,7 +701,13 @@ This checks real tools and model integration. The separate Kubernetes gate check
 
 The eval in `server/application/src/test/resources/agent/conversation-voice/` sends questions to a real model through the conversation runner.
 The eval composes the prompt as `ConversationTurnContexts` does, from `system.md` and the writing guide, and a fake server serves a small context folder.
-Each case asserts what an answer must never do and prints one line: `eval <case> outputTokens=<n> words=<n> fieldsRead=<true|false>`.
+Each case checks the answer against the rules for that situation.
+
+For a completed turn, the eval prints `eval <case> outputTokens=<n> words=<n> fieldsRead=<true|false>`.
+If the model still requests a tool on its last call, the eval prints `eval <case> call_limit tools=…` instead.
+The list gives the tool names in call order and omits arguments and results.
+An exclamation mark (`!`) after a name marks an error.
+Pi also reports an error for a tool call that the limit stopped before it ran.
 
 The case file names do not match `*.spec.ts`, so `vp run test:agents` and `vp run check` do not run them.
 The eval reads the `@LiveLlmTest` credentials in the [meta-annotation cheat sheet](#meta-annotation-cheat-sheet).

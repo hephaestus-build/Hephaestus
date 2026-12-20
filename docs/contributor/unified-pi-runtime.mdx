@@ -203,8 +203,15 @@ No lease call renews the run past it, and the run reaper then ends the turn (`Tu
 Only the loop has the attempt's entries, so the server's end stores none. The partial answer that readers saw last settles the feedback that it called.
 A lost lease has no such wait: the reaper decides about the turn.
 
-A turn also ends after 40 model calls, retries included (`MAX_TURN_MODEL_CALLS` in `turn.ts`).
-A turn that keeps calling loops on a tool or on a failing call.
+A turn has at most 40 model calls, retries included (`MAX_TURN_MODEL_CALLS` in `turn.ts`).
+For the last two calls, the host asks for an answer from the information already read and blocks every tool call.
+On `anthropic-messages`, the tools stay declared with `tool_choice: none`, because Anthropic refuses a request with tool calls in its history and no tools.
+On every other protocol, the host removes the tools from these two requests.
+If the model still requests a tool on the last call, the turn fails with `call_limit`.
+
+Within one turn, each link tool asks the server about an item only once, even if the server refuses it.
+A connection failure gives no decision, so the tool can try again.
+
 The server logs one line for each model call and each tool call of a turn.
 The line names the tool, the outcome and the duration, never the words.
 
@@ -220,7 +227,7 @@ Its question stays in the path with a marker ([The path](#the-path)), and the de
 | Admission refuses the turn. The causes are no model, no AI choice, budget, unpriced usage, and a model below Hephaestus's smallest model ([Limits](#limits)). A requested erasure of the developer's personal data is also a cause. | The server, before the loop runs the turn (`ConversationTurnStarter`). | The refusal text. |
 | After a claim, the server cannot start the attempt, for example it cannot issue the attempt's token. | The server (`ConversationTurns.begin`). | "Hephaestus could not start. Try again in a moment." |
 | The deadline passes. | The loop, with the reason `DEADLINE`. If the loop does not end it within `STOP_GRACE`, the next lease call. | "Hephaestus took too long to reply and stopped. Try again." |
-| The turn reaches its model call limit. | The loop, with the reason `ERROR` and the detail `call_limit`. | "Hephaestus could not finish this reply. Try again." |
+| The model requests a tool on its last call. | The loop, with the reason `ERROR` and the detail `call_limit`. | "Hephaestus could not finish this reply. Try again." |
 | The provider of a model call sends no response headers within `hephaestus.conversation.turn.model-first-byte-timeout`, or its stream sends no byte for `model-idle-timeout`, or its breaker refuses the call. The proxy answers with the code `upstream_stalled` or `upstream_paused`. | The loop, with the reason `STALLED`. | "Hephaestus's AI model stopped responding, so Hephaestus could not finish this reply. Try again in a moment." |
 | The provider breaker of the admitted model's connection is open ([Server runtime](/admin/runtime-roles#provider-breaker)). | The server, before the loop runs the turn (`ConversationTurnStarter`). | "Hephaestus's AI model is not responding right now, so Hephaestus did not start this reply. Try again in a few minutes." |
 | Pi writes no answer, or the model call fails. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |

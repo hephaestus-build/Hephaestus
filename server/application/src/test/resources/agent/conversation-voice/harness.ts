@@ -509,10 +509,15 @@ export async function ask(
 	} finally {
 		fixtureTools.delete(running.folder);
 	}
+	if (end.detail === "call_limit") {
+		const trace = running.toolTrace(context.entries.length);
+		console.log(`eval ${name} call_limit tools=${trace.join(",")}`);
+	}
 	assert.equal(end.outcome, "DONE", `the turn ended ${end.outcome}: ${end.detail ?? ""}`);
+	const tools = toolRuns(worker.appended);
 	repository?.appended?.(worker.appended);
 	const reply = replyOf(worker.appended);
-	const looked = toolRuns(worker.appended).flatMap((tool) => {
+	const looked = tools.flatMap((tool) => {
 		if (!context.loadContext) {
 			assert.ok(!LINK_TOOLS.has(tool.name), `Slack tried to call ${tool.name}`);
 		}
@@ -532,6 +537,16 @@ export async function ask(
 	return { ...reply, looked, linked: worker.linked };
 }
 
+/** Count attempts, including refusals. Two different observations may use the same tool. */
+export function assertNoRepeatedLink(linked: readonly [LinkToolName, string][]) {
+	const seen = new Set<string>();
+	for (const [tool, id] of linked) {
+		const key = `${tool}:${id}`;
+		assert.ok(!seen.has(key), `repeated ${tool} for the same item`);
+		seen.add(key);
+	}
+}
+
 export function turn(prompt: string, where: Origin = "app", extra = ""): TurnContext {
 	const now = where === "Slack" ? "Tue 2026-10-27 08:12 UTC" : "Tue 2026-10-27 09:12 Europe/Berlin";
 	const base = contextOf([], `[${now} · ${where}] ${prompt}`);
@@ -545,6 +560,14 @@ export function turn(prompt: string, where: Origin = "app", extra = ""): TurnCon
 
 export function sentences(text: string): string[] {
 	return text.split(/(?<=[.!?])\s+/u).filter((sentence) => sentence !== "");
+}
+
+/** T1: the first sentence answers, and at most one question follows. */
+export function assertAnswersFirst(text: string) {
+	const all = sentences(text);
+	assert.ok(!(all[0] ?? "?").endsWith("?"), `opens with a question: ${text}`);
+	const questions = all.filter((sentence) => sentence.endsWith("?"));
+	assert.ok(questions.length <= 1, `asks ${questions.length} questions: ${text}`);
 }
 
 export function assertNoInternalTerm(terms: readonly string[], text: string) {

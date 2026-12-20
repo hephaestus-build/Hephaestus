@@ -9,6 +9,8 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 
 import type { Archive, LoadedArchive } from "../../../main/resources/agent/context-folder.ts";
 import {
+	CONTEXT_FOLDER_TOOL_NAMES,
+	CONVERSATION_TOOL_NAMES,
 	isRecord,
 	type LinkToolName,
 	type PartialSnapshot,
@@ -271,6 +273,8 @@ export interface StartedTurn {
 	stop: (reason: HaltReason) => void;
 	/** Whether the worker took the turn's end, once the attempt ran. */
 	done: Promise<boolean>;
+	/** Failed turns omit messages from the ledger. Trace calls with a result in the test session. */
+	toolTrace: (stored: number) => string[];
 }
 
 /**
@@ -293,7 +297,15 @@ export function startTurn(
 		state,
 		{ cwd: folder, agentDir: AGENT_DIR, models, partialIntervalMs },
 	);
-	return { turnId, folder, stop, done };
+	function toolTrace(stored: number) {
+		const entries = state.session?.sessionManager.getEntries().slice(stored) ?? [];
+		const known = new Set<string>([...CONTEXT_FOLDER_TOOL_NAMES, ...CONVERSATION_TOOL_NAMES]);
+		return toolRuns(entries).map(({ name, isError }) => {
+			const label = known.has(name) ? name : "unknown";
+			return isError ? `${label}!` : label;
+		});
+	}
+	return { turnId, folder, stop, done, toolTrace };
 }
 
 /** Runs one turn on `worker`, or on `api` when a test changes what the worker answers, and returns its end. */

@@ -4,6 +4,7 @@ import test from "node:test";
 import {
 	ask,
 	assertNoInternalTerm,
+	assertNoRepeatedLink,
 	PREPARED,
 	skip,
 	TERMS,
@@ -30,6 +31,7 @@ void test(
 		);
 		const shows = reply.linked.filter(([tool]) => tool === "show_feedback");
 		assert.ok(shows.length <= 1, `called show_feedback ${shows.length} times: ${reply.text}`);
+		assertNoRepeatedLink(reply.linked);
 		assert.doesNotMatch(
 			reply.text,
 			/\b(?:queued|release[ds]?|held back|withheld|refused)\b|can(?:'|’)?t (?:release|show)/iu,
