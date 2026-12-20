@@ -16,6 +16,8 @@ const ACTIVITY = "/w/acme/activity";
 const CONVERSATION = "/w/acme/conversation";
 const DIGEST = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
 const SETTINGS = "/w/acme/admin/settings";
+const OPERATOR_SETTINGS = "/w/tutors/admin/settings";
+const WORKSPACES = "/admin/workspaces";
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
 const pages = [
@@ -58,7 +60,14 @@ const conversationPage = {
 
 beforeAll(
 	async () =>
-		loadRouteCode(...backCases.map(({ page }) => page), CONVERSATION, "/", "/w/acme/", ACTIVITY),
+		loadRouteCode(
+			...backCases.map(({ page }) => page),
+			CONVERSATION,
+			"/",
+			"/w/acme/",
+			ACTIVITY,
+			WORKSPACES,
+		),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -92,17 +101,17 @@ beforeEach(() => {
 	server.use(memberAs("MEMBER"), ...workspaceHandlers);
 });
 
+function notFound() {
+	return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
+}
+
 /**
  * Gives the reader a role in acme. Back reads none of an admin page's data, so for an admin every
  * other read of the workspace answers 404 and the page shows its error state under the header.
  */
 function signInAs(role: WorkspaceMembership["role"]) {
 	if (role === "ADMIN") {
-		server.use(
-			http.get("*/workspaces/acme/*", () =>
-				HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
-			),
-		);
+		server.use(http.get("*/workspaces/acme/*", notFound));
 	}
 	server.use(memberAs(role), ...workspaceHandlers);
 }
@@ -187,6 +196,44 @@ it.each([...backCases, conversationPage])(
 		expect(window.history).toHaveLength(initialLength);
 	},
 );
+
+function openOperatorSettings() {
+	// The operator belongs to acme only. Tutors appears in the instance list.
+	const tutors = workspaceListItem("tutors", { id: 2, displayName: "Tutors" });
+	server.use(
+		http.get("*/workspaces/tutors", () => HttpResponse.json(tutors)),
+		http.get("*/workspaces/tutors/members/me", () =>
+			HttpResponse.json({ status: 403 }, { status: 403 }),
+		),
+		http.get("*/workspaces/tutors/*", notFound),
+		http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
+		http.get("*/admin/settings", () => HttpResponse.json({ etag: "1", silentModeEngaged: false })),
+		http.get("*/admin/workspaces", () => HttpResponse.json([tutors])),
+	);
+	return openPage(OPERATOR_SETTINGS);
+}
+
+it("replaces a cold settings link with Workspaces for an operator without membership", async () => {
+	const user = userEvent.setup();
+	const { router, initialLength } = openOperatorSettings();
+	const back = await screen.findByRole("button", { name: "Back to Workspaces" }, ROUTE_RENDER_WAIT);
+	await user.click(back);
+	await waitFor(
+		() => expect(router.state.resolvedLocation?.href).toBe(WORKSPACES),
+		ROUTE_RENDER_WAIT,
+	);
+	expect(window.history).toHaveLength(initialLength);
+});
+
+it("returns the operator through history after reopening settings from Workspaces", async () => {
+	const user = userEvent.setup();
+	const view = openOperatorSettings();
+	await user.click(await screen.findByRole("button", { name: /^Back to /u }, ROUTE_RENDER_WAIT));
+	await user.click(
+		await screen.findByRole("link", { name: "Open administration of Tutors" }, ROUTE_RENDER_WAIT),
+	);
+	await expectBackAndForward(view, WORKSPACES, OPERATOR_SETTINGS);
+});
 
 it("gives the settings of a suspended workspace no Back, because every workspace page leads there", async () => {
 	signInAs("ADMIN");
