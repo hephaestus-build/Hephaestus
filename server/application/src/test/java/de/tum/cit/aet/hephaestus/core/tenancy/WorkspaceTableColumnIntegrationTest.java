@@ -39,7 +39,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "agent_action",
             "workspace_id is NULL only for an instance-level action, such as an email to an account",
             "agent_run",
-            "workspace_id is NULL only for DRAFT_REPORT, enforced by ck_agent_run_scope",
+            "ck_agent_run_scope permits a null workspace only for a report draft or a personal answer",
             "agent_sandbox",
             "workspace_id is NULL only for DRAFT_REPORT, enforced by ck_agent_sandbox_scope",
             "provider_event",

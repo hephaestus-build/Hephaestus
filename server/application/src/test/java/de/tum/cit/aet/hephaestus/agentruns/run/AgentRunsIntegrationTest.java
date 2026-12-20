@@ -362,6 +362,85 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWriteOnlySandboxRuns() {
+        var review = enqueue(workspace, AgentRunBand.BATCH, "review:" + UUID.randomUUID());
+        assertThat(runs.find(review).orElseThrow().getHolder()).isEqualTo(AgentRunHolder.SANDBOX);
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_exists(authorization_stamp, 'account') FROM agent_run WHERE id = ?",
+                        Boolean.class,
+                        review.id()))
+                .isFalse();
+        for (var kind : List.of(AgentRunKind.ANSWER, AgentRunKind.FEEDBACK)) {
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                            runs.enqueue(workspace, kind, AgentRunBand.BATCH, "review:" + UUID.randomUUID(), null)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void shouldReadServerRunsWithoutOfferingThemToAnySandbox() {
+        String place = "place:" + UUID.randomUUID();
+        var answer = personalAnswer(place);
+        var feedback = new AgentRunRef(UUID.randomUUID(), workspace);
+        String review = "review:" + UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO agent_run(id, workspace_id, holder, kind, band, concurrency_key, deadline, hold_reason)
+                VALUES (?, ?, 'SERVER', 'FEEDBACK', 'BATCH', ?, now() + interval '1 hour', 'BUDGET')
+                """, feedback.id(), workspace, review);
+
+        var personal = runs.find(answer).orElseThrow();
+        assertThat(personal.getHolder()).isEqualTo(AgentRunHolder.SERVER);
+        assertThat(personal.getKind()).isEqualTo(AgentRunKind.ANSWER);
+        assertThat(personal.getAuthorizationStamp().account()).isEqualTo(7L);
+        assertThat(personal.getAuthorizationStamp().workspace()).isNull();
+        transactions.executeWithoutResult(status -> runs.releaseHolds(workspace, AgentRunHold.BUDGET));
+        var shared = runs.find(feedback).orElseThrow();
+        assertThat(shared.getKind()).isEqualTo(AgentRunKind.FEEDBACK);
+        assertThat(shared.getAuthorizationStamp().workspace()).isEqualTo(0L);
+        assertThat(shared.getHoldReason()).isNull();
+
+        var kinds = Set.of(AgentRunKind.ANSWER, AgentRunKind.FEEDBACK);
+        assertThat(runs.due(kinds, 0, 10)).isEmpty();
+        assertThat(runs.dueOf(kinds, List.of(AgentRunRef.INSTANCE_SCOPE, workspace), List.of(place, review)))
+                .isEmpty();
+        transactions.executeWithoutResult(status -> {
+            assertThat(runs.claim(kinds, List.of())).isEmpty();
+            assertThat(runs.claimCapped(AgentRunKind.FEEDBACK, 1)).isEmpty();
+            assertThat(runs.claimSubject(AgentRunRef.INSTANCE_SCOPE, place, kinds))
+                    .isEmpty();
+            assertThat(runs.claimSubject(workspace, review, kinds)).isEmpty();
+        });
+        assertThat(state(answer.id())).isEqualTo("QUEUED");
+        assertThat(state(feedback.id())).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldRefuseASecondLeaseInTheSamePersonalPlace() {
+        String place = "place:" + UUID.randomUUID();
+        var first = personalAnswer(place);
+        var second = personalAnswer(place);
+        var another = personalAnswer("place:" + UUID.randomUUID());
+        String lease = """
+                UPDATE agent_run SET state = 'LEASED', lease_epoch = 1, started_at = now(),
+                    leased_until = now() + interval '1 minute' WHERE id = ?
+                """;
+
+        assertThat(jdbc.update(lease, first.id())).isOne();
+        assertThatThrownBy(() -> jdbc.update(lease, second.id())).hasMessageContaining("uq_agent_run_leased_subject");
+        assertThat(jdbc.update(lease, another.id())).isOne();
+        assertThat(state(second.id())).isEqualTo("QUEUED");
+    }
+
+    private AgentRunRef personalAnswer(String place) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO agent_run(id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
+                VALUES (?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":7}')
+                """, id, place);
+        return new AgentRunRef(id, AgentRunRef.INSTANCE_SCOPE);
+    }
+
+    @Test
     void shouldRefuseASecondLeasedRunOfOneSubject() {
         AgentRunRef first = enqueue(workspace, AgentRunBand.BATCH, "review:twice");
         AgentRunRef second = enqueue(workspace, AgentRunBand.BATCH, "review:twice");
@@ -404,7 +483,8 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         AgentRunRef run = enqueue(workspace, AgentRunBand.BATCH, "review:resumed");
         AgentRunLease lease = claim().orElseThrow();
         transactions.executeWithoutResult(status -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
-        long requested = runs.find(run).orElseThrow().getAuthorizationStamp().workspace();
+        long requested = Objects.requireNonNull(
+                runs.find(run).orElseThrow().getAuthorizationStamp().workspace());
         jdbc.update("UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?", workspace);
 
         Duration window = Duration.ofMinutes(11);

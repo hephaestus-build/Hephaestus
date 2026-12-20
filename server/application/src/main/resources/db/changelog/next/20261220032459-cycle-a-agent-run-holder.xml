@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797737099000-1" author="hephaestus">
+        <comment>Existing runs and writers use sandboxes. Only a personal answer can run on the server without a workspace.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE agent_run
+    ADD COLUMN holder varchar(16) NOT NULL DEFAULT 'SANDBOX',
+    ADD CONSTRAINT ck_agent_run_holder CHECK (holder IN ('SANDBOX', 'SERVER')) NOT VALID,
+    DROP CONSTRAINT ck_agent_run_kind,
+    ADD CONSTRAINT ck_agent_run_kind CHECK (
+        (holder = 'SANDBOX' AND kind IN ('REVIEW', 'REVIEW_COMPOSE', 'TURN', 'DIGEST', 'DRAFT_REPORT'))
+        OR (holder = 'SERVER' AND kind IN ('ANSWER', 'FEEDBACK'))) NOT VALID,
+    DROP CONSTRAINT ck_agent_run_scope,
+    ADD CONSTRAINT ck_agent_run_scope CHECK (
+        (holder = 'SANDBOX' AND kind = 'DRAFT_REPORT' AND workspace_id IS NULL AND deadline IS NOT NULL
+            AND concurrency_key ~ '^draft:[0-9a-f-]{36}:[1-9][0-9]*$')
+        OR (kind <> 'DRAFT_REPORT' AND workspace_id IS NOT NULL AND workspace_id > 0
+            AND (holder = 'SANDBOX' OR deadline IS NOT NULL))
+        OR (holder = 'SERVER' AND kind = 'ANSWER' AND workspace_id IS NULL AND deadline IS NOT NULL
+            AND concurrency_key ~ '^place:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')) NOT VALID,
+    DROP CONSTRAINT ck_agent_run_authorization_stamp,
+    ADD CONSTRAINT ck_agent_run_authorization_stamp CHECK ((jsonb_typeof(authorization_stamp) = 'object'
+        AND CASE WHEN holder = 'SERVER' AND workspace_id IS NULL THEN
+            jsonb_typeof(authorization_stamp -> 'account') = 'number'
+            AND NOT jsonb_exists(authorization_stamp, 'workspace')
+            AND (authorization_stamp ->> 'account') ~ '^[0-9]{1,19}$'
+            AND (authorization_stamp ->> 'account')::numeric <= 9223372036854775807
+        ELSE jsonb_typeof(authorization_stamp -> 'workspace') = 'number'
+            AND NOT jsonb_exists(authorization_stamp, 'account')
+            AND (authorization_stamp ->> 'workspace') ~ '^[0-9]{1,19}$'
+            AND (authorization_stamp ->> 'workspace')::numeric <= 9223372036854775807
+        END) IS TRUE) NOT VALID;
+
+CREATE OR REPLACE FUNCTION guard_agent_run() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF ROW(NEW.id, NEW.workspace_id, NEW.kind, NEW.holder, NEW.band, NEW.created_at, NEW.start_within_seconds)
+    IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.kind, OLD.holder, OLD.band, OLD.created_at, OLD.start_within_seconds) THEN
+  RAISE EXCEPTION 'a run''s identity is immutable' USING ERRCODE = '55000';
+ END IF;
+ IF NEW.concurrency_key IS DISTINCT FROM OLD.concurrency_key AND NOT (OLD.state = 'QUEUED' AND NEW.state = 'QUEUED') THEN
+  RAISE EXCEPTION 'only a queued run moves to another subject' USING ERRCODE = '55000';
+ END IF;
+ IF OLD.state = 'ENDED' THEN
+  RAISE EXCEPTION 'an ended run is final' USING ERRCODE = '55000';
+ END IF;
+ IF NEW.attempt < OLD.attempt THEN
+  RAISE EXCEPTION 'a run''s spent attempts never decrease' USING ERRCODE = '23514';
+ END IF;
+ IF OLD.state = 'QUEUED' AND NEW.state = 'LEASED' THEN
+  IF NEW.lease_epoch <> OLD.lease_epoch + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE = '23514';
+  END IF;
+ ELSIF NEW.lease_epoch <> OLD.lease_epoch THEN
+  RAISE EXCEPTION 'only a claim changes the epoch' USING ERRCODE = '23514';
+ END IF;
+ IF OLD.state = 'LEASED' AND NEW.state = 'LEASED' AND NEW.attempt <> OLD.attempt THEN
+  RAISE EXCEPTION 'a renewal spends no attempt' USING ERRCODE = '23514';
+ END IF;
+ IF NEW.deadline IS DISTINCT FROM OLD.deadline
+    AND NOT (NEW.deadline IS NULL AND NEW.state = 'QUEUED')
+    AND NOT (NEW.deadline IS NOT NULL AND (OLD.deadline IS NULL OR NEW.deadline < OLD.deadline)) THEN
+  RAISE EXCEPTION 'a run''s deadline only moves earlier, until a requeue clears it' USING ERRCODE = '23514';
+ END IF;
+ RETURN NEW;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION guard_agent_run() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF ROW(NEW.id, NEW.workspace_id, NEW.kind, NEW.band, NEW.created_at, NEW.start_within_seconds)
+    IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.kind, OLD.band, OLD.created_at, OLD.start_within_seconds) THEN
+  RAISE EXCEPTION 'a run''s identity is immutable' USING ERRCODE = '55000';
+ END IF;
+ IF NEW.concurrency_key IS DISTINCT FROM OLD.concurrency_key AND NOT (OLD.state = 'QUEUED' AND NEW.state = 'QUEUED') THEN
+  RAISE EXCEPTION 'only a queued run moves to another subject' USING ERRCODE = '55000';
+ END IF;
+ IF OLD.state = 'ENDED' THEN
+  RAISE EXCEPTION 'an ended run is final' USING ERRCODE = '55000';
+ END IF;
+ IF NEW.attempt < OLD.attempt THEN
+  RAISE EXCEPTION 'a run''s spent attempts never decrease' USING ERRCODE = '23514';
+ END IF;
+ IF OLD.state = 'QUEUED' AND NEW.state = 'LEASED' THEN
+  IF NEW.lease_epoch <> OLD.lease_epoch + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE = '23514';
+  END IF;
+ ELSIF NEW.lease_epoch <> OLD.lease_epoch THEN
+  RAISE EXCEPTION 'only a claim changes the epoch' USING ERRCODE = '23514';
+ END IF;
+ IF OLD.state = 'LEASED' AND NEW.state = 'LEASED' AND NEW.attempt <> OLD.attempt THEN
+  RAISE EXCEPTION 'a renewal spends no attempt' USING ERRCODE = '23514';
+ END IF;
+ IF NEW.deadline IS DISTINCT FROM OLD.deadline
+    AND NOT (NEW.deadline IS NULL AND NEW.state = 'QUEUED')
+    AND NOT (NEW.deadline IS NOT NULL AND (OLD.deadline IS NULL OR NEW.deadline < OLD.deadline)) THEN
+  RAISE EXCEPTION 'a run''s deadline only moves earlier, until a requeue clears it' USING ERRCODE = '23514';
+ END IF;
+ RETURN NEW;
+END $$;
+ALTER TABLE agent_run
+    DROP CONSTRAINT ck_agent_run_holder,
+    DROP CONSTRAINT ck_agent_run_kind,
+    DROP CONSTRAINT ck_agent_run_scope,
+    DROP CONSTRAINT ck_agent_run_authorization_stamp,
+    DROP COLUMN holder,
+    ADD CONSTRAINT ck_agent_run_kind CHECK (kind IN ('REVIEW','REVIEW_COMPOSE','TURN','DIGEST','DRAFT_REPORT')),
+    ADD CONSTRAINT ck_agent_run_scope CHECK (
+        (kind = 'DRAFT_REPORT' AND workspace_id IS NULL AND deadline IS NOT NULL
+            AND concurrency_key ~ '^draft:[0-9a-f-]{36}:[1-9][0-9]*$')
+        OR (kind <> 'DRAFT_REPORT' AND workspace_id IS NOT NULL AND workspace_id > 0)),
+    ADD CONSTRAINT ck_agent_run_authorization_stamp CHECK ((jsonb_typeof(authorization_stamp) = 'object'
+        AND jsonb_typeof(authorization_stamp -> 'workspace') = 'number'
+        AND (authorization_stamp ->> 'workspace') ~ '^[0-9]{1,19}$'
+        AND (authorization_stamp ->> 'workspace')::numeric <= 9223372036854775807) IS TRUE);
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797737099000-2" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE agent_run
+    VALIDATE CONSTRAINT ck_agent_run_holder,
+    VALIDATE CONSTRAINT ck_agent_run_kind,
+    VALIDATE CONSTRAINT ck_agent_run_scope,
+    VALIDATE CONSTRAINT ck_agent_run_authorization_stamp;</sql>
+        <!-- The preceding change set removes the validated constraints on rollback. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+    <changeSet id="1797737099000-3" author="hephaestus">
+        <comment>An attempt can refer to one run. Earlier writers still provide both lease counters and omit the run.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_attempt
+    ADD COLUMN run_id uuid,
+    ADD CONSTRAINT uk_mentor_attempt_run UNIQUE (run_id),
+    ADD CONSTRAINT sfk_mentor_attempt_run_id FOREIGN KEY (run_id) REFERENCES agent_run (id) ON DELETE SET NULL NOT VALID,
+    ALTER COLUMN claims SET DEFAULT 0,
+    ALTER COLUMN lease_epoch SET DEFAULT 0;</sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE mentor_attempt IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM mentor_attempt WHERE run_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'A Mentor attempt uses a run. Restore the verified pre-upgrade database backup.';
+    END IF;
+END $$;
+ALTER TABLE mentor_attempt
+    DROP COLUMN run_id,
+    ALTER COLUMN claims DROP DEFAULT,
+    ALTER COLUMN lease_epoch DROP DEFAULT;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797737099000-4" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_attempt VALIDATE CONSTRAINT sfk_mentor_attempt_run_id;</sql>
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+    <changeSet id="1797737099000-5" author="hephaestus">
+        <comment>A Mentor call with a run names its claim. Every open Mentor call still needs its cost bound and settlement deadline.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_scope,
+    ADD CONSTRAINT ck_llm_usage_event_scope CHECK (
+        (source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+          AND (run_id IS NULL OR (lease_epoch IS NOT NULL AND action_id IS NULL))
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'PROBE' AND run_id IS NULL AND lease_epoch IS NULL AND action_id IS NULL
+          AND source_attempt = 0 AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL
+          AND ((workspace_id IS NULL AND funding_source = 'INSTANCE')
+            OR (workspace_id IS NOT NULL AND funding_source = 'WORKSPACE')))
+        OR (((source_type = 'PERSONAL_CONVERSATION' AND workspace_id IS NULL
+                AND funding_source = 'INSTANCE' AND review_id IS NULL)
+            OR (source_type = 'MENTOR_ATTEMPT' AND workspace_id IS NOT NULL))
+          AND action_id IS NULL AND model_kind = 'CHAT' AND practice_id IS NULL
+          AND (run_id IS NULL OR (lease_epoch IS NOT NULL AND lease_epoch > 0 AND source_attempt = lease_epoch)))
+        OR (source_type NOT IN ('PRODUCT_FEEDBACK_DRAFT', 'PROBE', 'PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT')
+          AND workspace_id IS NOT NULL)) NOT VALID,
+    ADD CONSTRAINT ck_mentor_open_bounds CHECK (
+        call_state <> 'OPEN' OR source_type NOT IN ('PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT')
+        OR (settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL
+            AND (source_type <> 'PERSONAL_CONVERSATION' OR (payer_account_id IS NOT NULL AND lease_epoch IS NOT NULL)))) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE llm_usage_event
+    DROP CONSTRAINT ck_mentor_open_bounds,
+    DROP CONSTRAINT ck_llm_usage_event_scope,
+    ADD CONSTRAINT ck_llm_usage_event_scope CHECK (
+        (source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+          AND (run_id IS NULL OR (lease_epoch IS NOT NULL AND action_id IS NULL))
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'PROBE' AND run_id IS NULL AND lease_epoch IS NULL AND action_id IS NULL
+          AND source_attempt = 0 AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL
+          AND ((workspace_id IS NULL AND funding_source = 'INSTANCE')
+            OR (workspace_id IS NOT NULL AND funding_source = 'WORKSPACE')))
+        OR (source_type = 'PERSONAL_CONVERSATION' AND workspace_id IS NULL AND run_id IS NULL AND action_id IS NULL
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND workspace_id IS NOT NULL AND run_id IS NULL AND action_id IS NULL
+          AND model_kind = 'CHAT' AND practice_id IS NULL)
+        OR (source_type NOT IN ('PRODUCT_FEEDBACK_DRAFT', 'PROBE', 'PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT')
+          AND workspace_id IS NOT NULL));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797737099000-6" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE llm_usage_event
+    VALIDATE CONSTRAINT ck_llm_usage_event_scope,
+    VALIDATE CONSTRAINT ck_mentor_open_bounds;</sql>
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+</databaseChangeLog>
