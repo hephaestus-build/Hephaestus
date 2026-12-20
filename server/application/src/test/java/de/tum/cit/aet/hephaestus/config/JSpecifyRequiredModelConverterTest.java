@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.core.util.Json31;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import io.swagger.v3.oas.models.media.Schema;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +99,20 @@ class JSpecifyRequiredModelConverterTest {
         Schema<?> mode = Objects.requireNonNull(schema.getProperties().get("mode"));
         assertThat(mode.getTypes()).containsExactlyInAnyOrder("string", "null");
     }
+
+    @Test
+    void shouldRequireANullableKeyThatJacksonRequiresWhenItReads() {
+        Schema<?> schema = Objects.requireNonNull(resolve(ReplaceRequest.class).get("ReplaceRequest"));
+
+        // The server refuses a body without the key, so a client built from the spec must send it, also as null.
+        assertThat(schema.getRequired()).containsExactly("budget");
+        Schema<?> budget = Objects.requireNonNull(schema.getProperties().get("budget"));
+        assertThat(budget.getTypes()).containsExactlyInAnyOrder("number", "null");
+    }
+
+    record ReplaceRequest(
+            @JsonProperty(required = true) @Nullable BigDecimal budget,
+            @Nullable String note) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record PartialRequest(

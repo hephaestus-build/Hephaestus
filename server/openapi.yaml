@@ -40123,7 +40123,10 @@ components:
           maxLength: 4000
           minLength: 0
       required:
+      - name
       - notEmployer
+      - statementUrl
+      - supportResources
     UpdateOutlineCollectionStateRequest:
       type: object
       description: Transition a mirrored Outline collection to a target mirror state
@@ -40141,13 +40144,13 @@ components:
       properties:
         cloudModelId:
           type:
-          - integer
           - "null"
+          - integer
           format: int64
         inHouseModelId:
           type:
-          - integer
           - "null"
+          - integer
           format: int64
         monthlyBudgetUsd:
           type:
@@ -40161,7 +40164,11 @@ components:
           - "null"
           format: decimal
           minimum: 0
-      required: []
+      required:
+      - cloudModelId
+      - inHouseModelId
+      - monthlyBudgetUsd
+      - personMonthlyBudgetUsd
     UpdatePracticeGroupRequest:
       type: object
       properties:
@@ -40361,7 +40368,8 @@ components:
             \ resources apply again"
           maxLength: 4000
           minLength: 0
-      required: []
+      required:
+      - text
     UpdateSyncJobRequest:
       type: object
       properties:

@@ -10195,10 +10195,10 @@ export type UpdateNotificationPreferences = {
  * or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
  */
 export type UpdateOperatorStatementRequest = {
-	name?: string | null;
+	name: string | null;
 	notEmployer: boolean;
-	statementUrl?: string | null;
-	supportResources?: string | null;
+	statementUrl: string | null;
+	supportResources: string | null;
 };
 
 /**
@@ -10215,10 +10215,10 @@ export type UpdateOutlineCollectionStateRequest = {
  * Replaces the settings for personal conversations as a whole: null clears a value
  */
 export type UpdatePersonalAiSettingsRequest = {
-	cloudModelId?: number | null;
-	inHouseModelId?: number | null;
-	monthlyBudgetUsd?: number | null;
-	personMonthlyBudgetUsd?: number | null;
+	cloudModelId: null | number;
+	inHouseModelId: null | number;
+	monthlyBudgetUsd: number | null;
+	personMonthlyBudgetUsd: number | null;
 };
 
 export type UpdatePracticeGroupRequest = {
@@ -10334,7 +10334,7 @@ export type UpdateSupportResourcesRequest = {
 	/**
 	 * plain text with links; null or blank: the instance's support resources apply again
 	 */
-	text?: string | null;
+	text: string | null;
 };
 
 export type UpdateSyncJobRequest = {

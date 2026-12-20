@@ -14,10 +14,16 @@ public class LlmModelInUseException extends RuntimeException {
         super(message);
     }
 
-    /** A model of the instance, which a workspace can assign and the personal settings can choose. */
-    public static LlmModelInUseException ofInstance(Long modelId) {
-        return new LlmModelInUseException("You cannot delete LLM model " + modelId
-                + " because a workspace still assigns it, or Questions outside a workspace still uses it.");
+    /** A model of the instance that a workspace assigns. */
+    public static LlmModelInUseException ofWorkspaceAssignment(Long modelId) {
+        return new LlmModelInUseException(
+                "You cannot delete LLM model " + modelId + " because a workspace still assigns it.");
+    }
+
+    /** A model of the instance that the settings of questions outside a workspace choose. */
+    public static LlmModelInUseException ofPersonalSettings(Long modelId) {
+        return new LlmModelInUseException(
+                "You cannot delete LLM model " + modelId + " because Questions outside a workspace still uses it.");
     }
 
     /** A workspace's own model, which only that workspace can assign. */

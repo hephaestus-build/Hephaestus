@@ -21992,7 +21992,7 @@ export const UpdateOperatorStatementRequestSchema = {
 			minLength: 0,
 		},
 	},
-	required: ["notEmployer"],
+	required: ["name", "notEmployer", "statementUrl", "supportResources"],
 } as const;
 
 export const UpdateOutlineCollectionStateRequestSchema = {
@@ -22012,11 +22012,11 @@ export const UpdatePersonalAiSettingsRequestSchema = {
 	description: "Replaces the settings for personal conversations as a whole: null clears a value",
 	properties: {
 		cloudModelId: {
-			type: ["integer", "null"],
+			type: ["null", "integer"],
 			format: "int64",
 		},
 		inHouseModelId: {
-			type: ["integer", "null"],
+			type: ["null", "integer"],
 			format: "int64",
 		},
 		monthlyBudgetUsd: {
@@ -22030,7 +22030,7 @@ export const UpdatePersonalAiSettingsRequestSchema = {
 			minimum: 0,
 		},
 	},
-	required: [],
+	required: ["cloudModelId", "inHouseModelId", "monthlyBudgetUsd", "personMonthlyBudgetUsd"],
 } as const;
 
 export const UpdatePracticeGroupRequestSchema = {
@@ -22273,7 +22273,7 @@ export const UpdateSupportResourcesRequestSchema = {
 			minLength: 0,
 		},
 	},
-	required: [],
+	required: ["text"],
 } as const;
 
 export const UpdateSyncJobRequestSchema = {

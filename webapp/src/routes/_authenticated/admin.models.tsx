@@ -606,11 +606,9 @@ function PersonalAiSettingsSection() {
 	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
 	const updatePersonal = useMutation({
 		...adminUpdatePersonalAiSettingsMutation(),
-		// A read that started before the save must not put the old settings back after it.
-		onMutate: async () => {
+		onSuccess: async (saved) => {
+			// A read that started before the save ended can hold the old settings: it must not land after these.
 			await queryClient.cancelQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-		},
-		onSuccess: (saved) => {
 			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
 			toast.success("Settings saved");
 		},

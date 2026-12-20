@@ -877,6 +877,53 @@ describe("instance AI models route", () => {
 			}
 		});
 
+		it("shows the saved settings when a read that ran beside the save comes back after it", async () => {
+			const user = userEvent.setup();
+			const slowSave = deferred();
+			const slowRead = deferred();
+			const from: (string | null)[] = [];
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					from.push(request.headers.get("If-Match"));
+					await slowSave.promise;
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
+				}),
+			);
+
+			// A failed assertion must still answer the held requests, or cleanup waits on them.
+			try {
+				await renderModelsRoute();
+				await clearPersonBudgetAndSave(user);
+				await waitFor(() => expect(from).toStrictEqual(['"1"']));
+				// This read starts before the save commits, so it brings back the settings from before it.
+				server.use(
+					http.get("*/admin/llm/personal", async () => {
+						await slowRead.promise;
+						return HttpResponse.json(PERSONAL);
+					}),
+				);
+				act(() => {
+					void queryClient?.refetchQueries();
+				});
+				await act(async () => {
+					slowSave.resolve();
+				});
+				await screen.findByText("Not set up: a budget is missing.");
+
+				act(() => {
+					slowRead.resolve();
+				});
+				await waitFor(() => expect(queryClient?.isFetching()).toBe(0));
+
+				screen.getByText("Not set up: a budget is missing.");
+				expect(personBudget().value).toBe("");
+			} finally {
+				slowSave.resolve();
+				slowRead.resolve();
+			}
+		});
+
 		it("keeps a refused edit on screen and says why the server refused it", async () => {
 			const user = userEvent.setup();
 			mockPage();
