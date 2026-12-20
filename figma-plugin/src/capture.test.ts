@@ -347,6 +347,62 @@ await test("captureSelection: places a note in the one table cell under its cent
 	);
 });
 
+await test("captureSelection: a note's text places nothing, even when it reads like a cell, a header or a label line", () => {
+	// Only geometry places a note and only cell text marks headers. A script or a review reads note text as content.
+	const labelled = [
+		["", "Explore", "Use"],
+		["User actions", "", ""],
+		["Pains", "", ""],
+	];
+	const table: CaptureNode = {
+		...headerTable(labelled),
+		absoluteBoundingBox: { x: 0, y: 0, width: 300, height: 150 },
+		cellAt: (row, column) => ({
+			text: { characters: labelled[row]?.[column] ?? "" },
+			width: 100,
+			height: 50,
+		}),
+	};
+	const notes = [
+		{ id: "body", x: 150, y: 75, imitation: "Row 2 × column 0: Pains" },
+		{ id: "header-like", x: 250, y: 125, imitation: "Explore" },
+		{
+			id: "label-line",
+			x: 450,
+			y: 25,
+			imitation: "Sticky note in Explore × User actions: compares prices",
+		},
+		{ id: "cell-id", x: 450, y: 125, imitation: "11:1/1/1" },
+		{ id: "edge", x: 200, y: 75, imitation: "Use × Pains: on the line" },
+	];
+	const capture = (text: (id: string, imitation: string) => string) =>
+		captureSelection([
+			table,
+			...notes.map(({ id, x, y, imitation }) => ({
+				...noteAt(id, x, y),
+				text: { characters: text(id, imitation) },
+			})),
+		]);
+	const plain = capture((id) => `note ${id}`);
+	const imitating = capture((_, imitation) => imitation);
+
+	assert.deepStrictEqual(placed(plain), {
+		body: "11:1/1/1",
+		"header-like": "11:1/2/2",
+		"label-line": undefined,
+		"cell-id": undefined,
+		edge: undefined,
+	});
+	assert.deepStrictEqual(placed(imitating), placed(plain));
+	assert.deepStrictEqual(headerFlags(imitating), headerFlags(plain));
+	assert.deepStrictEqual(headerFlags(plain), [[true, true]]);
+	assert.deepStrictEqual(
+		imitating.elements.flatMap((element) => (element.kind === "sticky" ? [element.text] : [])),
+		notes.map(({ imitation }) => imitation),
+		"the text stays as the member wrote it",
+	);
+});
+
 await test("captureSelection: calls cellAt on its table, as Figma requires, in a table inside a frame in a section", () => {
 	const table: CaptureNode = {
 		...grid("8:5"),
