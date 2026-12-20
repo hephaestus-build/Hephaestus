@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
+import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -35,18 +35,18 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
     static final String THREADING_RESPONSE =
             "I reply in this DM thread. I answer in direct messages and use channel messages only as allowed context.";
 
-    private final WorkspaceSupportResources supportResources;
+    private final OperatorStatementQuery operator;
 
-    public KeywordSlackConversationInputGuard(WorkspaceSupportResources supportResources) {
-        this.supportResources = supportResources;
+    public KeywordSlackConversationInputGuard(OperatorStatementQuery operator) {
+        this.operator = operator;
     }
 
     @Override
-    public Verdict decide(long workspaceId, String text) {
+    public Verdict decide(String text) {
         if (text == null || text.isBlank()) {
             return new Verdict(Action.ALLOW, null);
         }
-        Optional<String> support = supportReply(workspaceId, text);
+        Optional<String> support = supportReply(text);
         if (support.isPresent()) {
             return new Verdict(Action.REPLY, support.get());
         }
@@ -61,13 +61,12 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
     }
 
     @Override
-    public Optional<String> supportReply(long workspaceId, String text) {
+    public Optional<String> supportReply(String text) {
         if (!containsAny(text.toLowerCase(Locale.ROOT), SELF_HARM_CUES)) return Optional.empty();
-        return Optional.of(supportResources
-                .effectiveText(workspaceId)
-                .map(resources -> SELF_HARM_RESPONSE + "\n\nYou can also find help here:\n"
-                        + SlackConversationPosts.escape(resources))
-                .orElse(SELF_HARM_RESPONSE));
+        String resources = operator.operatorStatement().supportResources();
+        if (resources == null) return Optional.of(SELF_HARM_RESPONSE);
+        return Optional.of(
+                SELF_HARM_RESPONSE + "\n\nYou can also find help here:\n" + SlackConversationPosts.escape(resources));
     }
 
     private static boolean isSlackThreadingQuestion(String normalized) {

@@ -31,9 +31,9 @@ public interface SlackConversationInputGuard {
         }
     }
 
-    /** Decide how to handle one inbound DM body sent to this workspace. Never returns {@code null}. */
-    Verdict decide(long workspaceId, String text);
+    /** Decide how to handle one inbound DM body. Never returns {@code null}. */
+    Verdict decide(String text);
 
     /** The fixed reply that points to human help, if the text asks for one. It is empty for every other text. */
-    Optional<String> supportReply(long workspaceId, String text);
+    Optional<String> supportReply(String text);
 }

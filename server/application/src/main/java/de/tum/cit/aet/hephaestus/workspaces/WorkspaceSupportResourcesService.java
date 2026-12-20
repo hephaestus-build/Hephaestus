@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots.SupportResourcesSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -16,23 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class WorkspaceSupportResourcesService implements WorkspaceSupportResources {
+public class WorkspaceSupportResourcesService {
     private final WorkspaceRepository workspaces;
     private final OperatorStatementQuery operator;
     private final ConfigAuditPort configAudit;
 
     @Transactional(readOnly = true)
     public SupportResourcesDTO effective(long workspaceId) {
-        return ownOrInstance(workspaceId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<String> effectiveText(long workspaceId) {
-        return Optional.ofNullable(ownOrInstance(workspaceId).text());
-    }
-
-    private SupportResourcesDTO ownOrInstance(long workspaceId) {
         var own = workspaces.findSupportResources(workspaceId);
         if (own.isPresent()) {
             return new SupportResourcesDTO(own.get(), SupportResourcesDTO.Source.WORKSPACE);

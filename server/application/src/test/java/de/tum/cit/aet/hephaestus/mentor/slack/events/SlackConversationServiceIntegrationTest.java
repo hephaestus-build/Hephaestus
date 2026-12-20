@@ -61,7 +61,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
+import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -132,7 +132,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationTimeline timeline;
 
     @Autowired
-    private WorkspaceSupportResources supportResources;
+    private OperatorStatementQuery operator;
 
     @Autowired
     private ConversationEntryRepository entryRepository;
@@ -256,7 +256,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
                 identities,
-                new KeywordSlackConversationInputGuard(supportResources),
+                new KeywordSlackConversationInputGuard(operator),
                 readiness,
                 admission,
                 conversations,
@@ -1100,7 +1100,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldPointToHelpAndStoreNothingWhenTheDmSpeaksOfSelfHarm() {
+    void shouldPointToHelpAndStoreNothingWhenOnlyTheWorkspaceHasSupportText() {
+        setWorkspaceSupport();
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "I want to kill myself", "100.1", "100.1");
 
         assertNotice("100.1", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
@@ -1108,25 +1109,18 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldAddTheSupportResourcesOfThatWorkspaceWhenTheDmSpeaksOfSelfHarm() {
-        setSupportResources(workspace, "Counselling <help@example.org> & https://example.org/help");
-        setSupportResources(otherWorkspace, "Another workspace's contact");
+    void shouldUseOnlyInstanceSupportWhenTheWorkspaceStillHasSavedText() {
+        setInstanceAndWorkspaceSupport();
 
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "I want to kill myself", "100.1", "100.1");
 
-        assertNotice(
-                "100.1",
-                null,
-                KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
-                        + "\n\nYou can also find help here:\n"
-                        + "Counselling &lt;help@example.org&gt; &amp; https://example.org/help",
-                false);
+        assertInstanceSupportReply("100.1");
         assertNothingStored("100.1");
     }
 
     @Test
     void shouldNotAddTheSupportResourcesWhenTheDmAsksAboutThreads() {
-        setSupportResources(workspace, "Counselling at https://example.org/help");
+        setInstanceAndWorkspaceSupport();
 
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "Reply in a thread", "100.1", "100.1");
 
@@ -1135,22 +1129,18 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldPointToHelpOnceWhenSlackRedeliversAnEditThatSpeaksOfSelfHarm() {
-        setSupportResources(workspace, "Counselling at https://example.org/help");
+        setInstanceAndWorkspaceSupport();
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
 
         service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die");
         service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die");
 
-        assertNotice(
-                "100.9",
-                null,
-                KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
-                        + "\n\nYou can also find help here:\nCounselling at https://example.org/help",
-                false);
+        assertInstanceSupportReply("100.9");
     }
 
     @Test
     void shouldPointToHelpAfterAnEditWhenTheMessageAlreadyGotANotice() {
+        setWorkspaceSupport();
         when(readiness.isReady(workspace.getId())).thenReturn(false);
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "Hi", "100.1", "100.1");
 
@@ -1169,8 +1159,29 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isZero();
     }
 
-    private void setSupportResources(Workspace target, String text) {
-        jdbc.update("UPDATE workspace SET support_resources = ? WHERE id = ?", text, target.getId());
+    private void setInstanceAndWorkspaceSupport() {
+        jdbc.update(
+                "INSERT INTO instance_settings (id, silent_mode_engaged, version, support_resources) VALUES (1, TRUE, 0, ?)",
+                "Counselling <help@example.org> & https://example.org/help");
+        setWorkspaceSupport();
+    }
+
+    private void setWorkspaceSupport() {
+        assertThat(jdbc.update(
+                        "UPDATE workspace SET support_resources = ? WHERE id = ?",
+                        "Old workspace contact",
+                        workspace.getId()))
+                .isOne();
+    }
+
+    private void assertInstanceSupportReply(String messageTs) {
+        assertNotice(
+                messageTs,
+                null,
+                KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
+                        + "\n\nYou can also find help here:\n"
+                        + "Counselling &lt;help@example.org&gt; &amp; https://example.org/help",
+                false);
     }
 
     @Test

@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationInputGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
-import java.util.Optional;
+import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -34,11 +34,16 @@ class SlackSeamDefaultsConfigurationTest extends BaseUnitTest {
                 (workspaceId, accountId, requestId, audience) -> true;
         runner.withPropertyValues("hephaestus.integration.slack.enabled=true")
                 .withBean(ConversationTurnContextStore.PersonalContextGrant.class, () -> adapter)
-                .withBean(WorkspaceSupportResources.class, () -> workspaceId -> Optional.empty())
+                .withBean(
+                        OperatorStatementQuery.class,
+                        () -> () -> new OperatorStatementDTO(null, null, false, "Instance help"))
                 .run(context -> {
                     assertThat(context)
                             .hasSingleBean(ConversationTurnContextStore.PersonalContextGrant.class)
                             .hasSingleBean(SlackConversationInputGuard.class);
+                    assertThat(context.getBean(SlackConversationInputGuard.class)
+                                    .supportReply("I want to die"))
+                            .hasValueSatisfying(reply -> assertThat(reply).endsWith("Instance help"));
                     assertThat(context.getBean(ConversationTurnContextStore.PersonalContextGrant.class))
                             .isSameAs(adapter);
                 });

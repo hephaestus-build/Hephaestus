@@ -83,6 +83,7 @@
             "workspaces::context",
             "workspaces::event",
             "workspaces::framework",
+            "workspaces::operator-statement",
             "workspaces::project-teams",
             "workspaces::review",
             "workspaces::settings",
