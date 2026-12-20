@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
+import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -20,4 +22,29 @@ public record ReviewRefDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatus status,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
 
-        @Nullable Instant completedAt) {}
+        @Nullable Instant completedAt,
+        LabelDTO originLabel,
+        LabelDTO statusLabel) {
+
+    public ReviewRefDTO(
+            UUID id,
+            ReviewKind kind,
+            ItemRefDTO item,
+            @Nullable String itemVersion,
+            ReviewOrigin origin,
+            ReviewStatus status,
+            Instant createdAt,
+            @Nullable Instant completedAt) {
+        this(
+                id,
+                kind,
+                item,
+                itemVersion,
+                origin,
+                status,
+                createdAt,
+                completedAt,
+                PracticeLabels.reviewOrigin(origin),
+                PracticeLabels.reviewStatus(status));
+    }
+}

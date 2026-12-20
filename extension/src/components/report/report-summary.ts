@@ -1,6 +1,7 @@
 import { definitionFor, isKnownValue } from "@/components/common/status-def";
 import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 
+import type { ReviewRef } from "~/api/types.gen";
 import { formatRelative } from "~/components/common/format";
 import { isolatedList } from "~/lib/isolate-text";
 import type {
@@ -66,11 +67,24 @@ export function reviewedVersion(context: Pick<ReadyContext, "trace">): string | 
 		: undefined;
 }
 
+/**
+ * A review status in lower case, in the server's words when it labelled this review. An older server
+ * sends no label, so the web app's word stands in.
+ */
+function statusWord(
+	review: (Pick<ReviewRef, "status"> & Partial<Pick<ReviewRef, "statusLabel">>) | undefined,
+	status: string,
+): string {
+	const label = review?.status === status ? review.statusLabel?.text : undefined;
+	return (label ?? definitionFor(OWN_REVIEW_STATUS_DEFS, status).label).toLowerCase();
+}
+
 /** An incomplete review claims nothing about practices it could not finish. */
 export function unfinishedReview(context: Pick<ReadyContext, "trace">): string | undefined {
-	const status = context.trace?.review.status;
+	const review = context.trace?.review;
+	const status = review?.status;
 	return status === "PARTIAL" || status === "FAILED" || status === "CANCELLED"
-		? `review ${definitionFor(OWN_REVIEW_STATUS_DEFS, status).label.toLowerCase()}`
+		? `review ${statusWord(review, status)}`
 		: undefined;
 }
 
@@ -147,7 +161,7 @@ export function summarizeReport({
 	const parts: string[] = [];
 	let tone: ReportSummary["tone"] = "neutral";
 	if (activity !== undefined) {
-		parts.push(`Review ${definitionFor(OWN_REVIEW_STATUS_DEFS, activity).label.toLowerCase()}`);
+		parts.push(`Review ${statusWord(state.trace?.review, activity)}`);
 	}
 	if (feedback?.status === "error") {
 		parts.push("We could not load your comments");

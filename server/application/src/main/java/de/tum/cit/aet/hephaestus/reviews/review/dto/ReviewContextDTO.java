@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
+import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
@@ -16,4 +17,6 @@ public record ReviewContextDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean canInspectReviewDetails,
 
-        @Nullable String reasonDescription) {}
+        @Nullable String reasonDescription,
+
+        @Nullable LabelDTO reasonLabel) {}
