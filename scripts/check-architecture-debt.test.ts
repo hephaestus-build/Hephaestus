@@ -312,8 +312,35 @@ function moveGate(t: TestContext, before: Sources, lists: Record<string, string>
 		);
 		return { passed: status === 0, output: stdout + stderr };
 	};
-	return { gate, list, write };
+	const removeList = (name: string) => rmSync(path.join(cwd, BASELINE_DIRECTORY, name));
+	return { gate, list, removeList, write };
 }
+
+void test("deleting a list cannot hide its remaining entries", (t) => {
+	const { gate, removeList } = moveGate(t, new Map(), { "open-modules.txt": "reviews" });
+	removeList("open-modules.txt");
+	const result = gate();
+	assert.equal(result.passed, false);
+	assert.match(
+		result.output,
+		/open-modules\.txt: restore the file, or empty the list in an earlier change/u,
+	);
+});
+
+void test("a list with only a header and comments can be deleted", (t) => {
+	const { gate, removeList } = moveGate(t, new Map(), { "hidden-types.txt": "# No uses remain." });
+	removeList("hidden-types.txt");
+	const result = gate();
+	assert.ok(result.passed, result.output);
+	assert.doesNotMatch(result.output, /hidden-types/u);
+});
+
+void test("an unchanged list still counts its entries", (t) => {
+	const { gate } = moveGate(t, new Map(), { "hidden-types.txt": "A -> B x2" });
+	const result = gate();
+	assert.ok(result.passed, result.output);
+	assert.match(result.output, /hidden-types: 2/u);
+});
 
 const jobs = new Map([
 	oldJob("Job", "AgentProperties props; AgentProperties.Limit limit;"),
