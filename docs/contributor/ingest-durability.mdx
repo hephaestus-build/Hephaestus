@@ -76,7 +76,9 @@ The first transient failure sets `transient_since` and starts a 6-hour window (`
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.
 A counted failure, an expired lease or a replay clears the start time.
-A busy row or fence leaves it unchanged.
+A busy row or fence leaves it unchanged, and so does a server stop that gives the lease back.
+The window counts wall time, also while the event cannot run, for example while its workspace is suspended.
+After such a pause, one more transient failure ends the event. Its payload stays for replay.
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.
 A renewal or a workspace operation can briefly hold a required row. Person erasure can also hold the copy fence. The handler rolls back and the inbox retries it in the same order without using the failure budget.
 This expected contention has outcome `retried` and increments `integration_consumer_retry_total`.

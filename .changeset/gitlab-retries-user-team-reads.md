@@ -2,6 +2,6 @@
 "hephaestus": patch
 ---
 
-When GitLab reports a server error or a timeout while Hephaestus reads users or team membership, the event now waits for GitLab to recover.
-If a provider stays unavailable for 6 hours, the next failed read makes the event a dead letter.
-After the provider recovers, you can replay the event from the dead-letter list.
+When GitLab answers with a server error or a timeout, the event now waits for GitLab to recover.
+For every provider, an event that keeps failing because the provider or the database is unavailable now becomes a dead letter 6 hours after its first such failure, instead of retrying forever.
+The `HephaestusConsumerPoison` alert fires. After the provider recovers, replay the event from the dead-letter list.

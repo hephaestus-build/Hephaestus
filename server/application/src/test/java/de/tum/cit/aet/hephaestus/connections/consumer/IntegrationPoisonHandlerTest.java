@@ -10,8 +10,10 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -26,6 +28,8 @@ import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientConnectionException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -152,6 +156,50 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         handler.handleFailure(message, new IllegalStateException("wrapper", response));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
+    }
+
+    @Test
+    void shouldEndAProviderFailureThatOutlastsItsWindow() {
+        var registry = new SimpleMeterRegistry();
+        var atNoon = new IntegrationPoisonHandler(
+                ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.fixed(NOON, ZoneOffset.UTC));
+        when(store.dead(anyLong(), anyInt(), anyString())).thenReturn(true);
+        var badGateway = badGateway();
+
+        atNoon.handleFailure(failingSince(NOON.minus(Duration.ofHours(6))), badGateway);
+
+        verify(store).dead(1L, 1, badGateway.getClass().getName());
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
+        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldRetryAProviderFailureInsideItsWindow() {
+        var atNoon = new IntegrationPoisonHandler(
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                new SimpleMeterRegistry(),
+                store,
+                Clock.fixed(NOON, ZoneOffset.UTC));
+
+        atNoon.handleFailure(failingSince(NOON.minus(Duration.ofHours(6)).plusSeconds(1)), badGateway());
+
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
+        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+    }
+
+    private static final Instant NOON = Instant.parse("2026-12-20T12:00:00Z");
+
+    private static WebClientResponseException badGateway() {
+        return WebClientResponseException.create(
+                502, "provider", new HttpHeaders(), new byte[0], StandardCharsets.UTF_8);
+    }
+
+    private static ProviderEventStore.Claimed failingSince(Instant since) {
+        return new ProviderEventStore.Claimed(
+                1L, 42L, ProviderEvents.event("github.acme.repo.issues", "{}"), 80, 0, 1, since);
     }
 
     @Test

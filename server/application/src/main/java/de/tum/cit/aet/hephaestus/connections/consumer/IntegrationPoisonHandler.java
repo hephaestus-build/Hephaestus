@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;
@@ -60,7 +61,8 @@ public class IntegrationPoisonHandler {
         this.properties = properties;
         this.meterRegistry = meterRegistry;
         this.store = store;
-        this.clock = clock;
+        // The window starts at a database timestamp, so an evaluation's scenario time must not end it.
+        this.clock = ControlledClock.operationalClock(clock);
     }
 
     /** Records the outcome of a failed attempt; a lease that was taken back meanwhile records nothing. */
@@ -106,7 +108,10 @@ public class IntegrationPoisonHandler {
                         : ProviderEventStore.RetryKind.TRANSIENT);
     }
 
-    /** Contention preserves the start of any outstanding transient failure. */
+    /**
+     * Returns the event to its scope's head after a backoff that grows with its attempts. A transient failure starts
+     * its window, an unknown failure spends the budget and clears the window, and contention changes neither.
+     */
     public void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind) {
         // The attempt is 1-based, so the first retry waits the base delay.
         long delayMs = exponentialBackoffMillis(

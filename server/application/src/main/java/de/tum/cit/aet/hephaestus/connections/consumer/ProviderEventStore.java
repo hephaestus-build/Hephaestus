@@ -82,6 +82,7 @@ public class ProviderEventStore {
             int leaseEpoch,
             @Nullable Instant transientSince) {}
 
+    /** Why a leased event goes back to the inbox; it decides the failure budget and the transient window. */
     public enum RetryKind {
         TRANSIENT,
         UNKNOWN,

@@ -5,8 +5,13 @@ page_type: how-to
 ---
 
 Replay a provider event after you fix the cause that made it a dead letter.
-An event becomes a dead letter when its parser fails, or when an unknown failure repeats 10 times.
-A temporary failure, such as a provider that is down, retries without a limit and does not become a dead letter.
+An event becomes a dead letter in three cases:
+
+- Its parser fails.
+- An unknown failure repeats 10 times.
+- A temporary failure, such as a provider that is down, lasts longer than 6 hours from its first temporary failure (`hephaestus.integration.consumer.poison.transient-window`).
+
+After a provider outage, replay its dead letters when the provider answers again.
 A dead letter keeps its payload in the provider event inbox for 30 days ([How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event)).
 
 No web app screen lists dead letters. Use the API.
