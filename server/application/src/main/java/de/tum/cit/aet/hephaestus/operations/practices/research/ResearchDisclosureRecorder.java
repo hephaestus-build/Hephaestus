@@ -83,11 +83,7 @@ class ResearchDisclosureRecorder {
         // A separate READ COMMITTED statement sees the receipt of a release that committed while we waited.
         disclosures.lockReleases(release.workspaceId());
         if (disclosures.overlaps(release.workspaceId(), release.windowFrom(), release.windowTo())) {
-            var overlap = new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "An earlier export includes one or more of these days. Choose unused days for this workspace.");
-            overlap.getBody().setType(ProblemType.RESEARCH_WINDOW_OVERLAP.uri());
-            throw overlap;
+            throw overlap();
         }
         if (!consent.currentQuestion().equals(Optional.of(snapshot.question()))) {
             throw changed();
@@ -145,6 +141,10 @@ class ResearchDisclosureRecorder {
                         release.datasetId(),
                         "workspaceId",
                         release.workspaceId(),
+                        "windowFrom",
+                        release.windowFrom(),
+                        "windowTo",
+                        release.windowTo(),
                         "receiptDigest",
                         release.contentSha256(),
                         "releasedAt",
@@ -331,6 +331,14 @@ class ResearchDisclosureRecorder {
             case QUESTION_CHANGED -> RemovalReason.QUESTION_CHANGED;
             case ACCOUNT_ERASED -> RemovalReason.ACCOUNT_ERASED;
         };
+    }
+
+    static ResponseStatusException overlap() {
+        var overlap = new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "An earlier export includes one or more of these days. Choose unused days for this workspace.");
+        overlap.getBody().setType(ProblemType.RESEARCH_WINDOW_OVERLAP.uri());
+        return overlap;
     }
 
     private static ResponseStatusException changed() {

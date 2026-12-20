@@ -113,7 +113,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
 | `TEAM_WORK_END_CHANGED` | `workspaceId`, `endScope`, `cleared`, for a set `endsOnDay` and `keepUntilDay`, and for `TEAM_PROJECT` also `teamId` | `team_work.retention.changed` |
-| `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
+| `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `windowFrom`, `windowTo`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
 | `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
 | `RESEARCH_REMOVAL_RECORDED` | `datasetId`, `rowKeys`, `removedAt` | the journal event |
 | `RESEARCH_MAPPING_ERASED` | `datasetId`, `closure`, `closedAt` | the journal event |
@@ -230,7 +230,9 @@ Rules for these kinds:
   Give `recordedAt` for an owed removal: it dates the removal that the steward owes.
   A fact whose dataset the restore lacks changes nothing.
 - `RESEARCH_DATASET_RELEASED`: a dataset that was released after the recovery point.
-  Recovery cannot rebuild its disclosure. It stops exports from the affected workspace.
+  Recovery cannot rebuild its disclosure. It reserves the days of that export in the affected workspace.
+  Both bounds are UTC midnight. The period includes `windowFrom` and excludes `windowTo`.
+  An older fact has neither bound. Keep it as recorded. A fact with only one bound stops recovery.
   It counts the release, names its dataset in the log, and goes on.
   Its removals stay owed to the research steward. See [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
 - `PERSON_ERASED`: each erased person, including an account that its owner deleted.
@@ -740,9 +742,12 @@ The meter `hephaestus.privacy.recovery.releases.without.disclosure` carries the 
 A research release is a dataset that left Hephaestus.
 The backup lacks the disclosure of the release, so recovery cannot apply its removals.
 The server runs, and the research steward still owes each removal for that dataset.
-The server refuses all research exports from each affected workspace.
-The journal does not give the dates that the missing record covered.
-This stop stays in effect after the journal discards the entry.
+
+The server refuses exports that share any day with that release in the same workspace.
+For older entries without dates, it reserves every day through the day after release.
+The extra day covers a release that crossed UTC midnight.
+The reservation stays in effect after the journal discards the entry.
+Recovery records no closure and no participant count for the missing disclosure.
 
 1. Read the `person_data.recovery.release.without_disclosure` records of the recovery Pod.
    Each one has the dataset ID in `research.dataset.id`. The ID names no person.
@@ -750,7 +755,7 @@ This stop stays in effect after the journal discards the entry.
 3. The steward checks each dataset against the removals of the incident record.
    The steward then removes the rows that the removals name from the released copy.
 4. Record the workspace and UTC days of each dataset with its ID in the incident record.
-   Keep exports stopped until an upgrade protects the dates of the missing releases.
+5. For an entry without dates, exclude every day through the day after release.
 
 ### The recovery Pod logs `person_data.recovery.failed`
 

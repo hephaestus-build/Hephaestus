@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,8 +58,39 @@ class PrivacyJournalManifestTest {
 
         assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, release))
                 .isEqualTo(release);
+        var dated = new HashMap<>(release);
+        dated.put("windowFrom", Instant.parse("2026-11-20T00:00:00Z"));
+        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
+                .isInstanceOf(IllegalArgumentException.class);
+        dated.put("windowTo", Instant.parse("2026-11-24T00:00:00Z"));
+        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
+                .isEqualTo(dated);
+        dated.put("windowTo", Instant.parse("2026-11-20T00:00:00Z"));
+        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
+                .isInstanceOf(IllegalArgumentException.class);
+        dated.put("windowTo", releasedAt);
+        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(readBack(PrivacyJournalKind.RESEARCH_MAPPING_ERASED, closure))
                 .isEqualTo(closure);
+    }
+
+    @Test
+    void shouldDistinguishTheEndOfTodayAndTheUseDeadlineFromAFutureRelease() {
+        var now = Instant.parse("2026-12-19T13:00:00Z");
+        var midnight = Instant.parse("2026-12-20T00:00:00Z");
+        var later = Instant.parse("2026-12-21T00:00:00Z");
+        var kind = PrivacyJournalKind.RESEARCH_DATASET_RELEASED;
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        kind, Map.of("releasedAt", now, "windowTo", midnight, "useUntil", later), now))
+                .isFalse();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("windowTo", later), now))
+                .isTrue();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("releasedAt", midnight), now))
+                .isTrue();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED, Map.of("closedAt", later), now))
+                .isTrue();
     }
 
     @Test

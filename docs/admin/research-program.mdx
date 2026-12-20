@@ -38,7 +38,9 @@ Choose days that no earlier export of this workspace includes.
 Even one day in common stops the export, including when you closed the earlier dataset or used an older file format.
 For example, if the last export covered May 1 through May 7, the next one can start on May 8.
 Wait until you have all the records that you need for a day before you include it.
-If a restore lost an export record, the server stops all exports from that workspace.
+
+If a restore lost an export record, the server reserves the days from the privacy journal.
+If the journal has no dates for the period, every day through the day after release stays reserved.
 [Check the missing releases](./erasure-recovery.mdx#the-recovery-completes-with-unknown-releases).
 
 A dataset needs at least 20 participants.

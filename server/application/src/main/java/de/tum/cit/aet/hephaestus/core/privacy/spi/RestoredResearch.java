@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.core.privacy.spi;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reapplies the journal's research facts after a restore. Recovery reserves dates for a missing release
@@ -11,7 +13,7 @@ import java.util.UUID;
 public interface RestoredResearch {
 
     /** Returns true for an existing receipt. Otherwise reserves the days that the release could have covered. */
-    boolean restoreRelease(UUID datasetId, long workspaceId, Instant releasedAt);
+    boolean restoreRelease(UUID datasetId, long workspaceId, @Nullable LocalDate first, LocalDate until);
 
     /**
      * Records that the removal of the subject's row is owed, when the row exists and no reason stands yet. An erased

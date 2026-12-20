@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -18,9 +20,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * The steps of the research disclosure facts. A release whose disclosure the restore lacks cannot be reapplied: the
- * restore holds no subject mapping for it, so each owed removal for it stays owed by the research steward. Recovery
- * counts it, names its dataset and goes on: a stop would block every restore of an instance with a released dataset.
+ * A missing disclosure has no subject mapping in the restore. The research steward still owes each removal.
+ * Recovery reserves the days of that release, counts it, reports the dataset ID and continues.
  */
 @Component
 @Profile("erasure-recovery")
@@ -43,9 +44,12 @@ class RecoveryResearchSteps {
         List<UUID> unknown = new ArrayList<>();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.RESEARCH_DATASET_RELEASED)) {
             UUID datasetId = RecoveryOrder.uuid(fact, "datasetId");
-            if (research.restoreRelease(
-                    datasetId, RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.instant(fact, "releasedAt")))
-                continue;
+            // The release timestamp precedes the database cutoff. Allow one extra day for UTC midnight.
+            boolean dated = fact.refs().containsKey("windowFrom");
+            LocalDate first = dated ? day(fact, "windowFrom") : null;
+            LocalDate until =
+                    dated ? day(fact, "windowTo") : day(fact, "releasedAt").plusDays(2);
+            if (research.restoreRelease(datasetId, RecoveryOrder.id(fact, "workspaceId"), first, until)) continue;
             unknown.add(datasetId);
             withoutDisclosure.increment();
             // A dataset ID names no person.
@@ -72,6 +76,10 @@ class RecoveryResearchSteps {
                     RecoveryOrder.text(fact, "closure"),
                     RecoveryOrder.instant(fact, "closedAt"));
         return List.copyOf(unknown);
+    }
+
+    private static LocalDate day(Replay fact, String name) {
+        return RecoveryOrder.instant(fact, name).atOffset(ZoneOffset.UTC).toLocalDate();
     }
 
     private static Instant at(Replay fact, Instant restorePoint) {

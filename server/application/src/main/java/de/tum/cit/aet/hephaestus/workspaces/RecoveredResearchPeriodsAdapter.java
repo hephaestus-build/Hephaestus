@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -13,12 +14,12 @@ class RecoveredResearchPeriodsAdapter implements RecoveredResearchPeriods {
     private final WorkspaceRepository workspaces;
 
     @Override
-    public void reserveThrough(long workspaceId, LocalDate releasedOn) {
-        workspaces.reserveResearchDays(workspaceId, releasedOn.plusDays(1));
+    public void reserve(long workspaceId, @Nullable LocalDate first, LocalDate until) {
+        workspaces.reserveResearchDays(workspaceId, first, until);
     }
 
     @Override
-    public boolean blocksExport(long workspaceId) {
-        return workspaces.hasRecoveredResearchPeriods(workspaceId);
+    public boolean overlaps(long workspaceId, LocalDate first, LocalDate until) {
+        return workspaces.overlapsRecoveredResearchPeriods(workspaceId, first, until);
     }
 }

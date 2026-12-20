@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,6 +57,8 @@ final class PrivacyJournalReferences {
 
     private static final Set<String> TIMES = Set.of(
             "through",
+            "windowFrom",
+            "windowTo",
             "releasedAt",
             "useUntil",
             "decidedAt",
@@ -161,6 +164,7 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.ENTRY_DELETED
                         && refs.containsKey("beforeRevision")
                         && !refs.containsKey("accountId"))
+                || (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED && !validResearchWindow(refs))
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
@@ -178,6 +182,20 @@ final class PrivacyJournalReferences {
                         && identities.isEmpty())) {
             throw new IllegalArgumentException("Invalid recovery references for " + kind);
         }
+    }
+
+    /** A use deadline and the exclusive end of today's UTC period are not times when an event happened. */
+    static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
+        for (var entry : refs.entrySet()) {
+            if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
+            if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
+                if (entry.getKey().equals("useUntil")) continue;
+                if (entry.getKey().equals("windowTo")
+                        && time.equals(now.truncatedTo(ChronoUnit.DAYS).plus(1, ChronoUnit.DAYS))) continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     /** Only top-level internal identifiers and the revision to keep belong in the recovery log. */
@@ -209,9 +227,20 @@ final class PrivacyJournalReferences {
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
             // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
             case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
+            case RESEARCH_DATASET_RELEASED -> Set.of("windowFrom", "windowTo");
             case TEAM_WORK_END_CHANGED -> Set.of("teamId", "endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
+    }
+
+    /** Earlier releases recorded neither bound. A partial or empty period cannot protect the days it names. */
+    private static boolean validResearchWindow(Map<String, Object> refs) {
+        if (!refs.containsKey("windowFrom") && !refs.containsKey("windowTo")) return true;
+        return refs.get("windowFrom") instanceof Instant from
+                && refs.get("windowTo") instanceof Instant to
+                && from.isBefore(to)
+                && from.equals(from.truncatedTo(ChronoUnit.DAYS))
+                && to.equals(to.truncatedTo(ChronoUnit.DAYS));
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
@@ -258,6 +287,8 @@ final class PrivacyJournalReferences {
     private static boolean valid(String name, Object value) {
         return switch (name) {
             case "through",
+                    "windowFrom",
+                    "windowTo",
                     "releasedAt",
                     "useUntil",
                     "decidedAt",
