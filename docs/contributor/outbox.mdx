@@ -315,6 +315,13 @@ A read that fails, or a repository that the app cannot reach, proves nothing: th
 | --- | --- | --- |
 | `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
 | `TRANSFER_ISSUE` | The marker in the target repository. | `FOUND`, or `ABSENT` |
+| `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
+| `CLEANUP_ISSUE` | The marker in the private destination, then in the record's repository. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. `ABSENT` when no issue was ever located and no repository shows one. |
+
+The edit and the close of a cleanup are safe to repeat, so a known issue that cannot have moved is `LOCATED` with no read.
+The scrub removes the marker.
+So a known public issue that no repository shows ends `UNPROVEN` with `MARKER_REMOVED`.
+A maintainer then finishes it from its locator, as for an unfinished scrub.
 
 ## Observe it
 

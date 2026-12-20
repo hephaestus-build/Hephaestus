@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -266,6 +268,38 @@ class FollowService {
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
                     : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
         }
+    }
+
+    /** Where a restore check found a published issue: the recipient that the attempt after the lift reads. */
+    record FoundRecipient(ProductFeedbackIssues.Repository repository) implements RestoreFollowUp.Data {}
+
+    /**
+     * Reads back a {@code /publish} that a restore left live: the promotion marker in the frozen recipient, or in the
+     * public destination when the freeze was lost with the issue. A found issue is only located, since the comment and
+     * the close on the private issue may not have run. The recipient is frozen, so the attempt after the lift finds the
+     * issue and writes only those two.
+     */
+    CheckResult checkPublish(UUID feedbackId, Instant requestedAt) {
+        var filing = transactions.execute(status -> filings.findById(feedbackId).orElse(null));
+        if (filing == null) return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
+        Instant earlier = filing.getPublishRequestedAt();
+        Instant since = (earlier != null && earlier.isBefore(requestedAt) ? earlier : requestedAt).minusSeconds(60);
+        var frozen = frozenRecipient(filing);
+        String current = destinations.current().getPublicRepository();
+        var recipient = frozen != null ? frozen : currentRecipient(current);
+        // Without a public destination nothing was published; an unreachable one may hold the issue.
+        if (recipient == null) return current == null ? new CheckResult.Absent() : new CheckResult.Unknown();
+        if (issues.findByMarker(
+                        recipient, IssueRenderer.promotionMarker(feedbackId).toString(), since)
+                .isEmpty()) return new CheckResult.Absent();
+        return frozen != null
+                ? new CheckResult.Located()
+                : new CheckResult.WithFollowUp(new CheckResult.Located(), new FoundRecipient(recipient));
+    }
+
+    /** Freezes the recipient that a restore check found the issue in, in the settle transaction. */
+    void publishLocated(UUID feedbackId, FoundRecipient found) {
+        freeze(feedbackId, found.repository());
     }
 
     /**

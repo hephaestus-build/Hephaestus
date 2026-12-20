@@ -2,11 +2,14 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -20,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-class CleanupIssueAdapter implements ActionAdapter {
+class CleanupIssueAdapter implements ActionAdapter, RestoreFollowUp {
 
     private static final String KEY_PREFIX = "cleanup:";
 
@@ -61,6 +64,17 @@ class CleanupIssueAdapter implements ActionAdapter {
     public ActionResult execute(ActionAttempt attempt) {
         return cleanup.clean(
                 attempt, mapper.treeToValue(attempt.payload(), Payload.class).recordId());
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        return cleanup.check(mapper.treeToValue(check.payload(), Payload.class).recordId());
+    }
+
+    @Override
+    public void apply(ActionCheck check, RestoreFollowUp.Data data) {
+        cleanup.located(
+                mapper.treeToValue(check.payload(), Payload.class).recordId(), (CleanupService.FoundIssue) data);
     }
 
     @Override
