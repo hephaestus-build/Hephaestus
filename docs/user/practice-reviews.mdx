@@ -260,6 +260,8 @@ Each version gets one review for each set of practices that Hephaestus reviews: 
 A review of a board reads the text on the board and its connectors, also inside frames and groups.
 A note that sits on a table cell belongs to that cell, so the review knows its row and column.
 A note on the line between two cells, or over two tables, belongs to no cell.
+The preview counts such notes.
+
 When the first row or column of a table holds short labels, the preview marks it as headers.
 Then each note is read with the names of its row and column.
 You can change that in the preview before you submit.
@@ -267,8 +269,10 @@ You can change that in the preview before you submit.
 A review of a board does not read images, videos, embeds, widgets, drawings or stamps.
 When an observation says that the board does not show something yet, it names what it did not read.
 For example: "among the text on the board (images were not read)".
+
 If the board holds drawings, hidden layers or items that the team left out, the review does not say that something is missing.
 These can hold an arrow or text.
+The same applies to notes on a table that belong to no cell, because the review does not know which cell holds them.
 
 From a review, Hephaestus can also write guidance for the team about a practice.
 It keeps this guidance and uses it when it writes to the team later.

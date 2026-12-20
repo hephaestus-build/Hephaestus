@@ -168,6 +168,38 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
         return document.replace(target, replacement);
     }
 
+    /** The fixture with the shape over the table in no one cell, and the limitation that counts it. */
+    private static String notPlaced(String tables, int count) throws IOException {
+        return changed(
+                changed(
+                        fixture(),
+                        "\"text\": \"Deposit machine\"",
+                        "\"text\": \"Deposit machine\", \"tables\": " + tables),
+                "\"limitations\": [",
+                "\"limitations\": [{\"code\": \"NOT_PLACED\", \"count\": " + count
+                        + ", \"nodeTypes\": {\"SHAPE_WITH_TEXT\": " + count + "}},");
+    }
+
+    /**
+     * A note over a table in no one cell keeps its own lines, and the index keeps the limitation that counts it: no cell
+     * of that table can be read as holding no note.
+     */
+    @Test
+    void shouldKeepTheNotPlacedLimitationWhenANoteLiesOverATableInNoOneCell() throws IOException {
+        var index = indexer.index(notPlaced("[\"10:2\"]", 1).getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:4") || e.id().equals("10:2/2/1"))
+                .containsExactly(
+                        element("10:2/2/1", "figma.cell", "Wider impact × Use", "10:2", "Wider impact × Use: (empty)"),
+                        element("10:4", "figma.shape", "Shape", "10:1", "Shape: Deposit machine"));
+        assertThat(index.limitations())
+                .containsExactly(
+                        new SnapshotIndex.Limitation("NOT_PLACED", 1),
+                        new SnapshotIndex.Limitation("HIDDEN", 1),
+                        new SnapshotIndex.Limitation("NOT_CAPTURED", 1));
+    }
+
     /** A note over a table names the cell under it, and an empty cell says how many notes sit on it. */
     @Test
     void shouldNameTheCellThatANoteSitsInAndCountItsNotesWhenTheCellHasNoTextOfItsOwn() throws IOException {
@@ -584,6 +616,39 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 "\"text\": \"Deposit machine\"",
                                 "\"text\": \"Deposit machine\", \"cell\": null"),
                         SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over a table without the limitation that counts it",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"tables\": [\"10:2\"]"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a count of notes over a table that names none",
+                        notPlaced("[\"10:2\"]", 2),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over a table that also names a cell",
+                        changed(
+                                notPlaced("[\"10:2\"]", 1),
+                                "\"tables\": [\"10:2\"]",
+                                "\"tables\": [\"10:2\"], \"cell\": \"10:2/2/1\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of("a note over no table", notPlaced("[]", 1), SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over a cell rather than a table",
+                        notPlaced("[\"10:2/2/1\"]", 1),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over one table twice", notPlaced("[\"10:2\", \"10:2\"]", 1), SnapshotRefusal.MALFORMED),
+                Arguments.of("a note over a table named by a number", notPlaced("[10]", 1), SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "tables on a connector",
+                        changed(
+                                valid,
+                                "\"text\": \"returns cup to\"",
+                                "\"text\": \"returns cup to\", \"tables\": [\"10:2\"]"),
+                        SnapshotRefusal.UNKNOWN_FIELD),
                 Arguments.of(
                         "a missing key",
                         changed(valid, "\"headerRow\": true,\n      \"headerColumn\": true", "\"headerRow\": true"),

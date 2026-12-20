@@ -38,5 +38,6 @@ class UnreadContentTest extends BaseUnitTest {
         assertThat(UnreadContent.of("DRAWING")).isEmpty();
         assertThat(UnreadContent.of("STAMP")).isEmpty();
         assertThat(UnreadContent.of("HIDDEN")).isEmpty();
+        assertThat(UnreadContent.of("NOT_PLACED")).isEmpty();
     }
 }

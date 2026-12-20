@@ -60,20 +60,27 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             "shape", TEXT_KEYS,
             "text", TEXT_KEYS,
             "connector", Set.of("id", "kind", "parent", "text", "from", "to"));
-    /** A note names the table cell under its centre, when the plugin found exactly one. */
-    private static final Set<String> PLACED = Set.of("cell");
+    /**
+     * A note names the table cell under its centre, when the plugin found exactly one. A note that lies over a table
+     * and names no cell names the tables under it instead, and the {@code NOT_PLACED} limitation counts it.
+     */
+    private static final Set<String> PLACED = Set.of("cell", "tables");
 
     private static final Map<String, Set<String>> OPTIONAL_KEYS =
             Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED);
     /** A stamp carries no text and no relation, so leaving it out leaves the text and its relations whole. */
     private static final String STAMP = "STAMP";
 
+    private static final String NOT_PLACED = "NOT_PLACED";
+
     /**
      * What the plugin left out, by reason or by the kind of node. {@code IMAGE}, {@code MEDIA}, {@code EMBED} and
      * {@code WIDGET} are {@code UnreadContent}. A {@code DRAWING} can draw an arrow, so it stays a plain limitation.
+     * {@code NOT_PLACED} counts the notes over a table in no one cell: the document does not say which cell holds
+     * them, so a cell without a note can still have one. It stays a plain limitation too.
      */
-    private static final Set<String> LIMITATION_CODES =
-            Set.of("HIDDEN", "EXCLUDED", "NOT_CAPTURED", "IMAGE", "MEDIA", "EMBED", "WIDGET", "DRAWING", STAMP);
+    private static final Set<String> LIMITATION_CODES = Set.of(
+            "HIDDEN", "EXCLUDED", "NOT_CAPTURED", "IMAGE", "MEDIA", "EMBED", "WIDGET", "DRAWING", STAMP, NOT_PLACED);
 
     private static final int END_NAME_LENGTH = 40;
 
@@ -116,13 +123,15 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         var budget = new HeaderBudget();
         var indexed = new ArrayList<SnapshotIndex.Element>();
         var seen = new HashSet<String>();
+        int notPlaced = 0;
         for (JsonNode element : elements) {
             requireParentBefore(element, seen, byId);
             indexed.add(element(element, byId, names, budget));
             seen.add(string(element, "id"));
+            if (overTables(element, byId)) notPlaced++;
         }
         // Every parent and connector end was checked against the document, and every line was split above.
-        return new SnapshotIndex(indexed, limitations(root.path("limitations")));
+        return new SnapshotIndex(indexed, limitations(root.path("limitations"), notPlaced));
     }
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser's message quotes the submitted document.
@@ -268,6 +277,24 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         return cell;
     }
 
+    /**
+     * Whether a note lies over tables in no one cell. It names each table once, every one a table of this document,
+     * and names no cell beside them.
+     */
+    private static boolean overTables(JsonNode element, Map<String, JsonNode> byId) {
+        if (!element.has("tables")) return false;
+        JsonNode tables = element.path("tables");
+        if (element.has("cell") || !tables.isArray() || tables.isEmpty()) throw refused(SnapshotRefusal.MALFORMED);
+        var named = new HashSet<String>();
+        for (JsonNode table : tables) {
+            if (!table.isString()) throw refused(SnapshotRefusal.MALFORMED);
+            @Nullable JsonNode found = byId.get(table.stringValue());
+            if (found == null || !"table".equals(string(found, "kind")) || !named.add(table.stringValue()))
+                throw refused(SnapshotRefusal.MALFORMED);
+        }
+        return true;
+    }
+
     private static String textName(String kind) {
         return switch (kind) {
             case "sticky" -> "Sticky note";
@@ -344,8 +371,13 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 id, "figma.connector", label, parent, List.of(label + " from " + from + " to " + to));
     }
 
-    private static List<SnapshotIndex.Limitation> limitations(JsonNode limitations) {
+    /**
+     * The limitations that a review must know. {@code NOT_PLACED} counts exactly the notes that name tables, so a
+     * document cannot name them and drop the limitation that keeps a review from reading their cells as empty.
+     */
+    private static List<SnapshotIndex.Limitation> limitations(JsonNode limitations, int notPlaced) {
         if (!limitations.isArray()) throw refused(SnapshotRefusal.MALFORMED);
+        int counted = 0;
         var seen = new HashSet<String>();
         var read = new ArrayList<SnapshotIndex.Limitation>();
         for (JsonNode limitation : limitations) {
@@ -356,8 +388,10 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             if (!LIMITATION_CODES.contains(code) || count < 1 || !seen.add(code))
                 throw refused(SnapshotRefusal.MALFORMED);
             if (limitation.has("nodeTypes")) checkNodeTypes(limitation.path("nodeTypes"), count);
+            if (NOT_PLACED.equals(code)) counted = count;
             if (!STAMP.equals(code)) read.add(new SnapshotIndex.Limitation(code, count));
         }
+        if (counted != notPlaced) throw refused(SnapshotRefusal.MALFORMED);
         return read;
     }
 
