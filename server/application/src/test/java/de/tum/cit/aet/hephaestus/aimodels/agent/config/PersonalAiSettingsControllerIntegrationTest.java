@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +33,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -251,7 +253,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .isEqualTo(HttpStatus.PRECONDITION_REQUIRED)
                 .expectBody(Void.class);
         for (String left : List.of("inHouseModelId", "cloudModelId", "monthlyBudgetUsd", "personMonthlyBudgetUsd")) {
-            Map<String, Object> body = new HashMap<>();
+            Map<String, @Nullable Object> body = new HashMap<>();
             body.put("inHouseModelId", null);
             body.put("cloudModelId", null);
             body.put("monthlyBudgetUsd", SHARED);
@@ -459,7 +461,27 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
         return put(token, read().etag(), request);
     }
 
-    private WebTestClient.ResponseSpec put(String token, @Nullable String etag, Object request) {
+    private WebTestClient.ResponseSpec put(
+            String token, @Nullable String etag, UpdatePersonalAiSettingsRequestDTO request) {
+        Map<String, @Nullable Object> body = new LinkedHashMap<>();
+        body.put("inHouseModelId", request.inHouseModelId());
+        body.put("cloudModelId", request.cloudModelId());
+        body.put("monthlyBudgetUsd", request.monthlyBudgetUsd());
+        body.put("personMonthlyBudgetUsd", request.personMonthlyBudgetUsd());
+        return put(token, etag, body);
+    }
+
+    /**
+     * Writes the body by hand: the JSON writer that the test client shares with the server leaves a null value out,
+     * and the endpoint refuses a request without a key.
+     */
+    private WebTestClient.ResponseSpec put(String token, @Nullable String etag, Map<String, @Nullable Object> body) {
+        String json = body.entrySet().stream()
+                .map(field -> "\"" + field.getKey() + "\":"
+                        + (field.getValue() instanceof BigDecimal amount
+                                ? amount.toPlainString()
+                                : String.valueOf(field.getValue())))
+                .collect(Collectors.joining(",", "{", "}"));
         return client.put()
                 .uri(SETTINGS)
                 .headers(headers -> {
@@ -467,7 +489,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                     if (etag != null) headers.setIfMatch(etag);
                 })
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
+                .bodyValue(json)
                 .exchange();
     }
 
@@ -495,6 +517,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
         LlmModelPrice price = new LlmModelPrice();
         price.setModel(model);
         price.setPricingMode(mode);
+        if (mode == PricingMode.NO_CHARGE) price.setNote("Runs on the organization's own hardware");
         price.setPer1mInputUsd(rate);
         price.setPer1mOutputUsd(rate);
         price.setPer1mCacheReadUsd(rate);
