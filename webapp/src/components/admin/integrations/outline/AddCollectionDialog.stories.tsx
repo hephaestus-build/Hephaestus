@@ -5,7 +5,7 @@ import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { themeColor } from "@/stories/theme-color";
 
-import { deferred } from "@/test/async";
+import { type Deferred, deferred } from "@/test/async";
 import { AddCollectionDialog } from "./AddCollectionDialog";
 
 const meta = preview.meta({
@@ -211,23 +211,36 @@ export const AllAlreadyMirrored = meta.story({
 	},
 });
 
+/**
+ * The route's answers to the registrations, in order. The play settles each one only after it has
+ * seen that registration in flight, so the check never races a timer.
+ */
+let registrationAnswers: Deferred<void>[] = [];
+const awaitRegistrationAnswers = () => {
+	registrationAnswers = [];
+};
+
 export const RegisteringSequentially = meta.story({
 	args: {
 		candidates: read(candidates),
-		// Each registration takes a visible moment in the story.
 		onRegister: fn(async () => {
 			const registered = deferred();
-			setTimeout(registered.resolve, 400);
+			registrationAnswers.push(registered);
 			await registered.promise;
 		}),
 	},
-	play: async () => {
+	beforeEach: awaitRegistrationAnswers,
+	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
 		await userEvent.click(await within(dialog).findByRole("option", { name: /product/iu }));
 		await userEvent.click(within(dialog).getByRole("option", { name: /design system/iu }));
 		await userEvent.click(within(dialog).getByRole("button", { name: /add 2 collections/iu }));
 
 		await expectSettledVisible(await within(dialog).findByText(/adding 1 of 2…/iu));
+		await expect(args.onRegister).toHaveBeenCalledOnce();
+		registrationAnswers.shift()?.resolve();
 		await expectSettledVisible(await within(dialog).findByText(/adding 2 of 2…/iu));
+		await expect(args.onRegister).toHaveBeenCalledTimes(2);
+		registrationAnswers.shift()?.resolve();
 	},
 });

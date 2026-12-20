@@ -163,6 +163,53 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldReturnTheOriginalQuestionAndItsCompletedTurnOnRetry() {
+        var question = new ConversationTurnService.Question(
+                ConversationTurn.Surface.APP,
+                "What should I try next?",
+                UUID.randomUUID().toString(),
+                null,
+                null);
+        var first = turns.submit(workspace.getId(), main.getId(), question);
+        var running = claims.claim(first.turn());
+        turns.end(
+                running.getWorkspaceId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+
+        var retry = turns.submit(workspace.getId(), main.getId(), question);
+
+        assertThat(retry.created()).isFalse();
+        assertThat(retry.question().getId()).isEqualTo(first.question().getId());
+        assertThat(retry.turn().getId()).isEqualTo(first.turn().getId());
+        assertThat(retry.turn().getStatus()).isEqualTo(ConversationTurn.Status.DONE);
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), main.getId(), ConversationTurn.Status.QUEUED))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRejectAnAppQuestionIdFromAnotherConversation() {
+        var first = ask(main, "First");
+        var thread =
+                conversations.openThread(workspace.getId(), first.question().getId());
+        // The same words: only the conversation differs.
+        var other = new ConversationTurnService.Question(
+                ConversationTurn.Surface.APP, "First", first.turn().getRequestId(), null, null);
+
+        assertThatThrownBy(() -> turns.submit(workspace.getId(), thread.getId(), other))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), thread.getId(), ConversationTurn.Status.QUEUED))
+                .isEmpty();
+    }
+
+    @Test
     void shouldRefuseAFourthFollowUpWhenThreeAlreadyWait() {
         ask(main, "One");
         ask(main, "Two");
@@ -253,6 +300,28 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 otherMain.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.APP, text, UUID.randomUUID().toString(), null, null));
+    }
+
+    @Test
+    void shouldReturnOnlyRequestedQueueHeadsInTheGivenWorkspace() {
+        var first = ask(main, "First");
+        var followUp = ask(main, "Follow-up").turn();
+        var thread =
+                conversations.openThread(workspace.getId(), first.question().getId());
+        var parallel = ask(thread, "About this").turn();
+        var elsewhere = askElsewhere("ask-queue", "Elsewhere").turn();
+        var requested = List.of(first.turn().getId(), followUp.getId(), elsewhere.getId());
+
+        assertThat(turnRepository.findClaimableIds(workspace.getId(), requested))
+                .containsExactly(first.turn().getId());
+        assertThat(turnRepository.findClaimableIds(elsewhere.getWorkspaceId(), requested))
+                .containsExactly(elsewhere.getId());
+
+        claims.claim(first.turn());
+        assertThat(turnRepository.findClaimableIds(workspace.getId(), requested))
+                .isEmpty();
+        assertThat(turnRepository.findClaimableIds(workspace.getId(), List.of(parallel.getId())))
+                .containsExactly(parallel.getId());
     }
 
     @Test
