@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -22,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * unbilled.
  */
 @JsonIgnoreProperties({"historyEpoch", "situationEntryIds"})
+@NamedInterface(name = "gateway", propagate = false)
 public record ConversationTurnAdmission(
         String model,
         JsonNode price,
@@ -43,6 +45,7 @@ public record ConversationTurnAdmission(
      * Where an admitted attempt's model calls go: the same non-secret connection reference a practice review freezes
      * into its config snapshot. The proxy resolves the live credential from it on every call.
      */
+    @NamedInterface(name = "gateway", propagate = false)
     public record Route(
             String apiProtocol,
             String baseUrl,

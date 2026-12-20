@@ -81,6 +81,31 @@ Comments and strings do not match, unless you set `comments: true`.
 Which lines match is not part of the [compatibility policy](./compatibility-policy).
 Each lead is a place for the review to read, never a verdict.
 
+### Read structure from a kit
+
+Use the helpers of the kit to find structure in the work, such as `checkableItems` for the checklist of a description.
+Do not write a parser of your own for a captured text.
+The work can contain the same words as a label, so such a parser can find a structure that the work does not have.
+If no helper reads the structure, let `ctx.review` read the text as evidence.
+
+### Keep the meaning of a course in the practice
+
+A kit holds no meaning that belongs to one course or one template.
+The practice holds that meaning in its criteria and in the constants of its script.
+Examples are the section that the practice reads, the names that a course gives to its phases, and a threshold.
+
+If the work does not match a declared name, the value is unknown.
+Do not choose the nearest match.
+State an unknown value in `limitations`. It is never a problem in the work.
+
+### What a script never states as a fact
+
+A script never states these as facts, and its leads never state them:
+
+- **A cause from proximity.** Two texts near each other are not linked. Let the review read them.
+- **A role from a color or a label.** A heading is text. Map it through a name that the practice declares.
+- **The success of a task from its structure.** A link or a checked box does not show an outcome.
+
 ## The script API
 
 These names are the whole API. They hold for a major version of Hephaestus, as the [compatibility policy](./compatibility-policy) states.

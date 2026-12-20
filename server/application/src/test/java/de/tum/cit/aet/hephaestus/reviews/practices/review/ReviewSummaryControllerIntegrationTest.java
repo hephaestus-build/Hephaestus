@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.practices.scan.ScanReportTestData;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;

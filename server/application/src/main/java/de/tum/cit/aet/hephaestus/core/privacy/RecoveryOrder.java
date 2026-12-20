@@ -122,7 +122,9 @@ final class RecoveryOrder {
 
     static List<PersonDataRecovery.MessageDeletion> messageDeletions(List<Replay> replays) {
         return of(replays, ENTRY_DELETED).stream()
-                .map(fact -> new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId")))
+                .map(fact ->
+                        new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId"), (Long)
+                                fact.refs().get("beforeRevision")))
                 .toList();
     }
 

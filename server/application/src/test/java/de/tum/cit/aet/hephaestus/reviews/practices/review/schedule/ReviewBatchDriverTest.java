@@ -6,9 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeReviewReadiness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchStatus;
@@ -40,7 +41,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     final ReviewBudget budget = mock(ReviewBudget.class);
     final ReviewBatchSpend spend = mock(ReviewBatchSpend.class);
     final ReviewRepository reviews = mock(ReviewRepository.class);
-    final PracticeReviewReadiness readiness = mock(PracticeReviewReadiness.class);
+    final RunModelRoutes models = mock(RunModelRoutes.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final ReviewBatchDriver driver = new ReviewBatchDriver(
             batches,
@@ -48,7 +49,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
             submitter,
             WorkspacePortFixtures.queries(workspaces),
             budget,
-            readiness,
+            models,
             new ReviewBatchProperties(2, Duration.ofDays(400), 100, Duration.ofDays(90)),
             Clock.fixed(now, ZoneOffset.UTC),
             reviews,
@@ -73,7 +74,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         workspace.resume();
         lenient().when(spend.remaining(batch)).thenReturn(new ReviewBatchSpend.Snapshot(null, true));
         lenient().when(workspaces.findById(1L)).thenReturn(Optional.of(workspace));
-        lenient().when(readiness.hasRunnableAgent(1L)).thenReturn(true);
+        lenient().when(models.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         lenient().when(budget.canRequest(1, ReviewKind.ITEM, null)).thenReturn(true);
         lenient().when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(1L));
     }
@@ -191,7 +192,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         batch.setCursorItemId(5L);
         when(scope.next(1, batch.getId(), 5L, 2)).thenReturn(List.of(6L));
         if (reason == ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND) {
-            when(readiness.hasRunnableAgent(1L)).thenReturn(false);
+            when(models.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(false);
         } else {
             workspace.suspend();
         }
@@ -200,7 +201,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         assertThat(batch.getPauseReason()).isEqualTo(reason);
         assertThat(batch.getCursorItemId()).isEqualTo(5L);
 
-        when(readiness.hasRunnableAgent(1L)).thenReturn(true);
+        when(models.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         workspace.resume();
         when(submitter.offer(batch, 6, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
@@ -240,7 +241,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
 
     @Test
     void missingModelHasItsOwnPauseReason() {
-        when(readiness.hasRunnableAgent(1L)).thenReturn(false);
+        when(models.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(false);
         driver.advance(batch);
         assertThat(batch.getPauseReason()).isEqualTo(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND);
     }

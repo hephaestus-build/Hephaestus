@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

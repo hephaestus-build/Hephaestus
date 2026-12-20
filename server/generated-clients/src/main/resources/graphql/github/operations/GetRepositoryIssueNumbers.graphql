@@ -24,6 +24,9 @@
 # `totalCount: 0` — so `0 == 0` passes the cross-check and the sweep would tombstone every mirrored
 # issue of a repository whose issues are merely switched off, not deleted (turning the feature back on
 # returns all of them). The sweep refuses the listing when this flag is explicitly false.
+#
+# `databaseId` is the repository that answered. GitHub gives a free name to another repository, whose whole
+# and correct listing says nothing about the mirrored items, so the sweep compares this id on every page.
 query GetRepositoryIssueNumbers($owner: String!, $name: String!, $first: Int!, $after: String) {
     rateLimit {
         cost
@@ -32,6 +35,7 @@ query GetRepositoryIssueNumbers($owner: String!, $name: String!, $first: Int!, $
         resetAt
     }
     repository(owner: $owner, name: $name) {
+        databaseId
         hasIssuesEnabled
         issues(first: $first, after: $after, orderBy: { field: CREATED_AT, direction: ASC }) {
             totalCount

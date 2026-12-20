@@ -16,9 +16,10 @@ import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookContextResolver;
@@ -72,9 +73,6 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
     private GitLabWebhookContextResolver contextResolver;
 
     @Mock
-    private PullRequestRepository pullRequestRepository;
-
-    @Mock
     private EventPayloadDeserializer deserializer;
 
     @Mock
@@ -110,7 +108,6 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 diffNoteProcessor,
                 mergeRequestReadiness,
                 contextResolver,
-                pullRequestRepository,
                 userService,
                 reviewReconciler,
                 deserializer,
@@ -132,29 +129,31 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
     class NoteRouting {
 
         @Test
-        void issueNote_routesToProcessIssueNote() throws IOException {
+        void issueNoteUsesTheResolvedIssue() throws IOException {
             GitLabNoteEventDTO event = createIssueNoteEvent("create", false, false, false);
 
+            var parent = new Issue();
+            when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(parent);
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor).processIssueNote(eq(event), any(ProcessingContext.class));
-            verify(issueCommentProcessor, never()).processMergeRequestNote(any(), any());
+            verify(issueCommentProcessor).processNote(eq(event), eq(parent), any(ProcessingContext.class));
         }
 
         @Test
-        void mrGeneralNote_routesToProcessMergeRequestNote() throws IOException {
+        void generalNoteUsesTheResolvedMergeRequest() throws IOException {
             GitLabNoteEventDTO event = createMergeRequestNoteEvent("create", false, false, null);
 
+            var parent = new PullRequest();
+            when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(parent);
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor).processMergeRequestNote(eq(event), any(ProcessingContext.class));
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor).processNote(eq(event), eq(parent), any(ProcessingContext.class));
         }
 
         @Test
-        void mrGeneralNote_withoutRepositoryStillRoutes() throws IOException {
+        void shouldNotWriteWhenTheParentCannotBeResolved() throws IOException {
             GitLabNoteEventDTO event = createMergeRequestNoteEvent("create", false, false, null);
             ProcessingContext context =
                     new ProcessingContext(1L, null, null, Instant.now(), "test", "create", DataSource.WEBHOOK);
@@ -162,19 +161,19 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
 
             handler.onMessage(mockMessage(event));
 
-            verify(issueCommentProcessor).processMergeRequestNote(event, context);
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
         @Test
-        void mrDiffNote_isSkipped() throws IOException {
-            // position is non-null => diff note => deferred
+        void shouldRouteAnInlineNoteToTheDiffProcessor() throws IOException {
             GitLabNoteEventDTO event = createMergeRequestNoteEvent("create", false, false, new Object());
 
+            when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(new PullRequest());
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
-            verify(issueCommentProcessor, never()).processMergeRequestNote(any(), any());
+            verify(diffNoteProcessor).processDiffNote(eq(event), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
         @Test
@@ -184,8 +183,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
-            verify(issueCommentProcessor, never()).processMergeRequestNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
     }
 
@@ -199,7 +197,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
             verify(contextResolver, never()).resolve(any(), any(), any());
         }
 
@@ -216,8 +214,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             mergeRequest.setProvider(repository.getProvider());
             when(userService.findOrCreateUser(any(GitLabWebhookUser.class), eq(1L)))
                     .thenReturn(author);
-            when(pullRequestRepository.findByRepositoryIdAndNumber(repository.getId(), 2))
-                    .thenReturn(Optional.of(mergeRequest));
+            when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(mergeRequest);
 
             handler.onMessage(mockMessage(event));
 
@@ -228,7 +225,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                             eq(new GitLabReviewReconciler.SystemNote(
                                     body, Instant.parse("2026-01-31T18:03:37Z"), "gid://gitlab/Note/4406174", true)),
                             eq(repository.getProvider()));
-            verify(issueCommentProcessor, never()).processMergeRequestNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
         @Test
@@ -238,17 +235,18 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             handler.onMessage(mockMessage(event));
 
             verify(reviewReconciler, never()).recordSystemNote(any(), any(), any(), any());
-            verify(issueCommentProcessor, never()).processMergeRequestNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
         @Test
         void internalNote_recordsOnlyItsPresence() throws IOException {
             GitLabNoteEventDTO event = createIssueNoteEvent("create", false, true, false);
+            when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(new Issue());
 
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
             verify(issueCommentProcessor).recordInternalNote(any(), any());
         }
 
@@ -259,7 +257,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
             verify(contextResolver, never()).resolve(any(), any(), any());
         }
     }
@@ -275,7 +273,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
         @Test
@@ -287,7 +285,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
         @Test
@@ -298,7 +296,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             handler.onMessage(msg);
 
             verify(deserializer, never()).deserialize(any(), any());
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
     }
 
@@ -313,7 +311,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
-            verify(issueCommentProcessor, never()).processIssueNote(any(), any());
+            verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
     }
 
@@ -325,9 +323,9 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
         void workspaceItem() {
             PullRequest pullRequest = new PullRequest();
             pullRequest.setId(77L);
-            lenient()
-                    .when(pullRequestRepository.findByRepositoryIdAndNumber(-246765L, 2))
-                    .thenReturn(Optional.of(pullRequest));
+            pullRequest.setNativeId(334047L);
+            pullRequest.setNumber(2);
+            when(issueCommentProcessor.resolveParent(any(), any())).thenReturn(pullRequest);
             lenient()
                     .when(pullRequestItems.find(1L, 77L))
                     .thenReturn(Optional.of(new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, null)));
@@ -335,7 +333,9 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
 
         @Test
         void shouldAskForAReviewWhenANewNoteIsExactlyTheCommand() throws IOException {
-
+            var comment = new IssueComment();
+            comment.setBody("/hephaestus review");
+            when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
             handler.onMessage(mockMessage(createMergeRequestNote(" /Hephaestus Review \n")));
 
             var published = ArgumentCaptor.forClass(BotCommandReceivedEvent.class);
@@ -354,6 +354,9 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
         /** An erased person's note is stored nowhere, so their command asks for nothing (#6206). */
         @Test
         void shouldNotAskWhenAnErasedPersonSendsTheCommand() throws IOException {
+            var comment = new IssueComment();
+            comment.setBody("/hephaestus review");
+            when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
             when(userService.erased(1L, 90001L)).thenReturn(true);
 
             handler.onMessage(mockMessage(createMergeRequestNote("/hephaestus review")));
@@ -364,16 +367,20 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {"/hephaestus review please check the tests", "/hephaestus help", "/hephaestus"})
         void shouldNotAskWhenTheNoteSaysAnythingElse(String body) throws IOException {
+            var comment = new IssueComment();
+            comment.setBody(body);
+            when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
             handler.onMessage(mockMessage(createMergeRequestNote(body)));
 
             verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
-            verify(issueCommentProcessor).processMergeRequestNote(any(), any());
+            verify(issueCommentProcessor).processNote(any(), any(), any());
         }
     }
 
     private Repository setupRepository() {
         Repository repo = new Repository();
         repo.setId(-246765L);
+        repo.setNativeId(246765L);
         repo.setNameWithOwner(PROJECT_PATH);
         IdentityProvider provider = new IdentityProvider();
         provider.setId(1L);
@@ -415,7 +422,9 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:37 +0100",
                 "abc123def456",
                 null,
-                90001L);
+                90001L,
+                334047L,
+                246765L);
         return new GitLabNoteEventDTO(
                 "note", "note", createUser(), createProject(), attrs, null, createEmbeddedMergeRequest());
     }
@@ -434,7 +443,9 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:37 +0100",
                 "abc123def456",
                 null,
-                90001L);
+                90001L,
+                334047L,
+                246765L);
         return new GitLabNoteEventDTO(
                 "note", "note", createUser(), createProject(), attrs, null, createEmbeddedMergeRequest());
     }
@@ -459,7 +470,9 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:37 +0100",
                 "abc123def456",
                 null,
-                90001L);
+                90001L,
+                "Issue".equals(noteableType) ? 422296L : 334047L,
+                246765L);
     }
 
     private EmbeddedIssue createEmbeddedIssue(boolean confidential) {
@@ -473,7 +486,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5",
                 "2026-01-31 19:03:35 +0100",
                 "2026-01-31 19:03:35 +0100",
-                90001L);
+                90001L,
+                246765L);
     }
 
     private EmbeddedMergeRequest createEmbeddedMergeRequest() {
@@ -490,7 +504,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:54 +0100",
                 "2026-01-31 19:03:56 +0100",
                 null,
-                90001L);
+                90001L,
+                246765L);
     }
 
     private GitLabWebhookUser createUser() {

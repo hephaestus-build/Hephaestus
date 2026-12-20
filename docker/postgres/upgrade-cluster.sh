@@ -93,11 +93,11 @@ case $state in
 	'in production' | 'in crash recovery' | 'shutting down')
 		if [ ! -e "$old/backup_label" ] && [ ! -e "$old/recovery.signal" ] && [ ! -e "$old/standby.signal" ]; then
 			echo "postgresql-upgrade: the PostgreSQL $postgres_previous cluster did not stop cleanly (state: $state). It starts once to recover, without a port and without its archive."
-			sockets=$(mktemp -d)
-			"$old_bin/pg_ctl" -D "$old" -w -t 86400 \
-				-o "-c listen_addresses= -c unix_socket_directories=$sockets -c archive_mode=off -c autovacuum=off" start &&
-				"$old_bin/pg_ctl" -D "$old" -w -t 86400 -m fast stop || true
-			rm -rf "$sockets"
+			# Single-user mode replays the WAL, stops cleanly at the end of its input, and opens no socket. pg_rewind
+			# recovers the same way. pg_ctl can take the lock file of a server that was killed less than 2 s ago for the
+			# new one, because a new container often gives both the same process ID. PostgreSQL itself accepts a lock
+			# file with its own or its parent's ID as stale, so it must stay a direct child of this script.
+			"$old_bin/postgres" --single -D "$old" -c archive_mode=off template1 </dev/null >/dev/null || true
 			state=$(cluster_state)
 		fi
 		;;
@@ -117,13 +117,25 @@ if [ -e "$new" ]; then
 fi
 
 # Free space after the upgrade must stay above 15 % of the file system. On one host, the images share it, and
-# the kubelet evicts Pods below that (imagefs.available in deploy/platform/k3s-kubelet.yaml). Each mode writes the
-# new catalogs and the first WAL segments. A copy also needs the size of the old cluster without its WAL, and
-# 10 % more. This does not count what PostgreSQL 19 writes after that, its WAL and the rebuild of the indexes: only
-# a running server knows both sizes, so the check before the window reads them there
+# the kubelet evicts Pods below that (imagefs.available in deploy/platform/k3s-kubelet.yaml). Each mode writes, for
+# each database, the new catalogs, the WAL of its schema and the dump of its schema and statistics. The size of the
+# data does not matter for them. Very wide statistics can take more than the reserve of one database, so the rehearsal
+# measures it. The three databases of initdb fit the reserve of the first one. A copy also needs the size of the old
+# cluster without its WAL, and 10 % more. This does not count what PostgreSQL 19 writes after that, its WAL and the
+# rebuild of the indexes: only a running server knows both sizes, so the check before the window reads them there
 # (deploy/platform/hephaestus-postgres-upgrade-space.sh).
 size_kib=$(du -sk --exclude=pg_wal "$old" | cut -f1)
-need_kib=$((256 * 1024))
+# PostgreSQL gives the databases that an installation adds the identifiers from 16384. The count misses a database in a
+# tablespace of its own, and includes the directory that a crashed CREATE DATABASE leaves.
+databases=0
+for directory in "$old"/base/*; do
+	case ${directory##*/} in
+		*[!0-9]*) ;;
+		*) [ "${directory##*/}" -lt 16384 ] || databases=$((databases + 1)) ;;
+	esac
+done
+[ "$databases" -gt 0 ] || databases=1
+need_kib=$((databases * 256 * 1024))
 if [ "$mode" = copy ]; then
 	need_kib=$((need_kib + size_kib + size_kib / 10))
 fi

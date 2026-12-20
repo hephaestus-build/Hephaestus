@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import type { CaptureNode } from "./capture.ts";
 import type { PreviewRequest } from "./messages.ts";
-import { createPreviewer } from "./previewer.ts";
+import { createPreviewer, figjamPreview, type PreviewDocuments } from "./previewer.ts";
+import { withWholeTables } from "./selection-summary.ts";
 
 /** A table whose rows a collaborator can change between two previews. */
 function table(grid: string[][]): CaptureNode {
@@ -93,4 +94,41 @@ await test("previewer: sends the headers that the panel shows, also when a heade
 	assert.equal(shown.headerRow, true);
 	assert.equal(sent.headerRow, shown.headerRow);
 	assert.equal(sent.headerColumn, shown.headerColumn);
+});
+
+const DOCUMENTS: PreviewDocuments = {
+	document: { normalizer: "figma-selection/1", elements: [], limitations: [] },
+	offered: { normalizer: "figma-selection/1", elements: [], limitations: [] },
+	changed: false,
+};
+
+await test("figjamPreview: a selected cell is read as its table, and the preview says so", () => {
+	interface Node {
+		readonly id: string;
+		readonly type: string;
+		readonly parent?: Node;
+	}
+	const whole: Node = { id: "5:1", type: "TABLE" };
+	const cell: Node = { id: "5:1;0;0", type: "TABLE_CELL", parent: whole };
+	const parentOf = (node: Node) => node.parent;
+	assert.deepStrictEqual(figjamPreview(withWholeTables([cell], parentOf), DOCUMENTS), {
+		kind: "DOCUMENT",
+		root: "5:1",
+		...DOCUMENTS,
+		widened: true,
+	});
+	const direct = figjamPreview(withWholeTables([whole], parentOf), DOCUMENTS);
+	assert.equal("widened" in direct, false, "a table selected as a whole was not widened");
+	assert.equal(direct.root, "5:1");
+});
+
+await test("figjamPreview: no review node for more than one node or for a node that cannot hold the button", () => {
+	const sticky = { id: "1:1", type: "STICKY" };
+	const section = { id: "1:2", type: "SECTION" };
+	assert.equal(figjamPreview({ nodes: [sticky], widened: false }, DOCUMENTS).root, undefined);
+	assert.equal(
+		figjamPreview({ nodes: [section, sticky], widened: false }, DOCUMENTS).root,
+		undefined,
+	);
+	assert.equal(figjamPreview({ nodes: [section], widened: false }, DOCUMENTS).root, "1:2");
 });

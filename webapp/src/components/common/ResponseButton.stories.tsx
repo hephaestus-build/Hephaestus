@@ -1,6 +1,7 @@
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { expectFocusRing, paintedLayers } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
@@ -10,7 +11,14 @@ const meta = preview.meta({
 	component: ResponseButton,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { tone: "positive", pressed: false, children: "Helpful" },
+	args: { tone: "positive", value: "helpful", children: "Helpful" },
+	decorators: [
+		(Story) => (
+			<ToggleGroup aria-label="Your response" spacing={2}>
+				<Story />
+			</ToggleGroup>
+		),
+	],
 });
 
 export const Default = meta.story({
@@ -38,13 +46,28 @@ const TONE_BACKGROUNDS = {
 
 const groundOf = (button: HTMLElement) => getComputedStyle(button).backgroundColor;
 
-/** The two buttons a tone renders in this story: the one at rest and the pressed one. */
-function restAndPressed(buttons: HTMLElement[]): [HTMLElement, HTMLElement] {
-	const [rest, pressed] = buttons;
-	if (!rest || !pressed) {
-		throw new Error("Each tone renders one response at rest and one pressed.");
-	}
-	return [rest, pressed];
+/** Each tone at rest in the first group, and pressed in the second. */
+function RestAndPressed({ quiet = false }: { quiet?: boolean }) {
+	return (
+		<div className="flex flex-col gap-2 p-4">
+			{[false, true].map((pressed) => (
+				<ToggleGroup
+					key={String(pressed)}
+					aria-label={pressed ? "Pressed" : "At rest"}
+					className="flex-wrap"
+					spacing={2}
+					multiple
+					defaultValue={pressed ? [...TONES] : []}
+				>
+					{TONES.map((tone) => (
+						<ResponseButton key={tone} value={tone} tone={tone} quiet={quiet}>
+							{TONE_LABELS[tone]}
+						</ResponseButton>
+					))}
+				</ToggleGroup>
+			))}
+		</div>
+	);
 }
 
 /**
@@ -52,36 +75,24 @@ function restAndPressed(buttons: HTMLElement[]): [HTMLElement, HTMLElement] {
  * agreeing and disputing choices read as opposites.
  */
 export const Responses = meta.story({
-	render: () => (
-		<div className="flex flex-col gap-2 p-4">
-			{[false, true].map((pressed) => (
-				<div key={String(pressed)} className="flex flex-wrap gap-2">
-					{TONES.map((tone) => (
-						<ResponseButton key={tone} tone={tone} pressed={pressed}>
-							{TONE_LABELS[tone]}
-						</ResponseButton>
-					))}
-				</div>
-			))}
-		</div>
-	),
+	decorators: [],
+	render: () => <RestAndPressed />,
 	play: async ({ canvas, userEvent }) => {
+		const atRest = within(canvas.getByRole("group", { name: "At rest" }));
+		const chosen = within(canvas.getByRole("group", { name: "Pressed" }));
 		for (const tone of TONES) {
-			const [rest, pressed] = restAndPressed(
-				canvas.getAllByRole("button", { name: TONE_LABELS[tone] }),
-			);
-			await expect(rest).toHaveAttribute("aria-pressed", "false");
-			await expect(pressed).toHaveAttribute("aria-pressed", "true");
-			await expect(rest).not.toHaveAttribute("data-pressed");
-			await expect(pressed).toHaveAttribute("data-pressed");
+			const rest = atRest.getByRole("button", { name: TONE_LABELS[tone], pressed: false });
+			const pressed = chosen.getByRole("button", { name: TONE_LABELS[tone], pressed: true });
 			await expect(groundOf(rest)).toBe(themeColor(rest, "button-outline"));
 			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
-			await userEvent.tab();
-			await expect(rest).toHaveFocus();
 		}
+		// Each group is one Tab stop, and the arrow keys move inside it.
+		await userEvent.tab();
+		await expect(atRest.getByRole("button", { name: TONE_LABELS.positive })).toHaveFocus();
+		await userEvent.tab();
 		for (const tone of TONES) {
-			const pressed = canvas.getByRole("button", { name: TONE_LABELS[tone], pressed: true });
-			await userEvent.tab();
+			const pressed = chosen.getByRole("button", { name: TONE_LABELS[tone] });
+			await expect(pressed).toHaveFocus();
 			const ring = themeColor(pressed, "ring");
 			await waitFor(async () => {
 				await expectFocusRing(pressed);
@@ -89,6 +100,7 @@ export const Responses = meta.story({
 				await expect(borderTopColor).toBe(ring);
 				await expect(paintedLayers(boxShadow).join(" ")).toContain(ring);
 			});
+			await userEvent.keyboard("{ArrowRight}");
 		}
 	},
 });
@@ -103,26 +115,12 @@ export const ResponsesDark = meta.story({
  * rest, so they sit below the card's action, and the same tint as an outlined response once pressed.
  */
 export const Quiet = meta.story({
-	render: () => (
-		<div className="flex flex-col gap-2 p-4">
-			{[false, true].map((pressed) => (
-				<div key={String(pressed)} className="flex flex-wrap gap-2">
-					{TONES.map((tone) => (
-						<ResponseButton key={tone} tone={tone} pressed={pressed} quiet>
-							{TONE_LABELS[tone]}
-						</ResponseButton>
-					))}
-				</div>
-			))}
-		</div>
-	),
+	decorators: [],
+	render: () => <RestAndPressed quiet />,
 	play: async ({ canvas }) => {
 		for (const tone of TONES) {
-			const [rest, pressed] = restAndPressed(
-				canvas.getAllByRole("button", { name: TONE_LABELS[tone] }),
-			);
-			await expect(rest).not.toHaveAttribute("data-pressed");
-			await expect(pressed).toHaveAttribute("data-pressed");
+			const rest = canvas.getByRole("button", { name: TONE_LABELS[tone], pressed: false });
+			const pressed = canvas.getByRole("button", { name: TONE_LABELS[tone], pressed: true });
 			await expect(groundOf(rest)).toBe("rgba(0, 0, 0, 0)");
 			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
 		}

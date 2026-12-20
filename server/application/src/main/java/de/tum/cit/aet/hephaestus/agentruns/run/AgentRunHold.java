@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
+import org.springframework.modulith.NamedInterface;
+
 /**
  * Why a queued run waits for something its work does not control, which can be lifted before its {@code available_at}.
  * A retry's backoff is not a hold: it has only its {@code available_at}.
  */
+@NamedInterface(name = "runs", propagate = false)
 public enum AgentRunHold {
     /** The workspace's model budget is spent; raising the budget lifts it. */
     BUDGET,

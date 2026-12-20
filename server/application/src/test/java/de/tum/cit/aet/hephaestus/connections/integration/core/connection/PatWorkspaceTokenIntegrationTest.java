@@ -167,20 +167,10 @@ class PatWorkspaceTokenIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private Workspace patWorkspace(String slug, String token) {
         User owner = persistUser(slug + "-owner");
-        Workspace workspace = patWorkspaceService
-                .createWorkspace(
-                        new CreateWorkspaceRequestDTO(
-                                slug,
-                                slug,
-                                slug + "-org",
-                                AccountType.ORG,
-                                IntegrationKind.GITHUB,
-                                token,
-                                null,
-                                null,
-                                null),
-                        owner.getId())
-                .row();
+        Workspace workspace = createPatWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        slug, slug, slug + "-org", AccountType.ORG, IntegrationKind.GITHUB, token, null, null, null),
+                owner);
         ensureAdminMembership(workspace);
         return workspace;
     }

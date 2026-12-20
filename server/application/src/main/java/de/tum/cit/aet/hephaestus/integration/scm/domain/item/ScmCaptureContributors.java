@@ -25,7 +25,8 @@ import org.springframework.stereotype.Component;
 /**
  * Enforces consent for every known human whose own work or messages the selected SCM content can export: the item's
  * people, the authors of its comments and reviews, and, for a diff or a tree capture, the authors, committers and
- * co-authors of the pull request's commits. No source checks past committers (ADR 0178 § Update — 2026-12-09).
+ * co-authors of the pull request's commits. An erased author is known no more, so the work that carries their mark is
+ * refused as a whole (#6208). No source checks past committers (ADR 0178 § Update — 2026-12-09).
  */
 @Component
 @ConditionalOnServerRole
@@ -55,6 +56,8 @@ public class ScmCaptureContributors {
             @Nullable PullRequestReview review,
             Set<SourceKind> selected,
             Collection<ScmCaptureConsent.Contributor> retained) {
+        if (work.isAuthoredTextErased() || (review != null && review.isAuthoredTextErased()))
+            throw ScmCaptureConsent.withheld();
         List<User> contributors = new ArrayList<>(work.getAssignees());
         if (work.getAuthor() != null) contributors.add(work.getAuthor());
         if (review != null && review.getAuthor() != null) contributors.add(review.getAuthor());

@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -380,7 +381,8 @@ public class MergeReadinessContentSource implements ContentSource {
                 IssueComment::getNativeId,
                 false,
                 (note, own) -> {
-                    if (!own && !note.getBody().isBlank()) {
+                    // An erased comment keeps its row and no body.
+                    if (!own && note.getBody() != null && !note.getBody().isBlank()) {
                         notes.add(note);
                     }
                     return notes.size() <= MAX_NOTES;
@@ -394,7 +396,7 @@ public class MergeReadinessContentSource implements ContentSource {
                     noteArray,
                     pr.getAuthor(),
                     note.getAuthor(),
-                    note.getBody(),
+                    Objects.requireNonNull(note.getBody()),
                     note.getCreatedAt(),
                     note.getHtmlUrl());
         }
@@ -422,7 +424,11 @@ public class MergeReadinessContentSource implements ContentSource {
                         others.put(thread, List.of());
                         return false;
                     }
-                    others.computeIfAbsent(thread, t -> new ArrayList<>()).add(comment);
+                    // The thread of an erased comment stays: while it is open, it still waits for a resolution.
+                    var kept = others.computeIfAbsent(thread, t -> new ArrayList<>());
+                    if (comment.getBody() != null) {
+                        kept.add(comment);
+                    }
                     return true;
                 });
         boolean threadsCut = threadsUnread || others.size() > MAX_THREADS;
@@ -456,7 +462,7 @@ public class MergeReadinessContentSource implements ContentSource {
                         shown,
                         pr.getAuthor(),
                         comment.getAuthor(),
-                        comment.getBody(),
+                        Objects.requireNonNull(comment.getBody()),
                         comment.getCreatedAt(),
                         comment.getHtmlUrl());
             }

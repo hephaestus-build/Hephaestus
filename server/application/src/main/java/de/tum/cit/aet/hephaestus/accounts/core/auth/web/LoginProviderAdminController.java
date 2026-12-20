@@ -184,7 +184,7 @@ public class LoginProviderAdminController {
     public record UpdateLoginProviderRequestDTO(
             @Nullable String displayName,
 
-            @Nullable @Schema(description = "Omit to keep it. The issuer of an OpenID Connect provider cannot change.")
+            @Nullable @Schema(description = "Omit this field. The address of a saved login provider cannot change.")
             String baseUrl,
 
             @Nullable String clientId,

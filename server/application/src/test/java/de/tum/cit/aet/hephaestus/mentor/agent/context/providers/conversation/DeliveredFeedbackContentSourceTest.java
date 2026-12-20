@@ -9,10 +9,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
@@ -27,6 +28,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
+    private static final HistoryCustody CUSTODY = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+
     @ParameterizedTest
     @EnumSource(FeedbackResolution.class)
     void shouldShowConfirmedWordsAndAResponseWithoutChangingTheRecordedDeliveryState(FeedbackResolution resolution) {
@@ -46,7 +49,8 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(entry.body()).thenReturn("Confirmed shown words");
         when(entry.resolution()).thenReturn(resolution);
         var copy = new HistoryCopy(true, List.of(), List.of(), List.of());
-        when(copies.of(entry)).thenReturn(copy);
+        when(entry.custody()).thenReturn(CUSTODY);
+        when(copies.of(CUSTODY)).thenReturn(copy);
         when(copies.record(copy)).thenReturn(true);
         var source = new DeliveredFeedbackContentSource(
                 feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
@@ -169,7 +173,8 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(entry.body()).thenReturn(body);
         when(entry.resolution()).thenReturn(null);
         var copy = new HistoryCopy(true, List.of(), List.of(), List.of());
-        when(copies.of(entry)).thenReturn(copy);
+        when(entry.custody()).thenReturn(CUSTODY);
+        when(copies.of(CUSTODY)).thenReturn(copy);
         when(copies.record(copy)).thenReturn(true);
 
         when(feedback.find(1L, feedbackId, 2L)).thenReturn(Optional.of(entry));
@@ -250,7 +255,8 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         lenient().when(entry.resolution()).thenReturn(FeedbackResolution.ADDRESSED);
         // Missing receipt alone refuses the words, even when copying would be authorized.
         var copy = new HistoryCopy(true, List.of(), List.of(), List.of());
-        lenient().when(copies.of(entry)).thenReturn(copy);
+        lenient().when(entry.custody()).thenReturn(CUSTODY);
+        lenient().when(copies.of(CUSTODY)).thenReturn(copy);
         lenient().when(copies.record(copy)).thenReturn(true);
         var payload = new DeliveredFeedbackContentSource(
                         feedback, copies, mock(ConversationConsentGate.class), new JsonMapper())
@@ -281,7 +287,8 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(entry.body()).thenReturn("Confirmed words whose copy authority was lost.");
         lenient().when(entry.resolution()).thenReturn(resolution);
         var denied = new HistoryCopy(false, List.of(), List.of(), List.of());
-        when(copies.of(entry)).thenReturn(denied);
+        when(entry.custody()).thenReturn(CUSTODY);
+        when(copies.of(CUSTODY)).thenReturn(denied);
         when(copies.record(denied)).thenReturn(false);
 
         var payload = new DeliveredFeedbackContentSource(

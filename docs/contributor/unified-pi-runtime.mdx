@@ -347,9 +347,8 @@ When a redaction erases the answer or its `show_feedback` result, the function r
 Then those readers show none.
 
 The upgrade cleared the words that earlier releases stored in a copy with a write fence or an answer binding.
-While an upgrade from the previous release rolls, a server of that release still posts the shown words with its receipt.
-The guard admits exactly those words, and the person export of a data request copies them.
-Issue #5519 clears them and refuses them once no replica stores them.
+The check `ck_feedback_copy_chat_turn_keeps_no_words` refuses words in such a copy.
+The guard refuses every change to the words of a copy with a write fence.
 
 A receipt that the 1.0 upgrade brought from 0.x has no answer and no `write_started_at`.
 Its stored words have no other home, so the feedback history and the account export show them in that case only.

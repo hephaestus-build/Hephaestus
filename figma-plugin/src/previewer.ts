@@ -1,5 +1,6 @@
 import { captureSelection, type CaptureNode, type SelectionDocument } from "./capture.ts";
 import type { PreviewRequest } from "./messages.ts";
+import { TAGGABLE } from "./node-capabilities.ts";
 
 export interface PreviewDocuments {
 	/** Exactly what would be sent: the selection with the member's choices. */
@@ -8,6 +9,29 @@ export interface PreviewDocuments {
 	offered: SelectionDocument;
 	/** The selection changed since the member chose, so no choice was applied. */
 	changed: boolean;
+}
+
+/**
+ * The FigJam preview that the main thread sends: the documents, the node that a review is for (`root`) when the
+ * selection is one section, frame or table, and `widened` when a selected cell was read as its whole table, so the
+ * panel says so.
+ */
+export function figjamPreview(
+	read: {
+		readonly nodes: readonly { readonly id: string; readonly type: string }[];
+		readonly widened: boolean;
+	},
+	documents: PreviewDocuments,
+): { kind: "DOCUMENT"; root?: string; widened?: boolean } & PreviewDocuments {
+	const [only] = read.nodes;
+	return {
+		kind: "DOCUMENT",
+		...(read.nodes.length === 1 && only !== undefined && TAGGABLE.has(only.type)
+			? { root: only.id }
+			: {}),
+		...documents,
+		...(read.widened ? { widened: true } : {}),
+	};
 }
 
 /**

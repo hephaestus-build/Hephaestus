@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
@@ -34,6 +37,52 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
         when(recorder.latestFailure(7L, runId, 2)).thenReturn(failure);
 
         assertThat(usage.latestFailure(7L, runId, 2)).isEqualTo(failure);
+    }
+
+    @Test
+    void shouldTellAnOutageFromTheLastFailedCall() {
+        UUID runId = UUID.randomUUID();
+        when(recorder.latestFailure(7L, runId, 2))
+                .thenReturn(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503));
+
+        assertThat(usage.latestOutage(7L, runId, 2)).isEqualTo(ProviderOutage.UNREACHABLE);
+    }
+
+    @Test
+    void shouldShowNoOutageWhenNoCallFailed() {
+        UUID runId = UUID.randomUUID();
+        when(recorder.latestFailure(7L, runId, 2)).thenReturn(null);
+
+        assertThat(usage.latestOutage(7L, runId, 2)).isNull();
+    }
+
+    @Test
+    void shouldShowNoOutageWhenTheProviderAnsweredTheFailedCall() {
+        UUID runId = UUID.randomUUID();
+        when(recorder.latestFailure(7L, runId, 2))
+                .thenReturn(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401));
+
+        assertThat(usage.latestOutage(7L, runId, 2)).isNull();
+    }
+
+    @Test
+    void shouldReadTheWorkOfTheReviewAttemptThatItIsAskedFor() {
+        UUID jobId = UUID.randomUUID();
+        var calls = mock(LlmUsageEventRepository.ReviewCalls.class);
+        when(calls.getCalls()).thenReturn(4L);
+        when(calls.getInputTokens()).thenReturn(900L);
+        when(calls.getOutputTokens()).thenReturn(70L);
+        when(events.countReviewCalls(7L, jobId, 2)).thenReturn(calls);
+
+        assertThat(usage.reviewAttemptWork(7L, jobId, 2)).isEqualTo(new AttemptWork(4, 900, 70));
+    }
+
+    @Test
+    void shouldCountTheCallsOfTheMentorAttemptsLeaseEpoch() {
+        UUID attemptId = UUID.randomUUID();
+        when(events.countAttemptCalls(7L, "MENTOR_ATTEMPT", attemptId, 3)).thenReturn(2L);
+
+        assertThat(usage.mentorAttemptCalls(7L, attemptId, 3)).isEqualTo(2);
     }
 
     @Test

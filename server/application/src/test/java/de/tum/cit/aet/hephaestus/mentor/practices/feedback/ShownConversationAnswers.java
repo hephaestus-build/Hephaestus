@@ -17,9 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A completed Hephaestus answer that showed words for a piece of feedback through a successful {@code show_feedback}
- * call, and the posted conversation copy of the piece. The copy names the answer and holds the same words, as a receipt
- * that a server of the previous release posts while an upgrade rolls; readers take them from the answer. The rows are
- * written as the developer of the piece, in the main conversation of the developer.
+ * call, and the posted conversation copy of the piece. The copy names the answer and holds no words: readers
+ * take them from the answer. The rows are written as the developer of the piece, in the main conversation of the developer.
  */
 public final class ShownConversationAnswers {
     /** The conversation, the completed turn, the answer that showed the words and its show_feedback result. */
@@ -93,13 +92,12 @@ public final class ShownConversationAnswers {
             UUID copy = FeedbackIds.copy(piece.getId(), FeedbackCopyKind.CHAT_TURN, 0);
             var at = Timestamp.from(Objects.requireNonNullElse(piece.getDeliveredAt(), Instant.now()));
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,write_key,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,"
                             + "write_started_at,posted_at,conversation_turn_id,conversation_entry_id,created_at)"
-                            + " VALUES (?,?,?,'CHAT_TURN',0,?,'POSTED',?,?,?,?,?,?)",
+                            + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?,?)",
                     copy,
                     workspace,
                     piece.getId(),
-                    words,
                     copy.toString(),
                     at,
                     at,
@@ -111,11 +109,11 @@ public final class ShownConversationAnswers {
     }
 
     /**
-     * A posted receipt that stores words and names no answer. Without a write fence, it is a receipt that the 1.0 upgrade
-     * brought from 0.x: changelog 1792397538973 dropped its answer. With one, it is a receipt of this release whose answer
-     * an erasure deleted, which clears the binding and keeps the fence.
+     * A posted receipt that names no answer. Without a write fence, it is a receipt that the 1.0 upgrade brought from
+     * 0.x and that stores words: changelog 1792397538973 dropped its answer. With one, it is a receipt of this release
+     * whose answer an erasure deleted, which clears the binding and keeps the fence. Such a receipt stores no words.
      */
-    void unbound(Feedback piece, String words, @Nullable Instant writeStartedAt) {
+    void unbound(Feedback piece, @Nullable String words, @Nullable Instant writeStartedAt) {
         UUID copy = FeedbackIds.copy(piece.getId(), FeedbackCopyKind.CHAT_TURN, 0);
         var at = Timestamp.from(Objects.requireNonNullElse(piece.getDeliveredAt(), Instant.now()));
         jdbc.update(

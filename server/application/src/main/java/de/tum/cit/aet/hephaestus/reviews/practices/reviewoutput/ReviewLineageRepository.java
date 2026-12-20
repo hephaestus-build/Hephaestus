@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.Collection;
@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-interface ReviewLineageRepository extends Repository<Feedback, UUID> {
+interface ReviewLineageRepository extends Repository<Result, UUID> {
 
     String RESULT_COLUMNS = """
         SELECT r.id, r.review_id AS "reviewId", r.item_id AS "itemId", r.practice_id AS "practiceId",

@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.agent.practice;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentImageProperties;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiPlanSpec;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.reviews.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
@@ -23,7 +23,7 @@ public class PracticePiAdapter {
 
     private final PiRuntimeFactory runtimeFactory;
     private final PiResultParser resultParser;
-    private final AgentImageProperties imageProperties;
+    private final ReviewSandboxDefaults sandboxDefaults;
     private final PracticeReviewProperties reviewProperties;
 
     /** The runner reads it and registers it as the model's sampling temperature. */
@@ -38,12 +38,6 @@ public class PracticePiAdapter {
 
     /** The practice sessions the runner may run at once: the calls its model pool lets this review hold. */
     static final String SESSION_LIMIT_ENV = "PI_SESSION_LIMIT";
-
-    /**
-     * The shortest job timeout: more than the runner's shutdown buffer, so the runner has work time at all. No
-     * program stage is reserved; the programs run inside the runner's own budget.
-     */
-    public static final int MIN_TIMEOUT_SECONDS = PiRuntimeFactory.TIMEOUT_BUFFER_SECONDS + 1;
 
     public PracticeSandboxSpec buildSandboxSpec(PracticeAgentRequest request) {
         PiRuntimeFactory.PiPlan plan = runtimeFactory.build(new PiPlanSpec(
@@ -66,7 +60,7 @@ public class PracticePiAdapter {
             environment.put(SAMPLING_TEMPERATURE_ENV, temperature.toString());
         }
         return new PracticeSandboxSpec(
-                imageProperties.reference(),
+                sandboxDefaults.image(),
                 plan.command(),
                 Map.copyOf(environment),
                 plan.inputFiles(),

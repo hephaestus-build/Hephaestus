@@ -49,7 +49,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         var repo = repository(IdentityProviderType.GITLAB);
         var original = repo.snapshot(101, UPDATED, 7);
         assertThat(writer.writeReusableNumber(original).applied()).isTrue();
-        assertThat(issues.tombstoneIssueOfNativeId(repo.repositoryId(), 42, repo.providerId(), 101, UPDATED))
+        assertThat(issues.tombstoneConfidentialIssue(repo.repositoryId(), 42, repo.providerId(), 101, UPDATED, UPDATED))
                 .isOne();
 
         var refused = writer.writeReusableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
@@ -58,10 +58,13 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getNativeId()).isEqualTo(101L);
         assertThat(stored.getDeletedAt()).isEqualTo(UPDATED);
 
-        var restored = writer.writeReusableNumber(repo.snapshot(101, UPDATED, null));
+        assertThat(stored.isHiddenAsConfidential()).isTrue();
+        assertThat(writer.writeReusableNumber(original).applied()).isFalse();
+        var restored = writer.writeReusableNumber(repo.snapshot(101, UPDATED.plusSeconds(1), null));
         assertThat(restored.applied()).isTrue();
         var issue = restored.stored().orElseThrow();
         assertThat(issue.getDeletedAt()).isNull();
+        assertThat(issue.isHiddenAsConfidential()).isFalse();
         assertThat(issue.getCommentsCount()).isEqualTo(7);
     }
 

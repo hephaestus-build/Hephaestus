@@ -14,6 +14,9 @@ public interface ConnectionQueries {
 
     List<ConnectionView> findByWorkspaceId(long workspaceId);
 
+    /** How each connection of the workspace is set up, in every state. An answer for admins only. */
+    List<ConnectionSetup> findSetups(long workspaceId);
+
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
@@ -24,6 +27,11 @@ public interface ConnectionQueries {
 
     Optional<ConnectionView> findReferenced(IntegrationRef ref);
 
+    /** A delivery may resume its own removal until a newer source takes over. */
+    interface SourceRemoval {
+        boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId);
+    }
+
     record ConnectionSnapshot(long id, long version, ConnectionConfig config) {}
 
     record ConnectionView(
@@ -33,6 +41,13 @@ public interface ConnectionQueries {
             ConnectionConfig config,
             @Nullable String instanceKey,
             @Nullable String displayName) {}
+
+    /**
+     * @param appInstallation whether the connection is an installation of the GitHub App
+     * @param credentialsStored whether a credential is stored, also one that no configured key can read. An installation
+     *     of the GitHub App has none: what it stores is the identity of the installation.
+     */
+    record ConnectionSetup(long connectionId, boolean appInstallation, boolean credentialsStored) {}
 
     record WebhookRoute(long workspaceId, @Nullable String route) {}
 }

@@ -31,7 +31,7 @@ No integration hand-rolls a vendor DTO.
 | **Periodic reconcile** | `hephaestus.sync.cron`, default daily 03:00. Per-repository cooldown. | Same cron and scheduler shape. | `hephaestus.sync.slack.cron`, default daily 04:00 — replays `conversations.history` for ACTIVE channels. | `…outline.sync.cron`, default every 6 h, plus a 5-minute catch-up tick for collections still awaiting a clean pass. |
 | **Backfill** | Supported. Scheduled cycle gated by `hephaestus.sync.backfill.enabled` (off by default). Manual backfill always offered and loops until complete or canceled. | Supported. One batch per pending repository per click. The scheduled cycle drains the rest at its 5-minute cooldown. | **No separate backfill.** The first read after activation covers one retention window before the consent announcement. A resume never fetches the pause. | **Not supported.** The reconcile is a full enumeration. There is no older horizon to walk. |
 | **Upstream deletion** | `RECONCILIATION` sweep tombstones issues/PRs (fail-closed). `repository.deleted` webhook removes repo + monitors. | `RECONCILIATION` sweep tombstones issues/MRs and removes deleted issue/MR notes, including diff notes. Each parent requires a complete REST note listing with consistent pagination counts. Incomplete parents remove nothing. GitLab sends no issue/MR or note-deletion webhook. | **No inference from absence.** `message_deleted` → tombstone. `channel_deleted` → erase our copy. `channel_archive` / `channel_left` → PAUSED. | `RECONCILIATION` only: a **clean** full enumeration tombstones that collection's vanished documents (fail-closed). `documents.delete` / `documents.permanent_delete` tombstone immediately. |
-| **Erasure on disconnect / purge** | `ScmWorkspaceContentEraser` — hard delete, orphan-guarded. | Same eraser. Disconnect is GitLab's **only** erase trigger (no vendor uninstall signal). | `SlackWorkspaceContentEraser` — hard delete of messages, threads, monitored channels and consent. A person's choice about their channel messages stays on disconnect and ends with the workspace purge. It also erases the content of every Hephaestus entry written in Slack, stops their running turns, and clears the Slack identity of conversations. | Hard delete of `outline_document` and `outline_collection` + webhook deregistration. |
+| **Erasure on disconnect / purge** | `ScmWorkspaceContentEraser` — hard delete, orphan-guarded. `installation.deleted` purges the workspace only if it uses that installation (`ConnectionQueries.SourceRemoval#endsWorkspaceSource`). An event for a connection that ended before, or that another connection replaced, erases nothing. | Same eraser. Disconnect is GitLab's **only** erase trigger (no vendor uninstall signal). | `SlackWorkspaceContentEraser` — hard delete of messages, threads, monitored channels and consent. A person's choice about their channel messages stays on disconnect and ends with the workspace purge. It also erases the content of every Hephaestus entry written in Slack, stops their running turns, and clears the Slack identity of conversations. | Hard delete of `outline_document` and `outline_collection` + webhook deregistration. |
 | **Rename / transfer healing** | Real time within the same owner: the mirrored row and **every** monitor are re-keyed by the stable `repository.id`. Cross-owner transfer heals on the next reconcile. | A project rename or move inside the connected group arrives on the connection subject. Admission re-keys the project by native ID. A move out of the group heals on the next reconcile. | Channel rename handled on the consent/monitored-channel record. | Documents are keyed by `documentId`. A title or collection rename is ordinary metadata. |
 
 ## The rules the matrix depends on
@@ -85,6 +85,10 @@ A sweep may tombstone only what a **provably complete** upstream listing omits.
 Pagination must reach `hasNextPage == false`.
 There must be no rate-limit abort, GraphQL error, exception, page-cap truncation, or cancellation.
 The node count must equal the server's own `totalCount`.
+
+On GitHub, each page must also carry the ID of the mirrored repository.
+The query asks by name, and GitHub gives a free name to another repository.
+Both sweeps skip a repository that the provider no longer finds.
 
 Any doubt skips the entity class entirely. A partial listing is never merged with a
 previous one.
@@ -553,6 +557,10 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   Each warning names the `rowId` in `issue`, its `holdingRepositoryId` and the reported `repositoryId`.
   No automatic repair exists for a skipped row. Its work stays under the holding repository until a maintainer moves the row and its items.
   GitLab webhooks still select a project by its path, so a reused GitLab path has the same hazard.
+- **A confidential GitLab issue.** The webhook and the daily sync hide the stored copy when GitLab reports a confidential issue.
+  They tombstone only the row with the same native ID and set `issue.hidden_as_confidential`.
+  Only a newer public version clears the flag.
+  A list of issue numbers cannot clear it.
 - **A reused GitLab number.** GitLab can give the number of a deleted issue or merge request to a new item.
   An admin can create an issue with an explicit number.
   The row at that number still holds the deleted item, tombstoned or still live.
@@ -560,13 +568,26 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   A GitLab core write updates only the row of its own native ID (`sameItemOnly` in `upsertCore`).
   Issue and merge request webhooks and syncs compare the stored native ID first, under the row lock.
   Thus an older, an equal or a newer read of the new item changes nothing, and no follow-up read runs.
-  The confidential issue hook tombstones only the row of its own native ID.
-  `GitLabItemIdentity` logs each refusal once and counts it in `scm.item.identity.refusals{provider,path}`.
+  `GitLabItemIdentity` logs each native ID mismatch once and counts it in `scm.item.identity.refusals{provider,path}`.
   The new item stays unstored.
+  A note webhook must name the admitted project and the same parent in the note and the embedded work.
+  For a merge request, the target project owns the number.
+  The handler locks the row for that project, type and number.
+  It skips the note if the provider or native ID differs or the row is marked as deleted.
+  This check also applies to diff notes, internal notes, review decisions and review commands.
+  Only a public comment can create a stub before the parent webhook arrives.
+  A review command requires the stored comment and the workspace item for that merge request.
+  If a stored note has no parent, the handler logs `missingParent`.
+  If it belongs to a different parent, the handler logs `belongsToAnotherParent`.
+  In both cases the note stays unchanged.
   GitHub writes do not use the guard.
   GitHub does not reuse a number, and it moves an issue row to a pull request under another native ID.
   These parts stay open under #6210:
-  - Note, diff note and command webhooks find their parent by number.
+  - A delayed note for the original item still matches if the sweep missed its deletion.
+    A refusal does not record that GitLab gave the number to another item.
+    After a purge, a delayed note can create a stub for the original item.
+  - The GraphQL reads of issue notes and merge request discussions select work by number.
+    The pages do not include the native ID of the parent to check before a write.
   - The push link from a commit to a merge request, and the overflow reads of a sync.
   - The closing issue and discussion reads of an accepted hook that a new item races.
   - Named pipeline hooks, and a row of its own for the new item.

@@ -2,38 +2,30 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import java.io.Serial;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -42,91 +34,52 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnAgentRuntime
 class ProxyRoutingService {
-    private final ReviewJobRepository agentJobRepository;
-    private final ConversationTurnAccess conversationTurns;
-    private final ConversationScopeFence scopeFence;
+    private final AttemptCallOwners owners;
     private final ObjectMapper objectMapper;
-    private final ReviewSnapshotQuery reviews;
     private final AgentRuns runs;
     private final ProductFeedbackDraftCalls drafts;
     private final LlmModelResolver models;
     private final AgentRunAuthority authority;
-    private final ConversationSandboxRevocations revocations;
-    private final MentorCallSources mentorCalls;
-    private final MentorDispatchFence mentorFence;
 
     ProxyRoutingService(
-            ReviewJobRepository jobs,
-            ConversationTurnAccess conversationTurns,
-            ConversationScopeFence scopeFence,
+            AttemptCallOwners owners,
             ObjectMapper mapper,
-            ReviewSnapshotQuery reviews,
             AgentRuns runs,
             ProductFeedbackDraftCalls drafts,
             LlmModelResolver models,
-            AgentRunAuthority authority,
-            ConversationSandboxRevocations revocations,
-            MentorCallSources mentorCalls,
-            MentorDispatchFence mentorFence) {
-        this.mentorCalls = mentorCalls;
-        this.mentorFence = mentorFence;
-        this.models = models;
-        this.revocations = revocations;
-        this.authority = authority;
-        this.drafts = drafts;
-        this.agentJobRepository = jobs;
-        this.runs = runs;
-        this.conversationTurns = conversationTurns;
-        this.scopeFence = scopeFence;
+            AgentRunAuthority authority) {
+        this.owners = owners;
         this.objectMapper = mapper;
-        this.reviews = reviews;
+        this.runs = runs;
+        this.drafts = drafts;
+        this.models = models;
+        this.authority = authority;
     }
 
     /**
-     * The band of the call, for its pool: a conversation turn is interactive, a review's composition is batch, and any
-     * other review call takes the band of the review's origin.
+     * The band of the call, for its pool. The attempt's owner names it; a report draft and a capability probe are
+     * background work.
      *
-     * @throws ResponseStatusException 409 when the call's review no longer exists
+     * @throws ResponseStatusException 409 when the attempt's work no longer exists
      */
     AgentRunBand band(ProxyRouting routing) {
         if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                || routing.attempt().sourceType() == UsageSourceType.PROBE
-                || routing.attempt().sourceType() == UsageSourceType.MENTOR_ATTEMPT) return AgentRunBand.BACKGROUND;
-        if (routing.conversationTurn()) {
-            var attempt = routing.attempt();
-            if (attempt.runId() == null || routing.workspaceId() == null) throw attemptEnded();
-            return runs.find(new AgentRunRef(attempt.runId(), routing.workspaceId()))
-                    .map(AgentRun::getBand)
-                    .orElseThrow(ProxyRoutingService::attemptEnded);
-        }
-        Long workspace = routing.workspaceId();
-        if (workspace == null) throw attemptEnded();
-        var job = agentJobRepository
-                .findCall(routing.sourceId(), workspace)
-                .orElseThrow(ProxyRoutingService::attemptEnded);
-        if (job.admitted()) return AgentRunBand.BATCH;
-        return reviews.find(job.workspaceId(), job.reviewId())
-                .map(review -> ReviewRunKind.band(review.origin()))
-                .orElseThrow(ProxyRoutingService::attemptEnded);
+                || routing.attempt().sourceType() == UsageSourceType.PROBE) return AgentRunBand.BACKGROUND;
+        var attempt = routing.ownedAttempt();
+        if (attempt == null) throw attemptEnded();
+        return owners.scope(attempt.source()).band(attempt).orElseThrow(ProxyRoutingService::attemptEnded);
     }
 
     boolean ownsAttempt(ProxyRouting routing) {
-        var attempt = routing.attempt();
-        if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT)
-            return attempt.runId() != null
-                    && runs.isCurrent(new AgentRunRef(attempt.runId(), AgentRunRef.INSTANCE_SCOPE), attempt.epoch())
-                    && drafts.waits(attempt.sourceId(), attempt.number());
-        if (attempt.sourceType() == UsageSourceType.PROBE)
+        var billed = routing.attempt();
+        if (billed.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT)
+            return billed.runId() != null
+                    && runs.isCurrent(new AgentRunRef(billed.runId(), AgentRunRef.INSTANCE_SCOPE), billed.epoch())
+                    && drafts.waits(billed.sourceId(), billed.number());
+        if (billed.sourceType() == UsageSourceType.PROBE)
             return routing.workDeadline() != null && Instant.now().isBefore(routing.workDeadline());
-        // A mentor attempt has no run: its live lease at the call's epoch owns it.
-        if (attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT)
-            return mentorCalls.source(attempt.sourceId(), attempt.number()).isPresent();
-        UUID lease = attempt.runId();
-        Long workspace = routing.workspaceId();
-        if (lease == null || workspace == null) return false;
-        return routing.conversationTurn()
-                ? conversationTurns.hasLiveLease(workspace, attempt.sourceId(), attempt.number(), lease)
-                : runs.isCurrent(new AgentRunRef(lease, workspace), ReviewRunKind.epoch(attempt.number()));
+        var attempt = routing.ownedAttempt();
+        return attempt != null && owners.scope(attempt.source()).holds(attempt);
     }
 
     /**
@@ -154,44 +107,22 @@ class ProxyRoutingService {
         }
     }
 
-    void sendConversationRequest(ProxyRouting routing, Runnable handoff) {
-        var attempt = routing.attempt();
-        long workspaceId = Objects.requireNonNull(routing.workspaceId());
-        UUID runId = Objects.requireNonNull(attempt.runId());
-        var scope = conversationTurns
-                .runningScope(workspaceId, attempt.sourceId(), attempt.epoch(), runId)
-                .orElseThrow(() -> new ModelRequestRefused(false));
-        BooleanSupplier current = () -> switch (revocations.admitModelCall(workspaceId, runId)) {
-            case BUSY -> throw new ModelRequestRefused(true);
-            case ENDED -> false;
-            case ADMITTED -> ownsAttempt(routing);
-        };
-        try {
-            if (!scopeFence.admit(scope, current, handoff)) throw new ModelRequestRefused(false);
-        } catch (PessimisticLockingFailureException waitedTooLong) {
-            // A history removal held the scope past the lock bound: the attempt still holds its lease.
-            throw new ModelRequestRefused(true, waitedTooLong);
-        }
-    }
-
     /**
-     * Sends a mentor attempt's request only inside its dispatch fence ({@link MentorDispatchFence}), which holds the
-     * attempt's lease, route and authority until the request has left.
+     * Sends a request only inside the fence of the attempt's owner, which holds what the owner checked until the request
+     * has left; {@code null} for a call whose send needs no fence.
      */
-    void sendMentorRequest(ProxyRouting routing, Runnable handoff) {
-        var attempt = routing.attempt();
-        var admission = mentorFence.send(
-                attempt.sourceId(),
-                attempt.number(),
-                MentorReviewRouteAdapter.catalog(Objects.requireNonNull(routing.connectionScope())),
-                Objects.requireNonNull(routing.modelId()),
-                Objects.requireNonNull(routing.connectionId()),
-                handoff);
-        switch (admission) {
-            case SENT -> {}
-            case BUSY -> throw new ModelRequestRefused(true);
-            case ENDED -> throw new ModelRequestRefused(false);
-        }
+    @Nullable
+    Consumer<Runnable> sendFence(ProxyRouting routing) {
+        var attempt = routing.ownedAttempt();
+        var fence = attempt == null ? null : owners.fence(attempt.source());
+        if (attempt == null || fence == null) return null;
+        return handoff -> {
+            switch (fence.send(attempt, routing.target(), handoff)) {
+                case SENT -> {}
+                case BUSY -> throw new ModelRequestRefused(true);
+                case ENDED -> throw new ModelRequestRefused(false);
+            }
+        };
     }
 
     /**
@@ -223,18 +154,9 @@ class ProxyRoutingService {
         if (draft != null) return draftRouting(draft);
         var turn = identity.turn();
         if (turn != null) return turnRouting(turn);
-        var caller = identity.job();
-        if (caller == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Model credential required");
-        var job = agentJobRepository
-                .findCall(caller.id(), caller.workspaceId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Review attempt unavailable"));
-        if (!job.runId().equals(caller.runId())
-                || !runs.isCurrent(new AgentRunRef(caller.runId(), caller.workspaceId()), caller.epoch()))
-            throw attemptEnded();
-        var snapshot = ConfigSnapshot.fromJson(job.configSnapshot(), objectMapper);
-        // The live checks above decide whether this attempt may call at all; its work deadline decides until when.
-        Instant workDeadline = Objects.requireNonNull(caller.workDeadline(), "a review attempt has a work deadline");
-        return reviewRouting(job, caller.runId(), snapshot, workDeadline);
+        var job = identity.job();
+        if (job == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Model credential required");
+        return reviewRouting(job);
     }
 
     private ProxyRouting draftRouting(ProxyAttempt caller) {
@@ -264,7 +186,7 @@ class ProxyRoutingService {
 
     /** The refusal that the authentication filter also gives an attempt that no longer runs, so its runner stops. */
     static ResponseStatusException attemptEnded() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        return new ResponseStatusException(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED);
     }
 
     /**
@@ -272,15 +194,12 @@ class ProxyRoutingService {
      * attempt that ended or moved on gets {@code 409}, so its host stops.
      */
     private ProxyRouting turnRouting(ProxyAttempt caller) {
-        var turn = conversationTurns
-                .find(caller.workspaceId(), caller.id())
-                .filter(found -> conversationTurns.hasLiveLease(
-                        caller.workspaceId(), caller.id(), caller.epoch(), caller.runId()))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.CONFLICT, "This turn attempt no longer holds its lease"));
-        var admitted = ConversationTurnAdmission.read(turn.admission(), LlmPriceJson::isPrice)
+        if (!(owners.gateway(CallSource.TURN).claim(caller) instanceof GatewayAttempts.Held held))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This turn attempt no longer holds its lease");
+        var admitted = ConversationTurnAdmission.read(held.admission(), LlmPriceJson::isPrice)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This turn attempt has no model"));
         var route = admitted.route();
+        var turn = held.attempt();
         return new ProxyRouting(
                 "conversation-turn:" + turn.id(),
                 route.apiProtocol(),
@@ -288,27 +207,36 @@ class ProxyRoutingService {
                 route.connectionScope(),
                 route.connectionId(),
                 route.modelId(),
-                caller.workspaceId(),
+                turn.workspaceId(),
                 new ProxyRouting.BilledAttempt(
-                        UsageSourceType.CONVERSATION_TURN, turn.id(), turn.attempt(), caller.runId()),
+                        UsageSourceType.CONVERSATION_TURN, turn.id(), turn.number(), turn.runId()),
                 null,
                 ProxyRouting.outputLimitOf(admitted.contextWindow(), admitted.maxOutputTokens()));
     }
 
-    private static ProxyRouting reviewRouting(
-            ReviewJobRepository.ReviewJobCall job, UUID runId, ConfigSnapshot snapshot, Instant workDeadline) {
-        FrozenModel model = snapshot.model();
-        return new ProxyRouting(
-                "job:" + job.id(),
-                model.apiProtocol().wire(),
-                model.baseUrl(),
-                model.connectionScope(),
-                model.connectionId(),
-                model.modelId(),
-                job.workspaceId(),
-                new ProxyRouting.BilledAttempt(
-                        UsageSourceType.REVIEW_JOB, job.id(), job.attempt(), runId, job.workspaceId()),
-                workDeadline,
-                ProxyRouting.outputLimitOf(snapshot.contextWindow(), snapshot.maxOutputTokens()));
+    /** The claim decides whether this attempt may call at all; its work deadline decides until when. */
+    private ProxyRouting reviewRouting(ProxyAttempt caller) {
+        return switch (owners.gateway(CallSource.REVIEW).claim(caller)) {
+            case GatewayAttempts.Missing _ ->
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Review attempt unavailable");
+            case GatewayAttempts.Ended _ -> throw attemptEnded();
+            case GatewayAttempts.Held(CallAttempt job, var admission) -> {
+                var snapshot = ConfigSnapshot.fromJson(
+                        Objects.requireNonNull(admission, "a review attempt froze its model"), objectMapper);
+                FrozenModel model = snapshot.model();
+                yield new ProxyRouting(
+                        "job:" + job.id(),
+                        model.apiProtocol().wire(),
+                        model.baseUrl(),
+                        model.connectionScope(),
+                        model.connectionId(),
+                        model.modelId(),
+                        job.workspaceId(),
+                        new ProxyRouting.BilledAttempt(
+                                UsageSourceType.REVIEW_JOB, job.id(), job.number(), job.runId(), job.workspaceId()),
+                        Objects.requireNonNull(caller.workDeadline(), "a review attempt has a work deadline"),
+                        ProxyRouting.outputLimitOf(snapshot.contextWindow(), snapshot.maxOutputTokens()));
+            }
+        };
     }
 }

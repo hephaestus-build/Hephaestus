@@ -101,18 +101,12 @@ export const Released = meta.story({
 				kind: "receipt",
 				receipt: {
 					schema: "hephaestus.research-dataset",
-					schemaVersion: 1,
+					schemaVersion: 2,
 					datasetId: "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b",
 					classification: "PSEUDONYMOUS_PERSONAL_DATA",
 					window: { from: "2026-04-01", to: "2026-10-01" },
 					useUntil: "2027-10-01",
-					counts: {
-						participants: 12,
-						results: 340,
-						problems: 81,
-						feedback: 57,
-						feedbackExcludedIncompleteBasis: 2,
-					},
+					minimumParticipants: 50,
 				},
 			},
 		},
@@ -120,6 +114,7 @@ export const Released = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Dataset exported" })).toBeVisible();
 		await expect(canvas.getByText(/you cannot download it again/u)).toBeVisible();
+		await expect(canvas.getByText("50 or more")).toBeVisible();
 	},
 });
 

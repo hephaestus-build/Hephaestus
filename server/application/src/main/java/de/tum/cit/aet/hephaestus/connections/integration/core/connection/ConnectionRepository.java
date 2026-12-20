@@ -141,22 +141,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("instanceKey") String instanceKey);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository$WorkspaceMetadataRow(
-               c.id, c.kind, c.config, c.createdAt,
-               CASE WHEN c.credentialsEncrypted IS NOT NULL THEN true ELSE false END)
-        FROM Connection c
-        WHERE c.workspace.id = :workspaceId
-          AND c.state = de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE
-          AND c.kind IN (de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.GITHUB,
-                         de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.GITLAB,
-                         de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.SLACK)
-        """)
-    List<WorkspaceMetadataRow> findWorkspaceMetadata(@Param("workspaceId") long workspaceId);
-
-    record WorkspaceMetadataRow(
-            Long id, IntegrationKind kind, ConnectionConfig config, Instant createdAt, boolean credentialsPresent) {}
-
-    @Query("""
         SELECT new de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository$WorkspaceConfigRow(
                c.workspace.id, c.kind, c.config)
         FROM Connection c

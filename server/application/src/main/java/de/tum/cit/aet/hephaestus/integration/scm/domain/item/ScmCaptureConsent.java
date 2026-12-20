@@ -93,7 +93,7 @@ public class ScmCaptureConsent {
         return true;
     }
 
-    private static ItemCaptureException withheld() {
+    static ItemCaptureException withheld() {
         return new ItemCaptureException(
                 ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
     }

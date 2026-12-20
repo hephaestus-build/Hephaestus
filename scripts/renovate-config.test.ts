@@ -410,7 +410,7 @@ void test("what the chart and the release image set ship moves as its own group"
 	);
 });
 
-void test("the advisory snapshot moves alone, at once and only to a new digest of its tag", () => {
+void test("the advisory snapshot moves alone, at once and only to new digests of its databases", () => {
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
 	// Renovate merges every matching rule in order, so the last one that sets a field wins.
@@ -429,7 +429,9 @@ void test("the advisory snapshot moves alone, at once and only to a new digest o
 	};
 	const digest = effective("digest");
 	assert.equal(digest.minimumReleaseAge, "0 days");
-	assert.equal(digest.groupName, undefined);
+	// Both databases move in one pull request, so the images are judged once.
+	assert.equal(digest.groupName, "advisory snapshot");
+	assert.equal(rules.filter((rule) => rule.groupName === "advisory snapshot").length, 1);
 	assert.notEqual(digest.enabled, false);
 	for (const updateType of ["major", "minor", "patch"]) {
 		assert.equal(effective(updateType).enabled, false, updateType);
@@ -688,6 +690,10 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track release image tags and digests", ["security/release-images.json"]],
 		[
 			"Track the advisory snapshot that pull requests and merge groups scan against",
+			["security/advisory-database.json"],
+		],
+		[
+			"Track the Grype database of the advisory snapshot, whose digest is its URL with the checksum",
 			["security/advisory-database.json"],
 		],
 		["Track the isolated Semgrep scanner image", [".github/workflows/semgrep.yml"]],

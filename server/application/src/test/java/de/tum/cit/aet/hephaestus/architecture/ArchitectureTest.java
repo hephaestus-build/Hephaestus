@@ -57,8 +57,10 @@ class ArchitectureTest extends HephaestusArchitectureTest {
          * as in Spring Modulith's own check.
          *
          * <p>So this rule does not yet separate Workspaces, Work, Connections and Delivery from the integration
-         * modules, and it does not see Agent Runs, AI Models and Reviews. Each owner leaves the slice or
-         * {@code open-modules.txt} when its cut lands.
+         * modules, and it does not see Reviews. Reviews is closed, but the source-control integration
+         * implements its ports, so in this coarser view the platform slice and Reviews use each other. Spring Modulith's
+         * own check refuses a cycle of Reviews with closed modules only. Each owner leaves the slice,
+         * {@code open-modules.txt} or this exception when its cut lands.
          *
          * <p>No frozen baseline — the rule fails on any NEW cycle that pulls an independent module into the platform
          * or into another one. Finer boundaries inside the platform stay policed by {@code ModuleBoundaryTest},
@@ -90,7 +92,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
                     if (tail.equals("integration.outline") || tail.startsWith("integration.outline.")) {
                         return SliceIdentifier.of("integration-outline");
                     }
-                    if (open.contains(top)) {
+                    if (open.contains(top) || top.equals("reviews")) {
                         return SliceIdentifier.ignore();
                     }
                     return platform.contains(top)

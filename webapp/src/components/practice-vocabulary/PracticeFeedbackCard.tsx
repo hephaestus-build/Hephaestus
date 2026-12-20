@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
@@ -58,7 +59,7 @@ import { PracticeInGroup } from "./PracticeInGroup";
 
 export type FeedbackBand = "comment" | "disagreement";
 
-/** The control whose write is in flight, so "Saving…" lands on it and nowhere else. */
+/** The control whose write is in flight, so the spinner lands on it and nowhere else. */
 export type ResponseControl = "rating" | "answer" | "send" | "disagree";
 
 /**
@@ -209,7 +210,7 @@ export interface FeedbackRatingProps {
 	/** A response is being written, so every response control waits. */
 	pending?: boolean;
 	/**
-	 * The control to say "Saving…" on, once a write has outlasted the delay that keeps a quick one
+	 * The control that shows the spinner, once a write has outlasted the delay that keeps a quick one
 	 * silent. The caller owns it, because two cards for one piece of feedback share one write.
 	 */
 	pendingControl?: ResponseControl;
@@ -732,10 +733,14 @@ function WordedCard({
 									<span id={responseId} className="text-xs text-muted-foreground">
 										Or mark it yourself
 									</span>
-									<div
-										role="group"
+									<ToggleGroup
 										aria-labelledby={responseId}
-										className="flex flex-wrap items-center gap-2"
+										className="flex-wrap"
+										spacing={2}
+										value={resolution === undefined ? [] : [resolution]}
+										pending={pending}
+										// An answer saves at once, so it is the person's to give, not a page tool's.
+										data-agent-confirm="Saves your answer to this feedback."
 									>
 										{RESOLVING_ANSWERS.map((value) => {
 											const def = FEEDBACK_RESOLUTION_DEFS[value];
@@ -747,12 +752,11 @@ function WordedCard({
 													tone={toneOf(def.badgeVariant)}
 													pressed={pressed}
 													pending={pressed && pendingControl === "answer"}
-													disabled={pending}
-													onClick={() => onResolve(value)}
+													onPress={() => onResolve(value)}
 												/>
 											);
 										})}
-									</div>
+									</ToggleGroup>
 								</div>
 							)}
 						</div>
@@ -778,26 +782,31 @@ function WordedCard({
 					</span>
 				</div>
 				{(onRate !== undefined || onDisagree !== undefined) && (
-					<div
-						role="group"
+					<ToggleGroup
 						aria-label="Rate this feedback"
-						className="ml-auto flex items-center gap-0.5"
+						className="ml-auto"
+						spacing={0.5}
+						// A rating and a disagreement can stand together; the caller keeps one rating at a time.
+						multiple
+						value={[usefulness, resolution === "DISAGREE" ? resolution : undefined].filter(
+							(value) => value !== undefined,
+						)}
+						pending={pending}
+						// A rating saves at once, so it is the person's to give, not a page tool's.
+						data-agent-confirm="Saves your rating of this feedback."
 					>
 						{onRate &&
 							statusValues(FEEDBACK_USEFULNESS_DEFS).map((value) => {
 								const def = FEEDBACK_USEFULNESS_DEFS[value];
-								const pressed = usefulness === value;
-								const savingHere = pressed && pendingControl === "rating";
 								return (
 									<Reaction
 										key={value}
-										label={savingHere ? "Saving…" : def.label}
+										value={value}
+										label={def.label}
 										description={def.description}
 										tone={toneOf(def.badgeVariant)}
-										pressed={pressed}
-										pending={savingHere}
-										disabled={pending}
-										onClick={() => onRate(value)}
+										pending={usefulness === value && pendingControl === "rating"}
+										onPress={() => onRate(value)}
 									>
 										<def.icon aria-hidden />
 									</Reaction>
@@ -805,18 +814,18 @@ function WordedCard({
 							})}
 						{onDisagree && (
 							<Reaction
-								label={pendingControl === "disagree" ? "Saving…" : DISAGREE.label}
+								value="DISAGREE"
+								label={DISAGREE.label}
 								description={DISAGREE.description}
 								tone={toneOf(FEEDBACK_RESOLUTION_DEFS.DISAGREE.badgeVariant)}
-								pressed={resolution === "DISAGREE"}
 								pending={pendingControl === "disagree"}
-								disabled={pending}
-								onClick={onDisagree}
+								// It only opens the note. Send writes the disagreement, and only then is it pressed.
+								onPress={onDisagree}
 							>
 								<DisagreeIcon aria-hidden />
 							</Reaction>
 						)}
-					</div>
+					</ToggleGroup>
 				)}
 			</div>
 
@@ -1022,15 +1031,13 @@ function Answer({
 	tone,
 	pressed,
 	pending,
-	disabled,
-	onClick,
+	onPress,
 }: {
 	value: ResolvingAnswer;
 	tone: ReturnType<typeof toneOf>;
 	pressed: boolean;
 	pending: boolean;
-	disabled: boolean;
-	onClick: () => void;
+	onPress: () => void;
 }) {
 	const descriptionId = useId();
 	const { label, effect } = ANSWER_WORDS[value];
@@ -1041,18 +1048,15 @@ function Answer({
 				<TooltipTrigger
 					render={
 						<ResponseButton
+							value={value}
 							pending={pending}
 							tone={tone}
-							pressed={pressed}
-							disabled={disabled}
-							// A tooltip trigger stays reachable while it waits, so its sentence does too.
-							focusableWhenDisabled
 							aria-describedby={descriptionId}
-							onClick={onClick}
+							onPressedChange={onPress}
 						/>
 					}
 				>
-					{pending ? "Saving…" : label}
+					{label}
 				</TooltipTrigger>
 				<TooltipContent className="max-w-xs">{description}</TooltipContent>
 			</Tooltip>
@@ -1065,22 +1069,20 @@ function Answer({
 
 /** One rating as a compact icon button, named by its words and explained in its tooltip. */
 function Reaction({
+	value,
 	label,
 	description,
 	tone,
-	pressed,
 	pending,
-	disabled,
-	onClick,
+	onPress,
 	children,
 }: {
+	value: keyof typeof FEEDBACK_USEFULNESS_DEFS | "DISAGREE";
 	label: string;
 	description: string;
 	tone: ReturnType<typeof toneOf>;
-	pressed: boolean;
 	pending: boolean;
-	disabled: boolean;
-	onClick: () => void;
+	onPress: () => void;
 	children: ReactNode;
 }) {
 	const descriptionId = useId();
@@ -1092,15 +1094,12 @@ function Reaction({
 						<ResponseButton
 							quiet
 							size="icon-sm"
+							value={value}
 							tone={tone}
-							pressed={pressed}
 							pending={pending}
-							disabled={disabled}
-							// A tooltip trigger stays reachable while it waits, so its sentence does too.
-							focusableWhenDisabled
 							aria-label={label}
 							aria-describedby={descriptionId}
-							onClick={onClick}
+							onPressedChange={onPress}
 						/>
 					}
 				>

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.RawObservationAccess;
 import jakarta.persistence.Column;
@@ -103,8 +102,7 @@ public class ReviewCompositionBasis {
     private JsonNode copies = JsonNodeFactory.instance.arrayNode();
 
     /**
-     * The tool trace of the review's compositions ({@link CompositionToolTrace}). Kept apart from {@link #payload}, so
-     * that an append rewrites the trace, which its byte budget bounds, and none of the files.
+     * The tool trace of the review's compositions. Kept apart from {@link #payload}, so that an append rewrites the trace, which its byte budget bounds, and none of the files.
      */
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)

@@ -25,6 +25,9 @@ export interface Preview {
 	tooLarge: boolean;
 }
 
+/** The preview's line when a selected table cell was read as its whole table. */
+export const WHOLE_TABLE_NOTE = "You selected a table cell, so Hephaestus reads its whole table.";
+
 function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
 }
@@ -37,12 +40,15 @@ export function selectionLabel({ elements }: SelectionDocument) {
 	const name = sections[0]?.name.trim() ?? "";
 	if (sections.length === 1 && name !== "") {
 		parts.push(name);
-	} else if (tables.length > 0) {
-		parts.push("Board");
 	}
-	if (tables.length === 1 && tables[0]) {
-		const { columns, headerColumn } = tables[0];
-		parts.push(count(columns - Number(headerColumn), "column", "columns"));
+	// A table's whole grid, headers included, as the board shows it.
+	const [table] = tables;
+	if (tables.length === 1 && table !== undefined) {
+		parts.push(
+			`Table, ${count(table.rows, "row", "rows")} × ${count(table.columns, "column", "columns")}`,
+		);
+	} else if (tables.length > 1) {
+		parts.push(count(tables.length, "table", "tables"));
 	}
 	if (notes > 0) {
 		parts.push(count(notes, "note", "notes"));

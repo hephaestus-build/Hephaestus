@@ -32,10 +32,10 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.spi.AttemptBasisWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.Table;
 import jakarta.persistence.criteria.CriteriaDelete;
@@ -368,7 +368,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
-        fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", MentorReviewIntake.SealedReview.class));
+        fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", SealedReviewHandoff.SealedReview.class));
     }
 
     /**

@@ -83,6 +83,7 @@ final class FeedbackDTOs {
             @Nullable Instant draftingSince,
             @Nullable Instant draftDeadline,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean waitingForModel,
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean heldBySilentMode,
             @Nullable String issueUrl,
             @Nullable Long issueNumber,
             @Nullable String issueClosedAs,

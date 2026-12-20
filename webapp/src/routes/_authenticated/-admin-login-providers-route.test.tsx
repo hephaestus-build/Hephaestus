@@ -299,7 +299,6 @@ describe("instance login provider dialogs", () => {
 			path: "/admin/login-providers/gitlab-acme",
 			body: {
 				displayName: "ACME GitLab EU",
-				baseUrl: "https://gitlab.acme.test",
 				scopes: "read_user",
 			},
 		});

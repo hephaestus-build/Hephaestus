@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.core.exception.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -43,6 +44,7 @@ class FeedbackService {
     private final MyReportsService reports;
     private final DestinationSettings destinations;
     private final ProductFeedbackFilingRepository filings;
+    private final SilentModeQuery silentMode;
 
     FeedbackService(
             ProductFeedbackRepository feedback,
@@ -52,7 +54,8 @@ class FeedbackService {
             @Value("${spring.application.version}") String appVersion,
             MyReportsService reports,
             DestinationSettings destinations,
-            ProductFeedbackFilingRepository filings) {
+            ProductFeedbackFilingRepository filings,
+            SilentModeQuery silentMode) {
         this.feedback = feedback;
         this.refs = refs;
         this.clock = clock;
@@ -61,6 +64,7 @@ class FeedbackService {
         this.reports = reports;
         this.destinations = destinations;
         this.filings = filings;
+        this.silentMode = silentMode;
     }
 
     @Transactional
@@ -151,8 +155,9 @@ class FeedbackService {
         }
         FeedbackRefs.Resolved resolved = refs.resolve(
                 accountIds, list.stream().map(ProductFeedback::getWorkspaceId).toList());
+        boolean silent = silentMode.isSilentModeEngaged();
         return list.stream()
-                .map(f -> item(f, byId.get(f.getId()), resolved, fileable, undrafted))
+                .map(f -> item(f, byId.get(f.getId()), resolved, fileable, undrafted, silent))
                 .toList();
     }
 
@@ -161,8 +166,9 @@ class FeedbackService {
             @Nullable ProductFeedbackFiling filing,
             FeedbackRefs.Resolved resolved,
             Set<UUID> fileable,
-            Set<UUID> undrafted) {
-        var shown = reports.dto(f, filing, true);
+            Set<UUID> undrafted,
+            boolean silent) {
+        var shown = reports.dto(f, filing, true, silent);
         return new FeedbackItemDTO(
                 f.getId(),
                 resolved.account(f.getAccountId()),
@@ -186,6 +192,7 @@ class FeedbackService {
                 shown.draftingSince(),
                 shown.draftDeadline(),
                 shown.waitingForModel(),
+                shown.heldBySilentMode(),
                 shown.issueUrl(),
                 shown.issueNumber(),
                 shown.issueClosedAs(),

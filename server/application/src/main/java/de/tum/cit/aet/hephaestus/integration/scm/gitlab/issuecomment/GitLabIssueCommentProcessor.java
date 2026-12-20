@@ -18,12 +18,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedIssue;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedMergeRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -38,7 +40,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,16 +51,19 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabIssueCommentProcessor.class);
 
     private final IssueCommentRepository commentRepository;
+    private final GitLabDiffNoteWebhookProcessor diffNotes;
     private final IssueRepository issueRepository;
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
 
     private final Clock clock;
+    private final GitLabItemIdentity identity;
 
     public GitLabIssueCommentProcessor(
             GitLabUserService gitLabUserService,
             IssueCommentRepository commentRepository,
+            GitLabDiffNoteWebhookProcessor diffNotes,
             IssueRepository issueRepository,
             PullRequestRepository pullRequestRepository,
             UserRepository userRepository,
@@ -67,106 +71,104 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             EntityManager entityManager,
-            Clock clock) {
+            Clock clock,
+            GitLabItemIdentity identity) {
         super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
         this.entityManager = entityManager;
         this.commentRepository = commentRepository;
+        this.diffNotes = diffNotes;
         this.issueRepository = issueRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+        this.identity = identity;
+    }
+
+    /**
+     * Hold the typed row until the handler has finished every effect of the note. Only a public comment may
+     * introduce a parent before its own webhook arrives. A note never restores a deleted parent.
+     */
+    @Nullable
+    Issue resolveParent(GitLabNoteEventDTO event, ProcessingContext context) {
+        Repository repository = context.repository();
+        Long providerId = context.providerId();
+        if (repository == null
+                || providerId == null
+                || context.scopeId() == null
+                || !Objects.equals(context.provider(), repository.getProvider())
+                || EventContext.from(context).providerType() != IdentityProviderType.GITLAB
+                || !event.namesParentIn(repository.getNativeId())) {
+            log.warn("Skipped GitLab note: reason=unverifiedParent");
+            return null;
+        }
+        long repositoryId = repository.getId();
+        var mr = event.mergeRequest();
+        var note = Objects.requireNonNull(event.objectAttributes());
+        int number =
+                mr != null ? mr.iid() : Objects.requireNonNull(event.issue()).iid();
+        long nativeId = Objects.requireNonNull(note.noteableId());
+        Issue parent;
+        if (mr != null) {
+            parent = pullRequestRepository
+                    .findForUpdateByRepositoryIdAndNumber(repositoryId, number)
+                    .orElse(null);
+        } else {
+            parent = issueRepository
+                    .lockByRepositoryIdAndNumber(repositoryId, number)
+                    .flatMap(issueRepository::findById)
+                    .orElse(null);
+        }
+        if (parent != null) {
+            var path =
+                    mr != null ? GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK : GitLabItemIdentity.Path.ISSUE_WEBHOOK;
+            if (!Objects.equals(context.provider(), parent.getProvider())
+                    || identity.refuses(path, repositoryId, number, parent.getNativeId(), nativeId)
+                    || parent.getDeletedAt() != null) return null;
+        }
+        if (belongsToAnotherParent(event, parent, providerId)) return null;
+        if (parent == null) {
+            if (event.isSystemNote() || event.isInternalNote() || skipsNoteOfErasedAuthor(note.authorId(), providerId))
+                return null;
+            // Another address can already hold this native ID. A concurrent insert instead rolls the delivery
+            // back for inbox retry, which checks the winning row from the start.
+            if (issueRepository
+                    .findHolding(providerId, nativeId, mr != null ? "PULL_REQUEST" : "ISSUE")
+                    .isPresent()) {
+                log.warn(
+                        "Skipped GitLab note: reason=parentAtAnotherAddress, repositoryId={}, iid={}",
+                        repositoryId,
+                        number);
+                return null;
+            }
+            return mr != null
+                    ? createMinimalPullRequest(mr, event, context)
+                    : createMinimalIssue(Objects.requireNonNull(event.issue()), event, context);
+        }
+        return parent;
+    }
+
+    /** The two tables share GitLab's note IDs. The writer locks and checks its own table before it writes. */
+    private boolean belongsToAnotherParent(GitLabNoteEventDTO event, @Nullable Issue parent, long providerId) {
+        long noteId = Objects.requireNonNull(event.objectAttributes()).id();
+        boolean checkBoth = parent == null || event.isInternalNote() || event.isSystemNote();
+        if (checkBoth || event.isDiffNote()) {
+            var comment = commentRepository
+                    .findByNativeIdAndProviderId(noteId, providerId)
+                    .orElse(null);
+            if (comment != null && GitLabItemIdentity.refusesNote(noteId, parent, comment.getIssue())) return true;
+        }
+        return (checkBoth || !event.isDiffNote())
+                && diffNotes.belongsToAnotherParent(noteId, providerId, parent instanceof PullRequest pr ? pr : null);
     }
 
     /** Keep only the fact that the discussion contains a note that feedback readers might not see. */
-    public void recordInternalNote(GitLabNoteEventDTO event, ProcessingContext context) {
-        var repository = context.repository();
-        var scope = context.scopeId();
-        if (repository == null || scope == null) return;
-        var issue = event.issue();
-        var mergeRequest = event.mergeRequest();
-        if ("Issue".equals(event.noteableType()) && issue != null && issue.iid() != null)
-            issueRepository.recordUnstoredNote(
-                    scope,
-                    Objects.requireNonNull(repository.getId()),
-                    issue.iid(),
-                    Issue.class,
-                    Issue.UnstoredNotes.INTERNAL);
-        if ("MergeRequest".equals(event.noteableType()) && mergeRequest != null && mergeRequest.iid() != null)
-            issueRepository.recordUnstoredNote(
-                    scope,
-                    Objects.requireNonNull(repository.getId()),
-                    mergeRequest.iid(),
-                    PullRequest.class,
-                    Issue.UnstoredNotes.INTERNAL);
-    }
-
-    @Transactional
-    @Nullable
-    public IssueComment processIssueNote(GitLabNoteEventDTO event, ProcessingContext context) {
-        NoteAttributes attrs = event.objectAttributes();
-        EmbeddedIssue embeddedIssue = event.issue();
-        if (attrs == null || attrs.id() == null || embeddedIssue == null || embeddedIssue.iid() == null) {
-            log.warn("Skipped issue note: reason=missingData");
-            return null;
-        }
-        Issue parent = issueRepository
-                .findByRepositoryIdAndNumber(
-                        Objects.requireNonNull(context.repository()).getId(), embeddedIssue.iid())
-                .orElse(null);
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
-            if (parent != null)
-                withholdErasedNote(attrs.id(), context.providerId(), parent, EventContext.from(context));
-            return null;
-        }
-
-        if (parent == null) {
-            parent = createMinimalIssueWithRetry(embeddedIssue, event, context);
-            if (parent == null) {
-                log.warn(
-                        "Skipped issue note: reason=failedToCreateParent, issueIid={}, noteId={}",
-                        embeddedIssue.iid(),
-                        attrs.id());
-                return null;
-            }
-        }
-
-        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        return processCommentInternal(attrs, parent, author, context);
-    }
-
-    @Transactional
-    @Nullable
-    public IssueComment processMergeRequestNote(GitLabNoteEventDTO event, ProcessingContext context) {
-        NoteAttributes attrs = event.objectAttributes();
-        EmbeddedMergeRequest embeddedMr = event.mergeRequest();
-        if (attrs == null || attrs.id() == null || embeddedMr == null || embeddedMr.iid() == null) {
-            log.warn("Skipped MR note: reason=missingData");
-            return null;
-        }
-        // PullRequest extends Issue, so findByRepositoryIdAndNumber works
-        PullRequest parent = pullRequestRepository
-                .findByRepositoryIdAndNumber(
-                        Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
-                .orElse(null);
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
-            if (parent != null)
-                withholdErasedNote(attrs.id(), context.providerId(), parent, EventContext.from(context));
-            return null;
-        }
-
-        if (parent == null) {
-            parent = createMinimalPullRequestWithRetry(embeddedMr, event, context);
-            if (parent == null) {
-                log.warn(
-                        "Skipped MR note: reason=failedToCreateParent, mrIid={}, noteId={}",
-                        embeddedMr.iid(),
-                        attrs.id());
-                return null;
-            }
-        }
-
-        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        return processCommentInternal(attrs, parent, author, context);
+    void recordInternalNote(Issue parent, ProcessingContext context) {
+        issueRepository.recordUnstoredNote(
+                Objects.requireNonNull(context.scopeId()),
+                parent.requireRepository().getId(),
+                parent.getNumber(),
+                parent instanceof PullRequest ? PullRequest.class : Issue.class,
+                Issue.UnstoredNotes.INTERNAL);
     }
 
     public record SyncNoteData(
@@ -197,7 +199,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
         // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
-        User author = findOrCreateUser(authorOf(data), providerId);
+        User author = findOrCreateAuthor(authorOf(data), providerId);
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(data.id(), providerId);
         if (belongsToAnotherParent(existingOpt, parent, data.id())) return null;
@@ -310,11 +312,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
     /** Note ids are instance-wide: a stored note cannot move to another issue or merge request, nor be changed by one. */
     private static boolean belongsToAnotherParent(Optional<IssueComment> stored, Issue parent, long noteId) {
-        if (stored.map(IssueComment::getIssue)
-                .filter(issue -> !Objects.equals(issue.getId(), parent.getId()))
-                .isEmpty()) return false;
-        log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", noteId);
-        return true;
+        return stored.filter(comment -> GitLabItemIdentity.refusesNote(noteId, parent, comment.getIssue()))
+                .isPresent();
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {
@@ -335,18 +334,29 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 data.authorBot());
     }
 
+    @Nullable
+    IssueComment processNote(GitLabNoteEventDTO event, Issue parent, ProcessingContext context) {
+        var attrs = Objects.requireNonNull(event.objectAttributes());
+        long providerId = Objects.requireNonNull(context.providerId());
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), providerId)) {
+            withholdErasedNote(attrs.id(), providerId, parent, EventContext.from(context));
+            return null;
+        }
+        User author = findAuthor(attrs.authorId(), event.user(), providerId);
+        return processCommentInternal(attrs, parent, author, context);
+    }
+
     private @Nullable IssueComment processCommentInternal(
             NoteAttributes attrs, Issue parent, @Nullable User author, ProcessingContext context) {
         Long issueId = parent.getId();
-        // The row lock comes first. An erasure that blanked the row before it committed is seen by the check below, and
-        // a
-        // later one waits for this write and blanks it after.
+        // The row lock comes first, so the check below sees an erasure that blanked the row before this write. A later
+        // erasure waits for this write and blanks the row if it still names the person. A new note, or one stored under
+        // another author, is covered by the item text trigger and the restricted-identity sweep (#6208).
         Optional<IssueComment> existingOpt = commentRepository.findForUpdateByNativeIdAndProviderId(
                 attrs.id(), Objects.requireNonNull(context.providerId()));
         if (belongsToAnotherParent(existingOpt, parent, attrs.id())) return null;
         // Checked again under the lock, as an erasure can commit after the first check. GitLab's author ID decides,
-        // also
-        // when the author resolves to nobody.
+        // also when the author resolves to nobody.
         if (skipsNoteOfErasedAuthor(attrs.authorId(), context.providerId())) {
             existingOpt.ifPresent(comment -> withhold(comment, EventContext.from(context)));
             return null;
@@ -418,27 +428,11 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         return saved;
     }
 
-    @Nullable
-    private Issue createMinimalIssueWithRetry(EmbeddedIssue dto, GitLabNoteEventDTO event, ProcessingContext context) {
-        try {
-            return createMinimalIssue(dto, event, context);
-        } catch (DataIntegrityViolationException e) {
-            log.debug("Concurrent issue creation, looking up: iid={}", dto.iid());
-            return issueRepository
-                    .findByRepositoryIdAndNumber(
-                            Objects.requireNonNull(context.repository()).getId(), dto.iid())
-                    .orElse(null);
-        }
-    }
-
-    @Nullable
     private Issue createMinimalIssue(EmbeddedIssue dto, GitLabNoteEventDTO event, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
-        if (repository == null || dto.id() == null) return null;
-
         Issue issue = new Issue();
         issue.setNativeId(dto.id());
-        issue.setProvider(Objects.requireNonNull(context.provider()));
+        issue.setProvider(repository.getProvider());
         issue.setNumber(dto.iid());
         issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         issue.setBody(sanitize(dto.description()));
@@ -459,29 +453,12 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         return saved;
     }
 
-    @Nullable
-    private PullRequest createMinimalPullRequestWithRetry(
-            EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
-        try {
-            return createMinimalPullRequest(dto, event, context);
-        } catch (DataIntegrityViolationException e) {
-            log.debug("Concurrent MR creation, looking up: iid={}", dto.iid());
-            return pullRequestRepository
-                    .findByRepositoryIdAndNumber(
-                            Objects.requireNonNull(context.repository()).getId(), dto.iid())
-                    .orElse(null);
-        }
-    }
-
-    @Nullable
     private PullRequest createMinimalPullRequest(
             EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
-        if (repository == null || dto.id() == null) return null;
-
         PullRequest pr = new PullRequest();
         pr.setNativeId(dto.id());
-        pr.setProvider(Objects.requireNonNull(context.provider()));
+        pr.setProvider(repository.getProvider());
         pr.setNumber(dto.iid());
         pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         pr.setBody(sanitize(dto.description()));

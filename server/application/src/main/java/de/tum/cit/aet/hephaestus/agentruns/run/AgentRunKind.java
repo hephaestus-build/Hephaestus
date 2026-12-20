@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
+import org.springframework.modulith.NamedInterface;
+
 /** What a run drives. Each kind has one {@link AgentRunHandler}, which owns its domain row. */
+@NamedInterface(name = "runs", propagate = false)
 public enum AgentRunKind {
     /** A review's measurement: its practices checked against the captured work. */
     REVIEW,

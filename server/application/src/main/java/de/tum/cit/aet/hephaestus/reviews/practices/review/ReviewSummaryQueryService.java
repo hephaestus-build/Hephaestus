@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -70,13 +69,13 @@ public class ReviewSummaryQueryService {
     private final PracticeRepository practices;
     private final PracticeDrafts drafts;
     private final PracticeVersionRepository versions;
-    private final ProductReferenceQuery references;
     private final ReviewRuntimeQuery runtime;
     private final ReviewScriptQuery scripts;
     private final ReviewItemRepository members;
     private final JsonMapper json;
     private final ReviewProgressService progressService;
     private final ReviewReferences pageReferences;
+    private final ReviewFeedbackCounts feedbackCounts;
 
     public Review require(long ws, UUID id) {
         return reviews.findByIdAndWorkspaceId(id, ws)
@@ -120,7 +119,7 @@ public class ReviewSummaryQueryService {
 
     /** Each review's reference, keyed by review id, with the reviewed work of all of them read at once. */
     public Map<UUID, ReviewRefDTO> refs(long workspaceId, Collection<Review> reviews) {
-        var items = references.items(
+        var items = pageReferences.items(
                 workspaceId, reviews.stream().map(Review::getItemId).distinct().toList());
         Map<UUID, ReviewRefDTO> refs = new LinkedHashMap<>();
         reviews.forEach(review ->
@@ -198,10 +197,9 @@ public class ReviewSummaryQueryService {
             boolean hidden = state == ReviewContentState.HIDDEN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
-            var feedback =
-                    shown ? reads.feedback.getOrDefault(review.getId(), Map.of()) : Map.<FeedbackState, Integer>of();
-            // The member routes show the feedback states that a developer can see.
-            if (view != null) feedback = visibleToDeveloper(feedback);
+            var feedback = shown
+                    ? reads.feedback.getOrDefault(review.getId(), ReviewFeedbackCountsDTO.NONE)
+                    : ReviewFeedbackCountsDTO.NONE;
             summaries.put(
                     review.getId(),
                     new ReviewSummaryDTO(
@@ -221,7 +219,7 @@ public class ReviewSummaryQueryService {
                             review.getStopReason(),
                             shown ? practices : List.of(),
                             shown ? reads.resultCounts(review.getId(), null) : null,
-                            ReviewFeedbackCountsDTO.from(feedback),
+                            feedback,
                             Math.toIntExact(jobs.values().stream()
                                     .mapToLong(Long::longValue)
                                     .sum()),
@@ -272,7 +270,7 @@ public class ReviewSummaryQueryService {
         final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
         final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
-        final Map<UUID, Map<FeedbackState, Integer>> feedback = new HashMap<>();
+        final Map<UUID, ReviewFeedbackCountsDTO> feedback;
         final ReviewReferences.PageRefs refs;
         final Map<UUID, ReviewProgressDTO> progress;
         /** The setup of each review that a setup started; a deleted setup is not here, and its reviews keep none. */
@@ -330,10 +328,8 @@ public class ReviewSummaryQueryService {
             var content = !onMemberRoutes && page.stream().anyMatch(r -> r.getAudience() == ReviewAudience.TEAM)
                     ? pageReferences.teamContent(ws)
                     : null;
-            reviews.feedbackCounts(ws, ids, (content == null ? TeamContent.NONE : content).endedReviewsParameter())
-                    .forEach(row -> feedback.computeIfAbsent(
-                                    row.getReviewId(), ignored -> new EnumMap<>(FeedbackState.class))
-                            .put(row.getState(), Math.toIntExact(row.getCount())));
+            // The member routes show the feedback states that a developer can see.
+            feedback = feedbackCounts.byReview(ws, ids, content == null ? TeamContent.NONE : content, onMemberRoutes);
             refs = pageReferences.read(ws, page, content);
             var setupIds = page.stream()
                     .map(Review::getSetupId)
@@ -405,15 +401,6 @@ public class ReviewSummaryQueryService {
                             .mapToLong(ReviewRepository.ResultCounts::getCouldNotDetermine)
                             .sum()));
         }
-    }
-
-    /** The counts of {@code counts} whose state the developer that feedback is about may learn of. */
-    private static Map<FeedbackState, Integer> visibleToDeveloper(Map<FeedbackState, Integer> counts) {
-        var visible = new EnumMap<FeedbackState, Integer>(FeedbackState.class);
-        counts.forEach((state, count) -> {
-            if (FeedbackState.VISIBLE_TO_DEVELOPER.contains(state)) visible.put(state, count);
-        });
-        return visible;
     }
 
     public ReviewDetailDTO detail(long ws, UUID id) {
@@ -567,7 +554,7 @@ public class ReviewSummaryQueryService {
 
     public ItemRefDTO item(Review r) {
         return Objects.requireNonNull(
-                references.items(r.getWorkspaceId(), List.of(r.getItemId())).get(r.getItemId()));
+                pageReferences.items(r.getWorkspaceId(), List.of(r.getItemId())).get(r.getItemId()));
     }
 
     public static ReviewResultCountsDTO counts(Collection<Result> rows) {

@@ -3,7 +3,7 @@
 # back: docs/admin/upgrade.mdx § Check the free space. It changes nothing.
 #
 #   sh hephaestus-postgres-upgrade-space.sh --pending-mib N [--namespace hephaestus] [--release hephaestus]
-#     [--mode link|copy] [--dump-percent 100] [--sizes "N N N N N N N N"]
+#     [--mode link|copy] [--dump-percent 100] [--sizes "N N N N N N N N N"]
 #
 # It reads the live sizes from the running PostgreSQL 18 Pod, and counts the final archive on the same file
 # system as the volume, as on one host. The options are sizes that only a measurement gives:
@@ -12,11 +12,11 @@
 #                 100 is the safe value without a measurement. 0 is for an archive that exists already.
 # --pending-mib   required. Everything else that the window still writes: the unpacked images that the host has not
 #                 pulled yet, and the growth of the database in the migration of the release.
-# --sizes         eight sizes in KiB that you read yourself, instead of from the Pod: the file system, its free
-#                 space, the 18 cluster without pg_wal, the Hephaestus database without its indexes, the indexes of
+# --sizes         eight sizes in KiB and a count that you read yourself, instead of from the Pod: the file system,
+#                 its free space, the 18 cluster without pg_wal, the Hephaestus database without its indexes, the indexes of
 #                 all databases, the largest index, max_wal_size, and with a WAL archive the indexes of all databases
-#                 again, otherwise 0. The script then cannot see a database that
-#                 pg_upgrade refuses.
+#                 again, otherwise 0. The count is the number of databases without postgres, template0 and
+#                 template1, and at least 1. The script then cannot see a database that pg_upgrade refuses.
 #
 # It exits 0 when the way back fits without the deletion of the old clusters, 1 when it does not or when pg_upgrade
 # would refuse the cluster, and 2 when it cannot tell.
@@ -28,9 +28,9 @@ MODE="link"
 DUMP_PERCENT=100
 PENDING_MIB=
 SIZES=
-# What upgrade-cluster.sh reserves in each mode for the new catalogs and the first WAL segments.
-# scripts/postgres-major-upgrade-test.ts measures both modes against the reserve.
-NEW_CLUSTER_MIB=256
+# What upgrade-cluster.sh reserves in each mode for each database: its new catalogs, the WAL of its schema, and the
+# dump of its schema and statistics. scripts/postgres-major-upgrade-test.ts measures both modes against the reserve.
+DATABASE_MIB=256
 # On one host, the images share the file system, and the kubelet evicts Pods below this share of free space
 # (imagefs.available in k3s-kubelet.yaml).
 FLOOR_PERCENT=15
@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
 		--dump-percent) DUMP_PERCENT=$2 ;;
 		--pending-mib) PENDING_MIB=$2 ;;
 		--sizes)
-			[ -n "$2" ] || cannot "--sizes needs eight sizes in KiB"
+			[ -n "$2" ] || cannot "--sizes needs eight sizes in KiB and the number of databases"
 			SIZES=$2
 			;;
 		*) cannot "unknown option $1" ;;
@@ -97,7 +97,8 @@ read_sizes() {
 			FROM pg_index"
 		settings=$(query "$POSTGRES_DB" "
 			SELECT pg_size_bytes(current_setting(\$\$max_wal_size\$\$)) / 1024,
-				current_setting(\$\$archive_mode\$\$) <> \$\$off\$\$")
+				current_setting(\$\$archive_mode\$\$) <> \$\$off\$\$,
+				(SELECT greatest(count(*), 1) FROM pg_database WHERE oid >= 16384)")
 		databases=$(query "$POSTGRES_DB" "SELECT datname FROM pg_database WHERE datallowconn")
 		# The rebuild of the first start covers each of these databases. An unread one gives no number.
 		printf "%s\n" "$databases" | while IFS= read -r database; do
@@ -111,7 +112,7 @@ read_sizes() {
 			END {
 				if (unread) { print \"unread\"; exit }
 				split(settings, setting, \" \")
-				printf \"%d %d %d %d\\n\", indexes, largest, setting[1], (setting[2] == \"t\" ? indexes : 0)
+				printf \"%d %d %d %d %d\\n\", indexes, largest, setting[1], (setting[2] == \"t\" ? indexes : 0), setting[3]
 			}"
 	') || cannot "cannot read the sizes from $pod. It must run PostgreSQL 18."
 	# pg_upgrade --check refuses a database without connections, such as one that an earlier restore retained. Opened
@@ -132,15 +133,15 @@ read_sizes() {
 
 sizes=$SIZES
 [ -n "$sizes" ] || read_sizes
-# shellcheck disable=SC2086 # eight numbers, split into the positional parameters
+# shellcheck disable=SC2086 # nine numbers, split into the positional parameters
 set -- $sizes
-[ $# -eq 8 ] || cannot "expected eight sizes in KiB, not: $sizes"
+[ $# -eq 9 ] || cannot "expected eight sizes in KiB and the number of databases, not: $sizes"
 for size in "$@"; do
-	whole "$size" 12 || cannot "expected eight sizes in KiB, not: $sizes"
+	whole "$size" 12 || cannot "expected eight sizes in KiB and the number of databases, not: $sizes"
 done
-total=$1 free=$2 cluster=$3 tables=$4 indexes=$5 largest=$6 wal=$7 archived=$8
+total=$1 free=$2 cluster=$3 tables=$4 indexes=$5 largest=$6 wal=$7 archived=$8 databases=$9
 if [ "$total" = 0 ] || [ "$free" -gt "$total" ] || [ "$cluster" = 0 ] || [ "$tables" = 0 ] ||
-	[ "$indexes" -lt "$largest" ] || [ "$wal" = 0 ]; then
+	[ "$indexes" -lt "$largest" ] || [ "$wal" = 0 ] || [ "$databases" = 0 ]; then
 	cannot "these sizes do not belong to one running cluster: $sizes"
 fi
 
@@ -149,7 +150,7 @@ pending=$((PENDING_MIB * 1024))
 floor=$((total * FLOOR_PERCENT / 100))
 # An index build sorts into temporary files of about the size of the index, counted with 10 % more.
 sort=$((largest + largest / 10))
-upgrade=$((NEW_CLUSTER_MIB * 1024))
+upgrade=$((databases * DATABASE_MIB * 1024))
 if [ "$MODE" = link ]; then
 	# The way back of a link is a restore into a new cluster. Its sort files are the larger moment.
 	cluster_back=$cluster
@@ -178,7 +179,7 @@ echo
 row "$free" "free now"
 row "-$pending" "images and migration growth (--pending-mib)"
 row "-$dump" "final archive (--dump-percent $DUMP_PERCENT)"
-row "-$upgrade" "$MODE upgrade"
+row "-$upgrade" "$MODE upgrade (databases: $databases)"
 row "-$indexes" "index rebuild at the first start of PostgreSQL 19"
 row "-$sort_forward" "temporary files of its largest index, plus 10 %"
 row "-$wal" "WAL of PostgreSQL 19 (max_wal_size)"

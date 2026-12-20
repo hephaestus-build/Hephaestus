@@ -60,7 +60,7 @@ export function SelectFilter<TValue extends string>({
 					className="w-max max-w-(--available-width) min-w-(--anchor-width) overflow-x-auto"
 				>
 					{items.map((item) => (
-						<SelectItem key={item.value} value={item.value}>
+						<SelectItem key={item.value} value={item.value} className="w-max min-w-full">
 							{item.label}
 						</SelectItem>
 					))}

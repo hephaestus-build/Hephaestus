@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
@@ -49,7 +49,7 @@ public class PreparedConversationFeedbackContentSource implements ContentSource 
                     || entry.state() != FeedbackState.READY
                     || (entry.threadId() != null && !request.threadId().equals(entry.threadId()))
                     || entry.body() == null
-                    || !copies.record(copies.of(entry))) continue;
+                    || !copies.record(copies.of(entry.custody()))) continue;
             waiting++;
             if (rows.size() == 3) continue;
             var row = rows.addObject()

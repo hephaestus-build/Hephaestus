@@ -484,8 +484,6 @@ WellKnownController.jwks()  # opaque: public signing keys
 WorkItemDTO.id  # identifier
 WorkItemDTO.number
 WorkspaceDTO.id  # identifier
-WorkspaceDTO.installationId  # identifier
-WorkspaceDTO.slackConnectionId  # identifier
 WorkspaceListItemDTO.id  # identifier
 WorkspaceLlmConnectionDTO.id  # identifier
 WorkspaceLlmModelDTO.connectionId  # identifier

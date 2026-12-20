@@ -29,7 +29,7 @@ export const JAVA_IMAGES: Readonly<Record<string, string>> = {
 	server: ".github/ci-tools/buildpack-liberica-jre.json",
 };
 
-/** A Grype database older than this fails the scan instead of judging against stale advisories. */
+/** The newest Grype database fails the scan when it is older than this: its advisories are stale. */
 const GRYPE_DATABASE_MAX_AGE = "48h";
 
 export interface JvmPackage {
@@ -363,11 +363,12 @@ export function withJvmResults(
 
 // `setup-release-security-tools` downloads the database once per job. A scan never downloads it, and
 // refuses a database past the freshness bound. Only `grype sbom:` checks that bound, so it runs before
-// `grype db search` on the same database.
+// `grype db search` on the same database. The setup turns the bound off for a job that reads the pinned
+// snapshot, which is older by design (ADR 0190).
 const GRYPE_ENVIRONMENT = {
 	GRYPE_CHECK_FOR_APP_UPDATE: "false",
 	GRYPE_DB_AUTO_UPDATE: "false",
-	GRYPE_DB_VALIDATE_AGE: "true",
+	GRYPE_DB_VALIDATE_AGE: process.env.GRYPE_DB_VALIDATE_AGE ?? "true",
 	GRYPE_DB_MAX_ALLOWED_BUILT_AGE: GRYPE_DATABASE_MAX_AGE,
 };
 

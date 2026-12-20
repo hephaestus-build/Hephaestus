@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.command.CardCommandSettlement;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.time.Clock;
 import java.time.Instant;

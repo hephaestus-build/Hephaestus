@@ -16,6 +16,43 @@ function objectSchema(value: unknown): Record<string, unknown> {
 	return isRecord(value) ? value : {};
 }
 
+/** The properties of an object variant that hold one fixed value: the keys that tell the variants apart. */
+function discriminators(option: Record<string, unknown>): string[] {
+	return Object.entries(objectSchema(option.properties))
+		.filter(([, field]) => {
+			const choices = objectSchema(field).enum;
+			return Array.isArray(choices) && choices.length === 1;
+		})
+		.map(([key]) => key);
+}
+
+/**
+ * The object variant that declares the most of the sent keys, among those whose discriminators the object leaves
+ * out. On a tie, the first such variant.
+ */
+function closestVariant(
+	options: readonly Record<string, unknown>[],
+	value: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+	let closest: Record<string, unknown> | undefined;
+	let covered = -1;
+	for (const option of options) {
+		if (
+			option.type !== "object" ||
+			discriminators(option).some((key) => value[key] !== undefined)
+		) {
+			continue;
+		}
+		const properties = objectSchema(option.properties);
+		const declared = Object.keys(value).filter((key) => Object.hasOwn(properties, key)).length;
+		if (declared > covered) {
+			closest = option;
+			covered = declared;
+		}
+	}
+	return closest;
+}
+
 function branch(schema: Record<string, unknown>, value: unknown): Record<string, unknown> {
 	const variants = schema.anyOf ?? schema.oneOf;
 	if (!Array.isArray(variants)) {
@@ -33,6 +70,7 @@ function branch(schema: Record<string, unknown>, value: unknown): Record<string,
 			}
 			return Array.isArray(value) ? option.type === "array" : option.type === typeof value;
 		}) ??
+		(isRecord(value) ? closestVariant(options, value) : undefined) ??
 		options.find((option) => option.type !== "null") ??
 		schema
 	);

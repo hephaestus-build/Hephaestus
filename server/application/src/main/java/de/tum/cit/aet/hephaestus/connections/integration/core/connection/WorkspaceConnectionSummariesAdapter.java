@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,47 +24,24 @@ class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummarie
 
     @Override
     public Summary of(long workspaceId) {
-        var active = connectionRepository.findWorkspaceMetadata(workspaceId);
-        var source = active.stream()
-                .filter(row -> row.kind() != IntegrationKind.SLACK)
-                .findFirst();
-        var slack = active.stream()
-                .filter(row -> row.kind() == IntegrationKind.SLACK)
-                .findFirst();
-        var kind = source.map(ConnectionRepository.WorkspaceMetadataRow::kind).orElse(null);
-        var config =
-                source.map(ConnectionRepository.WorkspaceMetadataRow::config).orElse(null);
-        var credentialPresent = source.map(ConnectionRepository.WorkspaceMetadataRow::credentialsPresent)
-                .orElse(false);
-        String serverUrl = null;
-        Long installationId = null;
-        Instant linkedAt = null;
-        boolean hasPat = false;
-        boolean webhookRegistered = false;
-        if (kind == IntegrationKind.GITHUB && config instanceof ConnectionConfig.GitHubAppConfig app) {
-            serverUrl = app.serverUrl();
-            installationId = app.installationId();
-            linkedAt = source.map(ConnectionRepository.WorkspaceMetadataRow::createdAt)
-                    .orElseThrow();
-        } else if (kind == IntegrationKind.GITHUB && config instanceof ConnectionConfig.GitHubPatConfig pat) {
-            serverUrl = pat.serverUrl();
-            hasPat = credentialPresent;
-        } else if (kind == IntegrationKind.GITLAB && config instanceof ConnectionConfig.GitLabConfig group) {
-            serverUrl = group.serverUrl();
-            hasPat = credentialPresent;
-            webhookRegistered =
-                    group.gitlabWebhookId() != null || !group.projectHooks().isEmpty();
-        }
-        return new Summary(
-                kind,
-                serverUrl,
-                installationId,
-                linkedAt,
-                hasPat,
-                slack.map(ConnectionRepository.WorkspaceMetadataRow::credentialsPresent)
-                        .orElse(false),
-                slack.map(ConnectionRepository.WorkspaceMetadataRow::id).orElse(null),
-                webhookRegistered);
+        return connectionRepository.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
+                .filter(WorkspaceConnectionSummariesAdapter::isSource)
+                .findFirst()
+                .map(row -> new Summary(row.kind(), serverUrl(row.config())))
+                .orElseGet(() -> new Summary(null, null));
+    }
+
+    private static boolean isSource(ConnectionRepository.WorkspaceConfigRow row) {
+        return row.kind() == IntegrationKind.GITHUB || row.kind() == IntegrationKind.GITLAB;
+    }
+
+    private static @Nullable String serverUrl(ConnectionConfig config) {
+        return switch (config) {
+            case ConnectionConfig.GitHubAppConfig app -> app.serverUrl();
+            case ConnectionConfig.GitHubPatConfig pat -> pat.serverUrl();
+            case ConnectionConfig.GitLabConfig group -> group.serverUrl();
+            default -> null;
+        };
     }
 
     @Override
@@ -76,7 +53,7 @@ class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummarie
                 connectionRepository.findActiveWorkspaceConfigs(workspaceIds);
         var sourceKinds = new HashMap<Long, IntegrationKind>();
         for (var row : active) {
-            if (row.kind() == IntegrationKind.GITHUB || row.kind() == IntegrationKind.GITLAB) {
+            if (isSource(row)) {
                 sourceKinds.putIfAbsent(row.workspaceId(), row.kind());
             }
         }

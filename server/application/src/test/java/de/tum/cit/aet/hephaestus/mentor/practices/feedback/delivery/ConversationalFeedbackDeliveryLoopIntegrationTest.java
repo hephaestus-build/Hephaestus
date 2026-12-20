@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.util.UUID;
@@ -34,7 +34,6 @@ class ConversationalFeedbackDeliveryLoopIntegrationTest extends AbstractFeedback
                 .state(FeedbackCopyState.WRITE_STARTED)
                 .writeStartedAt(AT)
                 .writeKey(copyId.toString())
-                .body("Try a focused test.")
                 .createdAt(AT)
                 .build());
         sweeper.expireWorkspaceBefore(workspace.getId(), AT.plusSeconds(1));

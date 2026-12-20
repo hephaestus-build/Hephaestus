@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -35,6 +36,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -48,6 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 @Slf4j
+@NamedInterface(name = "admission", propagate = false)
 public class ResultAdmissionService {
     public static final String INADMISSIBLE_REASON_CODE = "inadmissible_results";
     public static final String INTERRUPTED_AFTER_ADMISSION =
@@ -206,6 +209,7 @@ public class ResultAdmissionService {
         }
         if (open.ended()) {
             staging.sealEnded(identity, owned, digest, open.team());
+            logWithheld(owned);
             return new Sealed(owned, false);
         }
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
@@ -266,7 +270,34 @@ public class ResultAdmissionService {
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
         staging.finishSeal(identity, owned, digest, staged, open.team());
+        logWithheld(owned);
         return new Sealed(owned, tookStaged);
+    }
+
+    /**
+     * Logs each practice that a seal ended without an admitted result, by its id and reason code, once the seal
+     * commits: a seal that rolls back ended nothing. The reason can also be a stop of the runtime, such as its budget.
+     * The record holds neither result text, which can quote the reviewed work, nor the slug, which an admin words.
+     */
+    private void logWithheld(ReviewJob sealed) {
+        JsonNode capture = sealed.getCapture();
+        if (capture == null || capture.path("withheld").isEmpty()) return;
+        JsonNode withheld = capture.path("withheld");
+        var practices = assignments.load(sealed).stream()
+                .collect(Collectors.toMap(
+                        value -> value.practiceSlug(), value -> value.id().practiceId(), (a, b) -> a));
+        UUID reviewId = sealed.getReviewId();
+        UUID jobId = sealed.getId();
+        int attempt = sealed.getAttempt();
+        TransactionCallbacks.afterCommit(() -> withheld.forEach(entry -> log.atInfo()
+                .addKeyValue("event.name", "practice_review.result.withheld")
+                .addKeyValue("review.id", reviewId)
+                .addKeyValue("job.id", jobId)
+                .addKeyValue("job.attempt", attempt)
+                .addKeyValue(
+                        "practice.id", practices.get(entry.path("practiceSlug").asString()))
+                .addKeyValue("review.withheld.reason", entry.path("reason").asString())
+                .log("A practice ended without an admitted result")));
     }
 
     /**
@@ -333,8 +364,8 @@ public class ResultAdmissionService {
         var identity =
                 new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
         var job = Objects.requireNonNull(transactions.execute(status -> ownedJob(identity)));
-        var deadline = runs.find(new AgentRunRef(fence.runId(), fence.workspaceId()))
-                .map(AgentRun::getDeadline)
+        var deadline = runs.facts(new AgentRunRef(fence.runId(), fence.workspaceId()))
+                .map(AgentRunFacts::deadline)
                 .orElse(null);
         return new Composing(job, identity, deadline);
     }
@@ -344,6 +375,7 @@ public class ResultAdmissionService {
      *
      * @param deadline when the run ends whatever its lease; null for none
      */
+    @NamedInterface(name = "admission", propagate = false)
     public record Composing(
             ReviewJob job,
             AdmissionIdentity identity,
@@ -392,11 +424,13 @@ public class ResultAdmissionService {
         return isAdmitted(job) && citationAttempt(job) != job.getAttempt();
     }
 
+    @NamedInterface(name = "admission", propagate = false)
     public record AdmissionIdentity(UUID jobId, long workspaceId, int attempt, UUID runId) {}
 
     /** A practice that an attempt's seal or staging withheld, as the job's capture keeps it for the answer. */
     public record Withheld(String practiceSlug, String itemId, String reason) {}
 
+    @NamedInterface(name = "admission", propagate = false)
     public static class StaleAttemptException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
@@ -410,6 +444,7 @@ public class ResultAdmissionService {
         }
     }
 
+    @NamedInterface(name = "admission", propagate = false)
     public static class PublicHistoryRefusedException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;

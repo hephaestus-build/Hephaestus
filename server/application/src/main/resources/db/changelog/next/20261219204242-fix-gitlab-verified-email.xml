@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797695646265-1" author="hephaestus">
+        <comment>Only a verified address belongs to one account. Two accounts can have the same unverified address, so it no longer keeps the address from the person who verified it. The old index covers every row of the new one, so existing rows always pass. Each direction drops its old index first: it then holds its strongest lock before it waits for anything else, so it cannot deadlock with a sign-in. The rollback refuses while two accounts have the same address. Its error gives the query that finds them.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            DROP INDEX IF EXISTS public.uq_account_primary_email_active;
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_account_verified_email_active ON public.account (primary_email)
+                WHERE primary_email_verified_at IS NOT NULL AND deleted_at IS NULL;
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP INDEX public.uq_account_verified_email_active;
+DO $$ BEGIN
+    IF EXISTS (SELECT FROM public.account WHERE primary_email IS NOT NULL AND deleted_at IS NULL
+            GROUP BY primary_email HAVING count(*) > 1) THEN
+        RAISE EXCEPTION 'Two accounts have the same address. Restore a verified backup instead.'
+            USING HINT = 'To find them: SELECT primary_email, array_agg(id) FROM public.account WHERE primary_email IS NOT NULL AND deleted_at IS NULL GROUP BY primary_email HAVING count(*) > 1';
+    END IF;
+END $$;
+CREATE UNIQUE INDEX uq_account_primary_email_active ON public.account (primary_email)
+    WHERE primary_email IS NOT NULL AND deleted_at IS NULL;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

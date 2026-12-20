@@ -8,9 +8,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
+    private static final HistoryCustody CUSTODY = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+
     @Test
     void shouldStageUnboundAndOwnConversationBriefsAndExcludeAnotherConversationsCopy() {
         var query = mock(FeedbackHistoryQuery.class);
@@ -102,8 +105,8 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                 true);
         var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
         when(query.forDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(eligible, bound, sameThread));
-        when(copies.of(eligible)).thenReturn(custody);
-        when(copies.of(sameThread)).thenReturn(custody);
+        when(copies.of(eligible.custody())).thenReturn(custody);
+        when(copies.of(sameThread.custody())).thenReturn(custody);
         when(copies.record(custody)).thenReturn(true);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
@@ -155,7 +158,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                     true,
                     true);
             waiting.add(entry);
-            when(copies.of(entry)).thenReturn(custody);
+            when(copies.of(entry.custody())).thenReturn(custody);
         }
         when(query.forDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(waiting);
         when(copies.record(custody)).thenReturn(true);
@@ -181,7 +184,8 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         when(entry.state()).thenReturn(FeedbackState.READY);
         when(entry.body()).thenReturn("Private brief");
         var incomplete = new HistoryCopy(false, List.of(), List.of(), List.of());
-        when(copies.of(entry)).thenReturn(incomplete);
+        when(entry.custody()).thenReturn(CUSTODY);
+        when(copies.of(CUSTODY)).thenReturn(incomplete);
         when(copies.record(incomplete)).thenReturn(false);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();

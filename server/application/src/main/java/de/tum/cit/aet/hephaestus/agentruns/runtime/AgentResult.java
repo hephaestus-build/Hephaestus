@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** Parsed result of an agent execution. Shared across Pi-based agent variants. */
+@NamedInterface(name = "sandbox", propagate = false)
 public record AgentResult(
         boolean success,
         Map<String, Object> output,
@@ -17,6 +19,7 @@ public record AgentResult(
     }
 
     /** LLM usage. */
+    @NamedInterface(name = "sandbox", propagate = false)
     public record LlmUsage(
             @Nullable String model,
             @Nullable Integer inputTokens,

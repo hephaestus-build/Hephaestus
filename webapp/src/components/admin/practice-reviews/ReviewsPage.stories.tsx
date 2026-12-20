@@ -108,7 +108,7 @@ export const Default = meta.story({
 export const StatusFilter = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Status/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Status" }));
 		await settledPopup();
 		const listbox = screen.getByRole("listbox", { name: "Status options" });
 		await userEvent.click(within(listbox).getByRole("option", { name: /Failed/u }));

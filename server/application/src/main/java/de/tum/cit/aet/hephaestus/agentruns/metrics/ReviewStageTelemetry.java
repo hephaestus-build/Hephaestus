@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * How long each stage of a review attempt takes: one timer with a bounded {@code stage} and {@code outcome}, and one
@@ -22,6 +23,7 @@ import org.slf4j.LoggerFactory;
  * {@code http.server.requests} already times by route. Each owner builds its own instance from the shared registry,
  * which hands both the same timers.
  */
+@NamedInterface(name = "stage-telemetry", propagate = false)
 public final class ReviewStageTelemetry {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewStageTelemetry.class);
@@ -43,6 +45,7 @@ public final class ReviewStageTelemetry {
         Duration.ofHours(1)
     };
 
+    @NamedInterface(name = "stage-telemetry", propagate = false)
     public enum Stage {
         /** The evidence capture and the inputs of the practices, before the sandbox. */
         CAPTURE,
@@ -54,6 +57,7 @@ public final class ReviewStageTelemetry {
         final String tag = name().toLowerCase(Locale.ROOT);
     }
 
+    @NamedInterface(name = "stage-telemetry", propagate = false)
     public enum Outcome {
         OK,
         FAILED,
@@ -106,6 +110,7 @@ public final class ReviewStageTelemetry {
         return new Running(stage, span, tracer.withSpan(span), System.nanoTime());
     }
 
+    @NamedInterface(name = "stage-telemetry", propagate = false)
     public final class Running {
         private final Stage stage;
         private final Span span;

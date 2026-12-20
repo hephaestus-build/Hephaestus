@@ -165,8 +165,9 @@ class MyReportsService {
     public List<MyProductFeedbackDTO> mine(long accountId, boolean instanceAdmin) {
         var byId = new HashMap<UUID, ProductFeedbackFiling>();
         filings.findAllByAccount(accountId).forEach(filing -> byId.put(filing.getFeedbackId(), filing));
+        boolean silent = fileIssues.heldBySilentMode();
         return feedback.findAllByAccountIdOrderByCreatedAtDesc(accountId).stream()
-                .map(report -> dto(report, byId.get(report.getId()), instanceAdmin))
+                .map(report -> dto(report, byId.get(report.getId()), instanceAdmin, silent))
                 .sorted(Comparator.comparing(MyProductFeedbackDTO::createdAt).reversed())
                 .toList();
     }
@@ -289,6 +290,10 @@ class MyReportsService {
         switch (result) {
             case ActionResult.Done done -> meters.step("transfer", "ok");
             case ActionResult.Failed failed -> throw conflict("GitHub refused to move the issue.");
+            case ActionResult.Defer held ->
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Silent mode is on, so nothing goes to GitHub. Hephaestus moves the issue when an admin turns silent mode off.");
             default ->
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
@@ -325,11 +330,15 @@ class MyReportsService {
     }
 
     MyProductFeedbackDTO dto(ProductFeedback report, @Nullable ProductFeedbackFiling filing) {
-        return dto(report, filing, false);
+        return dto(report, filing, false, fileIssues.heldBySilentMode());
     }
 
-    /** @param instanceAdmin the reader administers the instance, so a private issue's address tells them nothing new */
-    MyProductFeedbackDTO dto(ProductFeedback report, @Nullable ProductFeedbackFiling filing, boolean instanceAdmin) {
+    /**
+     * @param instanceAdmin the reader administers the instance, so a private issue's address tells them nothing new
+     * @param silent whether Silent Mode is on
+     */
+    MyProductFeedbackDTO dto(
+            ProductFeedback report, @Nullable ProductFeedbackFiling filing, boolean instanceAdmin, boolean silent) {
         String message = report.getMessage().strip();
         if (filing == null)
             return new MyProductFeedbackDTO(
@@ -343,6 +352,7 @@ class MyReportsService {
                     null,
                     null,
                     null,
+                    false,
                     false,
                     null,
                     null,
@@ -367,6 +377,8 @@ class MyReportsService {
         boolean showsIssue = isPublicIssue || (instanceAdmin && filing.getState() == FilingState.FILED);
         FilingReason reason = filing.getReason();
         boolean held = filing.getState() == FilingState.HELD;
+        Instant filedAfter = filing.getFiledAfter();
+        boolean holdEnded = held && (filedAfter == null || !filedAfter.isAfter(clock.instant()));
         boolean drafting = state == ReportState.DRAFTING;
         boolean filed = filing.getState() == FilingState.FILED;
         return new MyProductFeedbackDTO(
@@ -377,10 +389,11 @@ class MyReportsService {
                 state,
                 shown,
                 reason == null || reason == FilingReason.NONE ? null : reason.words(),
-                held || drafting ? filing.getFiledAfter() : null,
+                held || drafting ? filedAfter : null,
                 drafting ? filing.getDraftingStartedAt() : null,
                 drafting ? DraftingService.deadline(filing) : null,
                 filing.getState() == FilingState.DRAFT_WAITING,
+                silent && (state == ReportState.FILING || holdEnded),
                 showsIssue ? filing.getIssueUrl() : null,
                 showsIssue ? filing.getIssueNumber() : null,
                 Boolean.FALSE.equals(filing.getIssueOpen()) ? filing.getIssueStateReason() : null,

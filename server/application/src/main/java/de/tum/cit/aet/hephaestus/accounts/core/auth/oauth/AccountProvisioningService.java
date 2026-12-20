@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,9 @@ public class AccountProvisioningService {
     private final PersonDataWriteFence writeFence;
     private final PeopleRegistryService people;
     private final AuthProperties auth;
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
 
     public AccountProvisioningService(
             AccountRepository accountRepository,
@@ -138,7 +143,7 @@ public class AccountProvisioningService {
             return linkDirectly(provider, verifiedIdentity, intent.linkingAccountId());
         }
 
-        ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
+        ProvisionResult result = provision(provider, principal, intent, mode, verifiedIdentity, oidc);
         if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
             String claim = provider.getIdentifierClaim();
             Object value =
@@ -218,12 +223,13 @@ public class AccountProvisioningService {
     }
 
     private ProvisionResult provision(
-            String registrationId,
+            LoginProvider provider,
             OAuth2User principal,
             AuthIntentCookie.@Nullable Intent intent,
             AuthIntentCookie.Intent.Mode mode,
             PersonIdentity verifiedIdentity,
             boolean oidc) {
+        String registrationId = provider.getRegistrationId();
         long providerId = verifiedIdentity.providerId();
         String subject = verifiedIdentity.subject();
         String teamId = verifiedIdentity.teamId();
@@ -264,7 +270,10 @@ public class AccountProvisioningService {
                 throw new OAuth2AuthenticationException("identity_processing_suppressed");
             }
             requireActiveAccountForWrite(accountId);
+            // The account was read before its row was locked, and another sign-in can have changed it since.
+            Objects.requireNonNull(entityManager).refresh(account);
             identityRepository.touchLastLogin(link.getId(), clock.instant());
+            if (linkingAccountId == null) saveVerifiedEmail(account, provider.getType(), principal);
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
             boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
@@ -293,13 +302,11 @@ public class AccountProvisioningService {
         }
 
         Account account = new Account(displayName(principal, subject));
-        VerifiedEmailResolver.ResolvedEmail resolvedEmail = verifiedEmailResolver.resolve(registrationId, principal);
+        VerifiedEmailResolver.ResolvedEmail resolvedEmail =
+                verifiedEmailResolver.resolve(provider.getType(), principal);
         account.setPrimaryEmail(resolvedEmail.email());
-        // nOAuth defence: email is contact-only and is NEVER a lookup key. Stamp the verified
-        // timestamp
-        // ONLY when the IdP attested verification (OIDC email_verified==true, or GitHub's
-        // primary+verified
-        // /user/emails entry); otherwise it stays null = unverified.
+        // nOAuth defence: email is contact-only and is NEVER a lookup key. Stamp the verified timestamp ONLY when the
+        // IdP attested verification, as VerifiedEmailResolver decides. Otherwise it stays null = unverified.
         if (resolvedEmail.verified()) {
             account.setPrimaryEmailVerifiedAt(clock.instant());
         }
@@ -318,6 +325,24 @@ public class AccountProvisioningService {
                     registrationId);
         }
         return new ProvisionResult(result, null);
+    }
+
+    /**
+     * A member sync creates an account without an address, so the sign-in that finds the account adds it. A verified
+     * address also replaces an unverified one, and nothing replaces a verified one. Linking an identity is no source of
+     * contact data.
+     */
+    private void saveVerifiedEmail(Account account, LoginProvider.ProviderType provider, OAuth2User principal) {
+        if (account.getPrimaryEmailVerifiedAt() != null) return;
+        var resolved = verifiedEmailResolver.resolve(provider, principal);
+        String email = resolved.email();
+        if (email == null || !resolved.verified()) return;
+        accountRepository.lockContactEmail(email);
+        // Only one account can have a verified address. The person signs in without it when another account does.
+        if (accountRepository.existsByPrimaryEmailIgnoreCaseAndPrimaryEmailVerifiedAtIsNotNull(email)) return;
+        account.setPrimaryEmail(email);
+        account.setPrimaryEmailVerifiedAt(clock.instant());
+        accountRepository.save(account);
     }
 
     /**

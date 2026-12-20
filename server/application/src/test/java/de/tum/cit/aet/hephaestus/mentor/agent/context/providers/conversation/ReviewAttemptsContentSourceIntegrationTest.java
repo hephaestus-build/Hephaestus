@@ -67,6 +67,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
@@ -497,6 +499,38 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(assignments.retained(workspace(), assignment.reviewId(), jobId, List.of(assignment)))
                 .as("no reader that exists today names a team review's work (ADR 0167 decision 3)")
                 .isEmpty();
+    }
+
+    /** The two shapes a team review's run has: with the assignments its input froze, and bound by the review alone. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepEveryDevelopersAttemptsCompleteAfterATeamReview(boolean frozen) {
+        long colleague = Objects.requireNonNull(data.member(workspace()).getId());
+        var own = retainedReview(null);
+        var ownJob = retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
+        UUID teamJob = UUID.randomUUID();
+        var team = retainedReview(frozen ? null : teamJob);
+        if (frozen) retainedRun(teamJob, team.reviewId(), List.of(team));
+        var rows = new TeamReviewRows(jdbc);
+        rows.readBy(team.reviewId(), rows.team(workspace(), developerId));
+
+        var member = attempts.overview(workspace(), developerId);
+        var outsider = attempts.overview(workspace(), colleague);
+
+        assertThat(member.path("attempts"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("jobId").asString()).isEqualTo(ownJob.toString()));
+        assertThat(outsider.path("attempts")).isEmpty();
+        for (var overview : List.of(member, outsider)) {
+            assertThat(overview.path("coverage").path("attributionComplete").asBoolean())
+                    .as("a team review's run is nobody's own attempt, so nobody's list misses it")
+                    .isTrue();
+            assertThat(overview.path("coverage").has("attributionNote")).isFalse();
+            assertThat(overview.toString())
+                    .as("the team review stays unnamed (ADR 0167 decision 3)")
+                    .doesNotContain(teamJob.toString())
+                    .doesNotContain(team.reviewId().toString());
+        }
     }
 
     @Test

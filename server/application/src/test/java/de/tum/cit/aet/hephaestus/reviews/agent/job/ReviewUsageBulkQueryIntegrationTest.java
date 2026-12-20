@@ -1,14 +1,21 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.MeasurementVerification;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageAttempt;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -24,6 +31,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -37,6 +47,12 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ReviewRuntimeRepository repository;
+
+    @Autowired
+    private RunModelUsage modelUsage;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Test
     void shouldReadOnlyRequestedTenantReviewsAndKeepAllCanonicalSourceAttempts() {
@@ -332,10 +348,10 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 new BigDecimal("0.050000"),
                                 UsagePricingState.PRICED,
                                 true));
-        var spent = repository.spent(workspace.getId(), review);
+        var spent = modelUsage.reviewSpend(workspace.getId(), review);
         assertThat(spent.priced()).isTrue();
         assertThat(spent.cost()).as("the scan budget counts the bounds").isEqualByComparingTo("0.40");
-        var unknown = repository.spent(workspace.getId(), blind);
+        var unknown = modelUsage.reviewSpend(workspace.getId(), blind);
         assertThat(unknown.priced())
                 .as("a call with neither a price nor a bound stays unknown")
                 .isFalse();
@@ -346,7 +362,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldReturnNoMeasuredRowsForAnEmptySelectionOrMissingReview() {
         var workspace = workspace("bulk-usage-empty");
 
-        assertThat(repository.usageByReview(workspace.getId(), Set.of())).isEmpty();
+        assertThat(modelUsage.reviewUsage(workspace.getId(), Set.of())).isEmpty();
         assertThat(runtime.usageByReview(workspace.getId(), Set.of(UUID.randomUUID())))
                 .isEmpty();
     }
@@ -381,6 +397,131 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(counted.getInputTokens())
                 .as("uncached input and cache writes, without the cache reads")
                 .isEqualTo(4_117 + 145_600);
+    }
+
+    @Test
+    void shouldCountACallOnceThatCommitsBetweenTheReadsOfTheClaimsAndOfTheLedger() {
+        var workspace = workspace("usage-between-reads");
+        var review = UUID.randomUUID();
+        review(workspace, review);
+        var job = composition(workspace, review);
+        assertThat(runtime.usage(workspace.getId(), review).attempts())
+                .as("a claim without a call is an attempt that cost nothing")
+                .containsExactly(composed(job, 0, 0, 0, 0));
+
+        var usage = usageWhen(workspace, review, () -> ledger.saveAndFlush(composerCall(workspace, review, job, 0)));
+
+        assertThat(usage.attempts()).containsExactly(composed(job, 0, 1, 10, 5));
+        assertThat(runtime.usage(workspace.getId(), review)).isEqualTo(usage);
+    }
+
+    @Test
+    void shouldKeepAReplacedClaimWithoutCallsWhenTheNewClaimCallsBetweenTheReads() {
+        var workspace = workspace("claim-between-reads");
+        var review = UUID.randomUUID();
+        review(workspace, review);
+        var job = composition(workspace, review);
+
+        var usage = usageWhen(workspace, review, () -> {
+            // A run takes its next claim only after a requeue.
+            jdbc.update(
+                    "UPDATE agent_run SET state = 'QUEUED', leased_until = NULL"
+                            + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
+                    job);
+            jdbc.update(
+                    "UPDATE agent_run SET state = 'LEASED', lease_epoch = lease_epoch + 1,"
+                            + " leased_until = now() + interval '10 minutes'"
+                            + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
+                    job);
+            ledger.saveAndFlush(composerCall(workspace, review, job, 1));
+        });
+
+        assertThat(usage.attempts())
+                .as("the claim that was current at the first read, and the measured one that replaced it")
+                .containsExactly(composed(job, 0, 0, 0, 0), composed(job, 1, 1, 10, 5));
+        assertThat(usage.calls()).isEqualTo(1);
+        assertThat(usage.costUsd()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(runtime.usage(workspace.getId(), review).attempts())
+                .as("the next read knows only the current claim")
+                .containsExactly(composed(job, 1, 1, 10, 5));
+    }
+
+    @Test
+    void shouldNotShowTheStartedCompositionOfAnotherWorkspace() {
+        var workspace = workspace("claims-own");
+        var other = workspace("claims-other");
+        var review = UUID.randomUUID();
+        review(other, review);
+        var job = composition(other, review);
+
+        assertThat(runtime.usageByReview(workspace.getId(), Set.of(review))).isEmpty();
+        assertThat(runtime.usage(other.getId(), review).attempts()).containsExactly(composed(job, 0, 0, 0, 0));
+    }
+
+    /** The review's usage, read in one transaction, when {@code write} commits after the claims are read and before the ledger. */
+    private ReviewUsageSnapshot usageWhen(Workspace workspace, UUID review, Runnable write) {
+        var writer = new TransactionTemplate(transactions);
+        writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // The write follows the read of the claims, so an adapter that reads the ledger first misses it.
+        var claimsBeforeTheWrite = mock(ReviewRuntimeRepository.class);
+        when(claimsBeforeTheWrite.compositionClaims(eq(workspace.getId()), any()))
+                .thenAnswer(call -> {
+                    var claims = repository.compositionClaims(workspace.getId(), new UUID[] {review});
+                    writer.executeWithoutResult(status -> write.run());
+                    return claims;
+                });
+        var adapter = new ReviewRuntimeQueryAdapter(
+                mock(ReviewJobRepository.class), claimsBeforeTheWrite, modelUsage, mock(ReviewTimingFactsQuery.class));
+        var reader = new TransactionTemplate(transactions);
+        reader.setReadOnly(true);
+        return Objects.requireNonNull(reader.execute(status -> adapter.usage(workspace.getId(), review)));
+    }
+
+    /** A job whose composition run is at its first claim. */
+    private UUID composition(Workspace workspace, UUID review) {
+        var job = UUID.randomUUID();
+        jdbc.update("""
+                WITH run AS (
+                  INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
+                      leased_until, available_at, created_at, started_at)
+                  VALUES (gen_random_uuid(), ?, 'REVIEW_COMPOSE', 'BATCH', ?, 'LEASED', 0, 1,
+                      now() + interval '10 minutes', now(), now(), now())
+                  RETURNING id)
+                INSERT INTO review_job(id, review_id, workspace_id, run_id, submitted_at, status, started_at, trace_id,
+                    input, config_snapshot)
+                SELECT ?, ?, ?, run.id, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
+                """, workspace.getId(), "review:" + review, job, review, workspace.getId());
+        return job;
+    }
+
+    private static LlmUsageEvent composerCall(Workspace workspace, UUID review, UUID job, int attempt) {
+        return event(
+                workspace,
+                review,
+                job,
+                UsageSourceType.REVIEW_JOB,
+                attempt,
+                1,
+                10,
+                5,
+                0,
+                BigDecimal.ZERO,
+                UsagePricingState.NO_CHARGE);
+    }
+
+    private static ReviewUsageAttempt composed(UUID job, int attempt, long calls, long input, long output) {
+        return new ReviewUsageAttempt(
+                job,
+                attempt,
+                calls,
+                input,
+                output,
+                0,
+                0,
+                0,
+                new BigDecimal("0.000000"),
+                UsagePricingState.NO_CHARGE,
+                false);
     }
 
     private void review(Workspace workspace, UUID id) {

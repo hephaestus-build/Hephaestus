@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.core.TransientFailure;
 import de.tum.cit.aet.hephaestus.integration.core.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.graphql.FragmentMergingDocumentSource;
@@ -373,7 +374,8 @@ public class GitHubGraphQlConfig {
         }
     }
 
-    public static class GitHubGraphQlException extends RuntimeException {
+    /** GitHub still answered with a server error after the last retry. */
+    public static class GitHubGraphQlException extends RuntimeException implements TransientFailure {
 
         @Serial
         private static final long serialVersionUID = 1L;

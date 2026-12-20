@@ -33,7 +33,7 @@ public class AccountJitCreator {
             String email = account.getPrimaryEmail();
             if (email != null) {
                 accountRepository.lockContactEmail(email);
-                if (!accountRepository.existsByPrimaryEmailIgnoreCase(email)) {
+                if (!accountRepository.existsByPrimaryEmailIgnoreCaseAndPrimaryEmailVerifiedAtIsNotNull(email)) {
                     saved.setPrimaryEmail(email);
                     saved.setPrimaryEmailVerifiedAt(account.getPrimaryEmailVerifiedAt());
                 }

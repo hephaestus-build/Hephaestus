@@ -84,6 +84,7 @@ final class FilingDTOs {
      * @param draftingSince while a model drafts the report: when its drafting started
      * @param draftDeadline while a model drafts the report: about when it goes on without a draft, as written
      * @param waitingForModel the model is busy with other work, so the draft waits for it
+     * @param heldBySilentMode the report is ready for GitHub, and it files once an admin turns Silent Mode off
      */
     record MyProductFeedbackDTO(
             @NonNull UUID id,
@@ -97,6 +98,7 @@ final class FilingDTOs {
             @Nullable Instant draftingSince,
             @Nullable Instant draftDeadline,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean waitingForModel,
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean heldBySilentMode,
             @Nullable String issueUrl,
             @Nullable Long issueNumber,
             @Nullable String issueClosedAs,

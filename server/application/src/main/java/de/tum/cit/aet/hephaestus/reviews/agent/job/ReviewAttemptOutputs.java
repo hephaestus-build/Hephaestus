@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -61,7 +61,7 @@ public class ReviewAttemptOutputs {
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
-    private final LlmUsageEventRepository usageEvents;
+    private final RunModelUsage modelUsage;
     private final RetryTemplate terminalPersistRetries = retryTemplate(TERMINAL_PERSIST_POLICY);
 
     public ReviewAttemptOutputs(
@@ -72,7 +72,7 @@ public class ReviewAttemptOutputs {
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
-            LlmUsageEventRepository usageEvents) {
+            RunModelUsage modelUsage) {
         this.jobRepository = jobRepository;
         this.terminal = terminal;
         this.reviewRuns = reviewRuns;
@@ -80,7 +80,7 @@ public class ReviewAttemptOutputs {
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
-        this.usageEvents = usageEvents;
+        this.modelUsage = modelUsage;
     }
 
     /**
@@ -124,13 +124,13 @@ public class ReviewAttemptOutputs {
     }
 
     /** Read only for a failed attempt: a completed one reports no error. */
-    static AttemptFacts factsOf(ReviewJob job, AgentResult agentResult, LlmUsageEventRepository usageEvents) {
+    static AttemptFacts factsOf(ReviewJob job, AgentResult agentResult, RunModelUsage modelUsage) {
         // The count of evaluated practices is the sandbox's word; a call that the server's ledger holds is not.
         boolean noneEvaluated = Integer.valueOf(0).equals(agentResult.output().get(PiResultParser.PRACTICES_EVALUATED));
         boolean noCall = noneEvaluated
-                && usageEvents
-                                .countReviewCalls(job.getWorkspaceId(), job.getId(), job.getAttempt())
-                                .getCalls()
+                && modelUsage
+                                .reviewAttemptWork(job.getWorkspaceId(), job.getId(), job.getAttempt())
+                                .calls()
                         == 0;
         return new AttemptFacts(AttemptServerErrors.describe(job.getCapture(), job.getAttempt()), noCall);
     }
@@ -246,7 +246,7 @@ public class ReviewAttemptOutputs {
                                             measured.sandboxResult(),
                                             measured.agentResult(),
                                             status == ReviewJobStatus.FAILED
-                                                    ? factsOf(locked, measured.agentResult(), usageEvents)
+                                                    ? factsOf(locked, measured.agentResult(), modelUsage)
                                                     : AttemptFacts.NONE,
                                             storable)));
         locked.setOutput(kept);
@@ -336,7 +336,7 @@ public class ReviewAttemptOutputs {
                     sandboxResult,
                     agentResult,
                     terminalStatus == ReviewJobStatus.FAILED
-                            ? factsOf(locked, agentResult, usageEvents)
+                            ? factsOf(locked, agentResult, modelUsage)
                             : AttemptFacts.NONE,
                     storable);
             Instant finishedAt = Instant.now();

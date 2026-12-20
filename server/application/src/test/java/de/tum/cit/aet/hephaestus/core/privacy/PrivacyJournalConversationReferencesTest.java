@@ -33,6 +33,37 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheFirstSafeRevisionInTheJournalAndRecoveryLog() {
+        var kind = PrivacyJournalKind.ENTRY_DELETED;
+        var refs = PrivacyJournalReferences.parse(mapper.readTree("""
+                {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":2}
+                """), mapper.reader());
+        PrivacyJournalReferences.validate(kind, refs);
+        assertThat(PrivacyJournalReferences.logTargetIds(refs)).isEqualTo(refs);
+        assertThat(RecoveryOrder.messageDeletions(List.of(new PersonDataRecovery.Replay(ENTRY, kind, refs, THROUGH))))
+                .containsExactly(new PersonDataRecovery.MessageDeletion(3, ENTRY, 2L));
+    }
+
+    @Test
+    void shouldRejectAnEditWithoutAnAuthorOrWithAnInvalidRevision() {
+        var kind = PrivacyJournalKind.ENTRY_DELETED;
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        kind, Map.of("workspaceId", 3L, "entryId", ENTRY, "beforeRevision", 1L)))
+                .isInstanceOf(IllegalArgumentException.class);
+        for (String revision : List.of("0", "-1", "2147483648", "1.5", "\"1\"", "null")) {
+            assertThatThrownBy(() -> {
+                        var refs = PrivacyJournalReferences.parse(
+                                mapper.readTree("""
+                        {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":%s}
+                        """.formatted(revision)), mapper.reader());
+                        PrivacyJournalReferences.validate(kind, refs);
+                    })
+                    .as(revision)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void shouldReplayTheErasedEntriesThatTheFactNames() {
         var deletion = replayed(parsed("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",

@@ -28,6 +28,9 @@ Hephaestus stores the copy you send and shares the feedback with current members
       Choose [Community](https://help.figma.com/hc/en-us/articles/360042293394) only for an approved public release.
 - [ ] Check the publisher and the plugin ID. The manifest has the ID that Figma assigned to this plugin, `1715679490644501769`.
       Keep this ID for every update.
+- [ ] Check the widget ID. Figma refuses a plugin ID for a widget, so the launcher widget has its own ID from Figma,
+      `1715698529544457559`, in `widget.manifest.json`. Keep this ID for every update.
+      Publish the widget from **Widgets → Manage widgets** with the same listing.
 - [ ] [Build the production folder and import it](README.md#build-and-import-for-development) from the release revision.
       Check that its manifest allows network access to `https://hephaestus.build` only.
 - [ ] In a test team, connect and select a sample board. Exclude one note.

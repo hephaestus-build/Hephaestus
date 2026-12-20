@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integration.core.spi;
 
+import de.tum.cit.aet.hephaestus.core.TransientFailure;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -51,7 +52,7 @@ public sealed interface ProviderReply {
     }
 
     /** Carries an observed deadline through a failed or deferred transport read. */
-    final class ThrottleException extends RuntimeException {
+    final class ThrottleException extends RuntimeException implements TransientFailure {
         private static final long serialVersionUID = 1L;
 
         private final Instant until;

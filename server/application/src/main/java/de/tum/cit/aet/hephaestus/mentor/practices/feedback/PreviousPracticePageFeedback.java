@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.FeedbackClosure;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution;
 import java.time.Instant;
 import java.util.List;
@@ -68,7 +68,7 @@ public class PreviousPracticePageFeedback {
                 ? null
                 : responses
                         .findCurrentBefore(workspaceId, feedback.getId(), answerAsOf)
-                        .map(FeedbackResponseDTO::from)
+                        .map(FeedbackResponses::dto)
                         .orElse(null);
         var closure = FeedbackClosure.of(work.resolvedAt(), null, changedAt.get(feedback.getId()));
         var deliveryClosure = FeedbackClosure.of(

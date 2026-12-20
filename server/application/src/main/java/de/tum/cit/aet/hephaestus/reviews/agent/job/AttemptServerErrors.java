@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.Ad
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnAgentRuntime
+@NamedInterface(name = "jobs", propagate = false)
 public class AttemptServerErrors {
     /** The capture key of the server's own error while it answered a running attempt. */
     static final String SERVER_ERROR_KEY = "serverError";
@@ -25,6 +27,7 @@ public class AttemptServerErrors {
     private static final Logger log = LoggerFactory.getLogger(AttemptServerErrors.class);
 
     /** A request of the review sandbox that this server answers. */
+    @NamedInterface(name = "jobs", propagate = false)
     public enum Request {
         START("started a practice"),
         STAGE("staged a result"),

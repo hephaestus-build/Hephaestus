@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;

@@ -25,7 +25,6 @@ integration.scm.github.commit.GitHubPushMessageHandler -> integration.scm.domain
 integration.scm.github.commit.GitHubPushMessageHandler -> integration.scm.domain.commit.CommitDetailsPersister$Outcome | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
 integration.scm.github.common.BaseGitHubProcessor -> integration.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
 integration.scm.github.common.BaseGitHubProcessor -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.github.common.GitHubMisfiledWork -> integration.scm.domain.issue.IssueRepository$Holding | GitHub uses the shared IssueRepository contract while the mirror is open.
 integration.scm.github.issue.GitHubIssueProcessor -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
 integration.scm.github.issue.GitHubIssueProcessor -> integration.scm.domain.issue.Issue$StateReason | GitHub uses the shared Issue contract while the mirror is open.
 integration.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
@@ -93,7 +92,6 @@ integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.sc
 integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.scm.domain.pullrequestreview.PullRequestReview$State | GitLab uses the shared PullRequestReview contract while the mirror is open.
 integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | GitLab uses the shared RequestedReviewer contract while the mirror is open.
 integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler -> integration.scm.domain.pullrequestreview.PullRequestReview$State | GitLab uses the shared PullRequestReview contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor -> integration.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
 integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> integration.scm.domain.capture.ScmDiscussionSource$Outcome | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
 integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> integration.scm.domain.capture.ScmDiscussionSource$Target | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
 integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> integration.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.

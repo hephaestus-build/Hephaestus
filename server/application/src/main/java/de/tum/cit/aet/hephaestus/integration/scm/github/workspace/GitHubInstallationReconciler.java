@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.WorkspaceProvisioningHook;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -61,7 +60,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
     private final GitHubAppTokenService gitHubAppTokenService;
     private final GitHubInstallationLifecycle installationLifecycle;
     private final GitHubInstallationProvisioning installationProvisioning;
-    private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceService workspaceService;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final GitHubInstallationRequests installationRequests;
@@ -71,7 +69,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             GitHubAppTokenService gitHubAppTokenService,
             GitHubInstallationLifecycle installationLifecycle,
             GitHubInstallationProvisioning installationProvisioning,
-            WorkspaceSummaryQuery workspaces,
             WorkspaceService workspaceService,
             WorkspaceScopeFilter workspaceScopeFilter,
             GitHubInstallationRequests installationRequests,
@@ -80,7 +77,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.installationLifecycle = installationLifecycle;
         this.installationProvisioning = installationProvisioning;
-        this.workspaces = workspaces;
         this.workspaceService = workspaceService;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.webClient = webClients
@@ -169,11 +165,8 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         if (installation.suspendedAt() != null) {
             log.info("Skipped installation sync: reason=suspended, installationId={}", installation.id());
             gitHubAppTokenService.markInstallationSuspended(installation.id());
-            workspaces.findStateByInstallationId(installation.id()).ifPresent(ws -> {
-                if (!Workspace.WorkspaceStatus.SUSPENDED.name().equals(ws.status())) {
-                    installationLifecycle.suspendForInstallation(installation.id());
-                }
-            });
+            // A workspace already paused by an admin must also remember the provider pause.
+            installationLifecycle.suspendForInstallation(installation.id());
             return;
         }
         gitHubAppTokenService.markInstallationActive(installation.id());
@@ -206,6 +199,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             return;
         }
 
+        installationLifecycle.resumeForInstallation(installationId);
         workspace = workspaceService.updateAccountLogin(workspace.getId(), login);
 
         log.info("Configured organization sync via webhooks: workspaceId={}", workspace.getId());

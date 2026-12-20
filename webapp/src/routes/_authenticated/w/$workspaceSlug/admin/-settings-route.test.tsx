@@ -392,6 +392,8 @@ describe("the setup summary", () => {
 					displayName: "GitHub",
 					connected: true,
 					connectable: true,
+					appInstallation: false,
+					credentialsStored: true,
 					connectionId: 3,
 				},
 			]);

@@ -6,12 +6,13 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxProperties;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
@@ -70,12 +71,13 @@ public class ReviewAttemptPreparation {
     private final ResultAdmissionService admission;
     private final PracticePiAdapter practiceAgent;
     private final AttemptTokenIssuer attemptTokenIssuer;
-    private final SandboxProperties.DefaultResourceLimits reviewLimits;
+    private final ReviewSandboxDefaults sandboxDefaults;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final ReviewJobTelemetry jobTelemetry;
     private final JobEvidenceFiles evidenceFiles;
     private final AgentRunAuthority authority;
+    private final RunModelAdmission models;
 
     public ReviewAttemptPreparation(
             ReviewJobRepository jobRepository,
@@ -83,23 +85,25 @@ public class ReviewAttemptPreparation {
             ResultAdmissionService admission,
             PracticePiAdapter practiceAgent,
             AttemptTokenIssuer attemptTokenIssuer,
-            SandboxProperties sandboxProperties,
+            ReviewSandboxDefaults sandboxDefaults,
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            RunModelAdmission models) {
         this.jobRepository = jobRepository;
         this.handler = handler;
         this.admission = admission;
         this.practiceAgent = practiceAgent;
         this.attemptTokenIssuer = attemptTokenIssuer;
-        this.reviewLimits = sandboxProperties.defaultResourceLimits();
+        this.sandboxDefaults = sandboxDefaults;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.jobTelemetry = jobTelemetry;
         this.evidenceFiles = evidenceFiles;
         this.authority = authority;
+        this.models = models;
     }
 
     /** The attempt's job, while {@code fence} still holds it. */
@@ -122,7 +126,7 @@ public class ReviewAttemptPreparation {
             UUID jobId,
             ReviewJob job,
             AgentRunFence fence,
-            ConfigSnapshot snapshot,
+            FrozenRunModel model,
             AtomicReference<PreparationFailure.Stage> stage) {
         // The route's recheck can be minutes old once the preparation lock is held: every case rechecks before it
         // captures or restores anything.
@@ -176,20 +180,20 @@ public class ReviewAttemptPreparation {
             // Sandboxes access providers through the LLM proxy with an attempt-scoped credential.
             Instant started = owned(jobId, fence).getExecutionStartedAt();
             if (started == null) started = jobRepository.databaseClock();
-            Instant workDeadline = workDeadline(started, snapshot);
+            Instant workDeadline = workDeadline(started, model);
             Instant tokenExpiry = workDeadline.plus(SandboxLayout.RESULT_UPLOAD_GRACE);
             String jobToken = attemptTokenIssuer.issueForReview(
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
             stage.set(PreparationFailure.Stage.SPEC);
             PracticeAgentRequest adapterRequest = new PracticeAgentRequest(
-                    snapshot.model().apiProtocol().wire(),
-                    snapshot.model().upstreamModelId(),
-                    snapshot.contextWindow(),
-                    snapshot.maxOutputTokens(),
-                    snapshot.model().reasoningEffort(),
+                    model.protocol(),
+                    model.upstreamModelId(),
+                    model.contextWindow(),
+                    model.maxOutputTokens(),
+                    model.reasoningEffort(),
                     jobToken,
-                    snapshot.timeoutSeconds(),
-                    snapshot.model().forcedToolChoice(),
+                    model.timeoutSeconds(),
+                    model.forcedToolChoice(),
                     sessionLimit(job));
 
             JsonNode previous = job.getCapture();
@@ -219,7 +223,7 @@ public class ReviewAttemptPreparation {
                     preparedInputs.filesOnDisk(),
                     preparedInputs.directories(),
                     agentSpec,
-                    snapshot,
+                    model,
                     workDeadline,
                     job.getAttempt());
             stage.set(PreparationFailure.Stage.PROVENANCE);
@@ -260,8 +264,8 @@ public class ReviewAttemptPreparation {
         }
     }
 
-    static Instant workDeadline(Instant started, ConfigSnapshot snapshot) {
-        return started.plusSeconds(snapshot.timeoutSeconds()).truncatedTo(ChronoUnit.SECONDS);
+    static Instant workDeadline(Instant started, FrozenRunModel model) {
+        return started.plusSeconds(model.timeoutSeconds()).truncatedTo(ChronoUnit.SECONDS);
     }
 
     /** A database read, not the persistence context: the publication reply can be lost after commit. */
@@ -308,11 +312,10 @@ public class ReviewAttemptPreparation {
             Map<String, String> environment) {}
 
     /** A review in a call pool runs with the limit its claim reserved (ReviewJobClaimService); any other runs all at once. */
-    private static int sessionLimit(ReviewJob job) {
+    private int sessionLimit(ReviewJob job) {
         if (job.getCallPoolId() == null)
             return Math.max(1, job.getInput().assignments().size());
-        int reserved =
-                job.getConfigSnapshot().path(ReviewPoolAdmission.SESSION_LIMIT).asInt(0);
+        int reserved = models.sessionLimit(job.getConfigSnapshot());
         if (reserved < 1)
             throw new IllegalStateException(
                     "Review job " + job.getId() + " joined its call pool without a session limit");
@@ -421,10 +424,10 @@ public class ReviewAttemptPreparation {
             Map<String, Path> handlerFilesOnDisk,
             List<EvidenceDirectory> handlerDirectories,
             PracticeSandboxSpec agentSpec,
-            ConfigSnapshot snapshot,
+            FrozenRunModel model,
             Instant workDeadline,
             int attempt) {
-        ResourceLimits limits = reviewLimits.forAttempt(Duration.ofSeconds(snapshot.timeoutSeconds()));
+        ResourceLimits limits = sandboxDefaults.forAttempt(Duration.ofSeconds(model.timeoutSeconds()));
 
         return new SandboxSpec(
                 jobId,

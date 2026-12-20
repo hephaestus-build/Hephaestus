@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -253,9 +252,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                         first.id(),
                         new ReviewedItem.RepositoryCommit(
                                 Objects.requireNonNull(course.item().getId()), null, null),
-                        ReviewOrigin.REQUEST,
                         UUID.randomUUID(),
-                        course.account().getId())))
+                        Objects.requireNonNull(course.account().getId()))))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal ->

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxEnvBlocklist;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxGitHardening;
@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -70,6 +69,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
     private final AgentRuns runs;
     private final ReviewAttemptMeasurements measurements;
     private final AgentRunAuthority authority;
+    private final RunModelAdmission models;
 
     public ReviewSandboxRuns(
             ReviewJobClaimService claims,
@@ -82,7 +82,8 @@ public class ReviewSandboxRuns implements SandboxRunKind {
             AgentRuns runs,
             AttemptCopyReceipts receipts,
             ReviewAttemptMeasurements measurements,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            RunModelAdmission models) {
         this.claims = claims;
         this.custody = custody;
         this.jobs = jobs;
@@ -94,6 +95,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         this.receipts = receipts;
         this.measurements = measurements;
         this.authority = authority;
+        this.models = models;
     }
 
     @Override
@@ -132,8 +134,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                                 job.workspaceId(),
                                 run.fence().epoch(),
                                 job.runId(),
-                                ReviewAttemptPreparation.workDeadline(
-                                        started, ConfigSnapshot.fromJson(job.configSnapshot(), objectMapper)))));
+                                ReviewAttemptPreparation.workDeadline(started, models.read(job.configSnapshot())))));
     }
 
     @Override
@@ -179,7 +180,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
             JsonNode capture = Objects.requireNonNull(job.getCapture());
             String image = capture.path("image").asString(null);
             if (image == null) throw new ReviewAttemptPreparation.FreshEpochRequired();
-            return sessions.receiveAttempt(job, image, input, contentDigest);
+            return sessions.receiveAttempt(job.getId(), job.getAttempt(), image, input, contentDigest);
         } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
             throw measurements.restart(run, job, ReviewAttemptMeasurements.identity(run, job), incomplete);
         } finally {
@@ -268,9 +269,9 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                     reviewRuns.requeue(job.get().getId(), run.fence(), AgentRuns.Charge.SPEND, Duration.ZERO, null);
             custody.release(attempt);
             return held
-                    || runs.find(new AgentRunRef(
+                    || runs.facts(new AgentRunRef(
                                     run.fence().runId(), run.fence().workspaceId()))
-                            .filter(found -> found.getState() == AgentRunState.ENDED)
+                            .filter(found -> found.state() == AgentRunState.ENDED)
                             .isPresent();
         } finally {
             logScope.close();

@@ -3,9 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.agent.adapter;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -34,7 +32,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
@@ -47,9 +44,7 @@ public class ReviewJobService implements ReviewQueue {
     private final ReviewJobAssignments assignments;
     private final ReviewAssignmentStore assignmentStore;
     private final ReviewMemberAiPolicy policy;
-    private final LlmModelResolver models;
-    private final ObjectMapper mapper;
-    private final LlmAdmissionService admission;
+    private final RunModelAdmission models;
     private final ReviewMethodVerifier methods;
     private final AgentRuns runs;
 
@@ -84,12 +79,11 @@ public class ReviewJobService implements ReviewQueue {
                 .anyMatch(assignment -> !assignment.practice().method().equals(method))) {
             throw new IllegalArgumentException("One invocation must use one frozen review method");
         }
-        var binding = policy.binding(job)
+        var route = policy.route(job)
                 .orElseThrow(() -> new ReviewJobStateConflictException("No permitted model serves these assignments"));
-        ConfigSnapshot snapshot = ConfigSnapshot.from(binding, models)
-                .withPriceSnapshot(admission.admit(binding).price());
-        methods.require(method, "review", binding);
-        job.setConfigSnapshot(mapper.valueToTree(snapshot));
+        var frozen = models.freeze(route);
+        methods.require(method, "review", route);
+        job.setConfigSnapshot(frozen.json());
         jobs.saveAndFlush(job);
         assignmentStore.bind(review.workspaceId(), review.id(), job.getId(), selected);
         UUID jobId = job.getId();

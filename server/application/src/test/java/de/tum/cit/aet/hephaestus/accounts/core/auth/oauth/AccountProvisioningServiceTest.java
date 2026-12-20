@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -48,6 +49,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Pins the security-relevant provisioning behavior: verified-email stamping on JIT create, and
@@ -79,6 +81,9 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         identityRepository = mock(IdentityRepository.class);
         gitProviderRegistry = mock(GitProviderRegistry.class);
         verifiedEmailResolver = mock(VerifiedEmailResolver.class);
+        lenient()
+                .when(verifiedEmailResolver.resolve(any(), any()))
+                .thenReturn(new VerifiedEmailResolver.ResolvedEmail(null, false));
         accountJitCreator = mock(AccountJitCreator.class);
         adminBootstrapPolicy = mock(AdminBootstrapPolicy.class);
         loginProviderRepository = mock(LoginProviderRepository.class);
@@ -107,6 +112,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 writeFence,
                 people,
                 AuthPropertiesFixture.defaults());
+        ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
     }
 
     @Test
@@ -205,7 +211,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_whenOnBootstrapAllowlist_promotesToAppAdmin(boolean hadAdministrator) {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         when(adminBootstrapPolicy.shouldPromote(eq("github"), eq("sub-1"), any()))
                 .thenReturn(true);
@@ -229,7 +235,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_whenNotOnBootstrapAllowlist_staysUser() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
 
         var result =
@@ -291,7 +297,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_verifiedEmail_stampsVerifiedAt() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
 
         service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
@@ -306,7 +312,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_unverifiedEmail_leavesVerifiedAtNull() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", false));
 
         service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
@@ -322,7 +328,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         Account winner = accountWithId(7L);
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         doReturn(winner).when(accountJitCreator).create(any(), any());
 
@@ -338,7 +344,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void shouldPropagatePersistenceFailureWithoutInventingAConcurrentWinner() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         doThrow(new DataIntegrityViolationException("invalid persisted identity"))
                 .when(accountJitCreator)
@@ -397,7 +403,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void shouldPersistOnlyTheExactIdentityKeyWhenSignInCreatesAnAccount() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("777"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));

@@ -17,9 +17,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection.TeamHold;
@@ -35,6 +32,9 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
@@ -67,11 +67,11 @@ class FeedbackProducerSelectionTest {
     private final FeedbackProducerProperties properties = new FeedbackProducerProperties();
     private final ReviewProducerPin pins = mock(ReviewProducerPin.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
-    private final MentorReviewIntake intake = mock(MentorReviewIntake.class);
+    private final SealedReviewHandoff intake = mock(SealedReviewHandoff.class);
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final TeamItems teamItems = mock(TeamItems.class);
-    private final TeamReviewIntake teams = mock(TeamReviewIntake.class);
+    private final SealedTeamReviewHandoff teams = mock(SealedTeamReviewHandoff.class);
     private final TeamFeedbackPort teamFeedback = mock(TeamFeedbackPort.class);
     private final TeamAiPermission teamAi = mock(TeamAiPermission.class);
     private final TeamResults teamResults = mock(TeamResults.class);
@@ -83,9 +83,9 @@ class FeedbackProducerSelectionTest {
         properties.setAllowMentorBeforeAdviceErasure(true);
         properties.setMentorWorkspaceIds(Set.of(job.getWorkspaceId()));
         when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
-        when(intake.admit(any())).thenReturn(new MentorReviewIntake.Outcome.Admitted(UUID.randomUUID()));
+        when(intake.admit(any())).thenReturn(new SealedReviewHandoff.Outcome.Admitted(UUID.randomUUID()));
         when(intake.admitWorkPlace(any()))
-                .thenReturn(new MentorReviewIntake.WorkPlaceAdmission.Admitted(UUID.randomUUID()));
+                .thenReturn(new SealedReviewHandoff.WorkPlaceAdmission.Admitted(UUID.randomUUID()));
         when(teamAi.permitsTeamWork(anyLong())).thenReturn(true);
     }
 
@@ -212,7 +212,7 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldRecordTheStopReasonWhenTheWorkPlacesInboxRefusesTheReference() {
         assigned(assignment(null, AboutRole.AUTHOR));
-        when(intake.admitWorkPlace(any())).thenReturn(new MentorReviewIntake.WorkPlaceAdmission.Mismatched());
+        when(intake.admitWorkPlace(any())).thenReturn(new SealedReviewHandoff.WorkPlaceAdmission.Mismatched());
 
         assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
                 .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH));
@@ -283,14 +283,14 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldGoToTheWorkPlaceWithTheReasonOfEachRefusal() {
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-        for (var refusal : MentorReviewIntake.Refusal.values()) {
-            when(intake.admit(any())).thenReturn(new MentorReviewIntake.Outcome.Refused(refusal));
+        for (var refusal : SealedReviewHandoff.Refusal.values()) {
+            when(intake.admit(any())).thenReturn(new SealedReviewHandoff.Outcome.Refused(refusal));
             assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
                     .as(refusal.name())
                     .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.valueOf(refusal.name())));
         }
         // An event of the review for another owner would refuse the work place's reference too, so none is written.
-        verify(intake, times(MentorReviewIntake.Refusal.values().length - 1)).admitWorkPlace(any());
+        verify(intake, times(SealedReviewHandoff.Refusal.values().length - 1)).admitWorkPlace(any());
     }
 
     // The team rule (RV1-DESIGN.md T2 to T8, T14 to T16, with the 11-30 amendment: the workspace's team AI rule
@@ -347,7 +347,7 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldGiveTheTeamMentorARequestedReviewOfTheTeamsOwnWork() {
         when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(TEAM));
-        when(teams.admitTeam(any())).thenReturn(new TeamReviewIntake.TeamAdmission.Admitted(UUID.randomUUID()));
+        when(teams.admitTeam(any())).thenReturn(new SealedTeamReviewHandoff.TeamAdmission.Admitted(UUID.randomUUID()));
 
         assertThat(chooseTeam(locked(2)))
                 .as("T3")
@@ -405,7 +405,7 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldNotBindTheTeamWhenTheReviewHasAnotherEvent() {
         when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(TEAM));
-        when(teams.admitTeam(any())).thenReturn(new TeamReviewIntake.TeamAdmission.Mismatched());
+        when(teams.admitTeam(any())).thenReturn(new SealedTeamReviewHandoff.TeamAdmission.Mismatched());
 
         assertWithheld(locked(2), FeedbackProducerReason.EVENT_MISMATCH);
     }

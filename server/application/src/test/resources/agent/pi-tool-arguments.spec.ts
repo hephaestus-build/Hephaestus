@@ -666,6 +666,50 @@ const submitted = {
 	evidence: {},
 };
 
+void test("a basis without its type is corrected toward the variant whose fields it sent", () => {
+	const duty = {
+		criterionQuote:
+			"For each return point, the map shows a step-free route and the entrance, or marks them as unknown.",
+		event: 0,
+		explanation: "The map leaves out the route at the second return point.",
+	};
+
+	const refusal = refusalOf(() =>
+		prepareSubmittedResult({ ...submitted, problems: [{ ...problem, basis: duty }] }),
+	);
+
+	assert.match(refusal, /^problems\.0\.basis\.type: Invalid input: expected "duty"/u);
+	assert.deepEqual(exampleAfter(refusal, "Corrected field example: "), {
+		"problems.0.basis.type": "duty",
+	});
+	assert.doesNotMatch(refusal, /introduced/u);
+});
+
+void test("a basis that names its type is corrected within that type, whatever other fields it sent", () => {
+	const refusal = refusalOf(() =>
+		prepareSubmittedResult({
+			...submitted,
+			problems: [
+				{
+					...problem,
+					basis: {
+						type: "introduced",
+						criterionQuote: "Every return point shows a step-free route.",
+						event: 0,
+						explanation: "The change adds the map.",
+					},
+				},
+			],
+		}),
+	);
+
+	assert.match(refusal, /^problems\.0\.basis\.head: /u);
+	assert.deepEqual(exampleAfter(refusal, "Corrected field example: "), {
+		"problems.0.basis.head": 0,
+	});
+	assert.doesNotMatch(refusal, /duty/u);
+});
+
 void test("a singular argument wrapper is refused, and its correction holds only declared fields for the original facts", () => {
 	// The live refusals: the singular wrapper alone, then beside the declared fields, then alone again.
 	const wrapped = { argument: JSON.stringify(submitted) };

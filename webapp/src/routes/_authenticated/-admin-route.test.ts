@@ -91,9 +91,6 @@ function workspaceDetails(kind: "GITHUB" | "GITLAB") {
 	return {
 		...listed,
 		kind,
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: false,
-		hasSlackToken: false,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

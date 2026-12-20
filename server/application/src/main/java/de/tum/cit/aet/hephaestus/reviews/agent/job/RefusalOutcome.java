@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
+import org.springframework.modulith.NamedInterface;
+
+@NamedInterface(name = "jobs", propagate = false)
 public enum RefusalOutcome {
     /**
      * The captured evidence exceeded the sandbox's byte budget. "Workspace" here is the sandbox's working directory,

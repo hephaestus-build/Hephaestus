@@ -4,9 +4,16 @@ import type { UiButtonElement } from "@ui-sdk/web";
 
 import { isHostFrame } from "./bridge.ts";
 import { DEFAULT_SIZE, type MainMessage, type PreviewRequest } from "./messages.ts";
-import { previewOf, selectionLabel, type PreviewRow } from "./preview.ts";
+import { previewOf, selectionLabel, WHOLE_TABLE_NOTE, type PreviewRow } from "./preview.ts";
 import { createReviewFlow, newRequestKey } from "./review-flow.ts";
-import { byId, reviewRenderer, showHeaders, showSamples, type ReportShow } from "./review-view.ts";
+import {
+	byId,
+	relaunchText,
+	reviewRenderer,
+	showHeaders,
+	showSamples,
+	type ReportShow,
+} from "./review-view.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 import { mountSession, wait } from "./session-panel.ts";
 
@@ -49,12 +56,17 @@ const previewRows = byId("preview-rows", HTMLUListElement);
 const previewNotes = byId("preview-notes", HTMLUListElement);
 const relaunch = byId("relaunch", HTMLElement);
 const relaunchStatus = byId("relaunch-status", HTMLParagraphElement);
-/** The control shows only for a selection that carries the button. A new selection clears an old refusal. */
+const relaunchRemove = byId("relaunch-remove", HTMLButtonElement);
+/**
+ * The control shows only for a selection that carries the button. A status line shows on its own too: the reviewed
+ * item may not be the selection. A new selection clears an old line.
+ */
 function showRelaunch(present: boolean, status = "") {
-	relaunch.hidden = !present;
+	relaunch.hidden = !present && status === "";
+	relaunchRemove.hidden = !present;
 	relaunchStatus.textContent = status;
 }
-byId("relaunch-remove", HTMLButtonElement).addEventListener("click", () => {
+relaunchRemove.addEventListener("click", () => {
 	relaunchStatus.textContent = "";
 	parent.postMessage({ pluginMessage: { type: "remove-relaunch" } }, "*");
 });
@@ -291,7 +303,7 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 			}
 		}
 	}
-	fill(previewNotes, notes);
+	fill(previewNotes, result.widened === true ? [WHOLE_TABLE_NOTE, ...notes] : notes);
 }
 
 function showSelection(message: Extract<MainMessage, { type: "selection" }>) {
@@ -309,6 +321,28 @@ function showSelection(message: Extract<MainMessage, { type: "selection" }>) {
 	}
 }
 
+type RelaunchMessage = Extract<MainMessage, { type: "relaunch-refused" | "marked" }>;
+
+function isRelaunchMessage(message: MainMessage | undefined): message is RelaunchMessage {
+	return message?.type === "relaunch-refused" || message?.type === "marked";
+}
+
+/** What the main thread says about the button: a refused removal, or whether the reviewed item got it. */
+function showRelaunchMessage(message: RelaunchMessage) {
+	if (message.type === "relaunch-refused") {
+		showRelaunch(
+			true,
+			message.by === "selection" ? relaunchText.notRemovedSelection : relaunchText.notRemoved,
+		);
+		return;
+	}
+	// The remove control keeps following the selection: the panel's view of the review must not reset here.
+	showRelaunch(
+		relaunchRemove.hidden === false,
+		message.added ? relaunchText.added : relaunchText.notAdded,
+	);
+}
+
 byId("preview-show", HTMLButtonElement).addEventListener("click", requestPreview);
 
 globalThis.addEventListener(
@@ -323,13 +357,8 @@ globalThis.addEventListener(
 			reportShow = undefined;
 		} else if (message?.type === "selection") {
 			showSelection(message);
-		} else if (message?.type === "relaunch-refused") {
-			showRelaunch(
-				true,
-				message.by === "selection"
-					? "Select one section, frame or table that has the review button, then remove it."
-					: "Figma did not let Hephaestus remove the button from the selected work.",
-			);
+		} else if (isRelaunchMessage(message)) {
+			showRelaunchMessage(message);
 		} else if (message?.type === "feedback") {
 			flow.showFeedback(message.link);
 		} else if (message?.type === "preview" && pendingPreviews > 0) {

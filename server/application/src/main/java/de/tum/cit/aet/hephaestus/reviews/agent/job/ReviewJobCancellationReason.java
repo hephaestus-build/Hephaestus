@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "jobs", propagate = false)
 public enum ReviewJobCancellationReason {
     DRAIN_GRACEFUL,
     DRAIN_IMMEDIATE,

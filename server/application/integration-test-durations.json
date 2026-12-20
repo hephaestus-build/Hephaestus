@@ -71,7 +71,7 @@
 		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPoolLearningIntegrationTest": 100.1,
 		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProductFeedbackAdmissionIntegrationTest": 15.3,
 		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyIntegrationTest": 37.9,
-		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallLeasesIntegrationTest": 0.1,
+		"de.tum.cit.aet.hephaestus.reviews.agent.call.ScanCallLeasesIntegrationTest": 0.1,
 		"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunClaimWaitIntegrationTest": 0.8,
 		"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunDeferralIntegrationTest": 1,
 		"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotificationsIntegrationTest": 1.3,
@@ -659,7 +659,6 @@
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewChangeIntegrationTest": 31.1,
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewHistoryIntegrationTest": 30.6,
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewRequestsIntegrationTest": 26.8,
-		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewSchedulerIntegrationTest": 11.8,
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SubmittedVersionFenceIntegrationTest": 7.5,
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAiReviewCheckIntegrationTest": 1.7,
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudienceIntegrationTest": 1.2,
@@ -834,7 +833,7 @@
 		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPoolLearningIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProductFeedbackAdmissionIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
-		"de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallLeasesIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
+		"de.tum.cit.aet.hephaestus.reviews.agent.call.ScanCallLeasesIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunClaimWaitIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunDeferralIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotificationsIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
@@ -1410,7 +1409,6 @@
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewChangeIntegrationTest": "de.tum.cit.aet.hephaestus.reviews.practices.review.ScanEndToEndIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewHistoryIntegrationTest": "de.tum.cit.aet.hephaestus.reviews.practices.review.ScanEndToEndIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewRequestsIntegrationTest": "de.tum.cit.aet.hephaestus.reviews.practices.review.ScanEndToEndIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewSchedulerIntegrationTest": "de.tum.cit.aet.hephaestus.reviews.practices.review.ScanEndToEndIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SubmittedVersionFenceIntegrationTest": "de.tum.cit.aet.hephaestus.reviews.agent.handler.AppliesWhenExecutionIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAiReviewCheckIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudienceIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
@@ -1597,7 +1595,6 @@
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.ScanEndToEndIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewChangeIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewHistoryIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewRequestsIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewSchedulerIntegrationTest"
+		"de.tum.cit.aet.hephaestus.reviews.practices.review.SetupReviewRequestsIntegrationTest"
 	]
 }

@@ -9,7 +9,9 @@ import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "Complete workspace information including configuration and settings")
+@Schema(
+        description =
+                "A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up")
 public record WorkspaceDTO(
         @NonNull @Schema(description = "Unique identifier of the workspace")
         Long id,
@@ -32,9 +34,6 @@ public record WorkspaceDTO(
         @NonNull @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
-        @Schema(description = "GitHub App installation ID, if linked") @Nullable
-        Long installationId,
-
         @Schema(description = "Integration kind backing this workspace (GITHUB or GITLAB)") @Nullable
         String kind,
 
@@ -50,22 +49,6 @@ public record WorkspaceDTO(
 
         @NonNull @Schema(description = "Timestamp when the workspace was last updated")
         Instant updatedAt,
-
-        @Schema(description = "Timestamp when the GitHub App installation was linked") @Nullable
-        Instant installationLinkedAt,
-
-        @NonNull @Schema(description = "Whether a Personal Access Token is configured")
-        Boolean hasPersonalAccessToken,
-
-        @NonNull @Schema(description = "Whether Slack token is configured")
-        Boolean hasSlackToken,
-
-        @Schema(description = "ID of the active Slack connection, if any — addresses PATCH /connections/{id}/status")
-        @Nullable
-        Long slackConnectionId,
-
-        @NonNull @Schema(description = "Whether a GitLab webhook has been auto-registered for this workspace")
-        Boolean gitlabWebhookRegistered,
 
         @NonNull @Schema(description = "Whether practice reviews are on")
         Boolean practicesEnabled,
@@ -92,17 +75,11 @@ public record WorkspaceDTO(
                 workspace.getPublicActivityEnabled(),
                 workspace.getStatus(),
                 workspace.getAccountLogin(),
-                metadata.installationId(),
                 kind == null ? null : kind.name(),
                 kind == null ? null : IdentityProviderType.from(kind),
                 metadata.serverUrl(),
                 workspace.getCreatedAt(),
                 workspace.getUpdatedAt(),
-                metadata.installationLinkedAt(),
-                metadata.hasPersonalAccessToken(),
-                metadata.hasSlackToken(),
-                metadata.slackConnectionId(),
-                metadata.gitlabWebhookRegistered(),
                 workspace.getFeatures().getPracticesEnabled(),
                 workspace.getFeatures().getPracticeReviewEventEnabled(),
                 workspace.getFeatures().getPracticeReviewRequestEnabled(),

@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -73,6 +74,9 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private IdentityProvider gitlabProvider;
     private long providerId;
@@ -191,13 +195,16 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         ObjectNode payload = (ObjectNode)
                 objectMapper.readTree(new ClassPathResource("gitlab/note.issue.create.json").getContentAsByteArray());
         ((ObjectNode) payload.get("issue")).put("iid", 6).put("id", 422_297L);
-        ((ObjectNode) payload.get("object_attributes")).put("note", "Rewritten body");
+        ((ObjectNode) payload.get("object_attributes"))
+                .put("noteable_id", 422_297L)
+                .put("note", "Rewritten body");
+        var event = objectMapper.treeToValue(payload, GitLabNoteEventDTO.class);
+        var context = ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "create");
 
-        IssueComment result = processor.processIssueNote(
-                objectMapper.treeToValue(payload, GitLabNoteEventDTO.class),
-                ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "create"));
-
-        assertThat(result).isNull();
+        transactions.executeWithoutResult(
+                status -> assertThat(processor.resolveParent(event, context)).isNull());
+        assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 6))
+                .isEmpty();
         IssueComment unchanged = commentRepository.findById(stored.getId()).orElseThrow();
         Issue parentIssue = unchanged.getIssue();
         assertNotNull(parentIssue);

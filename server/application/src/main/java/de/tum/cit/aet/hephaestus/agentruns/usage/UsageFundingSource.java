@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.agentruns.usage;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Whose credential paid for a unit of LLM usage, and so which of the two caps it counts against.
  */
+@NamedInterface(name = "catalog", propagate = false)
 public enum UsageFundingSource {
     INSTANCE,
     WORKSPACE,

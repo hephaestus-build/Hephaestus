@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import java.time.Instant;
@@ -18,6 +17,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +32,7 @@ import tools.jackson.databind.node.MissingNode;
 @Component
 @ConditionalOnAgentRuntime
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewJobTerminal {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewJobTerminal.class);
@@ -112,7 +113,7 @@ public class ReviewJobTerminal {
      * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
      * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
      * keeps what its measuring attempt recorded under {@link #MEASURED}.
-     * After the commit, {@link CompositionInputsRelease} releases what the review kept for its composition.
+     * After the commit, the mentor releases what the review kept for its composition.
      *
      * @return false when the attempt no longer owns the job
      */
