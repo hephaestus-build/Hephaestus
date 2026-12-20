@@ -147,6 +147,20 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("editedRef") @Nullable String editedRef,
             @Param("editedUrl") @Nullable String editedUrl);
 
+    /** Names the comment of a started edit that has no place yet, as {@link #beginWrite} does from the start. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET edited_ref = :editedRef, edited_url = CAST(:editedUrl AS text)
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
+           AND state = 'WRITE_STARTED' AND edited_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int nameEditedComment(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("editedRef") String editedRef,
+            @Param("editedUrl") @Nullable String editedUrl);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state = 'POSTED', posted_at = :postedAt,

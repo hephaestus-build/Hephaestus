@@ -137,6 +137,18 @@ public class FeedbackSendTransactions {
         return admit(workspaceId, feedbackId, owner, List.of(copyId), comment, List.of());
     }
 
+    /**
+     * Names the comment of an edit that the previous release started during an upgrade, because that release does not
+     * record it. Without the comment, an edit that no read can prove holds an erasure for good.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void nameEditedComment(
+            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, EditedComment comment) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        copies.nameEditedComment(workspaceId, feedbackId, copyId, comment.externalRef(), comment.externalUrl());
+    }
+
     /** {@link #fence}'s decision, in the caller's transaction. */
     private boolean admit(
             long workspaceId,

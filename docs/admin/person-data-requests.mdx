@@ -485,12 +485,13 @@ The erasure cannot tell whether the comment is on the work, so it waits for the 
 A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
 Feedback retention and the workspace purge wait for the copy in the same way.
 
-A copy that edits an earlier comment of Hephaestus does not stop the erasure.
+A copy that edits an earlier comment of Hephaestus needs no delivery check.
 The report lists that comment for you to delete on the work, because it can hold the earlier or the new text.
 
-An old edit can still wait, because no record names its comment.
-Such an edit started on release 1.0.0-rc.31 or earlier, and the feedback that it edited is gone.
-Report the ids from the refusal to the maintainers.
+An edit that started on release 1.0.0-rc.31 or earlier can still wait, because that release did not record the comment.
+Select **Check delivery** as below, and Hephaestus records it.
+If the feedback that the edit changed is gone, the check cannot do that.
+Then report the ids from the refusal to the maintainers.
 
 The erasure is admitted and keeps its hold.
 This applies to an erasure that you start, to an account deletion, and to an erasure that recovery replays after a restore.

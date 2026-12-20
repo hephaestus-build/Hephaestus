@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
@@ -42,15 +44,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -92,6 +99,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     PracticesPersonDataCatalog personData;
+
+    @Autowired
+    PracticesWorkspacePurgeAdapter workspacePurge;
 
     private boolean readbackUnavailable;
     private boolean movedByProvider;
@@ -568,13 +578,159 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
     }
 
+    @Test
+    void shouldPurgeAWorkspaceWithAnEditThatNoReadCanProve() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = leaveAnEditUnproven(transport, false);
+
+        inTransaction(() -> workspacePurge.deleteWorkspaceData(workspace.getId()));
+
+        assertThat(feedback.findById(revision)).isEmpty();
+        assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
+    }
+
+    @Test
+    void shouldListTheCommentOfEachCopyOfAnEditThatNoReadCanProve() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var comments = new HashMap<Integer, String>();
+        children().forEach(copy -> comments.put(copy.getPosition(), copy.getExternalUrl()));
+        assertThat(comments.values()).hasSize(2).doesNotContainNull().doesNotHaveDuplicates();
+        UUID revision = endUnproven(transport, edit("never-proven", true), false);
+        // A send stops at its first uncertain write, so the later copy never started and names no comment.
+        var started = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision).stream()
+                .filter(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
+                .toList();
+        assertThat(started).isNotEmpty();
+        assertThat(started)
+                .as("each started copy names the comment at its own position")
+                .allSatisfy(copy -> assertThat(copy.getEditedUrl()).isEqualTo(comments.get(copy.getPosition())));
+
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+
+        assertThat(commentsToRemove())
+                .containsExactlyInAnyOrderElementsOf(started.stream()
+                        .map(copy -> comments.get(copy.getPosition()))
+                        .toList());
+    }
+
+    /** The comment is gone at the provider, so there is nothing to remove. */
+    @Test
+    void shouldNotListTheCommentOfAnEditThatAReadProvedAbsent() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = edit("comment-gone");
+        provider.updateFailure = Failure.BEFORE_CREATE;
+        transport.sender().send(workspace.getId(), revision);
+        provider.updateFailure = Failure.NONE;
+        provider.physical.clear();
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+                    assertThat(copy.getEditedRef()).isNotNull();
+                });
+
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+
+        assertThat(commentsToRemove()).isEmpty();
+    }
+
+    /** During an upgrade, the previous release starts an edit without the place of its comment. */
+    @Test
+    void shouldNameTheCommentOfAnEditThatThePreviousReleaseStarted() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().getFirst();
+        UUID revision = edit("previous-release");
+        provider.updateFailure = Failure.BEFORE_CREATE;
+        transport.sender().send(workspace.getId(), revision);
+        provider.updateFailure = Failure.NONE;
+        jdbc.update(
+                "UPDATE feedback_copy SET edited_ref = NULL, edited_url = NULL WHERE workspace_id = ? AND feedback_id = ?",
+                workspace.getId(),
+                revision);
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(revision)))
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+                    assertThat(copy.getEditedRef()).isEqualTo(posted.getExternalRef());
+                    assertThat(copy.getEditedUrl()).isEqualTo(posted.getExternalUrl());
+                });
+        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(revision)))
+                .doesNotThrowAnyException();
+        assertThat(provider.updates).as("the provider is written once").isEqualTo(1);
+    }
+
     /** The attempt of the edit stops after its write started. The feedback is deleted before the action ends. */
     @Test
     void shouldReleaseTheWorkWhenTheFeedbackOfARunningEditIsDeleted() {
         prepare(false);
         transport(false).sender().send(workspace.getId(), feedbackId);
-        var posted = children().getFirst();
         UUID revision = edit("cut-attempt");
+        var owner = startTheWriteOf(revision);
+
+        inTransaction(() -> {
+            custody.release(workspace.getId(), List.of(revision));
+            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), new UUID[] {revision});
+        });
+        assertThat(resolutionOfTheNewestSend(revision))
+                .as("the action still runs, so it has no uncertain write yet")
+                .isNull();
+        endUncertain(owner);
+
+        assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
+    }
+
+    /**
+     * The action ends while a deletion holds the feedback. Retention and the purge release the writes before they
+     * delete the feedback, and a person's erasure releases them after.
+     */
+    @ParameterizedTest(name = "the deletion releases the writes first: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldReleaseTheWorkWhenAnEditEndsWhileItsFeedbackIsDeleted(boolean releasesFirst) throws Exception {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        UUID revision = edit("cut-attempt");
+        var owner = startTheWriteOf(revision);
+        var ids = new UUID[] {revision};
+
+        var deletion = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
+            if (releasesFirst) custody.release(workspace.getId(), List.of(ids));
+            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), ids);
+            if (!releasesFirst) ErasedFeedbackWrites.release(actions, workspace.getId(), List.of(ids));
+        });
+        var end = CompletableFuture.runAsync(() -> endUncertain(owner));
+        deletion.commitAfter(
+                end,
+                () -> assertThat(deletion.blockedStatements())
+                        .as("the end of the send waits for the deletion")
+                        .isNotEmpty());
+        end.get(20, TimeUnit.SECONDS);
+
+        assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
+    }
+
+    private void inTransaction(Runnable work) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> work.run());
+    }
+
+    /** Claims the send of an edit and commits the start of its write, as an attempt that then stops. */
+    private ActionAttempt startTheWriteOf(UUID revision) {
+        var posted = children().getFirst();
         var owner = claimSend(revision);
         UUID copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                 .getFirst()
@@ -584,22 +740,21 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(owner.fence()
                         .beginWrite(() -> transactions.fenceEdit(workspace.getId(), revision, owner, copy, comment)))
                 .isTrue();
+        return owner;
+    }
 
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            custody.release(workspace.getId(), List.of(revision));
-            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), new UUID[] {revision});
-        });
-        assertThat(resolutionOfTheNewestSend(revision))
-                .as("the action still runs, so it has no uncertain write yet")
-                .isNull();
+    /** Ends a send on its last attempt while its write has no proof. */
+    private void endUncertain(ActionAttempt owner) {
         jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
         ActionTestSupport.record(context, owner, new ActionResult.Reread(Duration.ofSeconds(30)));
-
-        assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
     }
 
     private UUID edit(String key) {
-        return repairs.prepare(changed("Cover the exception path."), feedbackId, key)
+        return edit(key, false);
+    }
+
+    private UUID edit(String key, boolean note) {
+        return repairs.prepare(changed("Cover the exception path.", note), feedbackId, key)
                 .pieces()
                 .getFirst()
                 .feedbackId();
@@ -607,10 +762,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     /** Ends the send of an edit whose response was lost and that no later read confirms. */
     private UUID leaveAnEditUnproven(Transport transport, boolean applied) {
-        UUID revision = edit("never-proven");
+        return endUnproven(transport, edit("never-proven"), applied);
+    }
+
+    private UUID endUnproven(Transport transport, UUID revision, boolean applied) {
         provider.updateFailure = applied ? Failure.AFTER_CREATE : Failure.BEFORE_CREATE;
         transport.sender().send(workspace.getId(), revision);
-        provider.updateFailure = Failure.NONE;
         // Without an answer, not even the new words on the comment prove the edit.
         readbackUnavailable = applied;
         for (int read = 0;
@@ -619,13 +776,13 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             ActionTestSupport.due(jdbc, executionLane(revision));
             transport.sender().send(workspace.getId(), revision);
         }
+        provider.updateFailure = Failure.NONE;
         assertThat(sends.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
-                .singleElement()
-                .satisfies(copy -> {
-                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-                    assertThat(copy.getExternalRef()).isNull();
-                });
+                .as("the edit that no read proved")
+                .filteredOn(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
+                .isNotEmpty()
+                .allSatisfy(copy -> assertThat(copy.getExternalRef()).isNull());
         return revision;
     }
 

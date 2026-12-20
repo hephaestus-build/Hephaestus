@@ -61,7 +61,7 @@ Finish the provider deletion before a workspace purge, a disconnect or a person 
    ```sql
    SELECT f.id, f.review_id, f.item_id, f.destination, f.state, f.replaces_id,
           p.id AS copy_id, p.kind, p.state AS copy_state, p.write_started_at, p.write_marker,
-          p.external_ref, p.external_url, p.conversation_entry_id, p.conversation_turn_id,
+          p.external_ref, p.external_url, p.edited_ref, p.edited_url, p.conversation_entry_id, p.conversation_turn_id,
           p.path, p.start_line, p.end_line, p.side, p.posted_at
    FROM feedback f
    LEFT JOIN feedback_copy p ON p.feedback_id = f.id AND p.workspace_id = f.workspace_id
@@ -83,6 +83,7 @@ Finish the provider deletion before a workspace purge, a disconnect or a person 
 
 5. Treat each copy in the state `WRITE_STARTED` as a possible provider object, also without an `external_ref`.
    Do the same for each copy of a send that ended `UNCERTAIN`.
+   A copy with an `edited_ref` edits that comment. Delete the comment too, whatever text it holds.
 6. For such a copy with a `write_marker`, search the provider for the marker.
    Hephaestus appends it to the posted text.
 7. For a copy with a `conversation_turn_id`, read `conversation_id`, `surface`, `status` and `started_at` of that `conversation_turn` row.
