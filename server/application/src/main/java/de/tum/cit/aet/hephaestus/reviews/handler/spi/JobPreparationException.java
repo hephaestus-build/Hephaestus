@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.handler.spi;
 
 import java.io.Serial;
+import org.springframework.modulith.NamedInterface;
 
 /** Preparation failures are terminal unless a classified subtype such as {@link ReviewSourceNotReadyException} permits retry. */
+@NamedInterface(name = "admission", propagate = false)
 public class JobPreparationException extends RuntimeException {
 
     @Serial

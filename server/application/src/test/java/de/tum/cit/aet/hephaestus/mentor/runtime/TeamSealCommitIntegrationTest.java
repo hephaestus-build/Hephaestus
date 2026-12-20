@@ -640,6 +640,15 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                                 sent::incrementAndGet))
                 .as("another epoch")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        for (var other : List.of(ReviewModelCalls.Session.WORK_PLACE, ReviewModelCalls.Session.PRACTICE_PAGE))
+            assertThat(fence().send(
+                                    lease.attemptId(),
+                                    lease.leaseEpoch(),
+                                    FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L),
+                                    other,
+                                    sent::incrementAndGet))
+                    .as("a session that a team does not have: " + other)
+                    .isEqualTo(MentorDispatchFence.Admission.ENDED);
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
         assertThat(send(lease, 11L, sent))
                 .as("the team mentor turned off")

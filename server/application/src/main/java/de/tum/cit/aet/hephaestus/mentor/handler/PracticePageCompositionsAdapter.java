@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions.Sealed;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -48,6 +49,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -69,6 +71,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@Slf4j
 class PracticePageCompositionsAdapter implements PracticePageCompositions {
     static final String TOOL = "write_practice_page";
 
@@ -127,7 +130,13 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                     found -> new AttemptCopyReceipts.LateCopies(found.copies()));
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
-                | EvidenceReceipts.CopyUnavailableException unavailable) {
+                | EvidenceReceipts.CopyUnavailableException
+                | JobPreparationException unavailable) {
+            // The page then records its own silence. No text or person data is logged: the class and the review only.
+            log.debug(
+                    "The practice page's read was refused: reviewId={}, refusal={}",
+                    review.reviewId(),
+                    unavailable.getClass().getSimpleName());
             return Optional.empty();
         }
         var own = opened.own();
@@ -179,10 +188,13 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             return refused(CheckRefusal.ADMISSION_CONFLICT, message(e));
         } catch (EvidenceReceipts.CopyUnavailableException e) {
             return refused(CheckRefusal.COPY_UNAVAILABLE, message(e));
+        } catch (JobPreparationException gone) {
+            // A frozen assignment that is gone leaves the page nothing to offer, as a gone sealed job does.
+            return refused(CheckRefusal.PLACE_GONE, "The review's frozen assignments are gone");
         }
     }
 
-    /** Reads what the session read, with the prompt's cutoff, so the check offers what the session offered. */
+    /** Reads the same results, support and cutoff as the session did, so the check offers what the session offered. */
     private Built check(
             Sealed job,
             SealedReviewRef review,

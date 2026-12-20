@@ -31,6 +31,8 @@ public class SealedAdmissions {
     public Optional<Sealed> find(UUID jobId, long workspaceId, UUID reviewId, String admissionDigest) {
         return jobs.findByIdAndWorkspaceId(jobId, workspaceId)
                 .filter(job -> job.getReviewId().equals(reviewId))
+                // The same test as the admitted attempt's: a digest without an attempt is not admitted.
+                .filter(ResultAdmissionService::isAdmitted)
                 .filter(job -> admissionDigest.equals(job.getAdmissionDigest()))
                 .map(job -> new Sealed(
                         job.getId(),
