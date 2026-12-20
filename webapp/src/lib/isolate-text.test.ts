@@ -30,4 +30,12 @@ describe("isolated", () => {
 	])("turns a %s, which would end the isolate, into a space", (_name, paragraphBreak) => {
 		expect(isolated(`x${paragraphBreak}\u202ERetro board`)).toBe("\u2068x \u202ERetro board\u2069");
 	});
+
+	it.each([
+		["tab", "\t"],
+		["line tabulation", "\u000B"],
+		["unit separator", "\u001F"],
+	])("turns a %s, which takes the paragraph's direction, into a space", (_name, segmentBreak) => {
+		expect(isolated(`x${segmentBreak}\u202ERetro board`)).toBe("\u2068x \u202ERetro board\u2069");
+	});
 });
