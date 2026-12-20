@@ -60,9 +60,15 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
+    /** A service whose queue holds only {@code job}. */
     private ReviewJobCompletionService service(ReviewJob job, ReviewKind kind) {
         var candidate = candidate(job.getId(), job.getReviewId());
         when(jobs.findTerminalForProcessing(100, 0)).thenReturn(List.of(candidate));
+        return settling(job, kind);
+    }
+
+    /** A service that can settle {@code job}. The test stubs the queue itself. */
+    private ReviewJobCompletionService settling(ReviewJob job, ReviewKind kind) {
         when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenReturn(Optional.of(job));
         when(assignments.kindAndOrigin(job)).thenReturn(new KindAndOrigin(kind, ReviewOrigin.REQUEST));
         return service(Clock.systemUTC());
@@ -96,7 +102,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     void shouldSettleAJobBehindABatchOfJobsThatCannotSettle() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
-        var service = service(job, ReviewKind.ITEM);
+        var service = settling(job, ReviewKind.ITEM);
         var ended = new ArrayList<ReviewJobRepository.CompletionCandidate>();
         for (int i = 0; i < 250; i++) {
             var broken = candidate(UUID.randomUUID(), UUID.randomUUID());

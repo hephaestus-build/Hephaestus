@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -56,6 +58,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @Autowired
     ReviewJobCompletionService completion;
+
+    @Autowired
+    ReviewRuntimeRepository runtimeRows;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -488,6 +493,13 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     pending.jobId());
         jdbc.update(
                 "UPDATE item SET removed_at=now() WHERE id=?", pending.review().getItemId());
+        // The runtime is a mock here. Settlement withholds a practice only for an unsettled job, and closes the review
+        // only after the job settled, so both checks read the job row.
+        long workspace = pending.review().getWorkspaceId();
+        var reviewId = pending.review().getId();
+        doAnswer(ignored -> runtimeRows.unsettledJobIds(workspace, reviewId))
+                .when(runtime)
+                .unsettledJobIds(workspace, reviewId);
         jdbc.update(
                 "UPDATE practice SET state=? WHERE id=?",
                 practiceState,
