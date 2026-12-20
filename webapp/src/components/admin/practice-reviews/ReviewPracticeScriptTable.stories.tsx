@@ -210,6 +210,28 @@ export const EvidenceNotRead = meta.story({
 	},
 });
 
+/** The host could not finish its check of the last result, so the run blames neither the model nor the work. */
+export const CheckUnavailable = meta.story({
+	args: {
+		practices: [
+			scripted({
+				...reviewPracticeScripts.builtIn,
+				status: "FAILED",
+				stopReason: "UNAVAILABLE",
+				durationMs: 61_000,
+				reviewModelCalls: 2,
+			}),
+		],
+	},
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table");
+		const row = scriptRow(table, "The change explains itself");
+		await expect(row.getByText("Failed: evidence, model or check unavailable")).toBeVisible();
+		await expect(row.queryByText(/wrong format/u)).not.toBeInTheDocument();
+		await expect(row.queryByRole("link", { name: /Edit the script/u })).not.toBeInTheDocument();
+	},
+});
+
 /** A run recorded before review calls were counted says so, rather than none. */
 export const ReviewCallsNotRecorded = meta.story({
 	args: { practices: [scripted(reviewPracticeScripts.builtInUnrecorded)] },
