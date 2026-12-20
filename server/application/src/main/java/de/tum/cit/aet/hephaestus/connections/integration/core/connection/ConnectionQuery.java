@@ -45,6 +45,16 @@ public class ConnectionQuery implements ConnectionQueries, IdentityProviderLooku
     }
 
     @Override
+    public List<ConnectionSetup> findSetups(long workspaceId) {
+        return connections.findByWorkspaceId(workspaceId).stream()
+                .map(connection -> {
+                    boolean app = connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig;
+                    return new ConnectionSetup(connection.getId(), app, !app && connection.hasCredentials());
+                })
+                .toList();
+    }
+
+    @Override
     @WorkspaceAgnostic("Enumerates subscribed workspaces; each subscriber check binds its workspace")
     public List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state) {
         return connections.findWorkspaceIdsByKindAndState(kind, state);

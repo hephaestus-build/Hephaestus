@@ -289,9 +289,6 @@ const workspace = (teamMentorEnabled: boolean) =>
 		practiceReviewRequestEnabled: false,
 		publicActivityEnabled: false,
 		teamMentorEnabled,
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: false,
-		hasSlackToken: false,
 	}) satisfies Wire<Workspace>;
 
 const notFound = () =>
