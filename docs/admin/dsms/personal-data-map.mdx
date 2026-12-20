@@ -181,8 +181,8 @@ The `provider_resource_repair` row prevents reuse of the resource until that dec
 
 The inactive Slack guard stays with the connection to reject the old binding.
 A rate limit can keep its deadline for the old credential generation. The deadline has no effect after removal.
-A closed model call still counts against its pool until the rate window ends.
-The pool removes expired permits when it next checks capacity.
+The model pool keeps a closed call permit for rate limits.
+It removes the permit when it next checks capacity after one minute, or three minutes if the permit lapsed.
 
 `connection_provider_repair` holds the workspace authorization reference.
 It has no credential, provider payload or signed callback URL.
