@@ -23032,6 +23032,43 @@ export type ListPracticeProposalsResponses = {
 export type ListPracticeProposalsResponse =
 	ListPracticeProposalsResponses[keyof ListPracticeProposalsResponses];
 
+export type DismissPracticeProposalData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		versionId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}";
+};
+
+export type DismissPracticeProposalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DismissPracticeProposalError =
+	DismissPracticeProposalErrors[keyof DismissPracticeProposalErrors];
+
+export type DismissPracticeProposalResponses = {
+	/**
+	 * The proposal is not in the list
+	 */
+	204: void;
+};
+
+export type DismissPracticeProposalResponse =
+	DismissPracticeProposalResponses[keyof DismissPracticeProposalResponses];
+
 export type DeletePracticeDraftData = {
 	body?: never;
 	path: {

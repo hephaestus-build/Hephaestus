@@ -367,6 +367,9 @@ import type {
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
+	DismissPracticeProposalData,
+	DismissPracticeProposalErrors,
+	DismissPracticeProposalResponses,
 	DismissRestoreNoticeData,
 	DismissRestoreNoticeErrors,
 	DismissRestoreNoticeResponses,
@@ -8722,6 +8725,30 @@ export const listPracticeProposals = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts/proposals",
+		...options,
+	});
+
+/**
+ * Dismiss a proposal for a practice in use
+ *
+ * The proposal leaves the list for every admin. Its version and its trials stay. Saving the same definition again brings it back.
+ */
+export const dismissPracticeProposal = <ThrowOnError extends boolean = false>(
+	options: Options<DismissPracticeProposalData, ThrowOnError>,
+): RequestResult<DismissPracticeProposalResponses, DismissPracticeProposalErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DismissPracticeProposalResponses,
+		DismissPracticeProposalErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}",
 		...options,
 	});
 
