@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewScopeSummaryDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
@@ -36,7 +36,7 @@ public class PracticeReviewCoverageService {
     private final ProductItemRepository items;
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
-    private final WorkspaceReviewRepositories reviewRepositories;
+    private final ReviewRepositoryScope reviewRepositories;
 
     public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
         var indexed = monitored.repositories(workspace.id()).values().stream()
@@ -129,7 +129,7 @@ public class PracticeReviewCoverageService {
         // Every person the scope can hold, as the members list marks them. Their own settings are private.
         var selectable = selections.selectableAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(
-                WorkspaceReviewRepositories.countInScope(
+                ReviewRepositoryScope.countInScope(
                         scope.repositoryMode(),
                         () -> monitored,
                         () -> scope.repositories().size()),

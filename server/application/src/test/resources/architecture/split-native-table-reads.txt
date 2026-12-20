@@ -1,7 +1,7 @@
 # debt: shrink-only
 # The accounts and operations split exposed these reads within former modules.
 # Each reason names the reader and table owner before the Accounts and Operations move. Remove or lower the entry when a read goes away.
-delivery de.tum.cit.aet.hephaestus.delivery.action.ActionPersonDataCatalog reads identity of accounts x1 | delivery.action.ActionPersonDataCatalog read this table within core.
+delivery de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog reads identity of accounts x1 | The catalog reads the account's provider identities to erase actions addressed to those identities.
 platform de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey reads jwt_signing_key of accounts x1 | platform.persistence.RowSweepAdmissionKey read this table within core.
 operations de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationConfiguration reads login_provider of accounts x1 | operations.evaluation.EvaluationConfiguration read this table within core.
 accounts de.tum.cit.aet.hephaestus.accounts.privacy.RecoveryJournal reads instance_settings of operations x1 | accounts.privacy.RecoveryJournal read this table within core.

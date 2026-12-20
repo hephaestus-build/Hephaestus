@@ -268,11 +268,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
             };
 
             ArchRule rule = classes().should(implementSpiInterfaces).because("SPI implementations are adapters");
-            LegacyBoundaryBaseline.assertRuleMatches(
-                    "moved-spi-implementations",
-                    rule,
-                    classes,
-                    "Implement another module's SPI in an adapter package, and remove the line of a class that moved there");
+            rule.check(classes);
         }
     }
 

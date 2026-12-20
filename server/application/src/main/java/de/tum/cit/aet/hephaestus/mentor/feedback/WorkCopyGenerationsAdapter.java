@@ -23,7 +23,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class WorkCopyAdoption implements WorkCopyGenerations {
+class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
     private final AgentActions actions;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
