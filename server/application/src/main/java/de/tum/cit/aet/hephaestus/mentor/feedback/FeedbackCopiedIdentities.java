@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignment;
+import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignments;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackCopiedIdentities {
     private final FeedbackRepository feedback;
     private final FeedbackCopiedIdentityRepository copies;
-    private final ReviewItemRepository assignments;
-    private final ReviewItemCopiedIdentityRepository copiedByResults;
+    private final CopyAssignments assignments;
     private final HistoryCustodyQuery custody;
 
     /** @param complete whether these are all the people whose words the composition read */
@@ -60,9 +58,8 @@ public class FeedbackCopiedIdentities {
             @Nullable List<PersonCopyIdentity> copiedPeople,
             Collection<UUID> resultIds) {
         if (copiedPeople != null) return new CopiedPeople(true, copiedPeople);
-        var own = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId);
-        var cited = assignments.findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(
-                workspaceId, resultIds);
+        var own = assignments.own(workspaceId, reviewId);
+        var cited = assignments.cited(workspaceId, resultIds);
         var ownJobs = jobs(own);
         var found = custody.findEach(
                 workspaceId,
@@ -78,18 +75,18 @@ public class FeedbackCopiedIdentities {
                     var each = found.get(job);
                     return each != null && each.complete();
                 })
-                && own.stream().noneMatch(item -> item.getResultId() != null && item.getJobId() == null);
+                && own.stream().noneMatch(item -> item.resultId() != null && item.jobId() == null);
         if (vouched) return new CopiedPeople(false, people.toList());
         return new CopiedPeople(
                 false,
-                Stream.concat(people, copiedByResults.findPeopleOfResults(workspaceId).stream())
+                Stream.concat(people, assignments.peopleOfResults(workspaceId).stream())
                         .distinct()
                         .toList());
     }
 
-    private static List<UUID> jobs(List<ReviewItem> items) {
+    private static List<UUID> jobs(List<CopyAssignment> items) {
         return items.stream()
-                .map(ReviewItem::getJobId)
+                .map(CopyAssignment::jobId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();

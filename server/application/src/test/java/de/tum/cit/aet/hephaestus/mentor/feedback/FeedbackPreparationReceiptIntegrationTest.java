@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -207,6 +208,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @MockitoSpyBean
     Clock clock;
+
+    @MockitoSpyBean
+    HistoryCustodyQuery historyCustody;
 
     @Autowired
     OnWorkFeedback onWork;
@@ -1651,6 +1655,33 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isEqualTo(previous.id().toString());
         assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next)).pieces())
                 .hasSize(1);
+    }
+
+    @Test
+    void shouldReadEveryJobReceiptBeforeLockingTheRecipientWhenPreparingTwoPieces() {
+        long ws = workspace.getId();
+        var job = reviewData.job(supportingResult);
+        jdbc.update("UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=?", job, ws, reviewId);
+        var duringReads = new WriteObservation();
+        var afterPreparation = new WriteObservation();
+        doAnswer(call -> {
+                    var found = call.callRealMethod();
+                    duringReads.observe();
+                    return found;
+                })
+                .when(historyCustody)
+                .findEach(ws, List.of(job));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            store.prepareAll(ws, reviewId, List.of(draft(false), conversation(developerId)));
+            afterPreparation.observe();
+        });
+
+        assertThat(duringReads.calls).isEqualTo(2);
+        assertThat(duringReads.identities).isPositive();
+        assertThat(duringReads.problems).containsExactly("a transaction is active", "a transaction is active");
+        assertThat(afterPreparation.problems)
+                .contains("a transaction is active", "the account row is locked", "an identity lock is held");
     }
 
     @Test

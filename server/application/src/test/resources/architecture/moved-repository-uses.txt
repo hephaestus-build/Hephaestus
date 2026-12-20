@@ -98,12 +98,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolver -> de.tu
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 
-# Reviews has no port for the rows behind reviews.review.ReviewItemCopiedIdentityRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository x3
-
-# Reviews has no port for the rows behind reviews.review.ReviewItemRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository x4
-
 # Reviews has no port for the rows behind reviews.review.ReviewRepository yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2

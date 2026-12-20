@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -89,6 +90,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
     @MockitoSpyBean
     Clock clock;
+
+    @MockitoSpyBean
+    HistoryCustodyQuery historyCustody;
 
     /** Evidence authorization has its own tests; here the page shows each card whose evidence it reads. */
     @BeforeEach

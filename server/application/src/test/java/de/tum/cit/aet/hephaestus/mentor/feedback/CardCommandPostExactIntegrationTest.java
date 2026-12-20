@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -86,6 +87,9 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
 
     @MockitoSpyBean
     Clock clock;
+
+    @MockitoSpyBean
+    HistoryCustodyQuery historyCustody;
 
     /**
      * Evidence authorization has its own tests. The fixture's result has no capture custody, so the real policy admits

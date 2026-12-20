@@ -11,11 +11,13 @@ import jakarta.persistence.criteria.Predicate;
 import java.util.Collection;
 import java.util.UUID;
 import java.util.function.Function;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Whether a row of another module belongs to a {@code TEAM} review, as Criteria. The other module passes the ID that its
  * row holds and the row's workspace, so it names no entity and no table of reviews.
  */
+@NamedInterface(name = "review", propagate = false)
 public final class TeamReviewCriteria {
     private TeamReviewCriteria() {}
 

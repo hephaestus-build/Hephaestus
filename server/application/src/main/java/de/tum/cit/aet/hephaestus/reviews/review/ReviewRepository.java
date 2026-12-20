@@ -23,7 +23,9 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "review", propagate = false)
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
     String SUBMITTED_TEAM_REVIEWS_WITH_RESULTS = """
         SELECT q.id AS "id", q.item_id AS "itemId", q.item_version AS "itemVersion" FROM review q

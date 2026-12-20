@@ -18,12 +18,14 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "review", propagate = false)
 public class ProductReferenceQuery {
 
     private final ProductItemRepository rows;
@@ -76,6 +78,7 @@ public class ProductReferenceQuery {
     }
 
     /** A reference for display and the identity it was read from; a removed item keeps both. */
+    @NamedInterface(name = "review", propagate = false)
     public record ReferencedItem(ItemRef ref, ItemRefDTO reference) {
         public boolean active() {
             return reference.removedAt() == null;
