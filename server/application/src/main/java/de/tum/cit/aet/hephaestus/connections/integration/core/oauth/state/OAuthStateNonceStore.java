@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Set;
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @ConditionalOnServerRole
 @Component
-public class OAuthStateNonceStore {
+public class OAuthStateNonceStore implements WorkspacePurgeContributor {
 
     private final OAuthStateNonceRepository repository;
 
@@ -63,6 +64,11 @@ public class OAuthStateNonceStore {
         issueRows(nonce, workspaceId, kind, issuedAt, actorAccountId);
     }
 
+    @Override
+    public void deleteWorkspaceData(Long workspaceId) {
+        repository.deleteAllByWorkspaceId(workspaceId);
+    }
+
     private void issueRows(
             @Nullable String nonce,
             long workspaceId,
@@ -77,6 +83,9 @@ public class OAuthStateNonceStore {
         }
         // Serialize initiation before choosing or creating the workspace's null-instance attempt.
         Workspace workspace = workspaceLocks.lock(workspaceId).orElseThrow();
+        if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
+            throw new IllegalStateException("Cannot start a connection for a removed workspace.");
+        }
         var candidates = connections.findByWorkspaceId(workspaceId).stream()
                 .filter(connection -> connection.getKind() == kind)
                 .sorted(Comparator.comparing(Connection::getCreatedAt).reversed())

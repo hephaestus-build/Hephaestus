@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
@@ -66,6 +68,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -176,6 +179,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private McpClientGrantRepository grants;
 
     @Autowired
+    private OAuthStateNonceStore nonces;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -252,6 +258,30 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         seedRemovalRecords(ws, connectionId);
+        String nonce = UUID.randomUUID().toString().replace("-", "");
+        Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var binding = new OAuthStateService.StateBinding(ws, IntegrationKind.SLACK, issued, accountId);
+        nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId);
+        nonces.issue("kept-" + kept.getId(), kept.getId(), IntegrationKind.SLACK, issued, accountId);
+        assertThat(nonces.boundAttempt(nonce, binding).connectionId()).isPositive();
+        jdbcTemplate.update("""
+                INSERT INTO provider_credential_pause(workspace_id, connection_id, credentials_generation, paused_until)
+                SELECT workspace_id, id, credentials_generation, now() + interval '1 hour' FROM connection
+                WHERE workspace_id = ? AND id = ?
+                """, ws, connectionId);
+        jdbcTemplate.update("""
+                WITH pool AS (
+                    INSERT INTO llm_call_pool(slug, display_name, dedicated, created_at, updated_at)
+                    VALUES (?, 'Shared capacity', false, now(), now()) RETURNING id
+                )
+                INSERT INTO llm_call_permit(id, pool_id, worker_id, band, workspace_id, source_id,
+                    attempt, state, acquired_at, renewed_at, granted_at, closed_at, requests, tokens)
+                SELECT ?, id, 'worker', 'BATCH', ?, ?, 0, 'CLOSED', now(), now(), now(), now(), 1, 0 FROM pool
+                """, "purge-" + UUID.randomUUID(), UUID.randomUUID(), ws, UUID.randomUUID());
+        jdbcTemplate.update("""
+                INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at)
+                VALUES (?, current_date, now())
+                """, ws);
         seedProductFeedback(ws, accountId);
         insertMessage(ws, "520.1", "520.1", Instant.now());
         seedAggregates(removed, "C1", "520.1");
@@ -288,6 +318,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
 
+        assertThat(nonces.tryConsume(nonce, binding)).isFalse();
+        assertThatThrownBy(() -> nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("removed workspace");
+        assertThat(nonces.tryConsume(
+                        "kept-" + kept.getId(),
+                        new OAuthStateService.StateBinding(kept.getId(), IntegrationKind.SLACK, issued, accountId)))
+                .isTrue();
         // Both the MCP request guard and a session refresh require this lookup to succeed.
         assertThat(grants.findActiveBySession(session)).isEmpty();
         // The owner can also see tables that the application can only read through a function.
@@ -301,14 +339,20 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactlyInAnyOrder(
                         "connection", // The connection links a pending provider removal to its workspace.
                         "connection_provider_repair", // A provider resource still needs confirmation.
+                        "slack_binding_guard", // The inactive guard prevents use of the former Slack binding.
+                        "provider_credential_pause", // A deadline for an inactive credential generation has no effect.
                         "auth_event", // Security history has its own retention period.
                         "config_audit_event", // The audit keeps the change without the grant.
+                        "llm_call_permit", // A closed call still counts against its pool's rate limit.
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "person_data_external_removal", // The same applies to a mentor post.
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.
         assertHistory(kept.getId());
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT active FROM slack_binding_guard WHERE workspace_id = ?", Boolean.class, ws))
+                .isFalse();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT mcp_client_grant_id IS NULL FROM config_audit_event WHERE workspace_id = ? AND id = ?",
                         Boolean.class,

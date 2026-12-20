@@ -46,7 +46,9 @@ It names the person's account and every identity link of that account, so an acc
 It adds no source to a person's scope, because the team keeps its work after an erasure.
 An item kind without an owner suppresses all of its sources.
 
-OAuth state nonces record only a new exact initiating account. Exports omit the nonce capability, and erasure deletes its row. Older rows have no inferred account attribution.
+OAuth state records the account that started a connection. Older rows can have no account.
+Exports omit the nonce. Workspace removal and person erasure delete the row.
+A pending callback then expires.
 
 No instance admin downloads the person export of an access request. The admin delivers it to the person's own data exports, and only the person downloads it ([Answer an access or erasure request](../person-data-requests.mdx#answer-an-access-request)). The request stores no copy: each download reads the rows of the preview that the person's account still selects.
 
@@ -176,6 +178,11 @@ Workspace purge keeps the `workspace` row to record the removal.
 It keeps each `connection` in the uninstalled state without its credential.
 This keeps the link to any provider removal that still needs a decision.
 The `provider_resource_repair` row prevents reuse of the resource until that decision.
+
+The inactive Slack guard stays with the connection to reject the old binding.
+A rate limit can keep its deadline for the old credential generation. The deadline has no effect after removal.
+A closed model call still counts against its pool until the rate window ends.
+The pool removes expired permits when it next checks capacity.
 
 `connection_provider_repair` holds the workspace authorization reference.
 It has no credential, provider payload or signed callback URL.
