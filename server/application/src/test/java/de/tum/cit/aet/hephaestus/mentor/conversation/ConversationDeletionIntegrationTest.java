@@ -428,22 +428,38 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /**
-     * The statistics say that no entry holds words and no entry is an answer, as they can once retention has erased most
-     * of a deployment's history (#5784). They stay so while the test runs, whichever test analyzed the table before.
-     * Each statement of the erasure gets one second: a plan that scans the batch's targets once per answer that holds
-     * words takes longer than that for one batch.
+     * Retention can leave statistics that say no entry holds words and none is an answer (#5784). If PostgreSQL
+     * last analyzed conversations before that workspace had one, it also expects the join on workspace and
+     * conversation to match almost nothing. Scanning the batch once per matching entry then exceeds one second.
      */
     @Test
     void shouldEraseAConversationWithMoreEntriesThanAStatementTakesParameters() {
+        // Two conversations make this workspace the only common value when PostgreSQL samples the table.
+        conversations.findOrCreateMain(workspace.getId(), colleagueAccountId);
+        schemaOwner.execute("ALTER TABLE conversation SET (autovacuum_enabled = false)");
+        try {
+            schemaOwner.execute("ANALYZE conversation");
+            Conversation longConversation = conversations.findOrCreateMain(elsewhere.getId(), developerAccountId);
+            eraseWithStaleConversationStatistics(longConversation);
+            assertThat(unredactedIn(longConversation)).isZero();
+            // Other tests read across the whole ledger.
+            jdbcTemplate.update("DELETE FROM conversation_entry WHERE conversation_id = ?", longConversation.getId());
+        } finally {
+            schemaOwner.execute("ALTER TABLE conversation RESET (autovacuum_enabled)");
+            schemaOwner.execute("ANALYZE conversation, conversation_entry");
+        }
+    }
+
+    private void eraseWithStaleConversationStatistics(Conversation longConversation) {
         Conversation erased =
-                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("delete-all-erased-owner")));
+                conversations.findOrCreateMain(elsewhere.getId(), accountId(persistUser("delete-all-erased-owner")));
         jdbcTemplate.update("""
                 INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
                                                 created_at, redacted_at)
                 SELECT gen_random_uuid(), ?, ?, ?, s, CASE WHEN s % 3 = 0 THEN 'TOOL_RESULT' ELSE 'USER' END, 'APP', '',
                        now(), now()
                 FROM generate_series(1, 5000) s
-                """, workspace.getId(), erased.getId(), erased.getAccountId());
+                """, elsewhere.getId(), erased.getId(), erased.getAccountId());
         schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
         try {
             schemaOwner.execute("ANALYZE conversation_entry");
@@ -455,19 +471,16 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                                                     text, created_at)
                     SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
                     FROM generate_series(1, ?) s
-                    """, workspace.getId(), main.getId(), developerAccountId, count);
+                    """, elsewhere.getId(), longConversation.getId(), developerAccountId, count);
 
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_custom_plan");
                 jdbcTemplate.execute("SET LOCAL statement_timeout = '1s'");
-                deletions.delete(workspace.getId(), developerAccountId);
+                deletions.delete(elsewhere.getId(), developerAccountId);
             });
         } finally {
             schemaOwner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
         }
-
-        assertThat(unredactedIn(main)).isZero();
-        // Other tests read across the whole ledger.
-        jdbcTemplate.update("DELETE FROM conversation_entry WHERE conversation_id = ?", main.getId());
     }
 
     @ParameterizedTest
