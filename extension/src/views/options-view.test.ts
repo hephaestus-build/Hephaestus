@@ -296,9 +296,9 @@ it("says a closed sign-in window changed nothing, instead of reporting an error"
 		}),
 	);
 	await render();
-	await until(() => expect(container.textContent).toContain("Sign in with GitHub"));
+	await until(() => expect(container.textContent).toContain("Sign in with \u2068GitHub\u2069"));
 
-	await click(button("Sign in with GitHub"));
+	await click(button("Sign in with \u2068GitHub\u2069"));
 
 	await until(() =>
 		expect(container.querySelector('[role="status"]')?.textContent).toContain(
@@ -306,7 +306,7 @@ it("says a closed sign-in window changed nothing, instead of reporting an error"
 		),
 	);
 	expect(container.querySelector('[role="alert"]')).toBeNull();
-	expect(button("Sign in with GitHub").disabled).toBe(false);
+	expect(button("Sign in with \u2068GitHub\u2069").disabled).toBe(false);
 });
 
 it("disconnects only after the reader confirms changing the instance", async () => {

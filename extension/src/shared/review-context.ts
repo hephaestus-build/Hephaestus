@@ -1,4 +1,5 @@
 import type { ItemRef, OwnItemTrace, ResultList } from "~/api/types.gen";
+import { isolatedList } from "~/lib/isolate-text";
 import type { WorkPageView } from "~/shared/work-url";
 
 /**
@@ -18,7 +19,7 @@ export interface WorkspaceChoice {
  * never left out without a word.
  */
 export function couldNotAsk(workspaces: readonly WorkspaceChoice[]): string {
-	return `We could not ask ${workspaces.map((workspace) => workspace.displayName).join(", ")} about this work.`;
+	return `We could not ask ${isolatedList(workspaces.map((workspace) => workspace.displayName))} about this work.`;
 }
 
 export interface ReadyContext {

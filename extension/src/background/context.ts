@@ -8,6 +8,7 @@ import type {
 } from "~/api/types.gen";
 import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
+import { isolated } from "~/lib/isolate-text";
 import {
 	couldNotAsk,
 	type ResultPage,
@@ -83,7 +84,7 @@ export interface ContextEnvironment<TApi extends SessionApi = ContextApi> {
 }
 
 function workLabelFor(page: WorkPage): string {
-	return `${page.repository} ${workPageLabel(page)}`;
+	return `${isolated(page.repository)} ${workPageLabel(page)}`;
 }
 
 /** Reads the tab again and fails `stale` if it no longer shows the work the request began with. */

@@ -406,10 +406,16 @@ test.describe("a developer who is not an admin", () => {
 		// Where each comment is, is the link to it: three native comments, each once.
 		const comments = frame.getByRole("list", { name: "Comments for you" });
 		await expect(comments.getByRole("link")).toHaveCount(3);
-		for (const name of ["Summary comment", "README.md:12", "README.md:18"]) {
+		for (const name of [
+			"Summary comment",
+			"\u2068README.md\u2069:12",
+			"\u2068README.md\u2069:18",
+		]) {
 			await expect(comments.getByRole("link", { name, exact: true })).toHaveCount(1);
 		}
-		await expect(comments.getByText(/^Explain validation, Keep changes focused · /u)).toBeVisible();
+		await expect(
+			comments.getByText(/^\u2068Explain validation\u2069, \u2068Keep changes focused\u2069 · /u),
+		).toBeVisible();
 		await expect(comments).not.toContainText("E2E_");
 		await expect(frame.locator("body")).not.toContainText("_BODY");
 		const summary = frame.locator(`a[href="${GITLAB_MR6}#note_926001"]`);
