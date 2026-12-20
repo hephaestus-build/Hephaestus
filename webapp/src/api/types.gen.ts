@@ -5276,6 +5276,22 @@ export type PersonDataScope = {
 export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT";
 
 /**
+ * A model of the instance, as personal conversations can use it
+ */
+export type PersonalAiModel = {
+	displayName: string;
+	id: number;
+	/**
+	 * Why the model cannot answer now; absent when it can
+	 */
+	problem?: PersonalModelProblem;
+	/**
+	 * Who runs the model, as its provider connection declares it now
+	 */
+	tier: DataHandlingTier;
+};
+
+/**
  * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.
  */
 export type PersonalAiReadiness = {
@@ -5289,6 +5305,36 @@ export type PersonalAiScopeRequest = {
 	aiChoice: AiChoice;
 };
 
+/**
+ * What the instance provides for questions that people ask outside a workspace
+ */
+export type PersonalAiSettings = {
+	/**
+	 * The cloud model that answers; absent when none is chosen
+	 */
+	cloudModelId?: number;
+	/**
+	 * The revision that a change must name in If-Match
+	 */
+	etag: string;
+	/**
+	 * The in-house model that answers; absent when none is chosen
+	 */
+	inHouseModelId?: number;
+	/**
+	 * The models that can be chosen, and each chosen one even when it no longer can
+	 */
+	models: Array<PersonalAiModel>;
+	/**
+	 * What all personal conversations together may cost in one UTC month, in USD. Absent turns them off; 0 pauses them.
+	 */
+	monthlyBudgetUsd?: number;
+	/**
+	 * What one person's conversations may cost of that budget in one UTC month, in USD. Absent turns them off; 0 pauses them.
+	 */
+	personMonthlyBudgetUsd?: number;
+};
+
 export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SET_UP" | "READY";
 
 /**
@@ -5298,6 +5344,8 @@ export type PersonalGoal = {
 	revision: number;
 	words?: string;
 };
+
+export type PersonalModelProblem = "DISABLED" | "PRICE_INCOMPLETE" | "LIMITS_UNKNOWN";
 
 /**
  * The copy is on the work.
@@ -10120,6 +10168,16 @@ export type UpdateOutlineCollectionStateRequest = {
 	state: OutlineCollectionMirrorState;
 };
 
+/**
+ * Replaces the settings for personal conversations as a whole: null clears a value
+ */
+export type UpdatePersonalAiSettingsRequest = {
+	cloudModelId?: number | null;
+	inHouseModelId?: number | null;
+	monthlyBudgetUsd?: number | null;
+	personMonthlyBudgetUsd?: number | null;
+};
+
 export type UpdatePracticeGroupRequest = {
 	color: string | null;
 	description: string | null;
@@ -12751,6 +12809,86 @@ export type AdminUpdateLlmModelSharingResponses = {
 
 export type AdminUpdateLlmModelSharingResponse =
 	AdminUpdateLlmModelSharingResponses[keyof AdminUpdateLlmModelSharingResponses];
+
+export type AdminGetPersonalAiSettingsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/personal";
+};
+
+export type AdminGetPersonalAiSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetPersonalAiSettingsError =
+	AdminGetPersonalAiSettingsErrors[keyof AdminGetPersonalAiSettingsErrors];
+
+export type AdminGetPersonalAiSettingsResponses = {
+	/**
+	 * OK
+	 */
+	200: PersonalAiSettings;
+};
+
+export type AdminGetPersonalAiSettingsResponse =
+	AdminGetPersonalAiSettingsResponses[keyof AdminGetPersonalAiSettingsResponses];
+
+export type AdminUpdatePersonalAiSettingsData = {
+	body: UpdatePersonalAiSettingsRequest;
+	headers?: {
+		/**
+		 * The ETag of the settings that the change starts from
+		 */
+		"If-Match"?: string;
+	};
+	path?: never;
+	query?: never;
+	url: "/admin/llm/personal";
+};
+
+export type AdminUpdatePersonalAiSettingsErrors = {
+	/**
+	 * A newly chosen model belongs to another tier (declaredTier), cannot answer (reason), or no longer exists. Nothing was changed.
+	 */
+	409: ProblemDetail;
+	/**
+	 * The settings changed after they were loaded. Nothing was changed.
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminUpdatePersonalAiSettingsError =
+	AdminUpdatePersonalAiSettingsErrors[keyof AdminUpdatePersonalAiSettingsErrors];
+
+export type AdminUpdatePersonalAiSettingsResponses = {
+	/**
+	 * The settings after the change
+	 */
+	200: PersonalAiSettings;
+};
+
+export type AdminUpdatePersonalAiSettingsResponse =
+	AdminUpdatePersonalAiSettingsResponses[keyof AdminUpdatePersonalAiSettingsResponses];
 
 export type AdminGetLlmSettingsData = {
 	body?: never;

@@ -129,6 +129,10 @@ export {
 	adminGetOperatorStatementQueryKey,
 } from "./react-query/adminGetOperatorStatement.gen.js";
 export {
+	adminGetPersonalAiSettingsOptions,
+	adminGetPersonalAiSettingsQueryKey,
+} from "./react-query/adminGetPersonalAiSettings.gen.js";
+export {
 	adminGetPersonDataRequestOptions,
 	adminGetPersonDataRequestQueryKey,
 } from "./react-query/adminGetPersonDataRequest.gen.js";
@@ -204,6 +208,7 @@ export { adminUpdateLlmModelSharingMutation } from "./react-query/adminUpdateLlm
 export { adminUpdateLlmSettingsMutation } from "./react-query/adminUpdateLlmSettings.gen.js";
 export { adminUpdateLoginProviderMutation } from "./react-query/adminUpdateLoginProvider.gen.js";
 export { adminUpdateOperatorStatementMutation } from "./react-query/adminUpdateOperatorStatement.gen.js";
+export { adminUpdatePersonalAiSettingsMutation } from "./react-query/adminUpdatePersonalAiSettings.gen.js";
 export { adminUpdateSilentModeMutation } from "./react-query/adminUpdateSilentMode.gen.js";
 export { adminUpdateUserMutation } from "./react-query/adminUpdateUser.gen.js";
 export { adminUpdateUserStatusMutation } from "./react-query/adminUpdateUserStatus.gen.js";
