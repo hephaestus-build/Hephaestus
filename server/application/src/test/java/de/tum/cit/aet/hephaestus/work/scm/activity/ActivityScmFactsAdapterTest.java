@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -25,9 +24,6 @@ class ActivityScmFactsAdapterTest extends BaseUnitTest {
     private UserRepository users;
 
     @Mock
-    private RepositoryRepository repositories;
-
-    @Mock
     private ScmMemberRepository members;
 
     @Mock
@@ -40,7 +36,7 @@ class ActivityScmFactsAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        facts = new ActivityScmFactsAdapter(users, repositories, members, teams, threads);
+        facts = new ActivityScmFactsAdapter(users, members, teams, threads);
     }
 
     @Test

@@ -135,6 +135,51 @@ class ActivityEventServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreTheActorAndRepositoryIdsItIsGiven() {
+        when(workspaceRepository.existsById(1L)).thenReturn(true);
+        when(eventRepository.insertIfAbsent(
+                        any(UUID.class),
+                        anyString(),
+                        anyString(),
+                        any(Instant.class),
+                        eq(7L),
+                        eq(1L),
+                        eq(3L),
+                        anyString(),
+                        anyLong()))
+                .thenReturn(1);
+
+        boolean result = service.record(
+                1L,
+                ActivityEventType.PULL_REQUEST_OPENED,
+                Instant.now(),
+                7L,
+                3L,
+                ActivityTargetType.PULL_REQUEST,
+                100L);
+
+        assertThat(result).isTrue();
+        verify(admission).holdActor(7L);
+    }
+
+    @Test
+    void shouldNotRecordAnEventWhoseActorCannotBeHeldForWriting() {
+        when(admission.holdActor(7L)).thenReturn(false);
+
+        boolean result = service.record(
+                1L,
+                ActivityEventType.PULL_REQUEST_OPENED,
+                Instant.now(),
+                7L,
+                3L,
+                ActivityTargetType.PULL_REQUEST,
+                100L);
+
+        assertThat(result).isFalse();
+        verifyNoInteractions(eventRepository);
+    }
+
+    @Test
     void record_duplicate_returnsFalse() {
         when(workspaceRepository.existsById(1L)).thenReturn(true);
         when(eventRepository.insertIfAbsent(
