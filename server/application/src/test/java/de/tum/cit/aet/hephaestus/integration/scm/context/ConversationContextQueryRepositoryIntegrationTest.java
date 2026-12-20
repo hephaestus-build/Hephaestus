@@ -170,6 +170,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                     IntegrationKind.GITHUB,
                     new ConnectionConfig.GitHubAppConfig(
                             880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl(), Set.of()));
+            listReader(gitLab);
+            listReader(gitHub);
         }
 
         @Test
@@ -310,6 +312,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             repository.setNameWithOwner("conversation-context-org/widgets-"
                     + provider.getType().name().toLowerCase(Locale.ROOT));
             repository.setHtmlUrl(serverUrl + "/" + repository.getNameWithOwner());
+            repository.setVisibility(Repository.Visibility.PRIVATE);
+            repository.setPrivate(true);
             repository.setDefaultBranch("main");
             repository = repositoryRepository.save(repository);
             Workspace scope = provider.getType() == IdentityProviderType.GITLAB
@@ -320,12 +324,16 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             monitor.setNameWithOwner(repository.getNameWithOwner());
             monitor.setNativeId(repository.getNativeId());
             repositoryToMonitorRepository.save(monitor);
+            return new Side(scope, repository, reader, person(provider, serverUrl, "author"));
+        }
+
+        /** After the connection: a new connection ends every listing that came before it. */
+        private void listReader(Side side) {
             WorkspaceTestFixtures.completeListing(
                     jdbc,
-                    repository.getId(),
+                    side.repository().getId(),
                     Duration.ZERO,
-                    Map.of(reader.getId(), RepositoryCollaborator.Permission.WRITE));
-            return new Side(scope, repository, reader, person(provider, serverUrl, "author"));
+                    Map.of(side.reader().getId(), RepositoryCollaborator.Permission.WRITE));
         }
 
         private User person(IdentityProvider provider, String serverUrl, String login) {

@@ -2205,7 +2205,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             listed(repository, "READ", List.of(caller, owner, ada, zoe));
             assertThat(repositoryKeys()).as("a recent complete listing").contains(repository.getNameWithOwner());
 
-            jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", repository.getId());
+            WorkspaceTestFixtures.stoppedListing(jdbc, repository.getId());
             jdbc.update(
                     "UPDATE repository_to_monitor SET collaborators_synced_at = statement_timestamp() WHERE id = ?",
                     monitorId(repository));
@@ -2227,9 +2227,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as("a complete listing of every member")
                     .contains(repository.getNameWithOwner());
 
-            jdbc.update(
-                    "UPDATE repository SET readers_listed_at = now() - interval '49 hours' WHERE id = ?",
-                    repository.getId());
+            WorkspaceTestFixtures.listReaders(jdbc, List.of(repository.getId()), Duration.ofHours(49));
             assertThat(repositoryKeys()).as("an expired listing").doesNotContain(repository.getNameWithOwner());
         }
 
@@ -2278,6 +2276,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             long withoutLink = accountId(zoe);
             jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", withoutLink);
             monitored.setVisibility(Repository.Visibility.PUBLIC);
+            monitored.setPrivate(false);
             repositoryRepository.save(monitored);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(),"
@@ -2323,14 +2322,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isEmpty();
 
             listed(privateRepository, "READ", List.of(caller));
-            jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", privateRepository.getId());
+            WorkspaceTestFixtures.stoppedListing(jdbc, privateRepository.getId());
             assertThat(reviewRequests(caller, reader))
                     .as("a listing that did not complete")
                     .isEmpty();
 
-            jdbc.update(
-                    "UPDATE repository SET readers_listed_at = now() - interval '49 hours' WHERE id = ?",
-                    privateRepository.getId());
+            WorkspaceTestFixtures.listReaders(jdbc, List.of(privateRepository.getId()), Duration.ofHours(49));
             assertThat(reviewRequests(caller, reader)).as("an expired listing").isEmpty();
         }
 
@@ -2469,6 +2466,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             }
             jdbc.update(
                     "UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repository.getId());
+            WorkspaceTestFixtures.listReaders(jdbc, List.of(repository.getId()), Duration.ZERO);
         }
 
         private long monitorId(Repository repository) {
@@ -2543,7 +2541,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var after = reads.measure(() -> peopleService.people(workspace.getId(), range, null, Set.of()));
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
-            assertThat(after.cost().statements()).isEqualTo(10);
+            // One of them binds the workspace, because row security guards who reads a private repository.
+            assertThat(after.cost().statements()).isEqualTo(11);
             assertThat(after.cost().entities()).isZero();
         }
 
@@ -2707,7 +2706,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().peopleHelped()).isEqualTo(1);
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
-            assertThat(measured.cost().statements()).isEqualTo(10);
+            // One of them binds the workspace, because row security guards who reads a private repository.
+            assertThat(measured.cost().statements()).isEqualTo(11);
             assertThat(measured.cost().entities()).isZero();
         }
 
@@ -4647,6 +4647,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + nameWithOwner);
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPrivate(true);
         repository.setDefaultBranch("main");
         repository = repositoryRepository.save(repository);
         if (monitor) {
