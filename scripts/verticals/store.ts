@@ -238,25 +238,41 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 		}
 		return file;
 	}
+	function projectScm(key: string) {
+		const edge = key.split(" -> ");
+		if (edge.length !== 2) {
+			throw new Error(`Unresolved SCM link: ${key}`);
+		}
+		return edge
+			.map((member) => {
+				const outer = /^(?<outer>(?:[a-z]\w*\.)+[A-Z]\w*)(?:\$\w+)*$/u.exec(member)?.groups?.outer;
+				if (outer === undefined) {
+					throw new Error(`Unresolved SCM member: ${member}`);
+				}
+				const file = source(`${root}.${outer}`);
+				return (
+					typeName(paths.get(file) ?? file).slice(root.length + 1) + member.slice(outer.length)
+				);
+			})
+			.join(" -> ");
+	}
+	function projectRead(name: string, key: string) {
+		const match =
+			/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
+		if (!match) {
+			throw new Error(`Unresolved read: ${key}`);
+		}
+		const [, caller = "", type = "", relation = "", old = ""] = match;
+		const resolve = name === "moved-jpql-reads.txt" ? entity : table;
+		if (frozen(type)) {
+			return `${caller} ${type} reads ${relation} of ${resolve(relation, old)}`;
+		}
+		const file = source(type);
+		return `${owner(file, caller)} ${typeName(paths.get(file) ?? file)} reads ${relation} of ${resolve(relation, old)}`;
+	}
 	function project(name: string, key: string) {
 		if (isScm(name)) {
-			const edge = key.split(" -> ");
-			if (edge.length !== 2) {
-				throw new Error(`Unresolved SCM link: ${key}`);
-			}
-			return edge
-				.map((member) => {
-					const outer = /^(?<outer>(?:[a-z]\w*\.)+[A-Z]\w*)(?:\$\w+)*$/u.exec(member)?.groups
-						?.outer;
-					if (outer === undefined) {
-						throw new Error(`Unresolved SCM member: ${member}`);
-					}
-					const file = source(`${root}.${outer}`);
-					return (
-						typeName(paths.get(file) ?? file).slice(root.length + 1) + member.slice(outer.length)
-					);
-				})
-				.join(" -> ");
+			return projectScm(key);
 		}
 		if (name === "provider-coupling.txt") {
 			const path = /^\S+\.java(?= )/u.exec(key)?.[0];
@@ -284,18 +300,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			return target === undefined ? key : typeName(target).slice(root.length + 1);
 		}
 		if (name.endsWith("-table-reads.txt") || name === "moved-jpql-reads.txt") {
-			const match =
-				/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
-			if (!match) {
-				throw new Error(`Unresolved read: ${key}`);
-			}
-			const [, caller = "", type = "", relation = "", old = ""] = match;
-			const resolve = name === "moved-jpql-reads.txt" ? entity : table;
-			if (frozen(type)) {
-				return `${caller} ${type} reads ${relation} of ${resolve(relation, old)}`;
-			}
-			const file = source(type);
-			return `${owner(file, caller)} ${typeName(paths.get(file) ?? file)} reads ${relation} of ${resolve(relation, old)}`;
+			return projectRead(name, key);
 		}
 		return key.replaceAll(qualified, (type) => {
 			if (frozen(type)) {
