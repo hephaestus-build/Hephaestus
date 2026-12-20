@@ -241,7 +241,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         public void check(JavaClass owner, ConditionEvents events) {
             for (var dependency : owner.getDirectDependenciesFromSelf()) {
                 var target = dependency.getTargetClass().getBaseComponentType();
-                if (!ALLOWED.test(target) && !emitterDependency(owner, target)) {
+                if (!ALLOWED.test(target)
+                        && !emitterDependency(owner, target)
+                        && !(MentoringModules.PERSON_DATA_ADAPTER.test(owner)
+                                && PERSON_DATA_STORE_TYPES.test(target))) {
                     // A counter or registry declaration writes nothing. Count bindings only in the meter
                     // rule below. Keep all other accesses, including increments and constructor calls.
                     if (target.isEquivalentTo(Counter.class)
@@ -260,6 +263,15 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             }
         }
     };
+
+    /**
+     * The types that an adapter of the privacy SPI may also use: Spring JDBC, as the stores of the SPI do, and the
+     * application's own types, whose modules Modulith checks. A logging or metrics type stays unapproved.
+     */
+    private static final DescribedPredicate<JavaClass> PERSON_DATA_STORE_TYPES = resideInAnyPackage(
+                    "org.springframework.jdbc..", BASE_PACKAGE + "..")
+            .and(DescribedPredicate.not(resideInAnyPackage("..logging..", "..metrics..", "..telemetry..")))
+            .and(DescribedPredicate.not(JDK_WRITE_POINTS));
 
     /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
     private static final List<Class<?>> METER_OWNERS =
@@ -283,21 +295,25 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                                     && method.getName().equals("increment")
                                     && method.getRawParameterTypes().isEmpty()));
 
+    /** The Mentor's own code and its adapters of the privacy SPI, which log, write and count like the rest. */
+    private static final DescribedPredicate<JavaClass> OWN_CODE =
+            MentoringModules.CODE.or(MentoringModules.PERSON_DATA_ADAPTER);
+
     private static final ArchRule TYPED_TELEMETRY_ONLY = noClasses()
-            .that(MentoringModules.CODE)
+            .that(OWN_CODE)
             .should(RAW_DEPENDENCY)
             .because("only a typed emitter may use a telemetry library");
 
     // A combined ArchUnit condition removes duplicate messages and would undercount repeated dependencies.
     private static final ArchRule NO_DIRECT_WRITES = noClasses()
-            .that(MentoringModules.CODE)
+            .that(OWN_CODE)
             .should(ACCESS_STANDARD_STREAMS)
             .orShould()
             .accessTargetWhere(WRITE_ACCESS)
             .because("mentoring logs, spans and meters use typed emitters that enforce the field class policy");
 
     private static final ArchRule METERS_BOUND_AT_CONSTRUCTION = noClasses()
-            .that(MentoringModules.CODE)
+            .that(OWN_CODE)
             .should()
             .accessTargetWhere(METER_WRITE_OUTSIDE_CONSTRUCTOR)
             .because("mentoring methods only increment counters that already have their declared labels");

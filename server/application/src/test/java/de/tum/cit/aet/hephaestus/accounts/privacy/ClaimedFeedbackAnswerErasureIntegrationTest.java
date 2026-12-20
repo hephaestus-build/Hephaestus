@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentor.adapter.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;

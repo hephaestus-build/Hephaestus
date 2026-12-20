@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.adapter;
+package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

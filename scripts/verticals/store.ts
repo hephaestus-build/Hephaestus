@@ -1,5 +1,6 @@
 import {
 	application,
+	frozenRoot,
 	javaRoot,
 	main,
 	packageName,
@@ -224,6 +225,12 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 	if (manual !== undefined && manual !== files.get(tableOwners)) {
 		changed.set(tableOwners, manual);
 	}
+	// A frozen migration never moves, so an entry keeps its name and the module that it gives for it.
+	function frozen(name: string) {
+		return files.has(
+			`${frozenRoot}${name.endsWith(".java") ? name : `${name.replaceAll(".", "/")}.java`}`,
+		);
+	}
 	function source(name: string) {
 		const file = javaRoot + (name.endsWith(".java") ? name : `${name.replaceAll(".", "/")}.java`);
 		if (!files.has(file)) {
@@ -256,6 +263,9 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			if (path === undefined) {
 				throw new Error(`Unresolved provider path: ${key}`);
 			}
+			if (frozen(path)) {
+				return key;
+			}
 			const file = source(path);
 			return (paths.get(file) ?? file).slice(javaRoot.length) + key.slice(path.length);
 		}
@@ -268,6 +278,11 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				(_, relation: string, old: string) => `${relation} (${table(relation, old)})`,
 			);
 		}
+		// This list names a package or a class below the application package. A package stays: its classes carry no entry.
+		if (name === "moved-mentor-packages.txt") {
+			const target = paths.get(`${main}${key.replaceAll(".", "/")}.java`);
+			return target === undefined ? key : typeName(target).slice(root.length + 1);
+		}
 		if (name.endsWith("-table-reads.txt") || name === "moved-jpql-reads.txt") {
 			const match =
 				/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
@@ -275,11 +290,17 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				throw new Error(`Unresolved read: ${key}`);
 			}
 			const [, caller = "", type = "", relation = "", old = ""] = match;
-			const file = source(type);
 			const resolve = name === "moved-jpql-reads.txt" ? entity : table;
+			if (frozen(type)) {
+				return `${caller} ${type} reads ${relation} of ${resolve(relation, old)}`;
+			}
+			const file = source(type);
 			return `${owner(file, caller)} ${typeName(paths.get(file) ?? file)} reads ${relation} of ${resolve(relation, old)}`;
 		}
 		return key.replaceAll(qualified, (type) => {
+			if (frozen(type)) {
+				return type;
+			}
 			const target = paths.get(source(type));
 			return target === undefined ? type : typeName(target);
 		});

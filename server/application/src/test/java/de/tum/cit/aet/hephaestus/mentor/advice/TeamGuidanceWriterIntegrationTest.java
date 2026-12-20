@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentor.adapter.TeamAdvicePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.TeamAdvicePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.State;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
