@@ -235,19 +235,19 @@ public class GitLabCollaboratorSyncService {
             // Read before the members: GitLab lists a member with the role that the project grants only once it has
             // computed the person's access, and with the role in the invited group until then.
             Set<Long> withAccess = projectUsers.list(scopeId, projectNativeId);
-            return switch (readProjectMembers(scopeId, projectPath, READER_RELATIONS)) {
-                // A project now at this path is another project: its readers prove nothing about this one.
-                case MemberListing.Complete(var listing)
-                when Objects.equals(listing.projectNativeId(), projectNativeId) ->
-                    new ReaderListing.Listed(listing.members().stream()
-                            .filter(member -> readingWork.contains(member.permission()))
-                            .map(member -> extractNumericId(member.globalId()))
-                            .filter(withAccess::contains)
-                            .collect(Collectors.toSet()));
-                case MemberListing.Complete _, MemberListing.Incomplete _ ->
-                    new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
-                case MemberListing.Refused _ -> new ReaderListing.NotListable();
-            };
+            // Plain instanceof checks: the TLS policy's Semgrep parser does not read record patterns with a guard.
+            MemberListing members = readProjectMembers(scopeId, projectPath, READER_RELATIONS);
+            if (members instanceof MemberListing.Refused) return new ReaderListing.NotListable();
+            // A project now at this path is another project: its readers prove nothing about this one.
+            if (!(members instanceof MemberListing.Complete complete)
+                    || !Objects.equals(complete.members().projectNativeId(), projectNativeId)) {
+                return new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
+            }
+            return new ReaderListing.Listed(complete.members().members().stream()
+                    .filter(member -> readingWork.contains(member.permission()))
+                    .map(member -> extractNumericId(member.globalId()))
+                    .filter(withAccess::contains)
+                    .collect(Collectors.toSet()));
         } catch (ProviderReply.ThrottleException throttle) {
             return new ReaderListing.Stopped(ProofReason.RATE_LIMITED);
         } catch (RuntimeException failure) {
