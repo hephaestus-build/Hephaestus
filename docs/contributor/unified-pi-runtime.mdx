@@ -205,6 +205,8 @@ A lost lease has no such wait: the reaper decides about the turn.
 
 A turn has at most 40 model calls, retries included (`MAX_TURN_MODEL_CALLS` in `turn.ts`).
 For the last two calls, the host removes the tools and asks for an answer from the information already read.
+Anthropic refuses a request with tool calls in its history and no tools, so on `anthropic-messages` the tools stay declared with `tool_choice: none`.
+On every protocol, the host blocks a tool call on these two calls.
 If the model still requests a tool on the last call, the turn fails with `call_limit`.
 
 Within one turn, each link tool asks the server about an item only once, even if the server refuses it.

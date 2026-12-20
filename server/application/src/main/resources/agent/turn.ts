@@ -1115,6 +1115,14 @@ function firstText(message: unknown): string {
 }
 
 /**
+ * The last calls of a turn declare no tools. Anthropic refuses a request whose history holds tool calls but that
+ * declares no tools, so on that protocol the tools stay declared and the request forbids their use.
+ */
+export function forbidTools(payload: unknown): unknown {
+	return isRecord(payload) ? { ...payload, tool_choice: { type: "none" } } : payload;
+}
+
+/**
  * Anthropic marks the last message as a cache breakpoint, which is the situation: it changes every turn, so nothing
  * after the previous breakpoint would be cached. The breakpoint moves to the message before it, the end of the
  * stored conversation. A request without a breakpoint on the situation is left as it is.
@@ -1672,6 +1680,7 @@ export async function runTurn(
 		const sessionManager = SessionManager.inMemory(options.cwd, { id: context.sessionId }, entries);
 		let calls = 0;
 		let answerOnly = false;
+		const keepsTools = model.api === "anthropic-messages";
 		const customTools = turnTools(api, state.controller.signal, options.cwd, context);
 		const turnExtension: ExtensionFactory = (pi) => {
 			pi.on("context", (event) => {
@@ -1682,7 +1691,7 @@ export async function runTurn(
 					messages.push({
 						role: "system",
 						content: ANSWER_NOW,
-						toolsRemoved: customTools.map(({ name }) => ({ name })),
+						...(keepsTools ? {} : { toolsRemoved: customTools.map(({ name }) => ({ name })) }),
 						timestamp: 0,
 					});
 				}
@@ -1695,7 +1704,10 @@ export async function runTurn(
 					? { block: true, reason: "Tools are unavailable at the end of this turn." }
 					: undefined,
 			);
-			pi.on("before_provider_request", (event) => breakpointBeforeSituation(event.payload));
+			pi.on("before_provider_request", (event) => {
+				const payload = breakpointBeforeSituation(event.payload) ?? event.payload;
+				return answerOnly && keepsTools ? forbidTools(payload) : payload;
+			});
 			// Pi checks its threshold before each model request inside the turn. A summary there turns what the
 			// turn just read, or an older turn it splits, into a memory beside the answer in progress. The host
 			// compacts before each prompt instead (compactBeforePrompt, Pi's `manual`); overflow still compacts.

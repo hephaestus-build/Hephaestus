@@ -24,6 +24,7 @@ import {
 	breakpointBeforeSituation,
 	CUT_OFF_STEER,
 	failureSummary,
+	forbidTools,
 	httpTurnApi,
 	leaseLost,
 	type LinkAnswer,
@@ -138,11 +139,13 @@ function fauxModels(
 	tokensPerSecond = 100_000,
 	reasoning = false,
 	limits?: { contextWindow: number; maxTokens: number },
+	api?: string,
 ): ModelFactory {
 	const provider = `faux-${crypto.randomUUID()}`;
 	const handle = faux.fauxProvider({
 		provider,
 		tokensPerSecond,
+		...(api === undefined ? {} : { api }),
 		...(reasoning || limits ? { models: [{ id: "faux-model", reasoning, ...limits }] } : {}),
 	});
 	handle.appendResponses(steps);
@@ -274,6 +277,43 @@ void test("a turn whose answer comes with its last allowed model call ends as wr
 			.filter(Boolean),
 		["Here is why."],
 	);
+});
+
+void test("on Anthropic the last two model calls keep the tools declared and still run none", async () => {
+	const worker = fakeWorker(contextOf([], "Why is this item not met?"));
+	const requests: FauxRequest[] = [];
+	const steps: FauxStep[] = [
+		...Array.from({ length: 38 }, () => (request: FauxRequest) => {
+			requests.push(request);
+			return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
+				stopReason: "toolUse",
+			});
+		}),
+		(request) => {
+			requests.push(request);
+			return faux.fauxAssistantMessage([linkCall("Do not show this.")], { stopReason: "toolUse" });
+		},
+		(request) => {
+			requests.push(request);
+			return faux.fauxAssistantMessage("Here is why.");
+		},
+	];
+
+	const end = await runTurn(
+		worker,
+		fauxModels(steps, undefined, false, undefined, "anthropic-messages"),
+	);
+
+	assert.equal(end.outcome, "DONE");
+	for (const request of requests.slice(38)) {
+		assert.ok(faux.getCurrentTools(request.messages).some((tool) => tool.name === "read"));
+		assert.match(textOf(request.messages.at(-2)), /Answer now from what you have already read/u);
+	}
+	assert.deepEqual(worker.linked, []);
+	assert.deepEqual(forbidTools({ tools: [{ name: "read" }], tool_choice: { type: "auto" } }), {
+		tools: [{ name: "read" }],
+		tool_choice: { type: "none" },
+	});
 });
 
 void test("a model call that fails at the call limit keeps its own reason", async () => {
