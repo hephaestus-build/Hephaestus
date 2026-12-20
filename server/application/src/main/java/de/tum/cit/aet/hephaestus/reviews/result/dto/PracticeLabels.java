@@ -1,8 +1,14 @@
-package de.tum.cit.aet.hephaestus.reviews.spi;
+package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Instant;
 import java.util.Map;
@@ -49,10 +55,6 @@ public final class PracticeLabels {
 
     public static LabelDTO reviewOrigin(ReviewOrigin origin) {
         return MentoringCopy.label(MentoringCopy.code("review.origin.", origin));
-    }
-
-    public static LabelDTO feedbackCopyKind(FeedbackCopyKind kind) {
-        return MentoringCopy.label(MentoringCopy.code("feedback.copy-kind.", kind));
     }
 
     public static LabelDTO reviewRequestStatus(ReviewRequestStatus status) {

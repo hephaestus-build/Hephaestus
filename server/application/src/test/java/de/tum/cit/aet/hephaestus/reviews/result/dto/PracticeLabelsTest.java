@@ -1,12 +1,19 @@
-package de.tum.cit.aet.hephaestus.reviews.spi;
+package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.io.IOException;
@@ -54,7 +61,7 @@ class PracticeLabelsTest {
                         every(UnverifiableReason.class, PracticeLabels::unverifiableReason),
                         every(ReviewStatus.class, PracticeLabels::reviewStatus),
                         every(ReviewOrigin.class, PracticeLabels::reviewOrigin),
-                        every(FeedbackCopyKind.class, PracticeLabels::feedbackCopyKind),
+                        every(FeedbackCopyKind.class, FeedbackCopyKind::label),
                         every(ReviewRequestStatus.class, PracticeLabels::reviewRequestStatus),
                         every(ReviewRequestReason.class, PracticeLabels::reviewRequestReason),
                         Stream.of(PracticeLabels.requestNotAllowed()))

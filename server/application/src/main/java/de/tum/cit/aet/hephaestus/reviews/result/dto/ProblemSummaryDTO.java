@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
