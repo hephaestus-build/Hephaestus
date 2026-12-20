@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.practices;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.json.JsonMapper;
@@ -105,6 +109,66 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(digest.of(definition)).isNotEqualTo(original);
         guidance.putNull("whyItMatters");
         assertThat(digest.of(definition)).isNotEqualTo(original);
+    }
+
+    @Test
+    void shouldStartANewDigestAndClassWhenAQuestionChanges() {
+        var practice = create("questions");
+        var without = practice.getCurrentVersion();
+        var definition = versions.definitionOf(without);
+        var names = new PracticeQuestion("names-change", "Does the description name the change?");
+        var reason = new PracticeQuestion("gives-reason", "Does the description give the reason?");
+        var reworded = new PracticeQuestion("names-change", "Does the title name the change?");
+
+        var asked = Stream.of(List.of(names, reason), List.of(reason, names), List.of(names), List.of(reworded))
+                .map(questions ->
+                        versions.append(practice, DefinitionTestFixtures.withQuestions(definition, questions), null))
+                .toList();
+        var removed = versions.append(practice, definition, null);
+
+        assertThat(without.getReviewDigest()).startsWith("v7:");
+        assertThat(asked)
+                .allSatisfy(version -> {
+                    assertThat(version.getReviewDigest()).startsWith("v8:").hasSize(67);
+                    assertThat(version.getComparabilityClass()).isEqualTo(version.getReviewDigest());
+                })
+                .extracting(PracticeVersion::getReviewDigest)
+                .doesNotHaveDuplicates();
+        assertThat(removed.getReviewDigest()).isEqualTo(without.getReviewDigest());
+    }
+
+    /** A question that was stored with space around it is read without it, so both forms are one standard. */
+    @Test
+    void shouldIgnoreTheSpaceAroundAStoredQuestion() {
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition(),
+                List.of(new PracticeQuestion("names-change", "Does the description name the change?")));
+        ObjectNode stored = mapper.valueToTree(definition);
+        var question = (ObjectNode) stored.path("questions").get(0);
+        var clean = digest.of(definition);
+
+        IntStream.rangeClosed(0, Character.MAX_VALUE)
+                .filter(point -> Pattern.matches("[\\p{IsWhite_Space}\\x{FEFF}]", Character.toString(point)))
+                .mapToObj(Character::toString)
+                .forEach(space -> {
+                    question.put("text", space + "Does the description name the change?" + space);
+                    assertThat(digest.of(stored))
+                            .as("U+%04X", space.codePointAt(0))
+                            .isEqualTo(clean);
+                });
+        question.put("text", "Does the description  name the change?");
+        assertThat(digest.of(stored)).isNotEqualTo(clean);
+    }
+
+    /** An empty list and null both mean no questions. */
+    @Test
+    void shouldKeepTheDigestOfADefinitionThatAsksNothing() {
+        ObjectNode stored = mapper.valueToTree(DefinitionTestFixtures.definition());
+        var original = digest.of(stored);
+        stored.putArray("questions");
+        assertThat(digest.of(stored)).isEqualTo(original);
+        stored.putNull("questions");
+        assertThat(digest.of(stored)).isEqualTo(original);
     }
 
     @Test

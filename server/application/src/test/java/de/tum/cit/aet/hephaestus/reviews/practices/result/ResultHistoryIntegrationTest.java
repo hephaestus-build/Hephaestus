@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackResponseServi
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
@@ -806,6 +807,43 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldRenderAChangedRecordAsStaleBeforeItsEventIsReconciled(IdentityProviderType provider) {
+        var recorded = capturedResult(provider);
+        assertCurrentness(recorded, Currentness.CURRENT);
+        assertOpenProblem(recorded, 1);
+
+        var item = itemRows.findById(recorded.getItemId()).orElseThrow();
+        var pull = issues.findById(Objects.requireNonNull(item.getSourceId())).orElseThrow();
+        pull.setBody("The revised description explains the changed work.");
+        issues.saveAndFlush(pull);
+
+        assertCurrentness(recorded, Currentness.STALE);
+        assertOpenProblem(recorded, 0);
+        assertStillAsRecorded(recorded);
+    }
+
+    /** The answers of the result are answers to the old question. */
+    @Test
+    void shouldRenderAResultAsStaleWhenOnlyAQuestionOfItsPracticeChanged() {
+        var definition = DefinitionTestFixtures.definition();
+        versions.append(scenario.practice(), asking(definition, "Does the title name the change?"), scenarioAccountId);
+        var recorded = capturedResult(IdentityProviderType.GITHUB);
+        assertCurrentness(recorded, Currentness.CURRENT);
+
+        versions.append(
+                scenario.practice(), asking(definition, "Does the description name the change?"), scenarioAccountId);
+
+        assertCurrentness(recorded, Currentness.STALE);
+        assertOpenProblem(recorded, 0);
+        assertStillAsRecorded(recorded);
+    }
+
+    private static PracticeDefinition asking(PracticeDefinition definition, String question) {
+        return DefinitionTestFixtures.withQuestions(
+                definition, List.of(new PracticeQuestion("names-change", question)));
+    }
+
+    /** A result on monitored work whose captured sources still match the stored work. */
+    private Result capturedResult(IdentityProviderType provider) {
         var ref = lookup.work(scenario.workspace(), provider, true);
         var work = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),
@@ -827,30 +865,17 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assignment.setCaptureDecision(facts);
         captureDecisions.saveAndFlush(assignment);
+        return recorded;
+    }
+
+    /** The result alone and the filtered list agree. */
+    private void assertCurrentness(Result recorded, Currentness expected) {
         assertThat(presentation.currentness(resultViews
                         .views(recorded.getWorkspaceId(), facts(List.of(recorded)))
                         .getFirst()))
-                .isEqualTo(Currentness.CURRENT);
-        assertFilteredClaim(recorded, Currentness.CURRENT, true);
-        assertFilteredClaim(recorded, Currentness.STALE, false);
-        assertOpenProblem(recorded, 1);
-
-        var pull = issues.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
-        pull.setBody("The revised description explains the changed work.");
-        issues.saveAndFlush(pull);
-
-        assertThat(presentation.currentness(resultViews
-                        .views(recorded.getWorkspaceId(), facts(List.of(recorded)))
-                        .getFirst()))
-                .isEqualTo(Currentness.STALE);
-        assertFilteredClaim(recorded, Currentness.CURRENT, false);
-        assertFilteredClaim(recorded, Currentness.STALE, true);
-        assertOpenProblem(recorded, 0);
-        var unchanged = read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
-                .orElseThrow();
-        assertThat(unchanged.getEndedAt()).isNull();
-        assertThat(unchanged.getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(unchanged.getItemVersion()).isEqualTo(recorded.getItemVersion());
+                .isEqualTo(expected);
+        assertFilteredClaim(recorded, Currentness.CURRENT, expected == Currentness.CURRENT);
+        assertFilteredClaim(recorded, Currentness.STALE, expected == Currentness.STALE);
     }
 
     private void assertFilteredClaim(Result recorded, Currentness state, boolean included) {

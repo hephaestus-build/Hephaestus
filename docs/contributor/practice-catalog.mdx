@@ -64,10 +64,13 @@ Instance release acceptance uses the instance proposal, without a workspace vers
 
 ## Review identity
 
-The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria, script and scan.
+The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria, script, scan and questions.
 The agent reads the name and the reason with the criteria.
 The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
+
+The digest of a definition with questions starts with `v8:`. It includes each key and text in order, without the space around the text.
+The digest of any other definition starts with `v7:`.
 
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
@@ -143,6 +146,9 @@ The upgrade recomputes the stored digests with version 7. Existing practice vers
 Version 6 grouped definitions with different names or reasons. Both fields affect the judgment.
 Do not group a version 7 digest with a version 6 digest, even for a bundled practice.
 The first new version after the upgrade starts a new class, even if only `lineNotes` changed.
+
+Version 8 applies only to a definition with questions. Its upgrade follows the same rules.
+A definition without questions keeps its version 7 digest and its class.
 
 The database refuses a change to either column after it is set.
 The upgrade runs with every role stopped, so no server of the previous release writes a version without them.
