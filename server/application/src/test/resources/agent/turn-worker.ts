@@ -273,7 +273,7 @@ export interface StartedTurn {
 	stop: (reason: HaltReason) => void;
 	/** Whether the worker took the turn's end, once the attempt ran. */
 	done: Promise<boolean>;
-	/** Failed turns omit messages from the ledger. Trace only completed tools in the test session. */
+	/** Failed turns omit messages from the ledger. Trace calls with a result in the test session. */
 	toolTrace: (stored: number) => string[];
 }
 

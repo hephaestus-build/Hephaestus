@@ -707,6 +707,7 @@ For a completed turn, the eval prints `eval <case> outputTokens=<n> words=<n> fi
 If the turn reaches the model call limit, the eval prints `eval <case> call_limit tools=…` instead.
 The list gives the tool names in call order and omits arguments and results.
 An exclamation mark (`!`) after a name marks an error.
+Pi also reports an error for a tool call that the limit stopped before it ran.
 
 The case file names do not match `*.spec.ts`, so `vp run test:agents` and `vp run check` do not run them.
 The eval reads the `@LiveLlmTest` credentials in the [meta-annotation cheat sheet](#meta-annotation-cheat-sheet).

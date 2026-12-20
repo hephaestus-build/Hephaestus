@@ -217,9 +217,12 @@ void test("a turn that keeps calling its model stops at the call limit and fails
 	assert.equal(end.detail, "call_limit");
 	assert.equal(requests, 40);
 	assert.deepEqual(toolRuns(worker.appended), []);
-	const trace = running.toolTrace(0);
-	assert.equal(trace[0], "read!");
-	assert.ok(trace.length > 1 && trace.slice(1).every((name) => name === "read"));
+	// The first file is absent. Pi records an error for the last read because the call limit stops it.
+	assert.deepEqual(running.toolTrace(0), [
+		"read!",
+		...Array.from({ length: requests - 2 }, () => "read"),
+		"read!",
+	]);
 });
 
 void test("a turn whose answer comes with its last allowed model call ends as written", async () => {
