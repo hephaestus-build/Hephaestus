@@ -41,6 +41,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 class PersonDataServiceTest extends BaseUnitTest {
@@ -62,7 +63,10 @@ class PersonDataServiceTest extends BaseUnitTest {
     @Mock
     private PersonEvidenceErasure evidence;
 
-    private final JsonMapper mapper = new JsonMapper();
+    // Match application.yml when a frozen selection omits a zero erasedBefore count.
+    private final JsonMapper mapper = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .build();
 
     private PersonDataService service;
 
@@ -135,8 +139,10 @@ class PersonDataServiceTest extends BaseUnitTest {
         when(registry.stores()).thenReturn(List.of(store));
         when(jdbc.queryForObject(anyString(), eq(Timestamp.class))).thenReturn(Timestamp.from(Instant.EPOCH));
 
-        service.run(approved.getId());
+        var unexpected = LoggedEvents.during(
+                PersonDataService.class, "person_data.erasure.failed", () -> service.run(approved.getId()));
 
+        assertThat(unexpected).isEmpty();
         assertThat(approved.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
@@ -146,6 +152,7 @@ class PersonDataServiceTest extends BaseUnitTest {
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(Map.of("profile", new PersonDataSelection(List.of()))));
         var row = mock(ResultSet.class);
+        when(row.getObject(1, Long.class)).thenReturn(null);
         when(row.getString(2)).thenReturn(request.getScopeJson());
         when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<Object>>any(), eq(request.getId())))
                 .thenAnswer(call -> {

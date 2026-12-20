@@ -210,7 +210,8 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Another instance admin must authorize this erasure.");
         hold.acquire(person);
-        requireActiveAdministratorAndLockAccount(administratorId, person.accountId());
+        if (!lockAccountsAndReadEligibility(administratorId, person.accountId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
         if (r.getState() == PersonDataRequest.State.COMPLETE || r.getState() == PersonDataRequest.State.ERASING) {
             shipping.pendingErasureReply(id);
@@ -295,17 +296,15 @@ public class PersonDataService implements AccountErasure {
 
     private record ErasureAdmission(String state, @Nullable String scopeJson) {}
 
-    private void requireActiveAdministratorAndLockAccount(long administratorId, @Nullable Long personAccountId) {
-        // Check the role under both account locks at approval. Two administrators with valid tokens must not
-        // authorize each other's erasure concurrently.
+    private boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
+        // Lock in id order. Two administrators with valid tokens must not authorize each other's erasure concurrently.
         List<Boolean> eligible = jdbc.query(
                 "SELECT id,(status='ACTIVE' AND app_role='APP_ADMIN') FROM account WHERE id"
                         + " IN (?,?) ORDER BY id FOR NO KEY UPDATE",
                 (rs, row) -> rs.getLong(1) == administratorId && rs.getBoolean(2),
                 administratorId,
                 Objects.requireNonNullElse(personAccountId, -1L));
-        if (!eligible.contains(true))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
+        return eligible.contains(true);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -805,11 +804,8 @@ public class PersonDataService implements AccountErasure {
         var actor = actors.getFirst();
         var person = mapper.readValue(Objects.requireNonNull(actor.scopeJson()), PersonScope.class);
         if (actor.administratorAccountId() != null) {
-            jdbc.queryForList(
-                    "SELECT id FROM account WHERE id IN (?,?) ORDER BY id FOR NO KEY UPDATE",
-                    Long.class,
-                    actor.administratorAccountId(),
-                    person.accountId());
+            // A step needs the same locks as approval, but keeps the approval it already has.
+            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId());
         } else if (person.accountId() != null) {
             // Erasing the administrator clears the reference too. Only a person with an account can self-delete.
             var accountStatus = jdbc.queryForObject(
