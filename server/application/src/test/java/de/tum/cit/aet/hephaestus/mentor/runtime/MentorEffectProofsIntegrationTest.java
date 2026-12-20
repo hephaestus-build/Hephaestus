@@ -184,15 +184,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         intake = new MentorIntake(
                 rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
         attempts = new MentorAttempts(
-                attemptRows,
-                copies,
-                fence,
-                owners,
-                authorization,
-                sourceEvidence,
-                List.of(rules),
-                signals,
-                exhausted);
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals, exhausted);
     }
 
     @Test

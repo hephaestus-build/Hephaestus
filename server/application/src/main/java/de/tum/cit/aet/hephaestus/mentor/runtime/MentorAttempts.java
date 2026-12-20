@@ -202,7 +202,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
             if (overdue.isEmpty()) continue;
             var rule = overdue.get();
             var reason = exhausted.reason(
-                    MentorRequest.EndReason.valueOf(rule.getReason()), rule.getWorkspace(), rule.getAttempt(), rule.getEpoch());
+                    MentorRequest.EndReason.valueOf(rule.getReason()),
+                    rule.getWorkspace(),
+                    rule.getAttempt(),
+                    rule.getEpoch());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;

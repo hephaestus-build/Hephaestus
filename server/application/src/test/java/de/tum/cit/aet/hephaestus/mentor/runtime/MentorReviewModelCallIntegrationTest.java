@@ -630,11 +630,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     private AttemptLease claim() {
         return attempts.claim(
-                        seeds.account(),
-                        MentorRequest.Kind.REVIEW,
-                        WorkClass.BACKGROUND,
-                        1,
-                        MentorReviewRunner.LEASE)
+                        seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE)
                 .getFirst();
     }
 

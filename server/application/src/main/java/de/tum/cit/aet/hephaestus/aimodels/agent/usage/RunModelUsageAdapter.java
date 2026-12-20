@@ -34,8 +34,7 @@ class RunModelUsageAdapter implements RunModelUsage {
     @Override
     public @Nullable ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt) {
         // A failure that a later call made good does not count, so only the last call is read.
-        return events
-                .findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+        return events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
                         workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
                 .map(LlmUsageEvent::getCallFailure)
                 // A local deadline, interruption or capacity pause can also leave a call without a status.
