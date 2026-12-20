@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ReviewRow;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -359,8 +359,7 @@ final class ResearchDatasetAssembler {
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */
     static String proof(ResultRow result) {
-        if (result.evidenceVersion() == Result.MIGRATED_EVIDENCE_VERSION)
-            return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
+        if (result.evidenceVersion() == EvidenceVersion.MIGRATED) return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
         return result.practiceVersionId() != null && result.itemVersionRecorded()
                 ? "VERSION_IDENTITIES_RECORDED"
                 : "VERSION_IDENTITIES_INCOMPLETE";

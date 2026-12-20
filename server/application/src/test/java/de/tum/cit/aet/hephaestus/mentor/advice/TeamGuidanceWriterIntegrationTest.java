@@ -276,6 +276,17 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAProblemWhenItBelongsToAnotherCitedResult() {
+        UUID parent = teams.resultWithProblem(
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, version().toString(), null, Instant.now());
+        teams.link(course, parent, team);
+        UUID other = sealed(version());
+        var mismatch = new ResultSource(other, teams.problemOf(parent), observed(other));
+
+        assertRefused(new Sources(List.of(source(parent), mismatch), List.of()), Reason.NOT_A_TEAM_RESULT);
+    }
+
+    @Test
     void shouldRefuseASourceWhoseEvidenceIsNoLongerThere() {
         UUID ended = version();
         UUID endedResult = sealed(ended);

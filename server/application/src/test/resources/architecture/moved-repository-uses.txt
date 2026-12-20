@@ -77,13 +77,11 @@ de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tu
 
 # Reviews has no port for the rows behind reviews.result.ProblemRepository yet.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x4
-de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceWriter -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x3
 
 # Reviews has no port for the rows behind reviews.result.ResultRepository yet.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
-de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceReader -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x6
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x2
