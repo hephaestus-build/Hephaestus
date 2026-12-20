@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import de.tum.cit.aet.hephaestus.Application;
 import java.util.ArrayList;
@@ -12,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -82,40 +80,12 @@ class ModulithVerificationTest {
     }
 
     /**
-     * An open module exposes every type, so verification reports no use of its internal types. ADR 0095 keeps the
-     * integration modules open, and the ArchUnit rules hold their boundary.
-     */
-    @Test
-    void shouldListEveryUseOfAnInternalTypeOfAnOpenVertical() {
-        var uses = new TreeSet<String>();
-        for (var module : MODULES) {
-            dependencies(module.getIdentifier().toString())
-                    .filter(dependency -> module.contains(dependency.getSourceType()))
-                    .filter(dependency ->
-                            isInternalToAnOpenVertical(dependency.getTargetModule(), dependency.getTargetType()))
-                    .forEach(dependency -> uses.add(
-                            LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType())));
-        }
-        LegacyBoundaryBaseline.assertMatches("moved-internal-uses", uses);
-    }
-
-    private static boolean isInternalToAnOpenVertical(
-            org.springframework.modulith.core.ApplicationModule module, JavaClass type) {
-        return module.isOpen()
-                && !module.getIdentifier().toString().startsWith("integration.")
-                && !type.getPackageName().equals(module.getBasePackage().getName())
-                && module.getNamedInterfaces().stream().noneMatch(named -> !named.isUnnamed() && named.contains(type));
-    }
-
-    /**
      * Verification refuses a code dependency that a module does not declare. This rule refuses the declaration itself
      * when it points up the layers of the mentoring modules.
      */
     @Test
     void shouldDeclareNoDependencyUpTheMentoringLayers() {
-        var declared = declaredDependencies();
-        declared.keySet().removeIf(module -> MentoringModules.CLOSING.contains(module) && isOpen(module));
-        assertThat(layerViolations(declared)).isEmpty();
+        assertThat(layerViolations(declaredDependencies())).isEmpty();
     }
 
     /** A layer that names no module would leave every rule that reads the layers with nothing to check. */
@@ -124,7 +94,6 @@ class ModulithVerificationTest {
         var modules = declaredDependencies().keySet();
         assertThat(missing(MentoringModules.LAYERS, modules)).isEmpty();
         assertThat(missing(MentoringModules.ABOVE, modules)).isEmpty();
-        assertThat(MentoringModules.CLOSING).allMatch(ModulithVerificationTest::isOpen);
         assertThat(missing(MentoringModules.ABOVE, Set.of("mentor")))
                 .as("a renamed module is reported")
                 .containsExactly("operations");
@@ -132,21 +101,6 @@ class ModulithVerificationTest {
 
     private static List<String> missing(Collection<String> names, Set<String> modules) {
         return names.stream().filter(name -> !modules.contains(name)).sorted().toList();
-    }
-
-    @Test
-    void shouldListEveryClassThatStillDependsOnTheMentorFromAnOpenModule() {
-        var callers = new TreeSet<String>();
-        for (String module : MentoringModules.CLOSING) {
-            var caller = MODULES.getModuleByName(module).orElseThrow();
-            dependencies(module)
-                    .filter(dependency -> caller.contains(dependency.getSourceType()))
-                    .filter(dependency -> MentoringModules.contains(
-                            dependency.getTargetModule().getIdentifier().toString()))
-                    .forEach(dependency -> callers.add(
-                            LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType())));
-        }
-        LegacyBoundaryBaseline.assertMatches("mentor-callers", callers);
     }
 
     @Test
@@ -177,10 +131,6 @@ class ModulithVerificationTest {
 
     static ApplicationModules applicationModules() {
         return MODULES;
-    }
-
-    static boolean isOpen(String module) {
-        return MODULES.getModuleByName(module).filter(found -> found.isOpen()).isPresent();
     }
 
     static Stream<ApplicationModuleDependency> dependencies(String module) {

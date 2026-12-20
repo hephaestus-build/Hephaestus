@@ -74,12 +74,10 @@ Full closure is not enforced yet. These lists hold what the move left, and the d
 
 | List | Content |
 | --- | --- |
-| `open-modules.txt` | Each open module. `ModuleDeclarationTest` also fails when an open vertical is in no cycle. |
-| `hidden-types.txt` | Each use of a type that its closed module does not expose. A use can enter only from `moved-internal-uses.txt`, in the change that closes the module. |
-| `mentor-callers.txt` | Each class of an open vertical that depends on the Mentor |
+| `open-modules.txt` | Only integration modules remain open. `ModulithVerificationTest` checks every module's declared dependencies on the Mentor. |
+| `hidden-types.txt` | Each use of a type that its closed module does not expose. This list now covers all twelve verticals and can only shrink. |
 | `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
 | `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |
-| `moved-internal-uses.txt` | Each use of a type that an open vertical does not publish in its root package or in a named interface |
 | `moved-cycle-modules.txt` | Each closed module that shares a cycle with an open one. A module can enter only from `open-modules.txt`, in the change that closes it. |
 | `moved-spi-implementations.txt` | Each class that implements another module's SPI outside an adapter package |
 | `moved-meter-names.txt` | Each class that names a meter of another module |

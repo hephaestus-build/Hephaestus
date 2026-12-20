@@ -1,3 +1,0 @@
-# debt: shrink-only
-# Uses of a type that an open vertical publishes neither in its root package nor in a named interface (ADR 0188).
-# No change can add an entry, with or without a reason. Remove a line when the use goes away.

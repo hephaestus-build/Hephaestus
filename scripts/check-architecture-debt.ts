@@ -6,7 +6,6 @@ import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
-import { root as basePackage } from "./verticals/paths.ts";
 import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
 import {
 	acceptsNewReasons,
@@ -22,7 +21,6 @@ import {
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
 
 const OPEN = "open-modules.txt";
-const INTERNAL_USES = "moved-internal-uses.txt";
 
 interface Entry {
 	readonly count: number;
@@ -171,39 +169,6 @@ export function projectedBaselines(cwd: string, revision: string) {
 	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
 }
 
-/**
- * The entries that may change lists because this change closes their module, which enforces its interfaces from then on.
- * The module's name can move from `open-modules.txt` to `moved-cycle-modules.txt`, and a listed use of its types from
- * `moved-internal-uses.txt` to `hidden-types.txt`. Each entry leaves the one list as it enters the other, so the two
- * lists together never grow.
- */
-function exchangeable(
-	name: string,
-	before: (name: string) => string,
-	now: (name: string) => string,
-): string[] {
-	const source = { "moved-cycle-modules.txt": OPEN, "hidden-types.txt": INTERNAL_USES }[name];
-	if (source === undefined) {
-		return [];
-	}
-	const gone = (list: string) => {
-		const left = entries(list, now(list));
-		return [...entries(list, before(list))].filter(([key]) => !left.has(key));
-	};
-	const closed = gone(OPEN).map(([module]) => module);
-	if (source === OPEN) {
-		return closed;
-	}
-	return gone(source)
-		.filter(([use]) => closed.some((module) => use.includes(` -> ${basePackage}.${module}.`)))
-		.map(([use, { count }]) => `${use} x${String(count)}`);
-}
-
-function extended(name: string, base: string, additions: readonly string[]): string {
-	const listed = entries(name, base);
-	return [base, ...additions.filter((line) => !listed.has(storeEntry(line)?.key ?? ""))].join("\n");
-}
-
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
 	const projected = revision === undefined ? undefined : projectedBaselines(cwd, revision);
 	const listed =
@@ -222,12 +187,19 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";
 	};
-	const earlier = (name: string) =>
-		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name) ?? "";
-	const afterClosing = (name: string, list: string | undefined) =>
-		list === undefined || revision === undefined
-			? list
-			: extended(name, list, exchangeable(name, earlier, now));
+	// Only a module that leaves the open list can join the list of closed modules in a cycle.
+	const afterClosing = (name: string, list: string | undefined) => {
+		if (name !== "moved-cycle-modules.txt" || list === undefined || revision === undefined) {
+			return list;
+		}
+		const previous = projected?.get(`${BASELINE_DIRECTORY}/${OPEN}`) ?? before(OPEN) ?? "";
+		const open = entries(OPEN, now(OPEN));
+		const cycles = entries(name, list);
+		const closed = [...entries(OPEN, previous).keys()].filter(
+			(module) => !open.has(module) && !cycles.has(module),
+		);
+		return [list, ...closed].join("\n");
+	};
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()

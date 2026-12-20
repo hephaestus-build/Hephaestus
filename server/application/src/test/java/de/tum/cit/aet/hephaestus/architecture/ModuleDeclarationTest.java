@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,17 +71,6 @@ class ModuleDeclarationTest {
                 "open-modules", open, "Keep a module closed, and remove the line of one that you closed");
     }
 
-    /** Each owner must close a cycle that the other open modules leave, or its name no longer belongs in the list. */
-    @Test
-    void shouldKeepAnOwnerOpenOnlyWhileItClosesACycle() {
-        var graph = dependencyGraph();
-        // ADR 0095 keeps the integration modules open. A vertical is open only because of a cycle.
-        assertThat(OPEN.stream().filter(module -> !module.startsWith("integration.")))
-                .allSatisfy(owner -> assertThat(reachesItself(owner, graph, module -> !OPEN.contains(module)))
-                        .as("%s closes no cycle. Close the module and remove its line", owner)
-                        .isTrue());
-    }
-
     /** Verification passes over a cycle that contains an open module, so a closed module could join one unnoticed. */
     @Test
     void shouldLetNoOtherClosedModuleJoinACycle() {
@@ -91,17 +79,16 @@ class ModuleDeclarationTest {
                 "moved-cycle-modules",
                 graph.keySet().stream()
                         .filter(module -> !OPEN.contains(module))
-                        .filter(module -> reachesItself(module, graph, through -> true))
+                        .filter(module -> reachesItself(module, graph))
                         .toList(),
                 "Remove the dependency that adds a closed module to a cycle, and the line of a module that left it");
     }
 
     @Test
-    void shouldReportAnOwnerWithoutACycle() {
+    void shouldDistinguishModulesInACycleFromThoseOutsideIt() {
         var graph = Map.of("a", Set.of("b"), "b", Set.of("a", "c"), "c", Set.<String>of());
-        assertThat(reachesItself("a", graph, module -> true)).isTrue();
-        assertThat(reachesItself("a", graph, module -> !module.equals("b"))).isFalse();
-        assertThat(reachesItself("c", graph, module -> true)).isFalse();
+        assertThat(reachesItself("a", graph)).isTrue();
+        assertThat(reachesItself("c", graph)).isFalse();
     }
 
     private static Map<String, Set<String>> dependencyGraph() {
@@ -119,13 +106,13 @@ class ModuleDeclarationTest {
         return graph;
     }
 
-    private static boolean reachesItself(String owner, Map<String, Set<String>> graph, Predicate<String> passable) {
+    private static boolean reachesItself(String owner, Map<String, Set<String>> graph) {
         var seen = new HashSet<String>();
         var next = new ArrayDeque<>(graph.getOrDefault(owner, Set.of()));
         while (!next.isEmpty()) {
             String module = next.pop();
             if (module.equals(owner)) return true;
-            if (passable.test(module) && seen.add(module)) next.addAll(graph.getOrDefault(module, Set.of()));
+            if (seen.add(module)) next.addAll(graph.getOrDefault(module, Set.of()));
         }
         return false;
     }
