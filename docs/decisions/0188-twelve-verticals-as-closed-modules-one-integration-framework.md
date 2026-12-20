@@ -28,7 +28,7 @@ Four seams held most of the entries in `hidden-types.txt`, `moved-entity-uses.tx
 
 On 2026-12-20, Felix asked for a review of the modules against industry practice. He asked whether feedback can stay in the Mentor for the long term. These facts showed that the twelve owners were not yet right:
 
-- Reviews and the Mentor read each other's tables in SQL. Reviews reads `feedback`, `feedback_basis`, `feedback_decision` and `feedback_copy` (22 entries) and three advice tables of the Mentor (3 entries). The Mentor reads tables of Reviews, mainly `review`, `result` and `result_mark` (36 entries). The module graph does not show this cycle.
+- Reviews and the Mentor read each other's tables in SQL. Reviews reads `feedback`, `feedback_basis`, `feedback_decision` and `feedback_copy` (22 entries) and three advice tables of the Mentor (3 entries). The Mentor reads tables of Reviews, mainly `review`, `result` and `result_mark` (35 entries). The module graph does not show this cycle.
 - One transaction publishes a feedback package. It writes the feedback rows of the Mentor. It also sets the package digest and the times of preparation on the `review_job` row of Reviews. It sets the time of the public review on the `review` row too. Thus two owners take part in one invariant.
 - Each module erases some rows of the other. Reviews deletes `feedback` rows, and the Mentor updates the `problem` and `result_mark` rows of Reviews. This is the revisit trigger of this ADR.
 - The Mentor and Delivery share the lifecycle of a copy on the work. `FeedbackCopy` of the Mentor stores the state of the effect: its state, readback, last error, write key and provider references. Delivery stores the meaning of feedback: `delivery.scm.feedback`, `delivery.review` and the contracts `WorkCopyGenerations`, `ThreadResolutionWriter` and `WorkFeedbackThreadChangedEvent`.
@@ -217,7 +217,8 @@ The architecture tier can reject a dependency on an internal type after compilat
 A move can require a new port and a test of the transaction across it.
 The debt lists record callers that still use private types.
 
-The move of three columns from `review_job` needs a migration and its rollback test.
+The move of three columns from `review_job` and one column from `review` needs a migration and its rollback test.
+The split of `feedback_copy` for Delivery needs a second migration and its rollback test.
 A view that combined a review and its feedback moves up to the Mentor, so its route can change owner.
 Instance keeps two of its ten dependencies. In exchange, Reviews, the Mentor, Practices, Work, AI Models and Delivery implement contracts of Instance.
 
