@@ -342,6 +342,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
             Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories, never team advice."),
+            Map.entry(
+                    W + "/host/teams/{teamId}/latest-review",
+                    "HostSourceReviewDTO: an item id, a review id and a time, never review text; the review is read on"
+                            + " /host/teams/{teamProjectId}/reviews/{reviewId}."),
             Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
             Map.entry(
                     W + "/conversation",
@@ -1172,6 +1176,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             sample.put("id", "1");
             sample.put("id:UUID", uuid);
             sample.put("kind", "REVIEW");
+            sample.put("source", uuid);
             return Map.copyOf(sample);
         }
 
@@ -1405,6 +1410,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("practiceSlug", scenario.practice().getSlug());
         shared.put("groupSlug", group);
         shared.put("kind", "REVIEW");
+        // A source key that no capture carried: every reader gets the empty answer or the refusal of the team.
+        shared.put("source", UUID.randomUUID().toString());
         // The team's result and problem ids carry no text, so a reader of its metadata, such as coverage, shows them.
         Set<String> teamIds = new TreeSet<>();
         for (UUID result : List.of(teamResult, baseResult)) {
