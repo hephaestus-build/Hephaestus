@@ -134,30 +134,19 @@ export const NoVerifiedAddress = meta.story({
 
 export const DeliveryNotConfigured = meta.story({
 	args: {
-		state: {
-			...ready,
-			preferences: {
-				...ready.preferences,
-				deliveryConfigured: false,
-				productFeedbackUpdates: false,
-				workspaceAlerts: false,
-			},
-		},
-	},
-});
-
-export const RetainedSubscriptions = meta.story({
-	args: {
 		isAppAdmin: true,
 		state: {
 			...ready,
 			preferences: {
 				...ready.preferences,
 				deliveryConfigured: false,
-				emailAvailable: false,
 				productFeedback: true,
 			},
 		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("region", { name: "Email notifications" })).toBeNull();
+		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
 });
 
