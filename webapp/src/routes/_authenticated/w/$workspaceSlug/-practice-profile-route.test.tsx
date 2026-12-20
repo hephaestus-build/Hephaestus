@@ -21,12 +21,12 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
 import {
 	getStartedRecordKey,
 	writeGetStartedRecord,
-} from "@/components/onboarding/get-started-record";
-import { reviewRangeStart } from "@/components/practice-profile/practice-profile-search";
+} from "@/areas/workspaces/onboarding/get-started-record";
+import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
 import { isRecord } from "@/lib/is-record";
 import { pageBridge } from "@/lib/page-tools/bridge";

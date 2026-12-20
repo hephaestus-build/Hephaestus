@@ -6,15 +6,15 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useAccountDangerZone } from "@/areas/accounts/hooks/use-account-danger-zone";
+import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
+import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
+import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
+import { useOwnSupportShares } from "@/areas/accounts/hooks/use-own-support-shares";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
+import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
-import { useAccountDangerZone } from "@/hooks/use-account-danger-zone";
-import { useBrowserAssistantSetting } from "@/hooks/use-browser-assistant-setting";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { useLeaveWorkspace } from "@/hooks/use-leave-workspace";
-import { useOperatorStatement } from "@/hooks/use-operator-statement";
-import { useOwnSupportShares } from "@/hooks/use-own-support-shares";
-import { usePasskeySettings } from "@/hooks/use-passkey-settings";
-import { usePersonalAiScope } from "@/hooks/use-personal-ai-scope";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
 
@@ -61,20 +61,21 @@ import type {
 	UpdateUserSettings,
 	UserSettings,
 } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
-import { WORDING_VERSION } from "@/components/auth/consent-wording";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
+import type { EmailPreferencesSectionProps } from "@/areas/accounts/settings/EmailPreferencesSection";
+import type { LinkedAccountsSectionProps } from "@/areas/accounts/settings/LinkedAccountsSection";
+import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
+import type { ProductFeedbackSharingSectionProps } from "@/areas/accounts/settings/ProductFeedbackSharingSection";
+import type { PublicActivitySectionProps } from "@/areas/accounts/settings/PublicActivitySection";
+import type { SessionsSectionProps } from "@/areas/accounts/settings/SessionsSection";
+import { SettingsPage } from "@/areas/accounts/settings/SettingsPage";
+import type { SlackPersonalContextProblem } from "@/areas/accounts/settings/SlackPersonalContextField";
+import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
+import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
+import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
+import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
-import type { EmailPreferencesSectionProps } from "@/components/settings/EmailPreferencesSection";
-import type { LinkedAccountsSectionProps } from "@/components/settings/LinkedAccountsSection";
-import { PasskeySettings } from "@/components/settings/PasskeySettings";
-import type { ProductFeedbackSharingSectionProps } from "@/components/settings/ProductFeedbackSharingSection";
-import type { PublicActivitySectionProps } from "@/components/settings/PublicActivitySection";
-import type { SessionsSectionProps } from "@/components/settings/SessionsSection";
-import { SettingsPage } from "@/components/settings/SettingsPage";
-import type { SlackPersonalContextProblem } from "@/components/settings/SlackPersonalContextField";
-import type { SlackPreferencesSectionProps } from "@/components/settings/SlackPreferencesSection";
-import type { TimeZoneSectionProps } from "@/components/settings/TimeZoneSection";
-import { memberOnboardingQueryScope } from "@/hooks/use-member-onboarding";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
@@ -84,7 +85,6 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
-import { announcePublicActivityChoice } from "@/lib/public-activity-choice";
 import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { rememberConsent } from "@/runtime/auth/guard";

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 
 import { mockPracticeDefinitionOptions } from "./practice";
 

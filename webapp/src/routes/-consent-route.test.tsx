@@ -5,7 +5,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { FirstLoginConsent } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/components/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { consentOutstanding } from "@/mocks/handlers";
 import { server } from "@/mocks/server";

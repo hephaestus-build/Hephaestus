@@ -21,8 +21,8 @@ import {
 import { toast } from "@/lib/toast";
 
 import { client } from "@/api/client.gen";
+import { clearDrafts } from "@/areas/mentor/lib/composer-drafts";
 import environment from "@/environment";
-import { clearDrafts } from "@/lib/composer-drafts";
 import { handlerFailures, server, unansweredRequests } from "@/mocks/server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { ObserverStub } from "@/test/observers";

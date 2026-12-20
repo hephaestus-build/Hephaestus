@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ACTIVITY_PRESET_OPTIONS } from "@/components/activity/activity-period";
+import { ACTIVITY_PRESET_OPTIONS } from "@/areas/work/activity/activity-period";
 import { withStandardPage } from "@/stories/decorators";
 
 import { RangeControls } from "./RangeControls";

@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ItemRef, PracticeRepository, ProblemDetail } from "@/api/types.gen";
-import { definitionOf } from "@/components/admin/practice-editor/fixtures";
+import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";

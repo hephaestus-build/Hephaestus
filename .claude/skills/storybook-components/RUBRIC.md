@@ -36,7 +36,7 @@ grep -rnE "^\s+\w+\??: boolean;" webapp/src/components --include="*.tsx" | grep 
 Then ask of each hit: *how many of the 2^n combinations does the render actually distinguish?*
 
 A list shell whose toolbar renders through every branch legitimately takes the triple. Exemplar:
-`webapp/src/components/admin/practice-reviews/review-states.ts`, whose `ReviewSectionState` is a
+`webapp/src/areas/reviews/admin/practice-reviews/review-states.ts`, whose `ReviewSectionState` is a
 discriminated union over the states a section can be in rather than parallel flags.
 
 ## Dimension 2 — Composition: was the cheap rung tried before the expensive one?
@@ -104,13 +104,13 @@ is not a gap** — a component whose prop is one domain object has nothing explo
 **Anti-criterion — the swallowed spy.** A stateful wrapper that *overrides* a callback from `args` makes
 the `fn()` in `meta.args` unreachable: never assertable, Actions panel permanently empty, file looks well
 instrumented. Detection: for each `fn()` in `meta.args`, grep for a JSX attribute of the same name that
-is **not** `{...args}`. `webapp/src/components/admin/practice-editor/PracticeGuideEditor.stories.tsx`
+is **not** `{...args}`. `webapp/src/areas/practices/admin/practice-editor/PracticeGuideEditor.stories.tsx`
 is the shape that survives: spread `{...args}`, call the spy, patch only the props the wrapper holds state for.
 
 ## Dimension 5 — Which states does the file actually show?
 
 - **D** — One story, no play, for a component with branches
-  (`webapp/src/components/admin/teams/TeamTree.stories.tsx` and `.../conversation/Greeting.stories.tsx` are
+  (`webapp/src/areas/workspaces/admin/teams/TeamTree.stories.tsx` and `.../conversation/Greeting.stories.tsx` are
   the shape).
 - **C** — Default + each `variant` enum value.
 - **B** — C plus every branch of the component's own state union.
@@ -209,7 +209,7 @@ Nearly every file carries `tags: ["autodocs"]`, so a JSDoc block above `meta` or
   a why.
 - **A** — B, and the block is addressed to somebody reading the *component*, not the test.
 - **A+** — A file with no `autodocs` says in its meta why it opted out
-  (`webapp/src/components/admin/practice-editor/SortableCatalogTree.stories.tsx` — the stories render
+  (`webapp/src/areas/practices/admin/practice-editor/SortableCatalogTree.stories.tsx` — the stories render
   a harness).
 
 `node scripts/check-story-prose.ts` gates `<p>` only. For the D band there is no gate — it is a review

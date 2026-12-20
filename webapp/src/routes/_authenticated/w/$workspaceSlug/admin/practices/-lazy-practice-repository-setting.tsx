@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { PRACTICE_REPOSITORY_SECTION_ID } from "@/components/admin/practices/PracticeRepositoryLink";
+import { PRACTICE_REPOSITORY_SECTION_ID } from "@/areas/practices/admin/practices/PracticeRepositoryLink";
 import { Skeleton } from "@/components/ui/skeleton";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 

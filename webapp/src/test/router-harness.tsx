@@ -12,9 +12,9 @@ import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
 
-import { loadFeedbackMarkdown } from "@/components/admin/practice-reviews/FeedbackBody";
-import { loadFileCoverageTree } from "@/components/admin/practice-reviews/ReviewLevel";
-import { loadMoveToRepositoryDialog } from "@/components/admin/practices/LazyMoveToRepositoryDialog";
+import { loadMoveToRepositoryDialog } from "@/areas/practices/admin/practices/LazyMoveToRepositoryDialog";
+import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
+import { loadFileCoverageTree } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
 import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -119,7 +119,7 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// mounts the practice repository card, a review sheet mounts its files tree, and a conversation
 	// mounts the support share dialog.
 	await import("@/routes/-GlobalConversationPanel");
-	await import("@/components/support-share/SupportShareDialog");
+	await import("@/areas/mentor/support-share/SupportShareDialog");
 	await loadMarkdownRenderer();
 	await loadFeedbackMarkdown();
 	await loadFileCoverageTree();

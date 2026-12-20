@@ -12,10 +12,10 @@ import {
 	McpConsentPage,
 	type McpConsentPasskey,
 	type McpConsentState,
-} from "@/components/auth/McpConsentPage";
+} from "@/areas/accounts/auth/McpConsentPage";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import environment from "@/environment";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { usePasskeySettings } from "@/hooks/use-passkey-settings";
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf, stepUpChallengeOf } from "@/lib/problem-detail";
 

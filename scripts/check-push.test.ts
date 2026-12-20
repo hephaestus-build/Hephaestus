@@ -225,7 +225,7 @@ void test("unknown inputs and unavailable bases retain every static scope", () =
 void test("the hook runs the changed and colocated frontend tests, never the whole unit project", () => {
 	// Before, Vitest's related selection reached 101 test files through the router for one component.
 	const component = frontendCommands([
-		"webapp/src/components/product-feedback/ProductFeedbackDialog.tsx",
+		"webapp/src/areas/operations/product-feedback/ProductFeedbackDialog.tsx",
 		".changeset/a.md",
 	]);
 	assert.deepEqual(component, [
@@ -239,7 +239,7 @@ void test("the hook runs the changed and colocated frontend tests, never the who
 			"app",
 			"--project",
 			"lint-rules",
-			"src/components/product-feedback/ProductFeedbackDialog.test.tsx",
+			"src/areas/operations/product-feedback/ProductFeedbackDialog.test.tsx",
 		],
 	]);
 	// A source without a colocated test leaves its tests to CI, and the hook says so.

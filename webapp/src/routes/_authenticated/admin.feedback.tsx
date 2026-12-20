@@ -22,27 +22,27 @@ import {
 	getEmailStatusOptions,
 	updateProductFeedbackDestinationsMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
 	type FeedbackStatusFilter,
-} from "@/components/admin/product-feedback/AdminFeedbackList";
+} from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import {
 	AdminProductFeedbackDestinationsCard,
 	type AdminProductFeedbackDestinationsState,
-} from "@/components/admin/product-feedback/AdminProductFeedbackDestinationsCard";
-import { AdminProductFeedbackMoveReports } from "@/components/admin/product-feedback/AdminProductFeedbackMoveReports";
+} from "@/areas/operations/admin/product-feedback/AdminProductFeedbackDestinationsCard";
+import { AdminProductFeedbackMoveReports } from "@/areas/operations/admin/product-feedback/AdminProductFeedbackMoveReports";
 import {
 	AdminProductFeedbackNeedsActionList,
 	type AdminProductFeedbackNeedsActionState,
-} from "@/components/admin/product-feedback/AdminProductFeedbackNeedsActionList";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/operations/admin/product-feedback/AdminProductFeedbackNeedsActionList";
+import { isSettling } from "@/areas/operations/product-feedback/sharing-copy";
 import { FilterToggle } from "@/components/common/FilterToggle";
 import { ResultCount } from "@/components/common/ResultCount";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
-import { isSettling } from "@/components/product-feedback/sharing-copy";
 import { useClampedPage } from "@/hooks/use-clamped-page";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";

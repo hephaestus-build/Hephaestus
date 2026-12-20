@@ -8,11 +8,11 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
+import { usePublicActivityOnboarding } from "@/areas/workspaces/hooks/use-public-activity-onboarding";
+import { PublicActivityNotice } from "@/areas/workspaces/onboarding/PublicActivityNotice";
+import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
 import { ModelLinkHostsContext } from "@/components/common/model-links";
-import { PublicActivityNotice } from "@/components/onboarding/PublicActivityNotice";
-import { noticeCannotOpenWorkspace } from "@/components/workspace/cannot-open-workspace";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { usePublicActivityOnboarding } from "@/hooks/use-public-activity-onboarding";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import {
 	isAppAdmin,

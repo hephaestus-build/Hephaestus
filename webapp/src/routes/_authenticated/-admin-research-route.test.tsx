@@ -10,7 +10,7 @@ import type {
 	PasskeyStatus,
 	ResearchRemovalDisclosure,
 } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/components/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";

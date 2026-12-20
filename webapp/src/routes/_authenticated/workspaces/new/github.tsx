@@ -4,9 +4,9 @@ import { ArrowLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { InstallActionSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
 import { DocLink } from "@/components/common/DocLink";
 import { OutboundMark } from "@/components/common/outbound-link";
-import { InstallActionSkeleton } from "@/components/create-workspace/CreateWorkspaceSkeletons";
 import { GitHubIcon } from "@/components/icons/brand";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";

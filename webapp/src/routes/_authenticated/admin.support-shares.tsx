@@ -12,7 +12,7 @@ import {
 	type ReadSupportShareState,
 	type ReceivedSupportSharesState,
 	ReceivedSupportSharesPage,
-} from "@/components/admin/support-shares/ReceivedSupportSharesPage";
+} from "@/areas/mentor/admin/support-shares/ReceivedSupportSharesPage";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { instanceAdminHead } from "@/lib/page-title";

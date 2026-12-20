@@ -9,8 +9,8 @@ import type {
 	ReviewResult,
 	ReviewSummary,
 } from "@/api/types.gen";
-import { itemTrace } from "@/components/practice-trace/fixtures";
-import { isPartialDelivery } from "@/components/practice-vocabulary/delivery-state-defs";
+import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import { isPartialDelivery } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -44,11 +44,11 @@ import {
 	reviews,
 	workspaceMembers,
 	workspacePractices,
-} from "@/components/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
 	type LineageKind,
 	reviewLineage,
-} from "@/components/admin/practice-reviews/lineage-fixtures";
+} from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 
 const PAGE_SIZE = 25;
 

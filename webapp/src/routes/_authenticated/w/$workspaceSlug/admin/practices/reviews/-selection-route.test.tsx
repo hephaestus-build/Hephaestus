@@ -4,7 +4,11 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseSearch } from "@/lib/router-search";
 
-import { resultDetail, reviewDetail, reviews } from "@/components/admin/practice-reviews/fixtures";
+import {
+	resultDetail,
+	reviewDetail,
+	reviews,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";

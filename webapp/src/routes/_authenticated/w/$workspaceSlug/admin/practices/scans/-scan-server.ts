@@ -21,7 +21,7 @@ import {
 	scanDetail,
 	scanReport,
 	problemEntry,
-} from "@/components/admin/practice-scans/fixtures";
+} from "@/areas/reviews/admin/practice-scans/fixtures";
 import { asDate, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { toWire } from "@/test/to-wire";

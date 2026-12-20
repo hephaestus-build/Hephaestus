@@ -4,12 +4,12 @@ import { ScrollTextIcon } from "lucide-react";
 import {
 	type ConfigAuditSearch,
 	workspaceAuditSearchSchema,
-} from "@/components/admin/audit/audit-search";
-import { ConfigAuditPanel } from "@/components/admin/audit/ConfigAuditPanel";
+} from "@/areas/operations/admin/audit/audit-search";
+import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
+import { useWorkspaceConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
 import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { useWorkspaceConfigAuditRead } from "@/hooks/use-config-audit-read";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 

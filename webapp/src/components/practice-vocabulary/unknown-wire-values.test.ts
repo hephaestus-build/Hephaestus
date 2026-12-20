@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
 	WITHDRAWN_EVENT_LABEL,
 	withdrawnEvents,
-} from "@/components/admin/practice-editor/review-events";
-import { facetPills } from "@/components/admin/practice-reviews/AppliedFacetPills";
+} from "@/areas/practices/admin/practice-editor/review-events";
+import { facetPills } from "@/areas/reviews/admin/practice-reviews/AppliedFacetPills";
 import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";
 import { mockDocumentItemType } from "@/mocks/fixtures/practice";
 

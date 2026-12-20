@@ -9,31 +9,31 @@ import {
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
 import {
-	combinePanelStates,
-	panelState,
-	queryLoadState,
-	readRetry,
-} from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { PageBack } from "@/components/layout/PageBack";
-import { isFocusSwitchStep } from "@/components/practice-focus/practice-focus";
-import { ProfileFocusFooter } from "@/components/practice-focus/profile-focus-footer";
-import { usePracticeFocusSwitch } from "@/components/practice-focus/use-practice-focus-switch";
+	useFollowClosedCopy,
+	useOwnCopyOnTheWork,
+} from "@/areas/reviews/hooks/use-own-copy-on-the-work";
+import {
+	REVIEW_PAGE_SIZE,
+	usePracticeGroupDetail,
+} from "@/areas/reviews/hooks/use-practice-group-detail";
+import { usePracticePageFeedback } from "@/areas/reviews/hooks/use-practice-page-feedback";
+import { usePracticeProfileOverview } from "@/areas/reviews/hooks/use-practice-profile-overview";
+import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
+import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standings";
+import { isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
+import { ProfileFocusFooter } from "@/areas/reviews/practice-focus/profile-focus-footer";
+import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
 import {
 	composeGroupOverview,
 	composeOverview,
-} from "@/components/practice-profile/compose-overview";
+} from "@/areas/reviews/practice-profile/compose-overview";
 import {
 	type ObservationFilter,
 	observationLinkFilter,
 	listedResultOf,
 	type SelectedObservationState,
-} from "@/components/practice-profile/observation-filter";
+} from "@/areas/reviews/practice-profile/observation-filter";
 import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	openLevelId,
@@ -48,33 +48,39 @@ import {
 	REVIEW_SELECTION_CLEARED,
 	reviewLevel,
 	type FeedbackTab,
-} from "@/components/practice-profile/practice-profile-search";
-import { PracticeGroupDetailDrawer } from "@/components/practice-profile/PracticeGroupDetailDrawer";
+} from "@/areas/reviews/practice-profile/practice-profile-search";
+import { PracticeGroupDetailDrawer } from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
 import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
-} from "@/components/practice-profile/PracticeProfilePage";
-import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/components/practice-vocabulary/CopyOnTheWork";
-import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
+} from "@/areas/reviews/practice-profile/PracticeProfilePage";
+import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
-} from "@/components/profile/ReviewResultRow";
+} from "@/areas/reviews/profile/ReviewResultRow";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/reviews/vocabulary/CopyOnTheWork";
+import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
+import { InlineLink } from "@/components/common/InlineLink";
+import {
+	combinePanelStates,
+	panelState,
+	queryLoadState,
+	readRetry,
+} from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
+import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { PageBack } from "@/components/layout/PageBack";
+import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useFollowClosedCopy, useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
-import { REVIEW_PAGE_SIZE, usePracticeGroupDetail } from "@/hooks/use-practice-group-detail";
-import { usePracticePageFeedback } from "@/hooks/use-practice-page-feedback";
-import { usePracticeProfileOverview } from "@/hooks/use-practice-profile-overview";
-import { usePracticeProfileReviews } from "@/hooks/use-practice-profile-reviews";
-import { usePracticeStandings } from "@/hooks/use-practice-standings";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
 
-import { firstRunLinks } from "@/components/practice-profile/first-run-links";
+import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-profile")({
 	component: PracticeProfile,

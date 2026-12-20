@@ -6,26 +6,26 @@ import {
 	useSearch,
 } from "@tanstack/react-router";
 
-import { PracticeReviewsLayout } from "@/components/admin/practice-reviews/PracticeReviewsLayout";
-import { recordLevel, type RecordRef } from "@/components/admin/practice-reviews/review-layers";
+import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
+import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 	practiceReviewsSearchSchema,
-} from "@/components/admin/practice-reviews/review-levels";
-import { parseScopeSearch } from "@/components/admin/practice-reviews/review-search";
+} from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { parseScopeSearch } from "@/areas/reviews/admin/practice-reviews/review-search";
 import {
 	parseSelectionSearch,
 	selectionSearch,
-} from "@/components/admin/practice-reviews/review-selection";
-import { ReviewSelectionBar } from "@/components/admin/practice-reviews/ReviewSelectionBar";
+} from "@/areas/reviews/admin/practice-reviews/review-selection";
+import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
+import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
+import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
-import { useReviewSelection } from "@/hooks/use-review-selection";
-import { useReviewTabCounts } from "@/hooks/use-review-tab-counts";
 import { useSearchState } from "@/lib/search-params";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";

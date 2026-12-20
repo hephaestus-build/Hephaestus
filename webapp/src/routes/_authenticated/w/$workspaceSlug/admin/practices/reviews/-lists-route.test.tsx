@@ -11,10 +11,10 @@ import {
 	reviewProblems,
 	reviewResults,
 	reviews,
-} from "@/components/admin/practice-reviews/fixtures";
-import { resultSummary } from "@/components/admin/practice-reviews/result-words";
-import { developerLabel } from "@/components/admin/practice-reviews/review-format";
-import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { resultSummary } from "@/areas/reviews/admin/practice-reviews/result-words";
+import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";

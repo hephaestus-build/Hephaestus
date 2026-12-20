@@ -1,6 +1,6 @@
 import type { BrowserContext } from "@playwright/test";
 
-import { getStartedRecordKey } from "@/components/onboarding/get-started-record";
+import { getStartedRecordKey } from "@/areas/workspaces/onboarding/get-started-record";
 
 /**
  * The start of every account's Get started record. The account that signs in is the server's, so a

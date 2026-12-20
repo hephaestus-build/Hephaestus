@@ -4,12 +4,12 @@ import { useEffect } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
 import { getPublicUsageOptions } from "@/api/@tanstack/react-query.gen";
-import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
+import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
-} from "@/components/public-usage/PublicUsagePage";
-import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
+} from "@/areas/operations/public-usage/PublicUsagePage";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";

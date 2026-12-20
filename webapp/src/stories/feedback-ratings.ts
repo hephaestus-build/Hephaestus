@@ -1,15 +1,6 @@
 import { useState } from "react";
 
 import type { FeedbackResponseRequest } from "@/api/types.gen";
-import type {
-	FeedbackBand,
-	FeedbackRatingProps,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import {
-	type FeedbackResponseControls,
-	isEmptyFeedbackResponse,
-	responseRequestOf,
-} from "@/components/profile/reviews";
 import {
 	nextRating,
 	nextResolution,
@@ -17,7 +8,16 @@ import {
 	withComment,
 	withDisagreement,
 	withoutDisagreement,
-} from "@/hooks/use-practice-page-feedback";
+} from "@/areas/reviews/hooks/use-practice-page-feedback";
+import {
+	type FeedbackResponseControls,
+	isEmptyFeedbackResponse,
+	responseRequestOf,
+} from "@/areas/reviews/profile/reviews";
+import type {
+	FeedbackBand,
+	FeedbackRatingProps,
+} from "@/components/practice-vocabulary/PracticeFeedbackCard";
 
 /** What the reader said about one piece of feedback, and the band still open under it. */
 interface FeedbackRating {

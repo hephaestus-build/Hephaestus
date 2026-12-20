@@ -2,9 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import {
+	toolChoiceTestState,
+	warnUntestedToolChoice,
+} from "@/areas/ai-models/lib/llm-tool-choice-test";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { definitionFor } from "@/components/common/status-def";
-import { toolChoiceTestState, warnUntestedToolChoice } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -37,20 +40,26 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
-import { currentMonthUtc } from "@/components/admin/usage/usage-utils";
+import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import {
 	ModelAssignmentsPage,
 	type BindingTarget,
 	type BindingWrite,
 	bindingTargetKey,
-} from "@/components/admin/workspace-llm/ModelAssignmentsPage";
-import { WorkspaceLlmConnectionFormDialog } from "@/components/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
-import { WorkspaceLlmModelFormDialog } from "@/components/admin/workspace-llm/WorkspaceLlmModelFormDialog";
+} from "@/areas/ai-models/admin/workspace-llm/ModelAssignmentsPage";
+import { WorkspaceLlmConnectionFormDialog } from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
+import { WorkspaceLlmModelFormDialog } from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmModelFormDialog";
 import {
 	type ProviderPanelState,
 	type ProviderTestResult,
 	WorkspaceLlmProviderPanel,
-} from "@/components/admin/workspace-llm/WorkspaceLlmProviderPanel";
+} from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmProviderPanel";
+import {
+	UNKNOWN_MODEL_PURPOSE_DEF,
+	MODEL_PURPOSE_DEFS,
+	MODEL_PURPOSES,
+	isModelPurpose,
+} from "@/areas/ai-models/vocabulary/model-purpose-defs";
 import {
 	combineReadFailures,
 	failedReadInFlight,
@@ -62,12 +71,6 @@ import {
 	DATA_HANDLING_TIERS,
 	type DataHandlingTier,
 } from "@/components/practice-vocabulary/data-handling-defs";
-import {
-	UNKNOWN_MODEL_PURPOSE_DEF,
-	MODEL_PURPOSE_DEFS,
-	MODEL_PURPOSES,
-	isModelPurpose,
-} from "@/components/practice-vocabulary/model-purpose-defs";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";

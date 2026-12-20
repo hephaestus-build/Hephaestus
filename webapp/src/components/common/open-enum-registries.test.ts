@@ -25,38 +25,38 @@ import {
 	SyncJobTypeSchema,
 	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
-import {
-	CONFIGURATION_REQUIREMENT_DEFS,
-	CONFIGURATION_STATUS_DEFS,
-} from "@/components/admin/instance/configuration-status-defs";
-import {
-	RELEASE_CHECK_FAILURE_LABELS,
-	RELEASE_CHECK_STATUS_DEFS,
-} from "@/components/admin/instance/release-check-status-defs";
+import { ACCOUNT_STATUS_LABELS } from "@/areas/accounts/admin/users/account-labels";
 import {
 	JOB_STATUS_DEFS,
 	JOB_TRIGGER_LABEL,
 	JOB_TYPE_LABEL,
-} from "@/components/admin/integrations/sync-format";
+} from "@/areas/connections/admin/integrations/sync-format";
 import {
 	DETAIL_ROUTE,
 	KIND_ICON,
-} from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
+} from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
+import { AUTHORS } from "@/areas/mentor/conversation/timeline-rows";
+import {
+	CONFIGURATION_REQUIREMENT_DEFS,
+	CONFIGURATION_STATUS_DEFS,
+} from "@/areas/operations/admin/instance/configuration-status-defs";
+import {
+	RELEASE_CHECK_FAILURE_LABELS,
+	RELEASE_CHECK_STATUS_DEFS,
+} from "@/areas/operations/admin/instance/release-check-status-defs";
+import { REMOVAL_REASON_LABELS } from "@/areas/operations/admin/research/research-labels";
 import {
 	WITHDRAW_DESCRIPTIONS,
 	WITHDRAWN_NOW,
-} from "@/components/admin/practice-reviews/FeedbackLevel";
-import { ASSESSED_NOTHING } from "@/components/admin/practice-reviews/lineage-story";
-import { REVIEW_COUNT } from "@/components/admin/practice-reviews/review-outcomes";
-import { READY_FOR } from "@/components/admin/practice-reviews/trace-verdict";
-import { PROVIDER_NAMES } from "@/components/admin/practice-reviews/TraceStepFacts";
-import { REMOVAL_REASON_LABELS } from "@/components/admin/research/research-labels";
-import { ACCOUNT_STATUS_LABELS } from "@/components/admin/users/account-labels";
-import { WORKSPACE_STATUS_DEFS } from "@/components/admin/workspaces/AdminWorkspacesTable";
-import { AUTHORS } from "@/components/conversation/timeline-rows";
+} from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
+import { ASSESSED_NOTHING } from "@/areas/reviews/admin/practice-reviews/lineage-story";
+import { REVIEW_COUNT } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { READY_FOR } from "@/areas/reviews/admin/practice-reviews/trace-verdict";
+import { PROVIDER_NAMES } from "@/areas/reviews/admin/practice-reviews/TraceStepFacts";
+import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { WORKSPACE_STATUS_DEFS } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
-import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
 import {
 	FEEDBACK_COPY_KIND_DEFS,
 	KIND_NOUNS,

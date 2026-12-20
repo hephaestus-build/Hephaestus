@@ -45,7 +45,7 @@ Cover a state that the parent owns in the parent's story.
   (`export const Default = meta.story();`).
 - **`autodocs` publishes the `component`'s props.** If the stories render a test harness, point `component` at the real component or drop `autodocs`.
   Do not publish the harness's props as if they were the API. A file that opts out says why in its meta
-  (`webapp/src/components/admin/practice-editor/SortableCatalogTree.stories.tsx`).
+  (`webapp/src/areas/practices/admin/practice-editor/SortableCatalogTree.stories.tsx`).
 - **`layout: "centered"` for an isolated component, `"fullscreen"` for a page-level one.** The default padded layout gives a page-level story a margin that production does not have.
   Thus, a full-bleed header or sticky footer can look right in Storybook but wrong in the app.
 - **A controlled component closes its own loop** through `Stateful` / `StatefulPatch`
@@ -56,7 +56,7 @@ Cover a state that the parent owns in the parent's story.
 You can never assert that spy, and the Actions panel stays empty.
 The file still looks well instrumented. To find it: for each `fn()` in `meta.args`, grep the file for a
 JSX attribute of the same name that is **not** `{...args}`.
-`webapp/src/components/admin/practice-editor/PracticeGuideEditor.stories.tsx` shows the shape that stays
+`webapp/src/areas/practices/admin/practice-editor/PracticeGuideEditor.stories.tsx` shows the shape that stays
 instrumented: it spreads `{...args}`, calls the spy, and patches only the props it holds state for.
 
 ## `argTypes` where a prop is explorable, and nowhere else

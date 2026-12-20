@@ -42,13 +42,21 @@ import type {
 	ReviewSummary,
 	TeamDecision,
 } from "@/api/types.gen";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { receivedShares } from "@/areas/mentor/support-share/fixtures";
+import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,
 	catalogPracticeDefinition,
-} from "@/components/admin/catalog/fixtures";
-import { mockMemberships, mockTeams } from "@/components/admin/members/fixtures";
-import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
+} from "@/areas/practices/admin/catalog/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
+import {
+	reviewBatch,
+	reviewSchedule,
+	reviewSettings,
+} from "@/areas/practices/admin/practices/review/fixtures";
 import {
 	deliveredByLocationCounts,
 	feedbackDecisions,
@@ -66,7 +74,7 @@ import {
 	scannedRepository,
 	withheldByReasonCounts,
 	workspacePractices,
-} from "@/components/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
 	COMPLETE_REPORT,
 	COMPLETE_SCAN,
@@ -74,16 +82,8 @@ import {
 	PROBLEM_ENTRIES,
 	SCANS,
 	scanDetail,
-} from "@/components/admin/practice-scans/fixtures";
-import {
-	reviewBatch,
-	reviewSchedule,
-	reviewSettings,
-} from "@/components/admin/practices/review/fixtures";
-import { usageReport } from "@/components/admin/usage/fixtures";
-import { mockAvailableModels, servedAlone } from "@/components/admin/workspace-llm/fixtures";
-import { myReports } from "@/components/product-feedback/fixtures";
-import { receivedShares } from "@/components/support-share/fixtures";
+} from "@/areas/reviews/admin/practice-scans/fixtures";
+import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

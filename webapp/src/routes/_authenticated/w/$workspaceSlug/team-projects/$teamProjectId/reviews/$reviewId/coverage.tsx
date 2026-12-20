@@ -5,16 +5,16 @@ import {
 	getTeamReviewFileCoverageOptions,
 	getTeamReviewOptions,
 } from "@/api/@tanstack/react-query.gen";
+import {
+	type FileCoverageState,
+	FileCoverageTree,
+} from "@/areas/reviews/review-coverage/FileCoverageTree";
 import { InlineLink } from "@/components/common/InlineLink";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
-import {
-	type FileCoverageState,
-	FileCoverageTree,
-} from "@/components/review-coverage/FileCoverageTree";
 import { pageHead } from "@/lib/page-title";
 
 import {

@@ -7,12 +7,12 @@ import {
 	getTeamProjectJoinLinkQueryKey,
 	revokeTeamProjectJoinLinkMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { RevokeTeamProjectJoinLinkDialog } from "@/components/admin/team-projects/RevokeTeamProjectJoinLinkDialog";
-import type { TeamProjectRow } from "@/components/admin/team-projects/team-projects";
+import { RevokeTeamProjectJoinLinkDialog } from "@/areas/workspaces/admin/team-projects/RevokeTeamProjectJoinLinkDialog";
+import type { TeamProjectRow } from "@/areas/workspaces/admin/team-projects/team-projects";
 import {
 	TeamProjectJoinLink,
 	type TeamProjectJoinLinkState,
-} from "@/components/admin/team-projects/TeamProjectJoinLink";
+} from "@/areas/workspaces/admin/team-projects/TeamProjectJoinLink";
 import { panelState } from "@/components/common/panel-state";
 import { copyToClipboard } from "@/lib/clipboard";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";

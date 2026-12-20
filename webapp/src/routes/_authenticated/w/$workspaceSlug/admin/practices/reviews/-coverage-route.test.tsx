@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReviewFileCoverage, ReviewPair } from "@/api/types.gen";
-import { reviewResults, reviews } from "@/components/admin/practice-reviews/fixtures";
+import { reviewResults, reviews } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";

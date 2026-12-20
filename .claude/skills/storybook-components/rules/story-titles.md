@@ -3,7 +3,7 @@
 A story has no `title`.
 Storybook files it by its path below `src/components/`.
 `webapp/.storybook/main.ts` strips that prefix.
-Thus, `webapp/src/components/admin/workspace-llm/ModelPicker.stories.tsx` becomes `admin/workspace-llm/ModelPicker`.
+Thus, `webapp/src/areas/ai-models/admin/workspace-llm/ModelPicker.stories.tsx` becomes `admin/workspace-llm/ModelPicker`.
 The sidebar's top level is `admin/…`, `common/…`, `ui/…`.
 
 The few stories under `src/runtime/` keep that segment.

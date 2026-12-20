@@ -8,7 +8,7 @@ import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary
 import {
 	type PracticePattern,
 	practicePatternOf,
-} from "@/components/practice-profile/practice-pattern";
+} from "@/areas/reviews/practice-profile/practice-pattern";
 
 const HOUR = 3_600_000;
 

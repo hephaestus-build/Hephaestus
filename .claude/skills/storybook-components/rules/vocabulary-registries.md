@@ -39,7 +39,7 @@ Three copies of one vocabulary exist, and the third is lower-cased inline.
 Adding a fourth enum value then updates nine call sites and silently misses one.
 
 Use an **override table with a stated invariant** for lane-specific wording.
-`webapp/src/components/practice-vocabulary/delivery-state-defs.test.ts` checks that the label
+`webapp/src/areas/reviews/vocabulary/delivery-state-defs.test.ts` checks that the label
 for withdrawn `READY` feedback begins with the base label.
 The comment in `delivery-state-defs.ts` states the invariant:
 

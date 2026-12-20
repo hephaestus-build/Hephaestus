@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { feedbackExample } from "@/components/onboarding/feedback-example";
-import { FeedbackExamplePage } from "@/components/onboarding/FeedbackExamplePage";
+import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
+import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
 import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/example")({

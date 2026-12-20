@@ -13,7 +13,9 @@ import {
 	recordResearchRemovalsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { releaseResearchDataset } from "@/api/sdk.gen";
-import type { InstanceResearchDisclosureListState } from "@/components/admin/research/InstanceResearchDisclosureList";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
+import type { InstanceResearchDisclosureListState } from "@/areas/operations/admin/research/InstanceResearchDisclosureList";
 import {
 	InstanceResearchPage,
 	type ResearchPasskeyState,
@@ -21,20 +23,18 @@ import {
 	type ResearchReleaseDraft,
 	type ResearchReleaseOutcome,
 	type ResearchWorkspacesState,
-} from "@/components/admin/research/InstanceResearchPage";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { usePasskeySettings } from "@/hooks/use-passkey-settings";
-import { saveBlobFile } from "@/lib/download";
-import { instanceAdminHead } from "@/lib/page-title";
+} from "@/areas/operations/admin/research/InstanceResearchPage";
 import {
 	readReleaseReceipt,
 	releaseFilename,
 	serializeReleaseBody,
 	startOfDayAfter,
 	utcDay,
-} from "@/lib/research-release";
+} from "@/areas/operations/lib/research-release";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageLayout } from "@/components/layout/PageLayout";
+import { saveBlobFile } from "@/lib/download";
+import { instanceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/research")({
 	head: instanceAdminHead("Research datasets"),

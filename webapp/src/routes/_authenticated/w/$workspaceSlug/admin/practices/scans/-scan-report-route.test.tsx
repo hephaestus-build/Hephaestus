@@ -6,9 +6,9 @@ import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { getScanQueryKey, getScanReportQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
-import { SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
+import { SCAN_POLL_MS } from "@/areas/reviews/admin/practice-scans/scan-display";
+import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";

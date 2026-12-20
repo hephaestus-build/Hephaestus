@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { renderWithRouter } from "@/test/router-harness";
 
-import { focusSwitchHistory, isFocusSwitchStep } from "@/components/practice-focus/practice-focus";
+import {
+	focusSwitchHistory,
+	isFocusSwitchStep,
+} from "@/areas/reviews/practice-focus/practice-focus";
 
 import { deferred } from "@/test/async";
 import { stackInSearch } from "./detail-stack";

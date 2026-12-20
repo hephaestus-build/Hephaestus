@@ -5,7 +5,7 @@ import { countIds, groupOf, growth, ledger } from "./owned-interaction-ledger.ts
 
 void test("groups a component by its area and anything else by its directory under src", () => {
 	assert.equal(groupOf("src/components/ui/sidebar.tsx"), "components/ui");
-	assert.equal(groupOf("src/components/admin/usage/MonthNavigator.tsx"), "components/admin");
+	assert.equal(groupOf("src/areas/ai-models/admin/usage/MonthNavigator.tsx"), "components/admin");
 	assert.equal(groupOf("src/routes/_authenticated/w/$workspaceSlug/index.tsx"), "routes");
 	assert.equal(groupOf("src/lib/commands/use-plain-key-shortcuts.ts"), "lib");
 	assert.equal(groupOf("src/hooks/use-thing.ts"), "hooks");

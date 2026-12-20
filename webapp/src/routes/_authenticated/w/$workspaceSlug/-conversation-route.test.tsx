@@ -11,7 +11,10 @@ import type {
 	SupportShareRequest,
 	SupportShareTurn,
 } from "@/api/types.gen";
-import { conversationEntriesOptions, conversationOptions } from "@/hooks/conversation-cache";
+import {
+	conversationEntriesOptions,
+	conversationOptions,
+} from "@/areas/mentor/hooks/conversation-cache";
 import type { Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

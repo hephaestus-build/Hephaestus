@@ -13,7 +13,7 @@ import {
 	updateTeamVisibilityMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { TeamInfo } from "@/api/types.gen";
-import { WorkspaceTeamsTable } from "@/components/admin/teams/WorkspaceTeamsTable";
+import { WorkspaceTeamsTable } from "@/areas/workspaces/admin/teams/WorkspaceTeamsTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";

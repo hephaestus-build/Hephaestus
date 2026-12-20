@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { usePasskeySettings } from "@/hooks/use-passkey-settings";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { toast } from "@/lib/toast";
 
 import {
@@ -23,29 +23,29 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { InstanceEmailCard } from "@/components/admin/instance/InstanceEmailCard";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
+import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
 import {
 	InstanceOperatorStatementCard,
 	type InstanceOperatorStatementState,
-} from "@/components/admin/instance/InstanceOperatorStatementCard";
+} from "@/areas/operations/admin/instance/InstanceOperatorStatementCard";
 import {
 	InstancePublicActivityCard,
 	type InstancePublicActivityState,
-} from "@/components/admin/instance/InstancePublicActivityCard";
+} from "@/areas/operations/admin/instance/InstancePublicActivityCard";
 import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
-} from "@/components/admin/instance/InstancePublicUsageCard";
-import { SilentModeCard } from "@/components/admin/instance/SilentModeCard";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/operations/admin/instance/InstancePublicUsageCard";
+import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
+import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { queryLoadState, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
 	problemDetailOf,

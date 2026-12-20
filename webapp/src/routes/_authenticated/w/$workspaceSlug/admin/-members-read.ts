@@ -1,5 +1,5 @@
 import { listMembershipsOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceMembersTableView } from "@/components/admin/members/WorkspaceMembersTable";
+import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { hasText } from "@/lib/text";
 
 // The route's loader and component share these reads, so they live outside the route file (`prefetchPageRead`).

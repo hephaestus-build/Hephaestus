@@ -15,9 +15,9 @@ import {
 import {
 	WorkspaceCatalogUpdatesPage,
 	type WorkspaceCatalogUpdatesPageProps,
-} from "@/components/admin/practices/WorkspaceCatalogUpdatesPage";
+} from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesPage";
+import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
 import { panelState } from "@/components/common/panel-state";
-import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 

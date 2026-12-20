@@ -2,17 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 
 import { getTeamProjectOptions, leaveTeamProjectMutation } from "@/api/@tanstack/react-query.gen";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import {
 	type SubmittedVersionData,
 	SubmittedVersions,
 	listedVersionTitle,
-} from "@/components/team-place/SubmittedVersions";
-import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
-import { LeaveTeamProject } from "@/components/team-projects/LeaveTeamProject";
-import { TeamProjectPage } from "@/components/team-projects/TeamProjectPage";
+} from "@/areas/workspaces/team-place/SubmittedVersions";
+import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
+import { LeaveTeamProject } from "@/areas/workspaces/team-projects/LeaveTeamProject";
+import { TeamProjectPage } from "@/areas/workspaces/team-projects/TeamProjectPage";
+import { PageError } from "@/components/common/PageError";
+import { panelState } from "@/components/common/panel-state";
+import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

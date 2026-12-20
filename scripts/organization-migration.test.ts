@@ -33,7 +33,7 @@ const SAMPLE_DATA = /(?:\.stories\.tsx|\.test\.tsx?|fixtures\.ts)$/u;
 // Historical records of where a past release's images actually live, or a sample-format doc
 // comment — the rename excludes both.
 const HISTORICAL_ALLOWLIST = new Set([
-	"webapp/src/components/admin/practice-reviews/ReviewArtifact.tsx",
+	"webapp/src/areas/reviews/admin/practice-reviews/ReviewArtifact.tsx",
 	"docs/admin/release-image-lock.mdx",
 	"docs/decisions/0008-webhook-runtime-role.md",
 	"docs/decisions/0018-pg-partman-for-auth-event-partitioning.md",

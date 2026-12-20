@@ -21,47 +21,53 @@ import type {
 	ReviewLineage,
 	ReviewRequestOutcome,
 } from "@/api/types.gen";
-import { eventLabel } from "@/components/admin/practice-editor/review-events";
-import { FeedbackLevel } from "@/components/admin/practice-reviews/FeedbackLevel";
-import { REVIEWABLE_ON_DEMAND } from "@/components/admin/practice-reviews/job-utils";
+import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
+import { FeedbackLevel } from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	PracticeLevel,
 	type PracticeLevelProps,
-} from "@/components/admin/practice-reviews/PracticeLevel";
-import { ProblemLevel } from "@/components/admin/practice-reviews/ProblemLevel";
-import { REQUEST_BLOCKED } from "@/components/admin/practice-reviews/RequestReviewAction";
-import { ResultLevel } from "@/components/admin/practice-reviews/ResultLevel";
-import { levelRecord, type RecordRef } from "@/components/admin/practice-reviews/review-layers";
+} from "@/areas/reviews/admin/practice-reviews/PracticeLevel";
+import { ProblemLevel } from "@/areas/reviews/admin/practice-reviews/ProblemLevel";
+import { REQUEST_BLOCKED } from "@/areas/reviews/admin/practice-reviews/RequestReviewAction";
+import { ResultLevel } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
+import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
 	reviewLevel,
-} from "@/components/admin/practice-reviews/review-levels";
-import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
-import type { TraceNode } from "@/components/admin/practice-reviews/review-trace";
-import { ReviewLevel } from "@/components/admin/practice-reviews/ReviewLevel";
-import { useTraceDisplay } from "@/components/admin/practice-reviews/trace-display";
-import { ALL_STEPS, type TraceFilter } from "@/components/admin/practice-reviews/trace-filter";
-import { type TraceChainState, TraceLevel } from "@/components/admin/practice-reviews/TraceLevel";
-import { WorkLevel } from "@/components/admin/practice-reviews/WorkLevel";
+} from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import type { TraceNode } from "@/areas/reviews/admin/practice-reviews/review-trace";
+import { ReviewLevel } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
+import { useTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
+import { ALL_STEPS, type TraceFilter } from "@/areas/reviews/admin/practice-reviews/trace-filter";
+import {
+	type TraceChainState,
+	TraceLevel,
+} from "@/areas/reviews/admin/practice-reviews/TraceLevel";
+import { WorkLevel } from "@/areas/reviews/admin/practice-reviews/WorkLevel";
+import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
+import {
+	type AcceptedReviewRequest,
+	useRequestPracticeReview,
+} from "@/areas/reviews/hooks/use-request-practice-review";
+import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
+import { useReviewController } from "@/areas/reviews/hooks/use-review-controller";
+import {
+	type ReviewLineageTarget,
+	useReviewLineage,
+} from "@/areas/reviews/hooks/use-review-lineage";
+import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
+import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
 import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
-import { RefusalFixLink } from "@/components/practice-trace/RefusalFixLink";
-import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
-import { TraceRefusalAlert } from "@/components/practice-trace/TraceRefusalAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
-import { useFeedbackController } from "@/hooks/use-feedback-controller";
-import {
-	type AcceptedReviewRequest,
-	useRequestPracticeReview,
-} from "@/hooks/use-request-practice-review";
-import { useResultController } from "@/hooks/use-result-controller";
-import { useReviewController } from "@/hooks/use-review-controller";
-import { type ReviewLineageTarget, useReviewLineage } from "@/hooks/use-review-lineage";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 
 export interface PracticeReviewDrawerProps {
