@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
@@ -21,4 +24,16 @@ public interface FeedbackViews {
 
     /** The currentness of each of {@code facts}, in their order. The read checks the sources of all of them at once. */
     List<Currentness> currentness(long workspaceId, Collection<ResultFacts> facts);
+
+    /**
+     * How the work after each requested feedback resolves it, keyed by feedback id in the order of {@code requests}.
+     * Each request reads the opportunities among {@code allowed} of its own practice and developer. The caller has
+     * already checked {@code allowed}, current sources included, so the resolution reads no freshness of its own.
+     */
+    Map<UUID, WorkResolution> opportunities(
+            long workspaceId, Collection<ResultFacts> allowed, List<OpportunityRequest> requests);
+
+    /** A feedback that the work after its preparation can resolve: its practice, its developer and when it was made. */
+    @NamedInterface(name = "result", propagate = false)
+    record OpportunityRequest(UUID feedbackId, long practiceId, long developerId, Instant preparedAt) {}
 }

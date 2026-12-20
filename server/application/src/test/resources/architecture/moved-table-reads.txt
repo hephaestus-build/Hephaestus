@@ -171,7 +171,7 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads r
 
 # Reviews owns result and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads result of reviews x4
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads result of reviews x3
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads result of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads result of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads result of reviews x10
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads result of reviews x1
@@ -187,7 +187,7 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationRepository r
 
 # Reviews owns review and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads review of reviews x1
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads review of reviews x4
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads review of reviews x3
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads review of reviews x10
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads review of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads review of reviews x22
