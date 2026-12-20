@@ -259,10 +259,18 @@ The flow is in `docs/auth-architecture.md`.
 
 ### Shared vocabulary
 
-Labels and icons come from the webapp's registries under
-`webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
+The server sends a label beside some review codes.
+The extension shows the label text for the outcome and severity of a result and for the status of a review.
+It also shows the label text for the reason why the server refused a review request.
+A server older than these labels sends none.
+Then the extension shows the word from the webapp's registries.
+Icons, tones, descriptions and the currentness note always come from the registries.
+
+The registries are under `webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
 extension's own generated client, which is generated from the same spec, so the registries type-check
-in both trees. There is no second copy of a label.
+in both trees. There is no second copy of a label in the extension.
+The server's labels come from `server/application/src/main/resources/copy/mentoring.en.json`.
+When you change one of these words, change it in the catalog and in the registry in the same pull request.
 
 ## Develop locally
 
