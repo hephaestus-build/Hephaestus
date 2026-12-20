@@ -109,11 +109,6 @@ export function withoutDisagreement(
 	return { usefulness: current?.usefulness, resolution: undefined, comment: undefined };
 }
 
-interface OpenBand {
-	feedbackId: string;
-	band: FeedbackBand;
-}
-
 /** The control a write came from. The mutation cannot say: its variables are the whole response. */
 interface WriteFrom {
 	feedbackId: string;
@@ -129,7 +124,13 @@ export function usePracticePageFeedback({
 	groups,
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
-	const [openBand, setOpenBand] = useState<OpenBand>();
+	// One per card, by feedback id: a note that is open on one card stays while the reader opens another.
+	const [openBands, setOpenBands] = useState<Readonly<Record<string, FeedbackBand | undefined>>>(
+		{},
+	);
+	const setOpenBand = (feedbackId: string, band: FeedbackBand | undefined) => {
+		setOpenBands((current) => ({ ...current, [feedbackId]: band }));
+	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
 	const feedbackQuery = useQuery({
 		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }),
@@ -146,41 +147,44 @@ export function usePracticePageFeedback({
 	const responseOf = (feedbackId: string) =>
 		responses.responseOf(feedbackId, recordedOf(feedbackId));
 
-	const writeFrom = (
+	const writeFrom = async (
 		feedbackId: string,
 		control: ResponseControl,
 		response: FeedbackResponseRequest,
 	) => {
 		setLastWrite({ feedbackId, control });
-		responses.write(feedbackId, recordedOf(feedbackId), response);
+		return responses.write(feedbackId, recordedOf(feedbackId), response);
+	};
+	// The note stays in its field until it is saved, so a failed save loses nothing that the reader typed.
+	const sendNote = async (feedbackId: string, response: FeedbackResponseRequest) => {
+		if (await writeFrom(feedbackId, "send", response)) {
+			setOpenBand(feedbackId, undefined);
+		}
 	};
 	const saving = lastWrite !== undefined && pendingResponses.has(lastWrite.feedbackId);
 
 	const rate = (feedbackId: string, usefulness: FeedbackUsefulness) => {
 		const next = nextRating(responseOf(feedbackId), usefulness);
-		writeFrom(feedbackId, "rating", next);
-		setOpenBand(opensNoteBand(next) ? { feedbackId, band: "comment" } : undefined);
+		void writeFrom(feedbackId, "rating", next);
+		setOpenBand(feedbackId, opensNoteBand(next) ? "comment" : undefined);
 	};
 	const resolve = (feedbackId: string, answer: ResolvingAnswer) => {
-		writeFrom(feedbackId, "answer", nextResolution(responseOf(feedbackId), answer));
+		void writeFrom(feedbackId, "answer", nextResolution(responseOf(feedbackId), answer));
 	};
 	const send = (feedbackId: string, comment: string) => {
-		writeFrom(feedbackId, "send", withComment(responseOf(feedbackId), comment));
-		setOpenBand(undefined);
+		void sendNote(feedbackId, withComment(responseOf(feedbackId), comment));
 	};
 	const disagree = (feedbackId: string) => {
 		const current = responseOf(feedbackId);
 		if (current.resolution === "DISAGREE") {
-			writeFrom(feedbackId, "disagree", withoutDisagreement(current));
-			setOpenBand(undefined);
+			void writeFrom(feedbackId, "disagree", withoutDisagreement(current));
+			setOpenBand(feedbackId, undefined);
 			return;
 		}
-		const open = openBand?.feedbackId === feedbackId && openBand.band === "disagreement";
-		setOpenBand(open ? undefined : { feedbackId, band: "disagreement" });
+		setOpenBand(feedbackId, openBands[feedbackId] === "disagreement" ? undefined : "disagreement");
 	};
 	const sendDisagreement = (feedbackId: string, comment: string) => {
-		writeFrom(feedbackId, "send", withDisagreement(responseOf(feedbackId), comment));
-		setOpenBand(undefined);
+		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment));
 	};
 
 	return {
@@ -191,7 +195,7 @@ export function usePracticePageFeedback({
 		ratingProps: (feedbackId) => ({
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
-			openBand: openBand?.feedbackId === feedbackId ? openBand.band : undefined,
+			openBand: openBands[feedbackId],
 			pending: pendingResponses.has(feedbackId),
 			pendingControl: saving && lastWrite.feedbackId === feedbackId ? lastWrite.control : undefined,
 			// Newer feedback replaced this card: the page keeps it for the answer it has, and takes no other.
@@ -200,7 +204,7 @@ export function usePracticePageFeedback({
 				: {
 						onRate: (usefulness: FeedbackUsefulness) => rate(feedbackId, usefulness),
 						onSendComment: (comment: string) => send(feedbackId, comment),
-						onSkipComment: () => setOpenBand(undefined),
+						onSkipComment: () => setOpenBand(feedbackId, undefined),
 						onDisagree: () => disagree(feedbackId),
 						onSendDisagreement: (comment: string) => sendDisagreement(feedbackId, comment),
 						onResolve: (answer: ResolvingAnswer) => resolve(feedbackId, answer),

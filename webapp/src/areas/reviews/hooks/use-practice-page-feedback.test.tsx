@@ -336,7 +336,22 @@ describe("usePracticePageFeedback", () => {
 			method: "PUT",
 			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
 		});
-		expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined();
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined());
+	});
+
+	it("keeps one card's note open when the reader opens the note of another card", async () => {
+		const { result } = renderFeedback();
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+
+		act(() => {
+			result.current.ratingProps(feedbackId).onDisagree?.();
+		});
+		act(() => {
+			result.current.ratingProps("another-card").onDisagree?.();
+		});
+
+		expect(result.current.ratingProps(feedbackId).openBand).toBe("disagreement");
+		expect(result.current.ratingProps("another-card").openBand).toBe("disagreement");
 	});
 
 	it("writes a disagreement with no reason when Send carries an empty line", async () => {
