@@ -625,12 +625,15 @@ class LlmProxyService {
             UpstreamResult upstream;
             boolean rechecking = false;
             try {
+                // The row is open, but no byte has left: a refusal here keeps no cost bound against the purse.
                 if (workTimeOver(routing)) {
                     permit.released();
+                    row.notSent();
                     return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
                 }
                 if (poolPermit.isRevoked()) {
                     permit.released();
+                    row.notSent();
                     return errors.providerError(
                             HttpStatus.SERVICE_UNAVAILABLE, UPSTREAM_PAUSED, "The model capacity lease ended.");
                 }

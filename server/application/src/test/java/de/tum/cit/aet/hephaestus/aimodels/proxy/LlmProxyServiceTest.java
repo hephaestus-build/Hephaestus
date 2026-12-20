@@ -1541,6 +1541,26 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         @Test
+        @DisplayName("a call whose pool permit is lost after its row opens, before it is sent, keeps no cost bound")
+        void aCallWhosePermitIsLostAfterItsRowOpensKeepsNoCostBound() throws Exception {
+            LlmCallPermits.Permit permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            AtomicBoolean opened = new AtomicBoolean();
+            when(callLedger.open(any(), any(), any(), any())).thenAnswer(_ -> {
+                opened.set(true);
+                return CALL;
+            });
+            when(permit.isRevoked()).thenAnswer(_ -> opened.get());
+
+            Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(503);
+            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+        }
+
+        @Test
         @DisplayName("a Hephaestus call whose provider goes silent after its headers ends with a stall error event")
         void aSilentConversationCallEndsWithAStallErrorEvent() throws Exception {
             MockHttpServletResponse response = stalledAfter(
