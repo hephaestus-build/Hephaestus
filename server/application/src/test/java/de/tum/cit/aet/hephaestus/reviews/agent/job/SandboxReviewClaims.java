@@ -8,10 +8,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPermitsTestFixtures;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStart;
@@ -48,10 +48,11 @@ public final class SandboxReviewClaims {
                 context.getBean(ReviewRunKind.class));
     }
 
-    static ReviewPoolAdmission poolAdmission(ApplicationContext context, LlmCallPools calls) {
+    static ReviewPoolAdmission poolAdmission(ApplicationContext context, RunModelPools calls) {
         return new ReviewPoolAdmission(
                 context.getBean(ReviewJobRepository.class),
                 calls,
+                context.getBean(RunModelAdmission.class),
                 context.getBean(ReviewAssignmentProgress.class),
                 context.getBean(AgentRuns.class),
                 context.getBean(ActiveWorkspaceIds.class),

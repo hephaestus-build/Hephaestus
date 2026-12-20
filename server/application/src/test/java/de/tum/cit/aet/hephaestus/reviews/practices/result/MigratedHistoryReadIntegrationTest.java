@@ -835,7 +835,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 destination == FeedbackDestination.CONVERSATION
                         ? "CHAT_TURN"
                         : destination == FeedbackDestination.ON_WORK ? "FILE_NOTE" : "SUMMARY",
-                destination == FeedbackDestination.PRACTICE_PAGE ? null : body,
+                destination == FeedbackDestination.ON_WORK ? body : null,
                 destination == FeedbackDestination.ON_WORK ? "src/Main.java" : null,
                 destination == FeedbackDestination.CONVERSATION ? message : null);
         var other = data.member(scenario.workspace().getId());

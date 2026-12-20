@@ -22,10 +22,9 @@ core de.tum.cit.aet.hephaestus.core.privacy.RestoredPersonErasures reads account
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads practice of practices x1 | practices.research.ResearchDatasetRepository read this table within practices.
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads practice_version of practices x1 | practices.research.ResearchDatasetRepository read this table within practices.
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads problem of reviews x1 | practices.research.ResearchDatasetRepository read this table within practices.
-operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads result of reviews x35 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads result of reviews x30 | practices.research.ResearchDatasetRepository read this table within practices.
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads result_mark of reviews x1 | practices.research.ResearchDatasetRepository read this table within practices.
-operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads review of reviews x35 | practices.research.ResearchDatasetRepository read this table within practices.
-operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads review_item of reviews x2 | practices.research.ResearchDatasetRepository read this table within practices.
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads review of reviews x31 | practices.research.ResearchDatasetRepository read this table within practices.
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads review_practice of reviews x3 | practices.research.ResearchDatasetRepository read this table within practices.
 operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads practice of practices x1 | practices.usage.UsageReleaseRepository read this table within practices.
 operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads result of reviews x2 | practices.usage.UsageReleaseRepository read this table within practices.

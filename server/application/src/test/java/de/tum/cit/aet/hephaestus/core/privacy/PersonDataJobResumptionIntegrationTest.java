@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -149,7 +150,8 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         suppression,
                         fence,
-                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc)),
+                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
+                        mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,

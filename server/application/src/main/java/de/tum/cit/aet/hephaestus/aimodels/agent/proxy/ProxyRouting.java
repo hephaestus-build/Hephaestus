@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -59,6 +62,35 @@ public record ProxyRouting(
         return modelLimit == null ? draftLimit : Math.min(modelLimit, draftLimit);
     }
 
+    /**
+     * The attempt whose owner answers for this call; {@code null} for a report draft and a capability probe, which AI
+     * Models answers for itself, and for a source that makes no calls.
+     */
+    @Nullable
+    CallAttempt ownedAttempt() {
+        Long workspace = workspaceId;
+        if (workspace == null) return null;
+        var source = switch (attempt.sourceType()) {
+            case REVIEW_JOB -> CallSource.REVIEW;
+            case CONVERSATION_TURN -> CallSource.TURN;
+            case MENTOR_ATTEMPT -> CallSource.MENTOR;
+            case PRODUCT_FEEDBACK_DRAFT, PROBE -> null;
+            // Past ledger rows only, and a personal conversation, which has no admission path yet.
+            case PRACTICE_SCRIPT_DECISION,
+                    PRACTICE_SCRIPT_EMBEDDING,
+                    PRACTICE_SCRIPT_RERANKING,
+                    PERSONAL_CONVERSATION -> null;
+        };
+        return source == null
+                ? null
+                : new CallAttempt(source, attempt.sourceId(), attempt.number(), attempt.runId(), workspace);
+    }
+
+    /** The model that the call goes to. */
+    ModelTarget target() {
+        return new ModelTarget(connectionScope, connectionId, modelId, workspaceId);
+    }
+
     /** Whether the call belongs to a Hephaestus turn, which logs one line per model call with its turn. */
     boolean conversationTurn() {
         return attempt.sourceType() == UsageSourceType.CONVERSATION_TURN;
@@ -98,7 +130,7 @@ public record ProxyRouting(
         /** The claim of the run that this attempt holds: a turn's attempt is its epoch, a review's is one less. */
         public int epoch() {
             if (draftEpoch != null) return draftEpoch;
-            return sourceType == UsageSourceType.CONVERSATION_TURN ? number : ReviewRunKind.epoch(number);
+            return sourceType == UsageSourceType.CONVERSATION_TURN ? number : ReviewAttemptNumber.toEpoch(number);
         }
     }
 

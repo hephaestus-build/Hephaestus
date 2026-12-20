@@ -821,6 +821,29 @@ describe("the review's discussion", () => {
 		expect(within(region).queryByText("Former member")).toBeNull();
 	});
 
+	it("shows one notice that names no member when Hephaestus writes nothing about a finished review", async () => {
+		server.use(
+			http.get(TEAM_PROJECT, () =>
+				HttpResponse.json({
+					id: TEAM,
+					name: "Wayfinding",
+					members: [{ displayName: "Alan Turing" }, { displayName: "Grace Hopper" }],
+				} satisfies TeamProjectView),
+			),
+		);
+		serve([mentorEntry(1, "REVIEW_FEEDBACK", { status: "NOT_COMPOSED", body: undefined })]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText(
+			"Hephaestus is not mentoring this review.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(within(region).getAllByRole("listitem")).toHaveLength(1);
+		expect(region.textContent).not.toMatch(/Alan Turing|Grace Hopper/u);
+	});
+
 	it("shows a stale message of Hephaestus with no content", async () => {
 		serve([
 			mentorEntry(1, "ANSWER", {

@@ -1,50 +1,46 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { readRetry } from "@/components/common/panel-state";
 
 import {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
 	updateWorkspaceSupportResourcesMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { readRetry } from "@/components/common/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
-import type {
-	WorkspaceSupportResourcesSectionProps,
-	WorkspaceSupportResourcesState,
-} from "@/components/admin/settings/WorkspaceSupportResourcesSection";
+import type { WorkspaceSupportResourcesSectionProps } from "@/components/admin/settings/WorkspaceSupportResourcesSection";
 
-export function useWorkspaceSupportResources({ workspaceSlug }: { workspaceSlug: string }) {
+/**
+ * The support resources that a workspace saved itself. Undefined while it has none or the read still
+ * runs: the settings page then leaves the section out.
+ */
+export function useWorkspaceSupportResources({
+	workspaceSlug,
+}: {
+	workspaceSlug: string;
+}): Pick<WorkspaceSupportResourcesSectionProps, "state" | "onRemove"> | undefined {
 	const queryClient = useQueryClient();
 	const options = { path: { workspaceSlug } };
-	const query = useQuery(getWorkspaceSupportResourcesOptions(options));
-	const mutation = useMutation({
+	const resources = useQuery(getWorkspaceSupportResourcesOptions(options));
+	const remove = useMutation({
 		...updateWorkspaceSupportResourcesMutation(),
 		onSuccess: (data) => {
-			// The answer is what applies now, the same shape that members read.
 			queryClient.setQueryData(getWorkspaceSupportResourcesQueryKey(options), data);
-			toast.success(
-				data.source === "WORKSPACE"
-					? "Saved. Members do not read this text yet"
-					: "Saved. This workspace has no support resources of its own",
-			);
+			toast.success("Support resources removed");
 		},
 		onError: (error) => {
-			toast.error(problemDetailOf(error, "We could not save the support resources. Try again."));
+			toast.error(problemDetailOf(error, "We could not remove the support resources. Try again."));
 		},
 	});
-	let state: WorkspaceSupportResourcesState = { status: "loading" };
-	if (query.data !== undefined) {
-		state = { status: "ready", resources: query.data, pending: mutation.isPending };
-	} else if (query.isError) {
-		state = {
-			status: "error",
-			error: query.error,
-			...readRetry(query),
-		};
+	const onRemove = () => remove.mutate({ ...options, body: { text: null } });
+	if (resources.data === undefined) {
+		return resources.isError
+			? { state: { status: "error", error: resources.error, ...readRetry(resources) }, onRemove }
+			: undefined;
 	}
-	return {
-		state,
-		onSave: (text) => mutation.mutate({ ...options, body: { text } }),
-	} satisfies WorkspaceSupportResourcesSectionProps;
+	const { source, text } = resources.data;
+	return source === "WORKSPACE" && text !== undefined
+		? { state: { status: "saved", text, removing: remove.isPending }, onRemove }
+		: undefined;
 }

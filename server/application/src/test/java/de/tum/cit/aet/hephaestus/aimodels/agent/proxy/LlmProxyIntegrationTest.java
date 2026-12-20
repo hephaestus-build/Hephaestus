@@ -26,8 +26,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -55,8 +57,6 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
@@ -73,18 +73,16 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentId;
@@ -185,12 +183,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private InstanceLlmSettingsRepository egressSettings;
 
     @Autowired
-    private ReviewMemberAiPolicy reviewAi;
-
-    @Autowired
-    private MemberAiRoutingAdapter memberAi;
-
-    @Autowired
     private WorkspaceLlmConnectionRepository workspaceConnections;
 
     @Autowired
@@ -207,15 +199,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private AgentRunAuthority runAuthority;
-
-    @Autowired
-    private ConversationSandboxRevocations sandboxRevocations;
-
-    @Autowired
-    private ConversationTurnAccess turnAccess;
-
-    @Autowired
-    private ConversationScopeFence scopeFence;
 
     @Autowired
     private WorkspaceModelAssignmentRepository modelAssignmentRepository;
@@ -282,7 +265,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         SecurityContextHolder.clearContext();
         meterRegistry = new SimpleMeterRegistry();
         filter = new JobTokenAuthenticationFilter(
-                jobRepository, agentRuns, jwtVerifier, null, Map.of(), Mockito.mock(ProxyAccounting.class));
+                ReviewCallFixtures.attempts(jobRepository, agentRuns),
+                agentRuns,
+                jwtVerifier,
+                null,
+                Map.of(),
+                Mockito.mock(ProxyAccounting.class));
         User owner = persistUser("proxy-owner");
         workspace = createWorkspace("proxy-ws", "Proxy Workspace", "proxy-org", AccountType.ORG, owner);
         for (String slug : List.of(PRACTICE, "test-coverage")) {
@@ -483,15 +471,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "",
                                 new LlmProperties.Egress(true, List.of(), false),
                                 new LlmProperties.Fx(LlmProperties.ECB_DAILY_URL))),
-                jobRepository,
-                turnAccess,
-                reviewAi,
-                memberAi,
-                // A probe has no review, so it never asks the team AI rule, nor whose mentor attempt it is.
-                mock(TeamAiReviewCheck.class),
-                mock(ReviewJobLifecycleService.class),
-                mock(MentorCallSources.class),
-                mock(MentorReviewRouteAdapter.class));
+                // A probe has no attempt, so it asks no owner.
+                CallOwnerFixtures.owners());
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
@@ -790,7 +771,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 var sandbox =
                         sandboxOwner.ensure(AgentRunRef.INSTANCE_SCOPE, subject.key(), AgentSandboxKind.DRAFT_REPORT);
                 var authFilter = new JobTokenAuthenticationFilter(
-                        jobRepository,
+                        ReviewCallFixtures.attempts(jobRepository, agentRuns),
                         agentRuns,
                         jwtVerifier,
                         sandboxOwner,
@@ -1597,13 +1578,11 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 draftCalls,
                 usageRecorder,
                 agentRuns,
-                jobRepository,
-                turnAccess,
+                CallOwnerFixtures.owners(beans),
                 new ProxyBudgetGate(mock(LlmBudgetService.class)),
                 objectMapper,
                 meterRegistry,
-                transactionManager,
-                mock(MentorCallSources.class));
+                transactionManager);
         var routing = new ProxyRouting(
                 "job",
                 "openai-completions",
@@ -1913,18 +1892,26 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var policy = parts.policy();
         var health = parts.health();
         var gate = new ProxyBudgetGate(budgetService);
+        var owners = CallOwnerFixtures.owners(
+                beans,
+                MentorCallFixtures.calls(
+                        mentorCalls,
+                        mentorFence,
+                        mock(RunModelRoutes.class),
+                        mock(RunModelAdmission.class),
+                        mock(TeamAiReviewCheck.class),
+                        reviewSnapshots,
+                        mock(RunModelUsage.class)));
         var ledger = new ProxyCallLedger(
                 modelAdmission,
                 draftCalls,
                 usageRecorder,
                 agentRuns,
-                jobRepository,
-                turnAccess,
+                owners,
                 gate,
                 objectMapper,
                 meterRegistry,
-                transactionManager,
-                mentorCalls);
+                transactionManager);
         return new LlmProxyService(
                 Tracer.NOOP,
                 client,
@@ -1932,20 +1919,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 objectMapper,
                 new ProxyAccounting(gate, ledger, meterRegistry, objectMapper),
                 policy,
-                mock(ScanCallGuard.class),
-                new ProxyRoutingService(
-                        jobRepository,
-                        turnAccess,
-                        scopeFence,
-                        objectMapper,
-                        reviewSnapshots,
-                        agentRuns,
-                        draftCalls,
-                        modelResolver,
-                        runAuthority,
-                        sandboxRevocations,
-                        mentorCalls,
-                        mentorFence),
+                mock(AttemptCallGuard.class),
+                new ProxyRoutingService(owners, objectMapper, agentRuns, draftCalls, modelResolver, runAuthority),
                 new ProxyCallsInFlight(12),
                 health,
                 capacity,
@@ -2015,18 +1990,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ProxyRouting routingOf(AuthenticationResult result) {
         Authentication authentication = Objects.requireNonNull(result.authentication(), "token did not authenticate");
         return new ProxyRoutingService(
-                        jobRepository,
-                        turnAccess,
-                        scopeFence,
+                        CallOwnerFixtures.owners(beans),
                         objectMapper,
-                        reviewSnapshots,
                         agentRuns,
                         draftCalls,
                         modelResolver,
-                        runAuthority,
-                        sandboxRevocations,
-                        mock(MentorCallSources.class),
-                        mock(MentorDispatchFence.class))
+                        runAuthority)
                 .resolve((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal()));
     }
 

@@ -53,6 +53,7 @@ const meta = preview.meta({
 /** Owed removals name the key and the reason; an ended use period asks for closure. */
 export const OwedRemovalsAndEndedUse = meta.story({
 	play: async ({ canvas, args }) => {
+		await expect(canvas.getByText(/Remove the participant’s data from every copy/u)).toBeVisible();
 		await expect(canvas.getByText("Withdrew consent")).toBeVisible();
 		await expect(canvas.getByText("Account erased")).toBeVisible();
 		await expect(canvas.getByText("The use period ended")).toBeVisible();

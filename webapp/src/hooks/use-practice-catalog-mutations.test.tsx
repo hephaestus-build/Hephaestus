@@ -20,6 +20,7 @@ import {
 	mockGroups,
 	mockPractice,
 } from "@/components/admin/practices/fixtures";
+import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
 
 import { usePracticeCatalogMutations } from "./use-practice-catalog-mutations";
@@ -258,6 +259,60 @@ describe("usePracticeCatalogMutations", () => {
 		await waitFor(() => expect(result.current.deleteGroup.isSuccess).toBe(true));
 		expect(client.getQueryState(groupPreviewKey)?.isInvalidated).toBe(true);
 		expect(client.getQueryState(affectedDetailKey)?.isInvalidated).toBe(true);
+	});
+
+	it.each([
+		{
+			name: "says how to stop a practice that the server refuses to delete",
+			refusal: {
+				status: 409,
+				detail:
+					"This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to Nobody.",
+			},
+			shown: [
+				"We could not delete the practice",
+				{
+					description:
+						"This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to Nobody.",
+				},
+			],
+		},
+		{
+			name: "shows only the server's reason when a delete can work a moment later",
+			refusal: {
+				status: 409,
+				detail: "Another request is changing this data. Reload and try again.",
+			},
+			shown: [
+				"We could not delete the practice",
+				{ description: "Another request is changing this data. Reload and try again." },
+			],
+		},
+		{
+			name: "asks for another try when the delete fails for another reason",
+			refusal: { status: 500, detail: "The server had a problem." },
+			shown: ["We could not delete the practice. Try again."],
+		},
+	])("$name", async ({ refusal, shown }) => {
+		const error = vi.spyOn(toast, "error").mockReturnValue("toast");
+		const client = queryClient();
+		const kept = practice("kept", "quality", 0);
+		client.setQueryData(queryKey, [kept]);
+		vi.mocked(deletePracticeMutation).mockReturnValue({
+			mutationFn: vi.fn().mockRejectedValue(refusal),
+		});
+		const { result } = renderHook(() => usePracticeCatalogMutations(WORKSPACE), {
+			wrapper: wrapper(client),
+		});
+
+		act(() =>
+			result.current.deletePractice.mutate({
+				path: { workspaceSlug: WORKSPACE, practiceSlug: "kept" },
+			}),
+		);
+
+		await waitFor(() => expect(error.mock.calls).toStrictEqual([shown]));
+		expect(client.getQueryData<Practice[]>(queryKey)).toStrictEqual([kept]);
 	});
 
 	it("replaces an in-flight first detail read after its group is deleted", async () => {

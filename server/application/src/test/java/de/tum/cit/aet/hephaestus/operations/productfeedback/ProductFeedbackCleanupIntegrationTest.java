@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSe
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -93,9 +92,6 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     private WebTestClient webTestClient;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -126,7 +122,6 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void setUp() {
         mail.failWith(null);
         mail.sent().clear();
-        setSilentMode(false);
         admin = account(Account.AppRole.APP_ADMIN);
     }
 
@@ -441,6 +436,29 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     @Test
+    void shouldFinishAMoveThatSilentModeHeldOnceItEnds() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = makePrivateSetUp(reporter);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        try {
+            assertThatThrownBy(() -> myReports.makePrivate(Objects.requireNonNull(reporter.getId()), report))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            held -> assertThat(held.getReason()).contains("Silent mode is on"));
+            assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+
+            ActionTestSupport.drain(executor, jdbc);
+
+            assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        } finally {
+            privateRepository(null);
+        }
+    }
+
+    @Test
     void shouldFindAPublishedReportsMovedIssueByItsPromotionMarkerNotItsClosedPrivateOne() {
         Account reporter = account(Account.AppRole.USER);
         UUID report = makePrivateSetUp(reporter);
@@ -666,18 +684,6 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 new UpdateNotificationPreferencesDTO(enabled, false, null),
                 EntityTagPrecondition.parse(current.etag()),
                 true);
-    }
-
-    /** Another class in the database may leave Silent Mode on, which withholds every email. */
-    private void setSilentMode(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged) {
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "cleanup test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
     }
 
     private static Consumer<HttpHeaders> as(Account account) {

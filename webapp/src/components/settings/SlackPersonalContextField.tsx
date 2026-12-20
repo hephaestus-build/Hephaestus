@@ -72,6 +72,8 @@ export function SlackPersonalContextField({
 					<FieldDescription id={`${id}-state`}>
 						{granted && grantedAt !== undefined ? `On since ${formatDate(grantedAt)}.` : "Off."}
 					</FieldDescription>
+					{/* Not a part of the terms below, which a grant records by their version. */}
+					<FieldDescription id={`${id}-use`}>Hephaestus does not use this yet.</FieldDescription>
 				</FieldContent>
 				<Switch
 					id={id}
@@ -81,7 +83,7 @@ export function SlackPersonalContextField({
 					disabled={!granted && (termsChanged || paused)}
 					pending={pending}
 					aria-busy={pending}
-					aria-describedby={`${id}-state ${id}-terms`}
+					aria-describedby={`${id}-state ${id}-use ${id}-terms`}
 					data-agent-hidden
 					data-agent-confirm={`Gives or withdraws your consent to use your personal context in your Slack DMs with ${slackWorkspaceName}.`}
 					onCheckedChange={(checked, details) => {

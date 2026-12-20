@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerRequests.Answers;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerRequests.Reply;
@@ -42,7 +43,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-public class ComposerTranscript {
+public class ComposerTranscript implements CallTranscript {
 
     private static final int MAX_CALL_ID = 256;
     private static final int MAX_TOOL = 64;
@@ -59,38 +60,8 @@ public class ComposerTranscript {
         this.requests = new ComposerRequests(mapper);
     }
 
-    /** What the gateway does with a model request of a compose claim. */
-    public sealed interface Check permits Forward, Replay, Refuse {}
-
-    /**
-     * Forward the request.
-     *
-     * @param conversation the digest of the conversation the request holds, which its answer's reply is linked to
-     * @param destination the destination of the request's session
-     */
-    public record Forward(String conversation, String destination) implements Check {}
-
-    /**
-     * Answer the request with the answer its conversation already got, which the composer did not receive: the gateway
-     * recorded it before it left. A class, not a record: a record compares an array by identity.
-     */
-    public static final class Replay implements Check {
-        private final byte[] answer;
-
-        public Replay(byte[] answer) {
-            this.answer = answer;
-        }
-
-        /** The recorded answer's bytes, exactly as the gateway served them. */
-        public byte[] answer() {
-            return answer.clone();
-        }
-    }
-
-    /** @param reason a fixed reason, never content of the request */
-    public record Refuse(String reason) implements Check {}
-
     /** Whether the run composes, so that its claim's model calls must be the composer's. */
+    @Override
     @Transactional(readOnly = true)
     public boolean composes(long workspaceId, UUID runId) {
         return runs.facts(new AgentRunRef(runId, workspaceId))
@@ -122,6 +93,7 @@ public class ComposerTranscript {
     }
 
     /** Whether a model request of the claim continues its conversation as the composer does. */
+    @Override
     @Transactional(readOnly = true)
     public Check check(long workspaceId, UUID runId, int epoch, LlmApiProtocol protocol, byte[] body) {
         JsonNode request;
@@ -230,6 +202,7 @@ public class ComposerTranscript {
      * @throws de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException when the claim no longer holds the run, so that no
      *     answer is kept after the run's trigger cleared the claim's answers
      */
+    @Override
     @Transactional
     public void served(long workspaceId, UUID runId, int epoch, LlmApiProtocol protocol, Forward forward, byte[] body) {
         JsonNode answer;

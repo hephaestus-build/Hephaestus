@@ -33,7 +33,7 @@ agentruns de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository reads conve
 
 # Mentor owns feedback and has no read port for this use yet.
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads feedback of mentor x1
-operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads feedback of mentor x20
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads feedback of mentor x18
 operations de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository reads feedback of mentor x2
@@ -45,7 +45,7 @@ reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewTimingRepositor
 reviews de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository reads feedback of mentor x4
 
 # Mentor owns feedback_basis and has no read port for this use yet.
-operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads feedback_basis of mentor x12
+operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads feedback_basis of mentor x11
 reviews de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository reads feedback_basis of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository reads feedback_basis of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository reads feedback_basis of mentor x5

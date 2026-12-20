@@ -34,18 +34,12 @@ final class MentoringModules {
 
     static final Set<String> ABOVE = Set.of("operations");
 
-    /**
-     * Open modules that still depend on the Mentor. {@code mentor-callers.txt} lists each of their class pairs. A
-     * module loses this exception when it closes.
-     */
-    static final Set<String> CLOSING = Set.of("aimodels");
-
     /** The neutral integration kernel. Every other {@code integration.*} module is a provider adapter. */
     private static final String INTEGRATION_KERNEL = "integration.core";
 
     private MentoringModules() {}
 
-    static boolean contains(String module) {
+    private static boolean contains(String module) {
         return LAYERS.contains(module);
     }
 

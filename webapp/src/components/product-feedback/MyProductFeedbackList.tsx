@@ -44,6 +44,7 @@ import {
 	reasonSentence,
 	removedLine,
 	SHARING_COPY,
+	SILENT_MODE_WAIT,
 } from "./sharing-copy";
 
 export type MyProductFeedbackListState =
@@ -190,12 +191,16 @@ function MyProductFeedbackRow({
 						reader="reporter"
 					/>
 				)}
-				<PublicHoldNotice
-					state={report.state}
-					filedAfter={report.filedAfter}
-					wantsPublic={report.canKeepPrivate}
-					reader="reporter"
-				/>
+				{report.heldBySilentMode ? (
+					<p className="text-muted-foreground">{SILENT_MODE_WAIT}</p>
+				) : (
+					<PublicHoldNotice
+						state={report.state}
+						filedAfter={report.filedAfter}
+						wantsPublic={report.canKeepPrivate}
+						reader="reporter"
+					/>
+				)}
 				{hasText(report.reason) && (
 					<p className="text-muted-foreground">
 						{reasonSentence(report.reason, report.allowPublic)}

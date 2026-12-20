@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.practices.research;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery.GrantStanding;
 import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchDisclosureAudit;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -66,18 +68,27 @@ class ResearchDisclosureRecorder {
             ResearchDatasetAssembler.ReceiptCounts receiptCounts) {}
 
     /**
-     * The authorisation cut. The participants' account rows are share-locked first, as every consent
+     * The participants' account rows are share-locked, as every consent
      * write and purge locks them, so a withdrawal either committed before this read and refuses the
      * release, or waits until the receipt has committed and becomes a downstream removal. Each
-     * participant's current grant must be the very decision the snapshot read, not merely another yes. The file
-     * relies on no other person's grant: see {@link ReviewSubjectScope}.
+     * participant's current grant must be the very decision the snapshot read, not merely another yes. Only participants
+     * with their own result or feedback enter the file.
      *
      * <p>The participants are then counted under the same locks, so the floor (ADR 0141 decision 2) holds for the
      * dataset that is released: a withdrawal that commits first refuses the release.
      */
-    @Transactional(timeout = 15)
+    @Transactional(isolation = Isolation.READ_COMMITTED, timeout = 15)
     public ResearchDisclosure authorize(
             Release release, ResearchSnapshot snapshot, Map<Long, String> participantKeys, long adminId, Instant now) {
+        // A separate READ COMMITTED statement sees the receipt of a release that committed while we waited.
+        disclosures.lockReleases(release.workspaceId());
+        if (disclosures.overlaps(release.workspaceId(), release.windowFrom(), release.windowTo())) {
+            var overlap = new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An earlier export includes one or more of these days. Choose unused days for this workspace.");
+            overlap.getBody().setType(ProblemType.RESEARCH_WINDOW_OVERLAP.uri());
+            throw overlap;
+        }
         if (!consent.currentQuestion().equals(Optional.of(snapshot.question()))) {
             throw changed();
         }

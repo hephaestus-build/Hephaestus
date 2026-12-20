@@ -1,0 +1,13 @@
+{
+	"name": "Hephaestus",
+	"id": "1715698529544457559",
+	"api": "1.0.0",
+	"main": "code.js",
+	"capabilities": [],
+	"enableProposedApi": false,
+	"documentAccess": "dynamic-page",
+	"editorType": ["figjam"],
+	"containsWidget": true,
+	"widgetApi": "1.0.0",
+	"ui": "ui.html"
+}

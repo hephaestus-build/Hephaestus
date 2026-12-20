@@ -698,7 +698,6 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 .kind(FeedbackCopyKind.CHAT_TURN)
                 .position(0)
                 .state(FeedbackCopyState.POSTED)
-                .body(words)
                 .writeKey(id.toString())
                 .writeStartedAt(at)
                 .postedAt(at)

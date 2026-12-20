@@ -1,9 +1,7 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WorkspaceSupportResourcesSection } from "./WorkspaceSupportResourcesSection";
-
-const LABEL = "This workspace’s support resources";
 
 const meta = preview.meta({
 	component: WorkspaceSupportResourcesSection,
@@ -11,74 +9,44 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		state: {
-			status: "ready",
-			pending: false,
-			resources: {
-				text: "Ask the team's trusted contact: https://example.org/team",
-				source: "WORKSPACE",
-			},
+			status: "saved",
+			text: "Ask the trusted contact of the team: https://example.org/team",
+			removing: false,
 		},
-		onSave: fn(),
+		onRemove: fn(),
+		removedFocusId: "workspace-settings-heading",
 	},
 });
 
-/** Emptying the workspace's own text sends null, so the instance's applies again. */
-export const OwnText = meta.story({
+/** The saved text, which an admin can remove after a confirmation. */
+export const SavedText = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.clear(canvas.getByLabelText(LABEL));
-		await userEvent.type(canvas.getByLabelText(LABEL), "  ");
-		await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
-			"data-agent-confirm",
-			"Saves the support resources of this workspace.",
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-		await expect(args.onSave).toHaveBeenCalledWith(null);
+		await expect(canvas.getByText(/Ask the trusted contact of the team/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Remove text" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Remove the support resources of this workspace?",
+		});
+		await expect(args.onRemove).not.toHaveBeenCalled();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Remove text" }));
+		await expect(args.onRemove).toHaveBeenCalledOnce();
 	},
 });
 
-/** The instance's text applies: the field is empty and shows what members read now. */
-export const InstanceText = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			pending: false,
-			resources: {
-				text: "Talk to the student counselling service: https://example.org/help",
-				source: "INSTANCE",
-			},
-		},
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByLabelText(LABEL)).toHaveValue("");
-		await expect(canvas.getByText("Members read the instance’s text now:")).toBeVisible();
-		await userEvent.type(canvas.getByLabelText(LABEL), "Ask Dana");
-		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-		await expect(args.onSave).toHaveBeenCalledWith("Ask Dana");
-	},
-});
-
-export const Empty = meta.story({
-	args: { state: { status: "ready", pending: false, resources: {} } },
+export const Removing = meta.story({
+	args: { state: { status: "saved", text: "Ask the trusted contact.", removing: true } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Neither this workspace nor the instance has support resources yet."),
-		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Removing…" })).toBeVisible();
 	},
 });
 
-export const Loading = meta.story({
-	args: { state: { status: "loading" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
-	},
-});
-
+/** The read failed, so the section does not claim that the workspace has no text. */
 export const Failed = meta.story({
 	args: {
-		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+		state: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Remove text" })).not.toBeInTheDocument();
 	},
 });
 

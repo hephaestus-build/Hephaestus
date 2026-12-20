@@ -78,7 +78,7 @@ Option 4.
     - A member-visible Activity projection follows the provider reader rules of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md). Or it shows only sources that every member may read. So ADR 0093 rule 1 changes.
       Member Activity shows a repository only when the server can confirm that every member may read it.
       A repository counts while the provider recently confirmed it public.
-      It also counts while the last collaborator listing of the repository completed within the visibility bound.
+      It also counts while the last listing of its readers completed within the visibility bound.
       That listing must give the provider link of each current member a role that reads code.
       On GitLab, Guest does not read code.
       Open work shows no counts of people, so it follows the signed-in reader alone, with the same proof.

@@ -149,6 +149,7 @@ public class MentorEffectProofs implements MentorEffectProof {
         @Nullable
         MentorEffect fixed = effects.effectOf(ref.effectId(), ownerKind).orElse(null);
         if (fixed == null) return refused(ProofRefusal.STOPPED);
+        if (fixed.getKind() == EffectKind.RETRACT) return checkRetract(ref, ownerKind, observed);
         // The lock order after the outbox action: the request, the effect, the notice, the authority, the basis.
         @Nullable MentorRequest request = null;
         @Nullable UUID requestId = fixed.getRequestId();
@@ -173,8 +174,6 @@ public class MentorEffectProofs implements MentorEffectProof {
                 || observed.readerEpoch() != effect.getScopeReaderEpoch()) {
             return refused(ProofRefusal.OBSERVATION_MISMATCH);
         }
-        // A retract's own rules come with the question's delete; until then it waits, within its deadline.
-        if (effect.getKind() == EffectKind.RETRACT) return refused(ProofRefusal.HELD);
         if (!observed.provenReaders().contains(effect.getRouteNativeAskerId())) {
             return refused(ProofRefusal.READERS_UNPROVEN);
         }
@@ -191,7 +190,7 @@ public class MentorEffectProofs implements MentorEffectProof {
                             account, MentorEffectKeys.noticeKey(account, binding, effect.getRouteChannelId()))
                     .orElse("ABSENT");
         }
-        ScopeStamp stamp = MentorAttempts.stamp(Objects.requireNonNull(effect.getAccountId()), effect);
+        ScopeStamp stamp = stamp(effect);
         Audience audience = audience(effect);
         switch (authorization.recheck(stamp, audience)) {
             // An ended personal grant leaves the asker's authority, as at the commit. An answer that read under the
@@ -230,19 +229,39 @@ public class MentorEffectProofs implements MentorEffectProof {
         } else {
             render = new RenderProjection.FixedText(effect.getKind());
         }
-        var intent = new EffectIntent(
-                ref,
-                effect.getEffectKey(),
-                effect.getKind(),
-                request == null
-                        ? null
-                        : new RequestRef(request.getId(), Objects.requireNonNull(effect.getRequestVersion())),
-                audience,
-                route(effect),
-                stamp,
-                effect.getBasisId() == null ? null : new BasisRef(effect.getBasisId()),
-                effect.getDeadline());
-        return new Proof.Allowed(intent, render);
+        return new Proof.Allowed(intent(ref, effect), render);
+    }
+
+    /**
+     * A retract removes its original's post, so it is checked against the original, not against the asker or the
+     * question, which may both be gone. It proves no readers, and it passes after a stop, a delete, an erasure or a
+     * narrowed authority. It waits while the original is unsettled, because the post may still be written. It takes no
+     * request lock: the effect's share lock holds off a delete of the request, which deletes the effect too.
+     */
+    private Proof checkRetract(EffectRef ref, String ownerKind, ProviderObservation observed) {
+        @Nullable
+        MentorEffect effect = effects.shareEffect(ref.effectId(), ownerKind).orElse(null);
+        if (effect == null || effect.getOutcome() != null) return refused(ProofRefusal.STOPPED);
+        Instant now = clock.instant();
+        if (!now.isBefore(effect.getDeadline())) return refused(ProofRefusal.DEADLINE_PASSED);
+        if (!observed.ref().equals(ref)
+                || !observed.routeFingerprint().equals(effect.getRouteFingerprint())
+                || observed.readerEpoch() != effect.getScopeReaderEpoch()) {
+            return refused(ProofRefusal.OBSERVATION_MISMATCH);
+        }
+        // The original's outcome is written once, and its retract keeps it from being deleted, so it needs no lock.
+        MentorEffect original = effects.effectOf(Objects.requireNonNull(effect.getRetractsEffectId()), ownerKind)
+                .orElseThrow();
+        if (original.getOutcome() == null) return refused(ProofRefusal.HELD);
+        if (observed.observedAt().plus(ProviderObservation.FRESH_FOR).isBefore(now)) {
+            return refused(ProofRefusal.OBSERVATION_STALE);
+        }
+        var render = new RenderProjection.Retract(
+                new EffectRef(original.getId()),
+                original.getEffectKey(),
+                original.getOutcomeProviderRef(),
+                Objects.requireNonNull(effect.getRetractReason()));
+        return new Proof.Allowed(intent(ref, effect), render);
     }
 
     /** Records the action's outcome on its effect, once: a repeat, also a conflicting one, keeps the first. */
@@ -324,6 +343,25 @@ public class MentorEffectProofs implements MentorEffectProof {
 
     private static Proof refused(ProofRefusal reason) {
         return new Proof.Refused(reason);
+    }
+
+    private static EffectIntent intent(EffectRef ref, MentorEffect effect) {
+        @Nullable UUID request = effect.getRequestId();
+        @Nullable UUID basis = effect.getBasisId();
+        return new EffectIntent(
+                ref,
+                effect.getEffectKey(),
+                effect.getKind(),
+                request == null ? null : new RequestRef(request, Objects.requireNonNull(effect.getRequestVersion())),
+                audience(effect),
+                route(effect),
+                stamp(effect),
+                basis == null ? null : new BasisRef(basis),
+                effect.getDeadline());
+    }
+
+    private static ScopeStamp stamp(MentorEffect effect) {
+        return MentorAttempts.stamp(Objects.requireNonNull(effect.getAccountId()), effect);
     }
 
     static Route route(MentorEffect effect) {

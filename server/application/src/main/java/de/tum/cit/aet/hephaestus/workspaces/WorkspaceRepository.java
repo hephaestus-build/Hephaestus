@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,21 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("Workspace is the tenant root - queries manage workspaces themselves")
 public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
+
+    // A replay can repeat after a failed recovery. Union preserves earlier reservations in either replay order.
+    @Modifying
+    @Query(value = """
+        UPDATE workspace SET recovered_research_periods = CAST(
+            CAST(COALESCE(recovered_research_periods, '{}') AS datemultirange)
+            + datemultirange(daterange(NULL, CAST(:until AS date), '[)')) AS text)
+        WHERE id = :workspaceId
+        """, nativeQuery = true)
+    void reserveResearchDays(@Param("workspaceId") long workspaceId, @Param("until") LocalDate until);
+
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId AND recovered_research_periods IS NOT NULL)
+        """, nativeQuery = true)
+    boolean hasRecoveredResearchPeriods(@Param("workspaceId") long workspaceId);
 
     @Query("SELECT w.supportResources FROM Workspace w WHERE w.id = :id")
     Optional<String> findSupportResources(@Param("id") long id);
@@ -271,6 +287,14 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);
+
+    /** Share-locks, in id order, the team workspaces with a membership row of the account, ended or not. */
+    @WorkspaceAgnostic("An erasure step holds the workspaces of the administrator who authorized it")
+    @Query(
+            value = "SELECT id FROM workspace WHERE kind <> 'PERSONAL' AND id IN (SELECT workspace_id FROM membership"
+                    + " WHERE account_id = :account) ORDER BY id FOR SHARE",
+            nativeQuery = true)
+    List<Long> lockTeamWorkspacesForShareOf(@Param("account") long account);
 
     /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)

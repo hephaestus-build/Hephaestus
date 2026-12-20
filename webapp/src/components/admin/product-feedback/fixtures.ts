@@ -17,6 +17,7 @@ export const bugReport = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies FeedbackItem;
 
@@ -34,6 +35,7 @@ export const idea = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies FeedbackItem;
 
@@ -50,6 +52,7 @@ export const praise = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies FeedbackItem;
 
@@ -68,6 +71,7 @@ export const orphanedFeedback = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies FeedbackItem;
 
@@ -88,6 +92,7 @@ export const resolvedBugReport = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies FeedbackItem;
 
@@ -113,6 +118,19 @@ export const waitingForModelFeedback = {
 	draftingSince: minutesBefore(4),
 	draftDeadline: minutesAfter(8),
 	waitingForModel: true,
+} satisfies FeedbackItem;
+
+/** A public report whose hold ended while silent mode keeps it from GitHub. */
+export const silentModeFeedback = {
+	...bugReport,
+	id: "f1f1f1f1-0000-0000-0000-000000000011",
+	state: "HELD",
+	route: "PUBLIC",
+	allowPublic: true,
+	canTriage: false,
+	filedAfter: minutesBefore(20),
+	draftTitle: "The practice page jumps to the top when the filter changes",
+	heldBySilentMode: true,
 } satisfies FeedbackItem;
 
 /** A public report in its hold: drafted, and the reporter can still keep it private or edit it. */

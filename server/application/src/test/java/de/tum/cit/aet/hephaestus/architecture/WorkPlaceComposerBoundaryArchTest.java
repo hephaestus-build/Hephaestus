@@ -107,7 +107,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             "CompositionPlans",
             "CompositionClosing",
             "ComposerRequests",
-            "ComposerStreamAnswer",
             "ComposerTranscript",
             "ComposerTranscriptPart",
             "ComposerTranscriptPartRepository");

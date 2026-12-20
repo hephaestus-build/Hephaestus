@@ -317,6 +317,69 @@ Copies already posted on a provider stay there.
 **Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
 The query still lists the person, because the person stays erased.
 
+### An old quote can hold a GitLab review ID of an erased person
+
+**Cause:** Before 1.0.0-rc.30, a practice review could copy a GitLab review ID after the erasure of the reviewer.
+The upgrade left quotes in practice results and their problems unchanged.
+The [personal-data map](./dsms/personal-data-map.mdx#old-gitlab-review-ids) lists the copies that can still hold an ID and when each expires.
+
+**Fix:** The server deletes the quotes with their results.
+To find possible matches before the results expire, run this read-only query.
+
+```sql
+WITH quotes AS (
+  SELECT r.workspace_id, r.id AS result_id, r.item_id, r.recorded_at, 'result' AS store,
+         jsonb_path_query(doc.value, 'strict $.** ? (@.sourceKind == "scm.review-threads" && exists(@.quote)).quote') #>> '{}' AS quote
+  FROM result r
+  CROSS JOIN LATERAL (VALUES (r.evidence), (r.example)) AS doc(value)
+  UNION ALL
+  SELECT r.workspace_id, r.id, r.item_id, r.recorded_at, 'problem',
+         jsonb_path_query(p.citations, 'strict $.** ? (@.sourceKind == "scm.review-threads" && exists(@.quote)).quote') #>> '{}'
+  FROM problem p
+  JOIN result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
+), quoted AS (
+  SELECT q.workspace_id, q.result_id, q.item_id, q.recorded_at, q.store, id.match[1]::numeric AS native_id
+  FROM quotes q
+  CROSS JOIN LATERAL regexp_matches(q.quote, '"nativeId"\s*:\s*([0-9]+)', 'g') AS id(match)
+)
+SELECT q.store, q.workspace_id, q.result_id, q.recorded_at AS recorded_or_expired_at, count(*) AS match_count
+FROM quoted q
+JOIN item i ON i.id = q.item_id AND i.workspace_id = q.workspace_id
+LEFT JOIN item parent ON parent.id = i.parent_id AND parent.workspace_id = i.workspace_id
+LEFT JOIN issue pr ON pr.id = CASE WHEN i.kind = 'scm.pull_request' THEN i.source_id ELSE parent.source_id END
+LEFT JOIN identity_provider p ON p.id = pr.provider_id
+WHERE (p.type = 'GITLAB' OR p.type IS NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM pull_request_review v
+    WHERE v.native_id = q.native_id AND (pr.provider_id IS NULL OR v.provider_id = pr.provider_id))
+GROUP BY q.store, q.workspace_id, q.result_id, q.recorded_at
+UNION ALL
+SELECT 'work_place_handoff', h.workspace_id, NULL, min(h.expires_at), count(*)
+FROM work_place_handoff h
+WHERE h.expires_at < now() - interval '6 hours'
+GROUP BY h.workspace_id
+ORDER BY 1, 2, 4;
+```
+
+The query omits the review IDs because they can identify a person.
+Read `match_count` and `recorded_or_expired_at` by store.
+
+- For `result` and `problem`, the count includes each occurrence of a review ID absent from the mirror.
+  The time shows when Hephaestus recorded the result.
+  The query includes GitLab results and results whose provider it cannot identify.
+  An ID can belong to an erased reviewer or to a review that GitLab removed.
+- For `work_place_handoff`, the count includes all handoffs in the workspace that expired more than six hours ago.
+  The time is the earliest expiry.
+  The query includes all providers and does not inspect the handoffs for IDs.
+
+If handoffs remain, check whether the server runs the review job retention task.
+In Helm, `sandbox.enabled` sets `AGENT_ENABLED`.
+When you set it to `true`, the server can also start practice reviews and conversation turns in sandboxes.
+During [erasure recovery](./erasure-recovery.mdx#start-the-server-with-the-recovery-profile), keep `AGENT_ENABLED=false` so that the server starts no sandbox.
+
+**Check:** Compare the result dates with the upgrade date and the retention periods in the map.
+After the server deletes a result, the query no longer lists its ID under `result` or `problem`.
+
 ### A purged workspace still holds an erased person's login
 
 **Cause:** An older release kept an erased person's login on a workspace installed on that person's own account.

@@ -7,11 +7,12 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeReviewReadiness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchStatus;
@@ -59,7 +60,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewBatchSpend spend;
 
-    final PracticeReviewReadiness readiness = mock(PracticeReviewReadiness.class);
+    final RunModelRoutes models = mock(RunModelRoutes.class);
     final ReviewBatchSubmitter submitter = mock(ReviewBatchSubmitter.class);
 
     Scenario scenario;
@@ -84,7 +85,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         long itemId = scenario.item().getId();
         targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId));
-        when(readiness.hasRunnableAgent(workspaceId)).thenReturn(true);
+        when(models.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         when(submitter.offer(any(), eq(itemId), isNull()))
                 .thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
@@ -94,7 +95,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 submitter,
                 WorkspacePortFixtures.queries(workspaces),
                 budget,
-                readiness,
+                models,
                 properties,
                 clock,
                 reviews,

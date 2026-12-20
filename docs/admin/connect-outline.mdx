@@ -96,6 +96,10 @@ When a workspace connects, Hephaestus registers a webhook subscription in Outlin
 Its address is `https://<host>/webhooks/outline/…`, so Outline must reach your host.
 `WEBHOOK_ROUTING_SECRET` signs each subscription, and you set nothing for it.
 
+If Outline refuses an API token, check the key for that workspace.
+Other workspaces can continue to sync.
+Repeated server errors can still pause requests from all workspaces.
+
 ## Undo
 
 1. In each workspace with an Outline connection, select **Disconnect Outline** if its mirror must be erased.

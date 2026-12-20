@@ -10,14 +10,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationRefusal;
@@ -413,11 +413,11 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         useUndeclaredTeamModel();
         choseNothing();
         var admission = new ConversationAdmission(
-                routing,
+                new RunModelRoutesAdapter(routing, models),
                 preferences,
                 suppression,
-                mock(LlmAdmissionService.class),
-                mock(LlmBudgetService.class),
+                mock(RunModelStarts.class),
+                mock(RunModelBudgets.class),
                 new SimpleMeterRegistry());
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);

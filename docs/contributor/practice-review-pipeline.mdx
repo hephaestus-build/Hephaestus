@@ -1487,7 +1487,7 @@ When the output limit cut that answer, the runner can ask once more with a lean 
 The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
 
-The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
+The Mentor's owner of these calls (`MentorAttemptCalls`) checks that the attempt answers a person's review in the call's workspace.
 It refuses a call when the ledger already has twice the runner's calls for the attempt's lease epoch.
 For a person's review and for a team's review, that is four calls.
 

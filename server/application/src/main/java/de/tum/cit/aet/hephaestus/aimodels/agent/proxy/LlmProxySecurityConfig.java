@@ -11,12 +11,11 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.web.PayloadSizeFilter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -94,7 +93,7 @@ class LlmProxySecurityConfig {
             HttpSecurity http,
             GatewayLimits gatewayLimits,
             SandboxGatewayConnector gateway,
-            ReviewJobRepository agentJobRepository,
+            AttemptCallOwners owners,
             AgentRuns agentRuns,
             AttemptTokenVerifier jwtVerifier,
             ObjectProvider<AgentSandboxes> sandboxes,
@@ -148,7 +147,7 @@ class LlmProxySecurityConfig {
                                 caller(identity -> identity.job() != null))))
                 .addFilterBefore(
                         new JobTokenAuthenticationFilter(
-                                agentJobRepository,
+                                owners.gateway(CallSource.REVIEW),
                                 agentRuns,
                                 jwtVerifier,
                                 sandboxes.getIfAvailable(),
@@ -232,12 +231,7 @@ class LlmProxySecurityConfig {
                         bounded(gatewayLimits.maxRequestBytes(), turnBodies, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(
-                                ConversationTurnProgress.MAX_UPDATE_BYTES,
-                                turnPartial,
-                                bodyBudget,
-                                objectMapper,
-                                accounting),
+                        bounded(GatewayLimits.MAX_TURN_UPDATE_BYTES, turnPartial, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class);
         return http.build();
     }

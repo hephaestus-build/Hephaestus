@@ -2,14 +2,16 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReadersRead;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
- * Writes the readers of a monitored repository through the database functions that own its proof, as the repository's
- * other answers are written.
+ * The readers of a monitored repository. They are written through the database functions that own its proof, as the
+ * repository's other answers are written.
  */
 @Repository
 public interface ResourceReaderRepository extends JpaRepository<ResourceReader, Long> {
@@ -54,4 +56,29 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
             + " listing of every workspace that monitors it")
     @Query(value = "SELECT public.end_repository_listings(:providerId, :repositoryNativeId)", nativeQuery = true)
     int endListings(@Param("providerId") long providerId, @Param("repositoryNativeId") long repositoryNativeId);
+
+    /**
+     * Those of these {@code monitors} whose proven listing names all {@code readerCount} of the {@code readers}. The
+     * proof must be within the maximum age, as {@code ResourceReaders#trustedClass} requires. The transaction must have
+     * bound the workspace, or row security hides every row.
+     */
+    @Query(value = """
+            SELECT m.id
+            FROM repository_to_monitor m
+            JOIN resource_reader r ON r.repository_to_monitor_id = m.id AND r.workspace_id = m.workspace_id
+            WHERE m.workspace_id = :workspaceId AND m.id IN (:monitors) AND m.unavailable_since IS NULL
+              AND m.visibility_class = 'RESTRICTED' AND m.proof_state = 'PROVEN'
+              AND m.readers_synced_at > statement_timestamp() - make_interval(secs => :maxAgeSeconds)
+              AND m.readers_synced_at <= statement_timestamp()
+              AND r.provider_id = :providerId AND r.reader_native_id IN (:readers)
+            GROUP BY m.id
+            HAVING count(*) = :readerCount
+            """, nativeQuery = true)
+    List<Long> findListingEveryReader(
+            @Param("workspaceId") long workspaceId,
+            @Param("providerId") long providerId,
+            @Param("monitors") Collection<Long> monitors,
+            @Param("readers") Collection<Long> readers,
+            @Param("readerCount") int readerCount,
+            @Param("maxAgeSeconds") double maxAgeSeconds);
 }

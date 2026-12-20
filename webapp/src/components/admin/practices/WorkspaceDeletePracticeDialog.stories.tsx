@@ -27,7 +27,7 @@ const second = mockPracticeOf({
 const firstName = currentDefinition(first).name;
 const secondName = currentDefinition(second).name;
 
-/** Confirms deleting a practice and its observations on the workspace's practices page. */
+/** Confirms deleting a practice on the workspace's practices page, and says how to stop one instead. */
 const meta = preview.meta({
 	component: WorkspaceDeletePracticeDialog,
 	tags: ["autodocs"],
@@ -39,6 +39,9 @@ export const Default = meta.story({
 		const dialog = await screen.findByRole("alertdialog", {
 			name: `Delete practice “${secondName}”?`,
 		});
+		await expect(dialog).toHaveAccessibleDescription(
+			"This deletes the practice. You cannot undo this. If it was ever reviewed or tried, Hephaestus refuses. To stop it instead, set Reviewed by to Nobody.",
+		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete practice" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(second);
 	},

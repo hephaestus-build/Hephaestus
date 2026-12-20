@@ -111,7 +111,7 @@ class TransferIssueAdapter implements ActionAdapter {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
         boolean fenced = false;
         try {
-            if (attempt.writeStarted()) {
+            if (FileIssueAdapter.mayHaveWritten(attempt)) {
                 // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
                 var moved = issues.findByMarker(payload.to(), payload.marker(), payload.since());
                 if (moved.isPresent()) return done(moved.get(), payload.to());
@@ -125,6 +125,8 @@ class TransferIssueAdapter implements ActionAdapter {
                     payload.to());
         } catch (ProductFeedbackIssues.Refused refused) {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
+        } catch (ProductFeedbackIssues.Held held) {
+            return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
         } catch (RuntimeException unclear) {
             return fenced || attempt.writeStarted()
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))

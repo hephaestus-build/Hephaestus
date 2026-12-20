@@ -35,6 +35,9 @@ const meta = preview.meta({
 export const ReadyToRelease = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("TUM AET")).toBeVisible();
+		await expect(
+			canvas.getByText(/You can export each day only once per workspace/u),
+		).toBeVisible();
 		await expect(canvas.getByText(/pseudonymous personal data, not anonymous/u)).toBeVisible();
 		// The days are required fields, so the browser stops an empty form before it is sent.
 		await userEvent.click(canvas.getByRole("button", { name: "Export and download" }));
@@ -101,7 +104,7 @@ export const Released = meta.story({
 				kind: "receipt",
 				receipt: {
 					schema: "hephaestus.research-dataset",
-					schemaVersion: 2,
+					schemaVersion: 3,
 					datasetId: "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b",
 					classification: "PSEUDONYMOUS_PERSONAL_DATA",
 					window: { from: "2026-04-01", to: "2026-10-01" },
@@ -130,6 +133,41 @@ export const ReleaseFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Check open datasets before you export again/u)).toBeVisible();
+	},
+});
+
+export const ConsentChanged = meta.story({
+	args: {
+		release: {
+			pending: false,
+			completed: 0,
+			onRelease: fn(),
+			error: {
+				status: 409,
+				type: "about:blank",
+				detail: "Research consent changed while the dataset was built. Nothing was released.",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No dataset was exported")).toBeVisible();
+		await expect(canvas.getByText(/Research consent changed/u)).toBeVisible();
+		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
+	},
+});
+
+export const OverlappingDays = meta.story({
+	args: {
+		release: {
+			pending: false,
+			completed: 0,
+			onRelease: fn(),
+			error: { type: problemType("research-window-overlap"), status: 409 },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Choose days that no earlier export/u)).toBeVisible();
+		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
 	},
 });
 

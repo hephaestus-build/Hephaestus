@@ -252,6 +252,8 @@ class FollowService {
             }));
             meters.promotion("published");
             return new ActionResult.Done(published.url());
+        } catch (ProductFeedbackIssues.Held held) {
+            return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
         } catch (RuntimeException failed) {
             meters.failed(failed);
             meters.promotion("failed");

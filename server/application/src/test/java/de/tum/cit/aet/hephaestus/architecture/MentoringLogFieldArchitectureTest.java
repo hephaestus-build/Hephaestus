@@ -79,6 +79,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
                     // separately restricts raw observations, including records in practices.spi.
                     BASE_PACKAGE + ".accounts.spi",
+                    BASE_PACKAGE + ".agentruns.run.personal",
                     BASE_PACKAGE + ".mentor.conversation.spi",
                     BASE_PACKAGE + ".[accounts.core.auth.spi|core.auth.spi]",
                     BASE_PACKAGE + ".core.authority.spi",

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportReposito
 import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -717,7 +718,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
                 new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),
                 requests,
-                new PersonDataErasureHold(suppression, writeFence, copyFence),
+                new PersonDataErasureHold(suppression, writeFence, copyFence, mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,

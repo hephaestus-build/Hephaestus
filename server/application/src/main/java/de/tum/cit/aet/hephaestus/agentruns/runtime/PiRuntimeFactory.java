@@ -37,6 +37,12 @@ public class PiRuntimeFactory {
     /** Time reserved for runner shutdown and sandbox teardown, outside the model's work budget. */
     public static final int TIMEOUT_BUFFER_SECONDS = 60;
 
+    /**
+     * The shortest job timeout: more than the runner's shutdown buffer, so the runner has work time at all. No
+     * program stage is reserved; the programs run inside the runner's own budget.
+     */
+    public static final int MIN_TIMEOUT_SECONDS = TIMEOUT_BUFFER_SECONDS + 1;
+
     /** Turns the SDK repeats before a provider failure ends the session that hit it. */
     private static final int RETRY_MAX_ATTEMPTS = 5;
 

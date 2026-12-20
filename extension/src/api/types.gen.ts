@@ -2590,6 +2590,7 @@ export type FeedbackItem = {
 	draftTitle?: string;
 	draftingSince?: string;
 	filedAfter?: string;
+	heldBySilentMode: boolean;
 	id: string;
 	issueClosedAs?: string;
 	issueNumber?: number;
@@ -4519,6 +4520,10 @@ export type MyProductFeedback = {
 	 * while the report drafts or is held for a public issue: the end of the time to keep it private
 	 */
 	filedAfter?: string;
+	/**
+	 * the report is ready for GitHub, and it files once an admin turns Silent Mode off
+	 */
+	heldBySilentMode: boolean;
 	id: string;
 	/**
 	 * <code>completed</code>, <code>not_planned</code> or <code>duplicate</code> once the issue is closed
@@ -14250,6 +14255,10 @@ export type ReleaseResearchDatasetData = {
 };
 
 export type ReleaseResearchDatasetErrors = {
+	/**
+	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day. Or consent changed or a restore lost a release record. Nothing was exported.
+	 */
+	409: ProblemDetail;
 	/**
 	 * research-too-few-participants: the dataset would have fewer participants than hephaestus.research.min-people. Or the window holds too many records. Nothing was recorded.
 	 */

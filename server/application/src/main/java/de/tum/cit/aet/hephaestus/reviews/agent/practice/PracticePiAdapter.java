@@ -39,12 +39,6 @@ public class PracticePiAdapter {
     /** The practice sessions the runner may run at once: the calls its model pool lets this review hold. */
     static final String SESSION_LIMIT_ENV = "PI_SESSION_LIMIT";
 
-    /**
-     * The shortest job timeout: more than the runner's shutdown buffer, so the runner has work time at all. No
-     * program stage is reserved; the programs run inside the runner's own budget.
-     */
-    public static final int MIN_TIMEOUT_SECONDS = PiRuntimeFactory.TIMEOUT_BUFFER_SECONDS + 1;
-
     public PracticeSandboxSpec buildSandboxSpec(PracticeAgentRequest request) {
         PiRuntimeFactory.PiPlan plan = runtimeFactory.build(new PiPlanSpec(
                 request.apiProtocol(),

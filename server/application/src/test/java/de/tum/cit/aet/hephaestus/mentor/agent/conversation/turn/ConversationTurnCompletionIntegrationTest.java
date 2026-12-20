@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -502,8 +503,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnStarter.admission(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
-                        .toJson()));
+                ConversationTurnStarter.admission(ADMITTED).toJson()));
     }
 
     /** One proxied call of the attempt at its admitted rates, opened and measured as the proxy does. */
@@ -521,7 +521,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                     ModelKind.CHAT,
                     null,
                     ADMITTED.upstreamModelId(),
-                    Objects.requireNonNull(ADMITTED.priceSnapshot()),
+                    LlmPriceJson.read(ADMITTED.price()).orElseThrow(),
                     null));
             recorder.complete(call, turn.getWorkspaceId(), new LlmUsageRecorder.CallUsage(input, 10, 0, 0, 0, 0));
         });

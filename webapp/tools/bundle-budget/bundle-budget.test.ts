@@ -10,7 +10,6 @@ import {
 	growthViolations,
 	lazyKey,
 	measure,
-	ownAcceptances,
 	TOLERANCE_BYTES,
 } from "./bundle-budget";
 
@@ -180,10 +179,11 @@ describe("componentViolations", () => {
 	});
 });
 
-const accept = (load: string, gzipBytes: number): Acceptance => ({
+const accept = (load: string, growthBytes: number): Acceptance => ({
 	load,
-	gzipBytes,
+	growthBytes,
 	acceptedBy: "https://github.com/hephaestus-build/Hephaestus/pull/1",
+	reason: "a shared chunk",
 });
 
 describe("growthViolations", () => {
@@ -204,13 +204,24 @@ describe("growthViolations", () => {
 		expect(growthViolations(head, base, [])).toStrictEqual([
 			expect.stringContaining(`The entry closure grew from 5000 to ${5001 + TOLERANCE_BYTES}`),
 		]);
-		expect(growthViolations(head, base, [accept("entry", head.entry)])).toStrictEqual([]);
-		// An acceptance covers the size it records, not any growth of its load.
+		const accepted = accept("entry", 1 + TOLERANCE_BYTES);
+		expect(growthViolations(head, base, [accepted])).toStrictEqual([]);
+		// An acceptance covers the growth it records, not any growth of its load.
 		expect(
-			growthViolations({ ...head, entry: head.entry + TOLERANCE_BYTES + 1 }, base, [
-				accept("entry", head.entry),
-			]),
+			growthViolations({ ...head, entry: head.entry + TOLERANCE_BYTES + 1 }, base, [accepted]),
 		).toHaveLength(1);
+	});
+
+	it("keeps an acceptance whole when a change that merged first grew the same load", () => {
+		const merged: BundleSizes = { entry: 5000, lazy: { [PROFILE]: 5000 + 9000 } };
+		const head: BundleSizes = { entry: 5000, lazy: { [PROFILE]: 5000 + 9000 + 2000 } };
+		expect(growthViolations(head, merged, [accept(PROFILE, 2000)])).toStrictEqual([]);
+	});
+
+	it("grants only the accepted growth after the load shrank on main", () => {
+		const shrunk: BundleSizes = { entry: 5000, lazy: { [PROFILE]: 1000 } };
+		const head: BundleSizes = { entry: 5000, lazy: { [PROFILE]: 5000 + 2000 } };
+		expect(growthViolations(head, shrunk, [accept(PROFILE, 2000)])).toHaveLength(1);
 	});
 
 	it("counts a new lazy chunk as growth from nothing", () => {
@@ -239,23 +250,6 @@ describe("growthViolations", () => {
 	});
 });
 
-describe("ownAcceptances", () => {
-	const spent: Acceptance = { load: "a.tsx", gzipBytes: 9000, acceptedBy: "#1" };
-	const fresh: Acceptance = { load: "a.tsx", gzipBytes: 9500, acceptedBy: "#2" };
-
-	it("drops an acceptance that the base already holds: its growth is in the base build", () => {
-		expect(ownAcceptances([spent, fresh], [spent])).toStrictEqual([fresh]);
-		expect(ownAcceptances([spent], [spent])).toStrictEqual([]);
-	});
-
-	it("keeps a spent acceptance from granting a later change growth past the base build", () => {
-		// The load shrank after #1 merged; a later change that grows it back past the tolerance fails.
-		const base: BundleSizes = { entry: 5000, lazy: { "a.tsx": 5000 } };
-		const head: BundleSizes = { entry: 5000, lazy: { "a.tsx": 9000 } };
-		expect(growthViolations(head, base, ownAcceptances([spent], [spent]))).toHaveLength(1);
-	});
-});
-
 describe("acceptGrowth", () => {
 	const base: BundleSizes = { entry: 5000, lazy: { "a.tsx": 5000, "b.tsx": 5000 } };
 
@@ -268,13 +262,13 @@ describe("acceptGrowth", () => {
 		expect(accepted).toStrictEqual([
 			{
 				load: "a.tsx",
-				gzipBytes: 5001 + TOLERANCE_BYTES,
+				growthBytes: 1 + TOLERANCE_BYTES,
 				acceptedBy: "#3",
 				reason: "a shared chunk",
 			},
 			{
 				load: "new.tsx",
-				gzipBytes: 2 * TOLERANCE_BYTES,
+				growthBytes: 2 * TOLERANCE_BYTES,
 				acceptedBy: "#3",
 				reason: "a shared chunk",
 			},

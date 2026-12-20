@@ -46,6 +46,7 @@ export const PROBLEM_TYPE_SLUGS = [
 	"pairing-unavailable",
 	"passkey-required",
 	"research-too-few-participants",
+	"research-window-overlap",
 	"step-up-required",
 ] as const;
 

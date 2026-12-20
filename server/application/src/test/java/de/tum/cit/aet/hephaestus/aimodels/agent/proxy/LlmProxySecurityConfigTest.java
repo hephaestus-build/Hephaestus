@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
@@ -161,7 +162,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                         httpSecurity(context),
                         gateway,
                         new SandboxGatewayConnector(GATEWAY_PORT, 4096),
-                        jobRepository,
+                        CallOwnerFixtures.owners(ReviewCallFixtures.attempts(jobRepository, agentRuns)),
                         agentRuns,
                         jwtVerifier,
                         owners.getBeanProvider(AgentSandboxes.class),

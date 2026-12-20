@@ -6,11 +6,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallLimit;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewHoldReason;
@@ -47,7 +45,8 @@ public class ReviewPoolAdmission implements RunAdmission {
     static final String SESSION_LIMIT = "reviewSessionLimit";
 
     private final ReviewJobRepository jobs;
-    private final LlmCallPools pools;
+    private final RunModelPools pools;
+    private final RunModelAdmission models;
     private final ReviewAssignmentProgress progress;
     private final AgentRuns runs;
     private final ActiveWorkspaceIds workspaces;
@@ -63,13 +62,15 @@ public class ReviewPoolAdmission implements RunAdmission {
 
     public ReviewPoolAdmission(
             ReviewJobRepository jobs,
-            LlmCallPools pools,
+            RunModelPools pools,
+            RunModelAdmission models,
             ReviewAssignmentProgress progress,
             AgentRuns runs,
             ActiveWorkspaceIds workspaces,
             MeterRegistry meters) {
         this.jobs = jobs;
         this.pools = pools;
+        this.models = models;
         this.progress = progress;
         this.runs = runs;
         this.workspaces = workspaces;
@@ -91,7 +92,7 @@ public class ReviewPoolAdmission implements RunAdmission {
         private final Map<Long, Long> reservedSeconds = new HashMap<>();
         private final Map<UUID, @Nullable Long> poolOfRun = new HashMap<>();
         private final Map<UUID, Integer> practicesOfRun = new HashMap<>();
-        private final Map<LlmModelResolver.ConnectionRef, Long> poolOfModel = new HashMap<>();
+        private final Map<ModelTarget, Long> poolOfModel = new HashMap<>();
 
         ReviewPass(Set<AgentRunKind> kinds) {
             this.kinds = kinds;
@@ -167,12 +168,11 @@ public class ReviewPoolAdmission implements RunAdmission {
     }
 
     /** The pool of the model that a job froze, or null when the snapshot cannot name one. */
-    private @Nullable Long frozenPool(
-            ReviewJobRepository.QueuedModel frozen, Map<LlmModelResolver.ConnectionRef, Long> poolOfModel) {
-        if (!Objects.equals(frozen.getSchemaVersion(), ConfigSnapshot.SCHEMA_VERSION)) return null;
+    private @Nullable Long frozenPool(ReviewJobRepository.QueuedModel frozen, Map<ModelTarget, Long> poolOfModel) {
+        if (!Objects.equals(frozen.getSchemaVersion(), models.schemaVersion())) return null;
         try {
             String scope = frozen.getConnectionScope();
-            var model = new LlmModelResolver.ConnectionRef(
+            var model = new ModelTarget(
                     scope == null ? null : UsageFundingSource.valueOf(scope),
                     frozen.getConnectionId(),
                     frozen.getModelId(),
@@ -212,7 +212,7 @@ public class ReviewPoolAdmission implements RunAdmission {
         if (!workspaces.activeWorkspaceIds().contains(workspaceId)) return new WorkspaceHolds(held, null);
         var due = jobs.findDueModels(workspaceId);
         if (due.isEmpty()) return new WorkspaceHolds(held, null);
-        Map<LlmModelResolver.ConnectionRef, Long> poolOfModel = new HashMap<>();
+        Map<ModelTarget, Long> poolOfModel = new HashMap<>();
         Map<Long, Long> starting = new HashMap<>();
         for (var model : jobs.findStartingModels()) {
             Long pool = frozenPool(model, poolOfModel);
@@ -258,8 +258,7 @@ public class ReviewPoolAdmission implements RunAdmission {
 
     /** Rechecks dispatch's decision while holding the pool's admission lock. */
     Claim claim(ModelTarget model, ReviewJob job, AgentRunFence fence) {
-        long poolId = pools.poolFor(new LlmModelResolver.ConnectionRef(
-                model.scope(), model.connectionId(), model.modelId(), model.workspaceId()));
+        long poolId = pools.poolFor(model);
         pools.lockAdmission(poolId);
         var load = jobs.poolLoad(poolId);
         var jobIds = new ArrayList<>(runningIds(load));
@@ -286,7 +285,7 @@ public class ReviewPoolAdmission implements RunAdmission {
                         fence.runId(),
                         fence.workspaceId(),
                         poolId,
-                        ConfigSnapshot.SCHEMA_VERSION,
+                        models.schemaVersion(),
                         runs.capacity().bandAging().toSeconds(),
                         active);
     }
@@ -349,15 +348,10 @@ public class ReviewPoolAdmission implements RunAdmission {
      * The calls that measurements may hold in the pool now: its learned limit, capped by its maximum, less the calls kept
      * for interactive work. A pool that is gone holds nothing back: the claim refuses the review with its own reason.
      */
-    private static int room(List<ReviewJobRepository.PoolLoad> load) {
+    private int room(List<ReviewJobRepository.PoolLoad> load) {
         if (load.isEmpty()) return Integer.MAX_VALUE;
         var pool = load.getFirst();
-        return room(pool.getLearnedLimit(), pool.getMaxConcurrentCalls());
-    }
-
-    static int room(int learned, @Nullable Integer maximum) {
-        int limit = LlmCallLimit.effective(learned, maximum);
-        return limit - LlmCallLimit.reserve(limit);
+        return pools.measurementRoom(pool.getLearnedLimit(), pool.getMaxConcurrentCalls());
     }
 
     static int sessionLimit(int practices, long free) {

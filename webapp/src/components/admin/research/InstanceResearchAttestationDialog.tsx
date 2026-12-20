@@ -185,7 +185,7 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 					<FieldContent>
 						<FieldLabel>
 							{props.mode === "removal"
-								? "The research team confirmed the removal from every copy that is not anonymized. It removed these participants’ own rows and every review fact that lists their key."
+								? "The research team confirmed that it removed these participants’ data from every copy that is not anonymized."
 								: "The research team confirmed this for every copy, including copies of data taken from the file."}
 						</FieldLabel>
 						{missingAttestation && (

@@ -4,8 +4,7 @@
  * <p>Each type that another module uses names its interface, without the types of its signatures: annotate a type with
  * {@code propagate = false} (ADR 0188).
  *
- * <p>The target map of ADR 0188 has no dependency on AI Models and Delivery. Remove these grants with their last
- * callers.
+ * <p>The target map of ADR 0188 has no dependency on Delivery. Remove these grants with their last callers.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Reviews",
@@ -23,9 +22,9 @@
             "agentruns::stage-telemetry",
             "agentruns::integration-core-spi",
             "agentruns::proxy",
+            "agentruns::run-call",
             "agentruns::run-model",
             "agentruns::spi",
-            "aimodels",
             "core",
             "core::authority",
             "core::config-audit-spi",
@@ -50,12 +49,10 @@
             "practices",
             "practices::model",
             "practices::spi",
-            "work",
             "work::evidence",
             "work::evidence-capture",
             "work::items",
             "work::spi",
-            "work::submission",
             "workspaces",
             "workspaces::authorization",
             "workspaces::context",

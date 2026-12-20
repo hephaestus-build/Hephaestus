@@ -231,7 +231,8 @@ A merge group judges each pull request that it merges against the entry before i
 Thus, the growth of the entries ahead never counts against yours.
 
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
-It records each grown load with the pull request that accepts it and the reason, and counts only in that change.
+For each grown load it records the added bytes, the pull request that accepts them and the reason.
+The record counts only in that change.
 
 The route's `workspaceSlug` is the only source for workspace-scoped data. There is no store.
 

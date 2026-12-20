@@ -18,7 +18,6 @@ import { environmentForGitFixture } from "./lib/git-environment.ts";
 for (const name of [
 	"private-scm-review-members.txt",
 	"hidden-types.txt",
-	"mentor-callers.txt",
 	"moved-entity-uses.txt",
 	"moved-cycle-modules.txt",
 	"open-modules.txt",
@@ -51,10 +50,6 @@ void test("a lone carriage return cannot hide an entry in a comment", () => {
 	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\rpractices\n`), /carriage return/u);
 	assert.equal(baselineCount(name, `${DEBT_MARKER}\r\n# why\r\npractices\r\n`)[0]?.total, 1);
 });
-
-function use(type: string, count: number): string {
-	return `de.tum.cit.aet.hephaestus.work.A -> de.tum.cit.aet.hephaestus.${type} x${String(count)}`;
-}
 
 function check(source: string, base?: string) {
 	const [result] = baselineCount("calls.txt", `${DEBT_MARKER}\n${source}`, base);
@@ -218,66 +213,42 @@ void test("a branch answers for its own entries, not for the ones that main remo
 				path.join(root, BASELINE_DIRECTORY, list),
 				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
 			);
-		modules("open-modules.txt", "reviews", "runs");
+		modules("open-modules.txt", "integration.core", "integration.slack");
 		modules("moved-cycle-modules.txt", "work");
+		modules("hidden-types.txt", "A -> B x2");
 		commit("lists of modules");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		modules("moved-cycle-modules.txt", "runs", "work");
-		assert.match(gate().stderr, /moved-cycle-modules\.txt:3: .*cannot take runs/u, "still open");
-		modules("open-modules.txt", "reviews");
+		modules("moved-cycle-modules.txt", "integration.slack", "work");
+		assert.match(
+			gate().stderr,
+			/moved-cycle-modules\.txt:3: .*cannot take integration\.slack/u,
+			"still open",
+		);
+		modules("open-modules.txt", "integration.core");
 		const closed = gate();
 		assert.equal(closed.status, 0, closed.stderr);
 		assert.match(closed.stdout, /moved-cycle-modules: 2\nopen-modules: 1/u);
+		modules("hidden-types.txt", "A -> B x2", "A -> integration.slack.B");
+		assert.match(gate().stderr, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
+		modules("hidden-types.txt", "A -> B x3");
+		assert.match(gate().stderr, /hidden-types\.txt:3: .*cannot take A -> B/u);
+		modules("hidden-types.txt", "A -> B x1");
+		assert.equal(gate().status, 0, "a lower count");
 		modules("moved-cycle-modules.txt", "practices", "work");
 		assert.match(
 			gate().stderr,
 			/moved-cycle-modules\.txt:3: .*cannot take practices/u,
 			"a module that closes pays for no other name",
 		);
-		modules("moved-cycle-modules.txt", "runs", "work");
+		modules("moved-cycle-modules.txt", "integration.slack", "work");
 		commit("close a module");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		modules("open-modules.txt", "reviews", "runs");
-		assert.match(gate().stderr, /open-modules\.txt:4: .*cannot take runs/u, "no way back");
-
-		modules("moved-cycle-modules.txt", "work");
-		modules("moved-internal-uses.txt", use("reviews.B", 1), use("runs.B", 3));
-		modules("hidden-types.txt", use("practices.B", 1));
-		modules("open-modules.txt", "reviews", "run", "runs");
-		commit("lists of uses");
-		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		modules("moved-internal-uses.txt", use("reviews.B", 1));
-		modules("hidden-types.txt", use("practices.B", 1), use("runs.B", 3));
+		modules("open-modules.txt", "integration.core", "integration.slack");
 		assert.match(
 			gate().stderr,
-			/hidden-types\.txt:4: .*cannot take \S+ -> \S+runs\.B/u,
-			"still open",
+			/open-modules\.txt:4: .*cannot take integration\.slack/u,
+			"no way back",
 		);
-		modules("open-modules.txt", "reviews", "runs");
-		assert.match(
-			gate().stderr,
-			/hidden-types\.txt:4: .*runs\.B/u,
-			"only a module whose name starts the same closed",
-		);
-		modules("open-modules.txt", "reviews");
-		const exchanged = gate();
-		assert.equal(exchanged.status, 0, exchanged.stderr);
-		assert.match(exchanged.stdout, /hidden-types: 4\n/u);
-		modules("hidden-types.txt", use("practices.B", 1), use("runs.B", 2));
-		assert.equal(gate().status, 0, "a lower count");
-		modules("hidden-types.txt", use("practices.B", 1), use("runs.B", 4));
-		assert.match(gate().stderr, /hidden-types\.txt:4: .*runs\.B/u, "a higher count");
-		modules("hidden-types.txt", use("practices.B", 1), use("runs.C", 1));
-		assert.match(gate().stderr, /hidden-types\.txt:4: .*runs\.C/u, "a use that no list had");
-		modules("hidden-types.txt", use("practices.B", 1), use("runs.B", 3));
-		modules("moved-internal-uses.txt", use("reviews.B", 1), use("runs.B", 1));
-		assert.match(gate().stderr, /hidden-types\.txt:4: .*runs\.B/u, "still in the other list");
-		modules("moved-internal-uses.txt");
-		modules("hidden-types.txt", use("practices.B", 1), use("reviews.B", 1));
-		assert.match(gate().stderr, /hidden-types\.txt:4: .*reviews\.B/u, "its module stays open");
-		for (const list of ["moved-internal-uses.txt", "hidden-types.txt"]) {
-			rmSync(path.join(root, BASELINE_DIRECTORY, list));
-		}
 
 		land(10);
 		listed(10, "new: a -> c | c stores a");

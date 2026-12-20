@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -116,7 +117,7 @@ class LlmProxyService {
     private final ObjectMapper objectMapper;
     private final ProxyStallErrors errors;
     private final ProxyAccounting accounting;
-    private final ScanCallGuard scanCalls;
+    private final AttemptCallGuard attemptCalls;
     private final ProxyRequestPolicy requestPolicy;
     private final Tracer tracer;
     private final ProxyRoutingService routingService;
@@ -132,7 +133,7 @@ class LlmProxyService {
             ObjectMapper objectMapper,
             ProxyAccounting accounting,
             ProxyRequestPolicy requestPolicy,
-            ScanCallGuard scanCalls,
+            AttemptCallGuard attemptCalls,
             ProxyRoutingService routingService,
             ProxyCallsInFlight callsInFlight,
             LlmConnectionHealth health,
@@ -145,7 +146,7 @@ class LlmProxyService {
         this.errors = new ProxyStallErrors(objectMapper);
         this.accounting = accounting;
         this.requestPolicy = requestPolicy;
-        this.scanCalls = scanCalls;
+        this.attemptCalls = attemptCalls;
         this.routingService = routingService;
         this.callsInFlight = callsInFlight;
         this.health = health;
@@ -415,7 +416,7 @@ class LlmProxyService {
                     .body("This attempt already has its most model calls in flight.");
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
-        var lease = scanCalls.acquire(routing, body);
+        var lease = attemptCalls.acquire(routing, body);
         CallRow row = null;
         try {
             Long outputBound;
@@ -450,7 +451,7 @@ class LlmProxyService {
         } finally {
             // Before the scan lease: the attempt's next scan call reads this call's spend.
             if (row != null) row.end();
-            lease.ifPresent(ScanCallGuard.Lease::close);
+            lease.ifPresent(AttemptCallLimits.Hold::close);
         }
     }
 
@@ -574,11 +575,7 @@ class LlmProxyService {
                     attempt.sourceType() == UsageSourceType.REVIEW_JOB && reviewStream ? protocol : null,
                     poolPermit.revoked(),
                     transports,
-                    routing.conversationTurn()
-                            ? handoff -> routingService.sendConversationRequest(routing, handoff)
-                            : attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT
-                                    ? handoff -> routingService.sendMentorRequest(routing, handoff)
-                                    : null,
+                    routingService.sendFence(routing),
                     headers -> callPermits.learning().served(poolPermit, headers, instanceCredential));
             ProxyStreamUsageTap tap = new ProxyStreamUsageTap(objectMapper, protocol);
             tap.onFirstContent(waited -> callPermits.learning().firstToken(poolPermit, waited, instanceCredential));
@@ -1152,7 +1149,7 @@ class LlmProxyService {
             log.warn(
                     "Refused a model call of team work that no team AI rule permits: principal={}",
                     routing.principalDescription());
-            requestPolicy.endTeamRefusedJob(routing);
+            requestPolicy.teamWorkRefused(routing);
             return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
         }
         return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);

@@ -9,15 +9,6 @@ import org.junit.jupiter.api.Test;
 class ReviewPoolAdmissionTest {
 
     @Test
-    void shouldCountTheLearnedLimitCappedByTheMaximumLessTheInteractiveReserve() {
-        assertThat(ReviewPoolAdmission.room(8, null)).isEqualTo(6);
-        assertThat(ReviewPoolAdmission.room(12, 8))
-                .as("the maximum caps the learned limit")
-                .isEqualTo(6);
-        assertThat(ReviewPoolAdmission.room(2, null)).isEqualTo(1);
-    }
-
-    @Test
     void shouldLetAWideReviewThatRunsAloneMeasureInWavesOfThePoolsRoom() {
         // A review of 32 practices that an idle pool took alone: the learned limit of 8 holds six sessions.
         assertThat(ReviewPoolAdmission.sessionLimit(32, 6)).isEqualTo(6);

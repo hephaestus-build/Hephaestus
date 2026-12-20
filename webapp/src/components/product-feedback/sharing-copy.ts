@@ -12,6 +12,10 @@ export const SHARING_COPY = {
 		"Move this issue to the private repository? It disappears from public view. Copies made while it was public can remain.",
 } as const;
 
+/** What a report says while silent mode keeps it from GitHub. */
+export const SILENT_MODE_WAIT =
+	"Silent mode is on, so nothing goes to GitHub. Hephaestus files this report when an admin turns silent mode off.";
+
 /**
  * The server sends why a report is not public as a few words (`FilingReason.words`). Each known
  * reason gets a sentence the person can read; an unknown one is still shown, never dropped.

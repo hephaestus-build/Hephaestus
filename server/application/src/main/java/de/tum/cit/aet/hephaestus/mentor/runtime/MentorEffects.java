@@ -64,8 +64,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Writes a person's effect intents (MENTOR-RUNTIME-CONTRACT § Effects): intake's receipt and notice, the commit's one
- * terminal effect, the notices that the mentor sends a person on its own, and the retracts with which a person's erasure
- * removes the mentor's Slack posts (§ Retract → Erasure ports). Each intent is one {@code mentor_effect}
+ * terminal effect, the notices that the mentor sends a person on its own, and the retracts with which a deleted question
+ * or a person's erasure removes the mentor's Slack posts (§ Retract). Each intent is one {@code mentor_effect}
  * row and one {@link ActionKind#MENTOR_EFFECT} action, whose idempotency key is the effect key and whose payload is the
  * effect id. A replay finds the key taken and adds nothing. A Slack effect's key is its delivery key
  * (DELIVERY-KEY-INTERFACE § I-1), derived from the question's source key and never from a request id, so a question
@@ -89,8 +89,8 @@ class MentorEffects {
 
     static final int MAX_ATTEMPTS = 3;
 
-    /** An erasure's retract has no age limit, and the erasure waits for it this long at most. */
-    static final Duration ERASURE_DEADLINE = Duration.ofDays(7);
+    /** How long a retract may take. An erasure waits for its retracts this long at most. */
+    static final Duration RETRACT_DEADLINE = Duration.ofDays(7);
 
     /** A notice whose outcome is not {@code DELIVERED}, as {@link MentorEffectRepository#lockNotice} names it. */
     private static final String ENDED = "ENDED";
@@ -98,7 +98,7 @@ class MentorEffects {
     /** The caller's key names one decision; it is bounded like the effect keys that it once was part of. */
     static final int MAX_UNPROMPTED_KEY = 96;
 
-    /** The withdrawal reason of an erasure's unsent effect. */
+    /** The withdrawal reason of an unsent effect that a retract would otherwise remove. */
     static final String WITHDRAWN = "WITHDRAWN";
 
     private final MentorEffectRepository effects;
@@ -394,15 +394,29 @@ class MentorEffects {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<RetractRef> retractPersonal(long account) {
-        retract(effects.personalCandidates(account), OwnerKind.PERSONAL, account);
+        retract(effects.personalCandidates(account), OwnerKind.PERSONAL, account, RetractReason.ERASURE);
         return pairs(account, OwnerKind.PERSONAL);
     }
 
     /** The same for the questions that the person asked one team, under that team's binding. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<RetractRef> retractTeam(long account, UUID team, long workspace) {
-        retract(effects.teamCandidates(account, team, workspace), OwnerKind.TEAM, account);
+        retract(effects.teamCandidates(account, team, workspace), OwnerKind.TEAM, account, RetractReason.ERASURE);
         return pairs(account, OwnerKind.TEAM);
+    }
+
+    /**
+     * Removes the mentor's Slack posts about a person's deleted question, under the person's binding: a retract for each
+     * post that was or may have been written, also one that is being written now, and a withdrawal for each one that
+     * never left. The transport keeps a post that is older than its limit. Idempotent: a second call writes nothing.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void retractQuestion(long account, UUID request) {
+        retract(
+                effects.questionCandidates(account, request),
+                OwnerKind.PERSONAL,
+                account,
+                RetractReason.QUESTION_DELETED);
     }
 
     /** The teams whose questions the person asked, read under the person's binding. */
@@ -425,8 +439,8 @@ class MentorEffects {
                 originals.stream().map(ref -> ref.effectId().toString()).collect(Collectors.joining(",")));
     }
 
-    private void retract(List<Candidate> candidates, OwnerKind owner, long account) {
-        Instant deadline = clock.instant().plus(ERASURE_DEADLINE);
+    private void retract(List<Candidate> candidates, OwnerKind owner, long account, RetractReason reason) {
+        Instant deadline = clock.instant().plus(RETRACT_DEADLINE);
         // A retract is dated when it is written, on the clock that a restore barrier is compared with. So one written
         // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. The restore
         // check of a RETRACT inverts FOUND: the post being absent means the retract is done.
@@ -442,9 +456,8 @@ class MentorEffects {
                 var _ = effects.unwithdraw(original.getId(), owner.name(), WITHDRAWN);
             }
             UUID id = UUID.randomUUID();
-            String key = retractKey(original.getId());
-            var retract =
-                    new NewRetract(id, original.getId(), owner.name(), key, deadline, RetractReason.ERASURE.name());
+            String key = retractKey(original.getId(), reason);
+            var retract = new NewRetract(id, original.getId(), owner.name(), key, deadline, reason.name());
             if (effects.insertRetract(retract) == 1) {
                 // Its own lane: the proof holds a retract while its original is unsettled. A retract keeps its key form
                 // until the Slack transport keys it by its original's delivery key.

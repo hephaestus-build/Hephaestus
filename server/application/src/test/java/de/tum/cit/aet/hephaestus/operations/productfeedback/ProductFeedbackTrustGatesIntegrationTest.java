@@ -136,6 +136,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @BeforeEach
     void setUp() {
+        // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
+        jdbc.update("DELETE FROM product_feedback");
         ProductFeedbackDestination destination = destination();
         previousPublic = destination.getPublicRepository();
         previousPrivate = destination.getPrivateRepository();
@@ -319,8 +321,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRecoverAnExpiredLookupAndIgnoreItsLateAnswer(boolean whileFiling) throws Exception {
-        // The poll claims the oldest report across the instance; this test needs to own the due queue.
-        jdbc.update("DELETE FROM product_feedback");
         UUID id = whileFiling ? privateReportDue() : report();
         dueForLookup(id, whileFiling);
         Object service = AopTestUtils.getUltimateTargetObject(whileFiling ? filing : routing);
@@ -810,6 +810,117 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .create(any(), anyString(), anyString(), any());
         fileDueAndDrain();
         assertThat(filings.findById(next).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+    }
+
+    @Test
+    void shouldFileAReportOnceAfterSilentModeEndsHoweverLongItWaited() {
+        UUID id = privateReportDue();
+        setSilentMode(true);
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
+
+        for (int round = 0; round <= FilingService.MAX_ATTEMPTS; round++) {
+            fileDueAndDrain();
+            ActionTestSupport.due(jdbc, "file_issue:" + id);
+        }
+
+        var waiting = filings.findById(id).orElseThrow();
+        assertThat(waiting.getState()).isEqualTo(FilingState.QUEUED);
+        assertThat(adminItem(id).heldBySilentMode()).isTrue();
+        setSilentMode(false);
+        doReturn(new ProductFeedbackIssues.Issue(92, "I_92", "https://github.com/acme/feedback-private/issues/92"))
+                .when(issues)
+                .create(any(), anyString(), anyString(), any());
+        fileDueAndDrain();
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(adminItem(id).heldBySilentMode()).isFalse();
+        verify(issues, times(1)).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldKeepAHandedOverReportWaitingWithoutSpendingItsAttemptsWhenSilentModeHoldsTheWrite() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
+        fileDueAndDrain();
+
+        for (int round = 0; round <= FilingService.MAX_ATTEMPTS; round++) {
+            ActionTestSupport.due(jdbc, "file_issue:" + id);
+            ActionTestSupport.drain(executor, jdbc);
+        }
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        doReturn(new ProductFeedbackIssues.Issue(92, "I_92", "https://github.com/acme/feedback-private/issues/92"))
+                .when(issues)
+                .create(any(), anyString(), anyString(), any());
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+    }
+
+    @Test
+    void shouldFileNoSecondIssueWhenSilentModeHeldTheAttemptAfterALostAnswer() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null))
+                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
+        fileDueAndDrain();
+        ActionTestSupport.due(jdbc, "file_issue:" + id);
+        executor.runDue();
+        executor.awaitIdle(ActionExecutor.LEASE);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        92, "I_92", "https://github.com/acme/feedback-private/issues/92")));
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(filings.findById(id).orElseThrow().getIssueNumber()).isEqualTo(92L);
+        verify(issues, times(2)).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldPublishAReportAfterSilentModeHeldTheCommand() {
+        UUID id = publishable();
+        String lane = "file_issue:" + id;
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
+        publishCommented(id);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Defer.class);
+
+        doReturn(new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback-public/issues/301"))
+                .when(issues)
+                .create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        ActionTestSupport.due(jdbc, lane);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Done.class);
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+    }
+
+    /** The waiting age drives an alert, and a report that silent mode holds is not stuck. */
+    @Test
+    void shouldNotCountAReportHeldBySilentModeAsWaiting() {
+        UUID id = privateReportDue();
+        jdbc.update(
+                "UPDATE product_feedback_filing SET created_at = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                id);
+
+        assertThat(filings.oldestWaiting(true).orElseThrow().getFeedbackId()).isEqualTo(id);
+        assertThat(filings.oldestWaiting(false).map(ProductFeedbackFiling::getFeedbackId))
+                .isNotEqualTo(Optional.of(id));
+    }
+
+    private FeedbackDTOs.FeedbackItemDTO adminItem(UUID id) {
+        return feedbackService.list(FeedbackDTOs.FeedbackFilter.ALL, PageRequest.of(0, 100)).stream()
+                .filter(report -> report.id().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
@@ -1702,7 +1813,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     /** Real services, a seeded GitHub that refuses and loses answers, and the promises {@code FilingLifecycle} makes. */
     @Test
     void shouldKeepEveryPromiseThroughRandomEventSequences() {
-        jdbc.update("DELETE FROM product_feedback");
         var random = new Random(20261107L);
         var written = new ArrayList<ProductFeedbackIssues.Repository>();
         var found = new ArrayList<ProductFeedbackIssues.Issue>();

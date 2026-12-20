@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -26,7 +26,7 @@ class AttemptEndedRefusalTest extends BaseUnitTest {
         var proxy = mock(LlmProxyService.class);
         when(proxy.proxy(any(), any(), any(), any(), any())).thenThrow(ProxyRoutingService.attemptEnded());
         var gateway = MockMvcBuilders.standaloneSetup(new LlmProxyController(
-                        proxy, mock(ComposerTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
+                        proxy, mock(CallTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
                 .setControllerAdvice(new GlobalControllerAdvice())
                 .build();
 

@@ -22,9 +22,9 @@ import org.jspecify.annotations.Nullable;
  * One person who can read a monitored repository on the provider, as this workspace's last complete listing of its
  * readers showed. A monitor holds readers only while a listing proves them: the listing writes them in the same
  * transaction, and every answer that ends that proof, a stopped listing among them, removes them. The listing names the
- * readers that the workspace's credential can see, so it can leave a reader out but never add one; a read rechecks a
- * listed reader on the provider. A removal
- * on the provider removes the person's rows through database triggers on the membership mirror tables.
+ * readers that the workspace's credential can see, so it can leave a reader out but never add one. A removal on the
+ * provider removes the person's rows through database triggers on the membership mirror tables. A reader whom the
+ * mirror does not store, such as a member of a group that was invited to a GitLab project, goes with the next listing.
  *
  * <p>The reader is the provider and its native user id, not an account: a check maps an account to its provider
  * identity, so a login that the provider gives to someone else later never names this reader, and the same number on

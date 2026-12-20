@@ -327,6 +327,8 @@ public class MentorIntake implements MentorIngress {
                         ? DeliveryFence.STOPPED
                         : DeliveryFence.SOURCE_DELETED;
                 var _ = rows.stop(id, account, fence.name());
+                // A deleted question takes the posts about it along. A Stop keeps an answer that was already posted.
+                if (fence == DeliveryFence.SOURCE_DELETED) effects.retractQuestion(account, id);
                 yield new RequestRef(id, Objects.requireNonNull(request).version());
             }
             case RECORDED -> null;
