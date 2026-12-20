@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

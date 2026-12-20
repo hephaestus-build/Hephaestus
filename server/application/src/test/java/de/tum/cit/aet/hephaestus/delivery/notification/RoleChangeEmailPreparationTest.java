@@ -7,10 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent.Role;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent.Role;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;

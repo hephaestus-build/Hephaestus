@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;

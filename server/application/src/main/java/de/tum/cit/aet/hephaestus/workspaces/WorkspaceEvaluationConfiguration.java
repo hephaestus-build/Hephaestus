@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.core.ConditionalOnEvaluation;
-import de.tum.cit.aet.hephaestus.core.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

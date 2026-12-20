@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.curated.adoption;
 
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
 import java.util.List;

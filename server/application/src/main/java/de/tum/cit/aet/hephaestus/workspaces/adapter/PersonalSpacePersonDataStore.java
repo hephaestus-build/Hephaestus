@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;

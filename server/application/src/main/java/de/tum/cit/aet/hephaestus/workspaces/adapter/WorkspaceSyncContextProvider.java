@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextExecutor;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.SyncContextProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 

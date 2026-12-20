@@ -2,9 +2,8 @@ import { parseAllDocuments } from "yaml";
 
 import {
 	application,
-	destination,
+	placed,
 	main,
-	mappedOwner,
 	type Move,
 	packageName,
 	root,
@@ -254,9 +253,12 @@ function inherited(
 	return blocked;
 }
 
+const home = (type: string) =>
+	placed("java", `${type.slice(root.length + 1).replaceAll(".", "/")}.java`);
+
 // An explicit ID can predate either move. The outer type moves as one
 // file and the nested part of the binary name must match exactly.
-function matchesType(original: string, current: string) {
+export function matchesType(original: string, current: string) {
 	if (!supportedClass.test(original)) {
 		return false;
 	}
@@ -264,12 +266,8 @@ function matchesType(original: string, current: string) {
 		return true;
 	}
 	const outer = original.split("$")[0] ?? "";
-	const path = `${outer.slice(root.length + 1).replaceAll(".", "/")}.java`;
-	const owner = mappedOwner("java", path);
-	return (
-		owner?.startsWith("owner:") === true &&
-		typeName(main + destination(owner.slice(6), path)) + original.slice(outer.length) === current
-	);
+	const nested = original.slice(outer.length);
+	return current.endsWith(nested) && home(outer) === home(current.split("$")[0] ?? "");
 }
 
 function pinnedSignature(file: string, stable: string | undefined, method: string, event: string) {
@@ -340,6 +338,11 @@ export function* listeners(file: string, source: string, restricted = false) {
 			durable: durable && !/\bphase\s*=/u.test(attributes),
 		};
 	}
+}
+
+/** The explicit listener IDs of a source. The registry stores them, so no class name in them follows a move. */
+export function listenerIds(file: string, source: string) {
+	return new Set([...listeners(file, source)].flatMap((listener) => listener?.stable ?? []));
 }
 
 // Modulith stores the runtime class. Only a record or final class proves that
@@ -498,7 +501,7 @@ export function publications(files: Sources, move: Move) {
 			blocked.push(`event_publication.listener_id ambiguous explicit ID ${id}`);
 		}
 	}
-	const change = blocked.length === 0 ? migration(move.owner, pairs, explicit) : undefined;
+	const change = blocked.length === 0 ? migration(pairs, explicit) : undefined;
 	if (change) {
 		if (files.has(migrationPath(change.file, files.keys()))) {
 			blocked.push(`event_publication migration already exists: ${change.file}`);

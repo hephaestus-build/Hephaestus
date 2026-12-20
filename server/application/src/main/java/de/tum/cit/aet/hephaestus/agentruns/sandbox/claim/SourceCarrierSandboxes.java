@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;

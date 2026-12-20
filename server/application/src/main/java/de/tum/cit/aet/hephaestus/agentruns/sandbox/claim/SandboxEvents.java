@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import org.slf4j.spi.LoggingEventBuilder;
 
 /** A sandbox record names its sandbox, its subject and its workspace the same way wherever it is written. */

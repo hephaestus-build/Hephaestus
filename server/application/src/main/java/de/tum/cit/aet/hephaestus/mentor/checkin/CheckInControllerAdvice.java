@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;

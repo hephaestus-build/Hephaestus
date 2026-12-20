@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import org.jspecify.annotations.Nullable;
 
 record PracticeGroupSnapshot(

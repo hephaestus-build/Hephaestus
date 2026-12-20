@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.conversation.support;
 
-import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;

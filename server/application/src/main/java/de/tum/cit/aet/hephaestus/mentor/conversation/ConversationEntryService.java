@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
-import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

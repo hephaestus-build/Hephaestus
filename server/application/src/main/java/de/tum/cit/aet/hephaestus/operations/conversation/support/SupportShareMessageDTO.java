@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.conversation.support;
 
-import de.tum.cit.aet.hephaestus.core.PrivateContent;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivateContent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;

@@ -15,31 +15,42 @@ import { prove } from "./verticals/proof.ts";
 const gradle = "server/application/build.gradle.kts";
 const owners = ".github/CODEOWNERS";
 const oauth = `${main}core/auth/oauth/AdminBootstrapPolicy.java`;
-const moved = oauth.replace("core/auth", "accounts/core/auth");
+const moved = oauth.replace("core/auth", "accounts/auth");
 const current = typeName(oauth);
 const next = typeName(moved);
 const auth = `${main}core/auth/`;
 const source = `package ${root}.core.auth.oauth;\nclass AdminBootstrapPolicy {}\n`;
 
-void test("auth ownership follows both halves without changing the owner list", () => {
-	const line = `${auth}  @owner @team`;
-	const files = new Map([
-		[oauth, source],
-		[`${auth}mcp/McpCallGrant.java`, `package ${root}.core.auth.mcp;\nclass McpCallGrant {}\n`],
-		[owners, `${line}\n`],
-	]);
-	const move = plan("pilot", files);
-	const expected = `${line}\n${line.replace("core/auth", "accounts/core/auth")}\n`;
+void test("a split package keeps its owners on both halves without changing the owner list", () => {
+	const generations = `${main}core/authority/spi/`;
+	const line = `${generations}  @owner @team`;
+	const files = new Map([[owners, `${line}\n`]]);
+	for (const type of ["AccountGenerations", "AuthorityGenerations"]) {
+		files.set(
+			`${generations}${type}.java`,
+			`package ${root}.core.authority.spi;\ninterface ${type} {}\n`,
+		);
+	}
+	const move = plan(files);
+	const expected = ["accounts", "workspaces"]
+		.map((owner) => `${line.replace("core/authority", `${owner}/authority`)}\n`)
+		.join("");
 	assert.deepEqual(move.names.blocked, []);
 	assert.ok(move.external.includes(owners));
-	const after = new Map([...files, ...move.create]);
-	after.delete(oauth);
-	after.set(moved, source.replace("core.auth", "accounts.core.auth"));
-	after.set(owners, expected);
-	assert.ok(prove(files, after, move).ok);
-	for (const body of [`${line}\n`, expected.replace("@team", "@other"), `${expected}* @other\n`]) {
+	const after = new Map(move.create).set(owners, expected);
+	for (const [from, to] of move.paths) {
+		after.set(to, (files.get(from) ?? "").replace(packageName(from), packageName(to)));
+	}
+	const proof = prove(files, after, move);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+	for (const body of [
+		`${line}\n`,
+		`${expected.split("\n")[0] ?? ""}\n`,
+		expected.replace("@team", "@other"),
+		`${expected}* @other\n`,
+	]) {
 		after.set(owners, body);
-		assert.equal(prove(files, after, move).ok, false);
+		assert.equal(prove(files, after, move).ok, false, body);
 	}
 });
 
@@ -67,7 +78,7 @@ void test("mutation targets, PMD, service metadata, CI filters and source paths 
 			current,
 		],
 	]);
-	const move = plan("pilot", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	for (const file of files.keys()) {
 		if (file === oauth || file === testFile) {
@@ -79,7 +90,7 @@ void test("mutation targets, PMD, service metadata, CI filters and source paths 
 	assert.equal(move.names.edits.get(gradle)?.get(`${current}Test`), `${next}Test`);
 	for (const name of [oauth, current]) {
 		files.set("custom/no-extension", name);
-		assert.match(plan("pilot", files).names.blocked.join("\n"), /custom\/no-extension/u);
+		assert.match(plan(files).names.blocked.join("\n"), /custom\/no-extension/u);
 	}
 });
 
@@ -90,7 +101,7 @@ void test("ServiceLoader needs the moved interface name in the descriptor path",
 		[`${main}account/Impl.java`, `package ${root}.account;\npublic class Impl implements Api {}`],
 		[descriptor, `${root}.account.Impl\n`],
 	]);
-	const move = plan("pilot", files);
+	const move = plan(files);
 	assert.equal(
 		move.names.edits.get(descriptor)?.get(`${root}.account.Impl`),
 		`${root}.accounts.Impl`,
@@ -111,26 +122,26 @@ void test("coverage floors follow every production package, fail on empty covera
 			`tasks.jacocoTestCoverageVerification {\n includes = listOf("${from}", "${from}.providers")\n}`,
 		],
 	]);
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	const edits = [...(move.names.edits.get(gradle)?.values() ?? [])].join("\n");
 	assert.match(edits, /agentruns\.context/u);
-	assert.match(edits, /reviews\.agent\.context\.providers/u);
+	assert.match(edits, /reviews\.context\.providers/u);
 	const build = files.get(gradle) ?? "";
 	for (const floor of ['"agent.context" to 0.7', '"agent.*" to "0.7"', 'CONTEXT to "0.7"']) {
 		files.set(gradle, build.replace("\n}", `\n mapOf(${floor})\n}`));
-		assert.match(plan("all", files).names.blocked.join("\n"), /unresolved coverage floor/u, floor);
+		assert.match(plan(files).names.blocked.join("\n"), /unresolved coverage floor/u, floor);
 	}
 	files.set(
 		gradle,
 		build.replace("\n}", '\n mapOf(\n  "agent.context" to "0.7", // up to here\n )\n}'),
 	);
-	assert.deepEqual(plan("all", files).names.blocked, []);
+	assert.deepEqual(plan(files).names.blocked, []);
 	files.set(gradle, build);
 	files.delete(`${main}agent/context/HistoryCopy.java`);
-	assert.match(plan("all", files).names.blocked.join("\n"), /coverage/u);
+	assert.match(plan(files).names.blocked.join("\n"), /coverage/u);
 	files.set(gradle, `pitest { targetClasses.set(setOf("${current}")) }`);
-	assert.match(plan("all", files).names.blocked.join("\n"), /mutation/u);
+	assert.match(plan(files).names.blocked.join("\n"), /mutation/u);
 });
 
 void test("the input commit supplies extensionless tracked text, including files outside the application", (t) => {
@@ -156,7 +167,7 @@ void test("the input commit supplies extensionless tracked text, including files
 	writeFileSync(path.join(cwd, "other/check"), "");
 	const input = snapshot(tree, cwd);
 	assert.equal(input.has("other/binary"), false);
-	const move = plan("pilot", input);
+	const move = plan(input);
 	assert.ok(move.external.includes(owners));
 	assert.match(move.names.blocked.join("\n"), /other\/check/u);
 });
@@ -168,12 +179,12 @@ void test("a source scan cannot silently follow only one destination of a split"
 		[`${main}agent/composer/Example.java`, "class Example {}"],
 		[scan, `Path.of("${main.slice("server/application/".length)}agent")`],
 	]);
-	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+	assert.match(plan(files).names.blocked.join("\n"), /unresolved source path/u);
 });
 
 void test("Windows source paths use the same keys as the Git snapshot", () => {
 	const file = repositoryPath(path.win32.join(main, "agent", "gateway", "AgentGatewayErrors.java"));
-	const move = plan("all", new Map([[file, ""]]));
+	const move = plan(new Map([[file, ""]]));
 	assert.equal(
 		move.paths.get(`${main}agent/gateway/AgentGatewayErrors.java`),
 		`${main}agentruns/gateway/AgentGatewayErrors.java`,
@@ -190,7 +201,7 @@ void test("both CI filters still qualify every sandbox and gateway source after 
 	for (const file of sources) {
 		files.set(file, "");
 	}
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	for (const [from, to] of move.names.edits.get(workflow) ?? []) {
 		body = body.replaceAll(from, to);
@@ -219,7 +230,7 @@ void test("a relative filter follows each branch of a split and the proof requir
 	for (const name of ["AgentProperties", "PreparationFailure", "FeedbackRepairWake"]) {
 		files.set(`${main}agent/job/${name}.java`, `package ${root}.agent.job;\nclass ${name} {}\n`);
 	}
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	const after = new Map(move.create);
 	for (const [from, to] of move.paths) {
@@ -242,7 +253,7 @@ void test("a relative filter follows each branch of a split and the proof requir
 		assert.equal(prove(files, after, move).ok, false);
 	}
 	files.set(workflow, `paths: ['${glob}']`);
-	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+	assert.match(plan(files).names.blocked.join("\n"), /unresolved source path/u);
 });
 
 void test("relative globs in unknown files or with incoming matches stop the move", () => {
@@ -260,15 +271,15 @@ void test("relative globs in unknown files or with incoming matches stop the mov
 			[sandbox, ""],
 			["custom/filters", glob],
 		]);
-		assert.match(plan("all", files).names.blocked.join("\n"), /custom\/filters/u);
+		assert.match(plan(files).names.blocked.join("\n"), /custom\/filters/u);
 		files.delete("custom/filters");
 		files.set(workflow, `  - "${glob}"`);
 		assert.equal(
-			plan("all", files).names.edits.get(workflow)?.get(glob),
+			plan(files).names.edits.get(workflow)?.get(glob),
 			glob.replace("agent/", "agentruns/"),
 		);
 		files.set(`${main}agentruns/sandbox/Other.java`, "");
-		assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+		assert.match(plan(files).names.blocked.join("\n"), /unresolved source path/u);
 	}
 });
 
@@ -282,11 +293,11 @@ void test("a scoped relative glob excludes test-only branches and refuses ambigu
 		[`${testRoot}${directory}/PreparationFailureTest.java`, ""],
 		[workflow, `  - '${glob}'`],
 	]);
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	assert.equal(move.names.edits.get(workflow)?.get(glob), `${scope}agentruns/job/**`);
 	files.set(workflow, `  - '${scope}{agent,other}/job/**'`);
-	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+	assert.match(plan(files).names.blocked.join("\n"), /unresolved source path/u);
 });
 
 void test("CI workflow filters, the criteria selector and relative JaCoCo floors retain their scope", () => {
@@ -303,11 +314,11 @@ void test("CI workflow filters, the criteria selector and relative JaCoCo floors
 			`includeTestsMatching("${criteria}")\ntasks.jacocoTestCoverageVerification {\n mapOf("agent.handler" to "0.73")\n}`,
 		],
 	]);
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	assert.equal(
 		move.names.edits.get(filter)?.get(pathPattern),
-		pathPattern.replace("/agent/", "/mentor/agent/"),
+		pathPattern.replace("/agent/", "/mentor/"),
 	);
 	assert.equal(
 		move.names.edits.get(gradle)?.get(criteria),
@@ -315,7 +326,7 @@ void test("CI workflow filters, the criteria selector and relative JaCoCo floors
 	);
 	assert.equal(
 		move.names.edits.get(gradle)?.get('"agent.handler" to "0.73"'),
-		'"reviews.agent.handler" to "0.73"',
+		'"reviews.handler" to "0.73"',
 	);
 });
 
@@ -326,28 +337,28 @@ void test("a relative filter without a literal moved root cannot gain or lose so
 		[`${main}agentruns/sandbox/Other.java`, ""],
 		[`${main}productfeedback/Feedback.java`, ""],
 	]);
-	for (const [scope, suffix] of [
-		["all", ["agen?", "sandbox", "**"].join("/")],
-		["all", ["agen?", "sandbox", "Example.java"].join("/")],
-		["all", ["age*t", "sandbox", "**"].join("/")],
-		["all", ["agen[t]", "sandbox", "**"].join("/")],
-		["all", ["agentruns", "**"].join("/")],
-		["pilot", ["operations", "**"].join("/")],
-	] as const) {
+	for (const suffix of [
+		["agen?", "sandbox", "**"].join("/"),
+		["agen?", "sandbox", "Example.java"].join("/"),
+		["age*t", "sandbox", "**"].join("/"),
+		["agen[t]", "sandbox", "**"].join("/"),
+		["agentruns", "**"].join("/"),
+		["operations", "**"].join("/"),
+	]) {
 		for (const prefix of ["", "**/", "src/main/java/**/", "server/**/", "src/**/java/**/"]) {
 			const glob = prefix + suffix;
 			files.set(workflow, `  - '!${glob}'`);
-			assert.deepEqual(plan(scope, files).names.blocked, [
+			assert.deepEqual(plan(files).names.blocked, [
 				`unresolved source path ${glob} in ${workflow}`,
 			]);
 		}
 		files.set(workflow, `  - 'src/test/java/**/${suffix}'`);
-		assert.deepEqual(plan(scope, files).names.blocked, []);
+		assert.deepEqual(plan(files).names.blocked, []);
 	}
 	files.set("scripts/sql.test.ts", String.raw`/* nested */\n*/`);
 	files.set(`${main}notification/Notice.java`, "");
 	files.set(workflow, `  - '${["**", "agen*", "sandbox", "**"].join("/")}'`);
-	assert.deepEqual(plan("all", files).names.blocked, []);
+	assert.deepEqual(plan(files).names.blocked, []);
 });
 
 void test("the CI guide follows the composer package and keeps the adjacent resource filters", () => {
@@ -370,21 +381,18 @@ void test("the CI guide follows the composer package and keeps the adjacent reso
 			`package ${root}.${pkg};\nclass Example {}\n`,
 		);
 	}
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
-	assert.deepEqual(move.names.edits.get(doc), new Map([[glob, `mentor/${glob}`]]));
+	assert.deepEqual(move.names.edits.get(doc), new Map([[glob, "mentor/composer/**"]]));
 	const after = new Map(move.create);
 	for (const [file, body] of files) {
 		const target = move.paths.get(file) ?? file;
 		after.set(target, body.replace(packageName(file), packageName(target)));
 	}
 	assert.equal(prove(files, after, move).ok, false);
-	after.set(doc, text.replace(glob, `mentor/${glob}`));
+	after.set(doc, text.replace(glob, "mentor/composer/**"));
 	assert.ok(prove(files, after, move).ok);
 	files.set("docs/other.mdx", `See \`${["agent", "**"].join("/")}\`.`);
 	files.set(`${main}agent/sandbox/Worker.java`, "");
-	assert.match(
-		plan("all", files).names.blocked.join("\n"),
-		/unresolved source path .*docs\/other/u,
-	);
+	assert.match(plan(files).names.blocked.join("\n"), /unresolved source path .*docs\/other/u);
 });

@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.AnswerText;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.RestoreReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;

@@ -11,7 +11,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import java.util.List;
@@ -27,9 +27,9 @@ import org.junit.jupiter.api.Test;
 class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
     private static final String RUNTIME = BASE_PACKAGE + ".mentor.runtime.";
 
-    private static final String COMPOSER = BASE_PACKAGE + ".mentor.agent.composer";
+    private static final String COMPOSER = BASE_PACKAGE + ".mentor.composer";
 
-    private static final String DELIVERY = BASE_PACKAGE + ".mentor.practices.feedback.";
+    private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
 
     /** The work-place composer itself, package-private beside its adapter. */
     private static final String WORK_PLACE_COMPOSER = COMPOSER + ".WorkPlaceComposer";
@@ -47,9 +47,9 @@ class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
 
     /** The seal, result admission and the review job's lifecycle. */
     private static final DescribedPredicate<JavaClass> SEAL_OR_ADMISSION = resideInAnyPackage(
-            BASE_PACKAGE + ".[mentor.agent.handler|reviews.agent.handler]..",
-            BASE_PACKAGE + ".[agentruns.job|mentor.agent.job|reviews.agent.job]..",
-            BASE_PACKAGE + ".reviews.practices.review.admission..");
+            BASE_PACKAGE + ".[mentor|reviews].handler..",
+            BASE_PACKAGE + ".[agentruns|mentor|reviews].job..",
+            BASE_PACKAGE + ".reviews.review.admission..");
 
     @Test
     void shouldLetOnlyTheMentorsDecisionSubmitFeedbackForTheWork() {

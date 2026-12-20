@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Initiative;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import jakarta.persistence.Column;

@@ -1,5 +1,6 @@
-import { main, type Move, packageName, root, type Sources, typeName } from "./plan.ts";
-import { publications, resolve } from "./publications.ts";
+import { frozenRoot } from "./paths.ts";
+import { main, type Move, packageName, placed, root, type Sources, typeName } from "./plan.ts";
+import { matchesType, publications, resolve } from "./publications.ts";
 import { javaTokens } from "./references.ts";
 
 // Balance calls after masking Java literals and comments. A nested factory can
@@ -44,11 +45,18 @@ function* serializedClasses(source: string) {
 	}
 }
 
+// A proven use is named by its last place, so the proof holds for a base before, between and after the moves.
+function livesAt(file: string, home: string) {
+	return file.startsWith(main) && placed("java", file.slice(main.length)) === home;
+}
+
 export function inventory(files: Sources, move: Move) {
 	const entries = new Set(move.names.entries);
 	const blocked = new Set(move.names.blocked);
 	const definitions = new Set(
-		[...files.keys()].filter((file) => file.startsWith(main)).map(typeName),
+		[...files.keys()]
+			.filter((file) => file.startsWith(main) || file.startsWith(frozenRoot))
+			.map(typeName),
 	);
 	function record(surface: string, file: string, name: string, risk: boolean) {
 		const line = `${surface} ${name} in ${file}`;
@@ -70,8 +78,11 @@ export function inventory(files: Sources, move: Move) {
 	// The literal scan groups uses by name and file. Each overload must prove a
 	// distinct original signature. A second sink cannot borrow its exemption.
 	function fixedLiteral(file: string, name: string, count = 1) {
-		const source = files.get(file) ?? "";
-		if (source.split(name).length !== count + 1) {
+		// Code and comments follow the type. Only a string can keep the old name.
+		const strings = [...(files.get(file) ?? "").matchAll(javaTokens)]
+			.map(([token]) => token)
+			.filter((token) => token.startsWith('"'));
+		if (strings.join("\n").split(name).length !== count + 1) {
 			record("stored or configured name", file, name, true);
 			return;
 		}
@@ -131,7 +142,7 @@ export function inventory(files: Sources, move: Move) {
 		const before = code.slice(0, index);
 		const after = code.slice(index);
 		if (
-			file === `${main}practices/review/TeamContentReader.java` &&
+			livesAt(file, "reviews/review/TeamContentReader.java") &&
 			before.endsWith("String key = ") &&
 			after.startsWith(
 				'TeamContentReader.class.getName() + "." + workspaceId + "." + reader.orElseThrow();',
@@ -145,7 +156,7 @@ export function inventory(files: Sources, move: Move) {
 			);
 		}
 		if (
-			file !== `${main}agent/proxy/ModelEgressConfig.java` ||
+			!livesAt(file, "aimodels/proxy/ModelEgressConfig.java") ||
 			!before.endsWith("static final String PROXY_CALL = ") ||
 			!after.startsWith('ModelEgressConfig.class.getName() + ".proxyCall";') ||
 			!after.includes("request.attribute(PROXY_CALL).orElse(null) == PROXY_MARK")
@@ -155,8 +166,11 @@ export function inventory(files: Sources, move: Move) {
 		return proxyAttributes(file);
 	}
 	function proxyAttributes(file: string) {
-		const writer = `${main}agent/proxy/LlmProxyService.java`;
+		const writer = [...files.keys()].find((path) =>
+			livesAt(path, "aimodels/proxy/LlmProxyService.java"),
+		);
 		if (
+			writer === undefined ||
 			!(files.get(writer) ?? "").includes(
 				".attribute(ModelEgressConfig.PROXY_CALL, ModelEgressConfig.PROXY_MARK)",
 			)
@@ -178,93 +192,23 @@ export function inventory(files: Sources, move: Move) {
 		}
 		return true;
 	}
-	function grantAttribute(code: string) {
-		if (
-			!code.includes(
-				"RequestAttributes attributes = RequestContextHolder.getRequestAttributes();",
-			) ||
-			!code.includes("attributes.getAttribute(ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)") ||
-			code.match(/\bATTRIBUTE\b/gu)?.length !== 2
-		) {
-			return false;
-		}
-		let writer = false;
-		let reader = false;
-		for (const [path, body] of files) {
-			if (!path.startsWith(main) || !body.includes("McpCallGrant")) {
-				continue;
-			}
-			const source = body.replaceAll(javaTokens, " ");
-			if (/import\s+static\s+[\w.]+\.McpCallGrant\s*\.\s*\*/u.test(source)) {
-				return false;
-			}
-			const uses = source.match(/\bMcpCallGrant\s*\.\s*ATTRIBUTE\b/gu)?.length ?? 0;
-			if (uses === 0) {
-				continue;
-			}
-			if (uses !== 1) {
-				return false;
-			}
-			if (
-				!writer &&
-				(path === `${main}core/auth/mcp/McpGrantGuard.java` ||
-					path === `${main}accounts/core/auth/mcp/McpGrantGuard.java`) &&
-				/request\.attributes\(\)\s*\.put\(\s*McpCallGrant\.ATTRIBUTE,\s*new McpCallGrant\(/u.test(
-					source,
-				)
-			) {
-				writer = true;
-			} else if (
-				path === `${main}core/mcp/McpWriteScopeFilter.java` &&
-				source.includes("request.attribute(McpCallGrant.ATTRIBUTE)")
-			) {
-				reader = true;
-			} else {
-				return false;
-			}
-		}
-		return writer && reader;
-	}
+	// The guard and the reader use the same constant within one request, so its value can be any earlier name.
 	function grantKeys(file: string, code: string) {
-		const type = typeName(file);
-		const grant = `${root}.core.auth.mcp.McpCallGrant`;
-		const guard = `${root}.core.auth.mcp.McpGrantGuard`;
-		if (
-			type !== grant &&
-			type !== guard &&
-			type !== `${root}.accounts.core.auth.mcp.McpGrantGuard`
-		) {
+		let field: RegExp;
+		if (livesAt(file, "accounts/auth/mcp/McpCallGrant.java")) {
+			field = /public static final String ATTRIBUTE = "(?<key>(?<type>[\w.]+))";/u;
+		} else if (livesAt(file, "accounts/auth/mcp/McpGrantGuard.java")) {
+			field = /private static final String CHALLENGE = "(?<key>(?<type>[\w.]+)\.challenge)";/u;
+		} else {
 			return;
 		}
-		const key = type === grant ? grant : `${guard}.challenge`;
-		const field =
-			type === grant
-				? "public static final String ATTRIBUTE"
-				: "private static final String CHALLENGE";
-		const literal = code.includes(`${field} = "${key}";`);
-		if (literal) {
-			fixedLiteral(file, key);
-			record("MCP request attribute", file, key, false);
+		const { key, type } = field.exec(code)?.groups ?? {};
+		if (key === undefined || type === undefined || !matchesType(type, typeName(file))) {
+			record("MCP request attribute", file, typeName(file), true);
 			return;
 		}
-		const declaration = `${field} = `;
-		const value =
-			type === grant
-				? "McpCallGrant.class.getName();"
-				: 'McpGrantGuard.class.getName() + ".challenge";';
-		const index = code.indexOf(declaration + value);
-		const source = code.replaceAll(javaTokens, " ");
-		const verified =
-			index !== -1 &&
-			(type === grant
-				? grantAttribute(source)
-				: source.includes("request.attribute(CHALLENGE)") &&
-					/RequestContextHolder\.currentRequestAttributes\(\)\s*\.setAttribute\(CHALLENGE, refusal, RequestAttributes\.SCOPE_REQUEST\)/u.test(
-						source,
-					) &&
-					source.match(/\bCHALLENGE\b/gu)?.length === 3);
-		record("MCP request attribute", file, key, !verified);
-		return verified ? index + declaration.length : undefined;
+		fixedLiteral(file, key);
+		record("MCP request attribute", file, key, false);
 	}
 	// The catalog reads the publication discriminator. Prove the exact SQL
 	// comparison and its migration pair independently of the JSON predicates.
@@ -282,7 +226,7 @@ export function inventory(files: Sources, move: Move) {
 	}
 	function classNames(file: string, code: string) {
 		const type = typeName(file);
-		const grantKey = grantKeys(file, code);
+		grantKeys(file, code);
 		const json =
 			/\b(?:jsonb|SqlTypes\.JSON|JsonType|ObjectNode|putObject|putArray|writeValueAsString|writeValueAsBytes)\b/iu.test(
 				code,
@@ -294,7 +238,7 @@ export function inventory(files: Sources, move: Move) {
 			/(?<type>[\w.$]+)\.class\s*\.\s*get(?:CanonicalName|Name|TypeName)\s*\(/gu,
 		)) {
 			const target = resolve(file, code, name.groups?.type ?? "");
-			if (target === type && (name.index === grantKey || requestKey(file, code, name.index))) {
+			if (target === type && requestKey(file, code, name.index)) {
 				record("request attribute", file, target, false);
 				continue;
 			}
@@ -322,7 +266,7 @@ export function inventory(files: Sources, move: Move) {
 				// PreparationFailure.exceptionTypes records the cause chain for
 				// ReviewJobTelemetry. Its JSON diagnosis contains only reason codes.
 				const causeChain =
-					file.endsWith("/agent/job/PreparationFailure.java") &&
+					livesAt(file, "reviews/job/PreparationFailure.java") &&
 					statement.trim() ===
 						"current = current.getCause()) types.add(current.getClass().getName())" &&
 					!/\.(?:put|set)\w*\([^;]*exceptionTypes/u.test(code);

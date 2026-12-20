@@ -14,7 +14,7 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
 
 - `type` is the only machine-readable code.
   A client branches on `type`, never on another member or on the `detail` text.
-- `ProblemType` (`core/exception`) is the registry of every `type` that a client can branch on.
+- `ProblemType` (`platform/errors`) is the registry of every `type` that a client can branch on.
   Each constant has a slug.
   The `type` is `https://docs.hephaestus.build/contributor/api-error-handling#<slug>`, which points to the slug in [Problem types](#problem-types).
   It is an identifier, so it is the same in every build. Other docs links of the server follow the docs of the running build (`DocsSite`).
@@ -48,7 +48,7 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
   Do not keep a separate list of statuses for each operation.
 - A controller never answers an error with an empty body.
   Throw an exception that an advice maps, or throw a `ResponseStatusException`.
-- A filter writes its problem with `ProblemResponse` (`core/web`).
+- A filter writes its problem with `ProblemResponse` (`platform/web`).
   A request without a valid sign-in gets a 401 problem with the `WWW-Authenticate` challenge.
   A request that the security filters refuse gets a 403 problem.
 - A request that the servlet container rejects before Spring MVC runs gets the Spring Boot error body, not a problem.
@@ -60,7 +60,7 @@ A `detail` is a sentence written for the person who sent the request.
 An exception message is written for developers, so it reaches the client only from a type whose messages are written for that person.
 
 - A domain exception that its own advice maps keeps its message. Write that message for the reader.
-- `InvalidInputException` (`core/exception`) carries a value that the sender must change. `GlobalControllerAdvice` returns its message in a 400 problem.
+- `InvalidInputException` (`platform/errors`) carries a value that the sender must change. `GlobalControllerAdvice` returns its message in a 400 problem.
 - A `ResponseStatusException` keeps its reason.
 - `IllegalArgumentException`, `IllegalStateException`, `NoSuchElementException` and every other generic type get a fixed `detail`. Any code, a library included, throws them, and their messages can name internal values. The advice logs the exception class, never the message.
 - The OAuth callback sends a reason code with a fixed sentence for that code. For a failed finalization, it sends the reason from `ConnectFinalization.Failed`. A connection strategy writes that reason for the reader. The callback never shows the provider's `error` or `error_description`.
@@ -70,7 +70,7 @@ The rule sees one method at a time. It does not see a helper that reads `getMess
 
 ## Which handler answers
 
-`ThrownTypeFirstExceptionResolver` (`core/exception`) selects the handler. MCP tools use the same rule, over the advices only.
+`ThrownTypeFirstExceptionResolver` (`platform/errors`) selects the handler. MCP tools use the same rule, over the advices only.
 
 1. A handler that names the thrown exception, or a supertype of it, answers. The controller comes first, and then each advice in its `@Order`.
 2. If no handler names it, the handler that names the nearest cause answers.

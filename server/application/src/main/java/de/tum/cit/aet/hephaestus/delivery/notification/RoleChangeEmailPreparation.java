@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

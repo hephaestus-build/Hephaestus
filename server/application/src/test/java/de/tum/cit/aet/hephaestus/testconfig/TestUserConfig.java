@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

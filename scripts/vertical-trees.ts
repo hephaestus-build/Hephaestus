@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { application, repositoryPath, type Sources } from "./verticals/paths.ts";
+import { application, frozenRoot, repositoryPath, type Sources } from "./verticals/paths.ts";
 import { isStore } from "./verticals/store.ts";
 
 export function git(...args: string[]) {
@@ -22,8 +22,8 @@ export function git(...args: string[]) {
 		env: environmentWithoutGitRepository(),
 	}).trimEnd();
 }
-export function revision(ref: string) {
-	return git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`);
+export function revision(ref: string, kind: "commit" | "tree" = "commit") {
+	return git("rev-parse", "--verify", "--end-of-options", `${ref}^{${kind}}`);
 }
 export function clean(head: string) {
 	if (revision("HEAD") !== head || git("status", "--porcelain", "--untracked-files=all")) {
@@ -31,10 +31,14 @@ export function clean(head: string) {
 	}
 }
 
-export const javaDirs = [`${application}src/main/java`, `${application}src/test/java`];
+const javaDirs = [
+	`${application}src/main/java`,
+	`${application}src/test/java`,
+	frozenRoot.slice(0, -1),
+];
 
 // Read immutable, byte-counted Git blobs, including the old names of files
-// that the recipe has already removed from the working tree.
+// that the move has already removed from the working tree.
 export function snapshot(ref: string, cwd = process.cwd()) {
 	const rows = git("-C", cwd, "ls-tree", "-rz", ref).split("\0").filter(Boolean);
 	const inputs = rows.map((row) => {
@@ -181,7 +185,11 @@ export function movedTree(
 	try {
 		index("read-tree", ref);
 		writeChanges(cwd, new Map(), files, external);
-		index("add", "-A", "--", ...javaDirs, ...external);
+		// Git refuses a pathspec that matches nothing, and only newer revisions have the frozen migrations.
+		const dirs = javaDirs.filter((dir) =>
+			[...files.keys()].some((file) => file.startsWith(`${dir}/`)),
+		);
+		index("add", "-A", "--", ...dirs, ...external);
 		return index("write-tree");
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });

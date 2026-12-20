@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.observability.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

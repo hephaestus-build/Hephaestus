@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import com.github.dockerjava.api.exception.NotFoundException;
-import de.tum.cit.aet.hephaestus.core.database.DatabaseMigration;
+import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;

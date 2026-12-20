@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
+import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;

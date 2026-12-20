@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor;
 
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewAssignmentQueryService;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;

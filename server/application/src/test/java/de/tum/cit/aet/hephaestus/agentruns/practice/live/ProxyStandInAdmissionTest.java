@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.agentruns.practice.live;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentor.agent.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.UUID;

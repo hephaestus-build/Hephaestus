@@ -14,7 +14,7 @@ import org.springframework.modulith.NamedInterface;
  *
  * <p>Enforces module boundaries:
  * <ul>
- *   <li>SPI package has no Spring or integration.scm dependencies
+ *   <li>SPI package has no Spring or source-control dependencies
  *   <li>Handler implementations do not reach into sandbox internals
  * </ul>
  *
@@ -29,7 +29,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.agent.handler.spi..")
+                    .resideInAPackage("..reviews.handler.spi..")
                     .should()
                     .dependOnClassesThat(resideInAPackage("org.springframework..")
                             // The annotation of a module's interface is the only way to publish a type to another
@@ -43,10 +43,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnHandlerImpl() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.agent.handler.spi..")
+                    .resideInAPackage("..reviews.handler.spi..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agent.handler")
+                    .resideInAnyPackage("..reviews.handler", "..mentor.handler")
                     .because("SPI must not reference implementation details")
                     .check(classes);
         }
@@ -59,7 +59,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnKubernetesInternals() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agent.handler..")
+                    .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..agentruns.sandbox.kubernetes..")
@@ -71,10 +71,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnPracticeAgent() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agent.handler..")
+                    .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("[..agent.practice..|de.tum.cit.aet.hephaestus.agentruns.practice..]")
+                    .resideInAPackage("..agentruns.practice..")
                     .because("Handlers and the practice agent are independent modules — the executor bridges them")
                     .check(classes);
         }

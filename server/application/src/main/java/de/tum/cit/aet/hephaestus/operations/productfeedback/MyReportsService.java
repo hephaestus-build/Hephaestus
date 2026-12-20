@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.action.ActionResult;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.EditProductFeedbackDraftDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.MyProductFeedbackDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackSharingDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportRoute;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportState;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackSharingDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

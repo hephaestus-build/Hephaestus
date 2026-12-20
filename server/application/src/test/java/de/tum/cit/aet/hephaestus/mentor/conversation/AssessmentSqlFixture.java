@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import jakarta.persistence.NamedNativeQueries;
 import jakarta.persistence.NamedNativeQuery;
 import java.util.List;

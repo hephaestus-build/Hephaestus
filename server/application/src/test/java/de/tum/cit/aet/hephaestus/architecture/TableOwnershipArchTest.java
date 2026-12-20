@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.RELEASED_MIGRATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -12,6 +15,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange;
+import de.tum.cit.aet.hephaestus.core.privacy.RestrictionAliasBackfillChange;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,6 +36,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import liquibase.change.custom.CustomChange;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -53,15 +58,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * their own list, {@code moved-jpql-reads.txt}.
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
-    private static final Path SOURCES = Path.of("src/main/java");
     /**
      * Named exceptions for split reads only: a migration class and each table that it may read. Released Java
-     * migrations must operate on the whole schema as it stood at that point in time, and the split gave these tables to
-     * Accounts. Every other read stays in a baseline. Each class must stay a {@code CustomChange} that reads each
-     * table listed for it.
+     * migrations must operate on the whole schema as it stood at that point in time. They keep their old packages, and
+     * the moves gave these tables to Accounts and to the platform. Every other read stays in a baseline. Each class must
+     * stay a {@code CustomChange} that reads each table listed for it.
      */
-    private static final Map<String, Set<String>> SPLIT_MIGRATION_READS =
-            Map.of(SystemSecretSealingChange.class.getName(), Set.of("jwt_signing_key", "login_provider"));
+    private static final Map<String, Set<String>> SPLIT_MIGRATION_READS = Map.of(
+            RestrictionAliasBackfillChange.class.getName(), Set.of("identity_restriction"),
+            SystemSecretSealingChange.class.getName(), Set.of("jwt_signing_key", "login_provider", "system_secret"));
 
     private static final Pattern KEYWORD =
             Pattern.compile("\\b(?:from|join|into|update|using|table)\\s+", Pattern.CASE_INSENSITIVE);
@@ -81,26 +86,27 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var migrations = new HashSet<String>();
         for (var module : modules) {
             for (JavaClass type : module.getBasePackage().stream().toList()) {
-                if (SPLIT_MIGRATION_READS.containsKey(type.getName()) && type.isAssignableTo(CustomChange.class))
-                    migrations.add(type.getName());
                 compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
                         .addAll(annotationSql(type));
             }
         }
+        for (String migration : SPLIT_MIGRATION_READS.keySet()) {
+            if (classes.get(migration).isAssignableTo(CustomChange.class)) migrations.add(migration);
+        }
         var reads = new ArrayList<Read>();
-        try (var paths = Files.walk(SOURCES)) {
-            for (Path source :
-                    paths.filter(path -> path.toString().endsWith(".java")).toList()) {
-                String type =
-                        SOURCES.relativize(source).toString().replace('/', '.').replace(".java", "");
-                var module = modules.getModuleByType(type);
-                if (module.isEmpty()) continue;
-                var inSource = SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)));
-                reads.addAll(reads(
-                        module.get().getIdentifier().toString(),
-                        type,
-                        sites(inSource, compiled.getOrDefault(type, List.of())),
-                        owners));
+        for (Path root : PRODUCTION_SOURCES) {
+            try (var paths = Files.walk(root)) {
+                for (Path source :
+                        paths.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    String type =
+                            root.relativize(source).toString().replace('/', '.').replace(".java", "");
+                    String module = modules.getModuleByType(type)
+                            .map(found -> found.getIdentifier().toString())
+                            .orElseGet(() -> releasedMigrations(type));
+                    if (module == null) continue;
+                    var inSource = SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)));
+                    reads.addAll(reads(module, type, sites(inSource, compiled.getOrDefault(type, List.of())), owners));
+                }
             }
         }
         assertThat(migrations).as("Each named class is a Java migration").isEqualTo(SPLIT_MIGRATION_READS.keySet());
@@ -132,22 +138,32 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                         .addAll(annotationJpql(type));
         }
         var reads = new ArrayList<Read>();
-        try (var paths = Files.walk(SOURCES)) {
-            for (Path source :
-                    paths.filter(path -> path.toString().endsWith(".java")).toList()) {
-                String type =
-                        SOURCES.relativize(source).toString().replace('/', '.').replace(".java", "");
-                var module = modules.getModuleByType(type);
-                if (module.isEmpty()) continue;
-                var inSource = SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)));
-                reads.addAll(entityReads(
-                        module.get().getIdentifier().toString(),
-                        type,
-                        sites(inSource, compiled.getOrDefault(type, List.of())),
-                        owners));
+        for (Path root : PRODUCTION_SOURCES) {
+            try (var paths = Files.walk(root)) {
+                for (Path source :
+                        paths.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    String type =
+                            root.relativize(source).toString().replace('/', '.').replace(".java", "");
+                    var module = modules.getModuleByType(type);
+                    if (module.isEmpty()) continue;
+                    var inSource = SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)));
+                    reads.addAll(entityReads(
+                            module.get().getIdentifier().toString(),
+                            type,
+                            sites(inSource, compiled.getOrDefault(type, List.of())),
+                            owners));
+                }
             }
         }
         LegacyBoundaryBaseline.assertMatches("moved-jpql-reads", counted(reads));
+    }
+
+    /** The old top package of a released migration, which no module holds, or null. */
+    private static @Nullable String releasedMigrations(String type) {
+        return RELEASED_MIGRATIONS.stream()
+                .filter(top -> type.startsWith(BASE_PACKAGE + "." + top + "."))
+                .findFirst()
+                .orElse(null);
     }
 
     private record Read(String module, String type, String table, String owner) {

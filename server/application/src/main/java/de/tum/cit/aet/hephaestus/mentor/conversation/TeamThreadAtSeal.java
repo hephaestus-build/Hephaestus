@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSealed;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;

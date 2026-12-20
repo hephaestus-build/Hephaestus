@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Nested;
@@ -35,8 +36,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage("..work.contributors..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("..practices..")
+                    .dependOnClassesThat(PRACTICE_CODE)
                     .because("Contributors module should not depend on practices");
             rule.check(classes);
         }
@@ -70,8 +70,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void accountDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage(
-                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.accounts..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -81,7 +80,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         }
 
         /**
-         * Account module should not depend on integration.scm sync logic.
+         * Account module should not depend on source-control sync.
          *
          * <p>Account handles user sessions and preferences, not data sync.
          */
@@ -89,32 +88,29 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void accountDoesNotDependOnGitproviderSync() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage(
-                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.accounts..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..integration.scm.sync..")
+                    .resideInAPackage("..work.scm..")
                     .because("Account handles user management, not data sync");
             rule.check(classes);
         }
     }
 
     @Nested
-    class CoreSharedPackageTests {
+    class PlatformPackageTests {
 
         /**
-         * Core package should not depend on feature modules.
+         * The platform should not depend on feature modules.
          *
-         * <p>Core contains shared utilities and base classes that feature
+         * <p>The platform contains shared utilities and base classes that feature
          * modules depend on. It should be dependency-free regarding features.
          */
         @Test
-        void coreDoesNotDependOnFeatureModules() {
-            // NOTE: `..core..` would also match `integration.core.*` after the integration restructure,
-            // which is undesired — we want the framework-foundation `core` only. Anchor to the FQN root.
+        void platformDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.[accounts.core|core|operations.core]..")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.platform..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -122,8 +118,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..conversation..",
                             "..delivery.notification..",
                             "..work.contributors..",
-                            "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
-                    .because("Core is a foundation layer - should not depend on feature modules");
+                            "de.tum.cit.aet.hephaestus.workspaces..")
+                    .because("The platform is a foundation layer - should not depend on feature modules");
             rule.check(classes);
         }
     }
@@ -141,11 +137,10 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceAdaptersAreInternal() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideOutsideOfPackage(
-                            "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
+                    .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.workspaces..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("[..workspace.adapter..|de.tum.cit.aet.hephaestus.workspaces.adapter..]")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.workspaces.adapter..")
                     .because("Workspace adapters are internal - use workspace public API");
             rule.check(classes);
         }
@@ -163,7 +158,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..workspaces.validation..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..conversation..", "..integration.scm.sync..")
+                    .resideInAnyPackage("..activity..", "..conversation..", "..work.scm.sync..")
                     .because("Validation should be pure logic without external service dependencies");
             rule.check(classes);
         }

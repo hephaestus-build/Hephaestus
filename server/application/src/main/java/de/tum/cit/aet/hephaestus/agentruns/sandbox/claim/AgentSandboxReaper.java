@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.HashSet;
 import java.util.List;

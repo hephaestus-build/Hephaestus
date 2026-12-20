@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountSessionRevocationContributor;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSessionRevocationContributor;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostPairingRepository;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

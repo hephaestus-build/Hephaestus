@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange.Invalid;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

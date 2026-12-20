@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.AdviceRevisionTexts;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.mentor.spi.AdviceRevisionTexts;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;

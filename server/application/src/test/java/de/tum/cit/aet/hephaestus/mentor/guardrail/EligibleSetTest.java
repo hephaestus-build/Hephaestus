@@ -7,10 +7,10 @@ import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.outco
 import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

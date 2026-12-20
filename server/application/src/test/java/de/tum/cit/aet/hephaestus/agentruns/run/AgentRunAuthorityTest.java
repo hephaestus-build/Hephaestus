@@ -11,12 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
-import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
-import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
-import de.tum.cit.aet.hephaestus.core.authority.AuthorizationStamp;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;

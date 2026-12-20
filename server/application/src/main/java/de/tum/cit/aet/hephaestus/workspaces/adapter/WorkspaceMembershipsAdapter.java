@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;

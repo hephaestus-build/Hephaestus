@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,22 +39,22 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
     private static final Set<String> EVERY_ROLE = Set.of(
             // Identity and account lookups that connections, workspaces and practices need in every role.
             "accounts.AccountPreferencesService",
-            "accounts.core.auth.AccountDirectoryService",
-            "accounts.core.auth.AccountIdentityQueryService",
-            "accounts.core.auth.AccountSummaryQueryService",
-            "accounts.core.auth.adapter.RowSweepAdmission",
+            "accounts.auth.AccountDirectoryService",
+            "accounts.auth.AccountIdentityQueryService",
+            "accounts.auth.AccountSummaryQueryService",
+            "accounts.auth.adapter.RowSweepAdmission",
             // Instance settings and policy that every role reads.
-            "operations.core.settings.InstanceSettingsService",
-            "operations.core.settings.OperatorStatementService",
-            "operations.core.settings.PublicActivityPolicyService",
-            "operations.core.settings.PublicUsagePolicyService",
-            "operations.core.settings.SettingsAccountErasureAdapter",
-            "operations.core.configuration.ConfigurationReadinessEvaluator",
-            "operations.core.release.RunningRelease",
+            "operations.settings.InstanceSettingsService",
+            "operations.settings.OperatorStatementService",
+            "operations.settings.PublicActivityPolicyService",
+            "operations.settings.PublicUsagePolicyService",
+            "operations.settings.SettingsAccountErasureAdapter",
+            "operations.configuration.ConfigurationReadinessEvaluator",
+            "operations.release.RunningRelease",
             "operations.feature.FeatureFlagController",
             "operations.feature.FeatureFlagService",
-            "operations.practices.usage.PublicUsageService",
-            "operations.practices.usage.PublicUsageWithdrawals",
+            "operations.usage.PublicUsageService",
+            "operations.usage.PublicUsageWithdrawals",
             // Product feedback ports for erasure, purge and the workspace and issue adapters.
             "operations.productfeedback.CleanupRecords",
             "operations.productfeedback.DestinationSettings",
@@ -63,7 +63,23 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.productfeedback.FeedbackWorkspacePurgeAdapter",
             "operations.productfeedback.FileIssueQueue",
             "operations.productfeedback.GitHubLogins",
-            "operations.productfeedback.ProductFeedbackMeters");
+            "operations.productfeedback.ProductFeedbackMeters",
+            // The change log and the privacy journal, fences and restrictions that writers in every role pass.
+            "accounts.audit.ConfigAuditRecorder",
+            "accounts.audit.ConfigAuditService",
+            "accounts.privacy.DatabasePrivacyJournal",
+            "accounts.privacy.ExactPersonDataCopyRecorder",
+            "accounts.privacy.IdentityRestrictionService",
+            "accounts.privacy.NativePersonDataWriteFence",
+            "accounts.privacy.PostgresPersonDataCopyFence",
+            "accounts.privacy.PrivacyAccountErasureAdapter",
+            "accounts.privacy.PrivacyJournalShipping",
+            "accounts.privacy.spi.OwnerScope",
+            // The evaluation harness. Its own condition keeps it out of every deployment.
+            "operations.evaluation.EvaluationConfiguration",
+            "operations.evaluation.EvaluationController",
+            "operations.evaluation.EvaluationObserver",
+            "operations.evaluation.EvaluationSnapshot");
 
     @Test
     void shouldGateEveryPilotBeanOnTheServerRoleExceptTheListedOnes() {

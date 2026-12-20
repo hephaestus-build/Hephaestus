@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
@@ -15,8 +14,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewContentAvailability;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContentAvailability;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import java.util.List;
 import java.util.Map;

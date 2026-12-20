@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.core.AdminAccess;
-import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;

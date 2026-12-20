@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;

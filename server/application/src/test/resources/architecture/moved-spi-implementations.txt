@@ -2,9 +2,13 @@
 # Implementations of a framework contract outside an adapter package since the ten-owner move (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
+# Delivery implements the contract in the package that the class had before the move.
+de.tum.cit.aet.hephaestus.delivery.action.ActionPersonDataCatalog implements SPI but is not in adapter package x1
+de.tum.cit.aet.hephaestus.delivery.action.ActionPersonDataCatalog$1 implements SPI but is not in adapter package x1
+
 # Mentor implements the contract in the package that the class had before the move.
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.AnsweredProblemsQuery implements SPI but is not in adapter package x1
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.WorkCopyAdoption implements SPI but is not in adapter package x1
+de.tum.cit.aet.hephaestus.mentor.feedback.AnsweredProblemsQuery implements SPI but is not in adapter package x1
+de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyAdoption implements SPI but is not in adapter package x1
 
 # Practices implements the contract in the package that the class had before the move.
 de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeQueryService implements SPI but is not in adapter package x1

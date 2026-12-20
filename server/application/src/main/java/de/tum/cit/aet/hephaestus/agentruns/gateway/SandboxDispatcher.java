@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.practices.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.Comparator;

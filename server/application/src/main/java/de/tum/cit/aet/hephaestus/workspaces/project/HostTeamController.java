@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;

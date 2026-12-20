@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.AuditLedger;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.core.PublicWorkspaceHostProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
+import de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties;
+import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

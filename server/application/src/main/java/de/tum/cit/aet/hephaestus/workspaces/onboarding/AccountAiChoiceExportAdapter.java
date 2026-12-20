@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAiChoiceExport;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

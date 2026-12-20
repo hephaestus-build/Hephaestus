@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.net.URI;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;

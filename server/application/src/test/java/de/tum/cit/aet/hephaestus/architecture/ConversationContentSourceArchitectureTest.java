@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 class ConversationContentSourceArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final String CONVERSATION_PROVIDERS_PACKAGE = "..mentor.agent.context.providers.conversation..";
+    private static final String CONVERSATION_PROVIDERS_PACKAGE = "..mentor.context.providers.conversation..";
 
     @Test
     void contributeIsTransactional() {

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import static de.tum.cit.aet.hephaestus.config.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
+import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;

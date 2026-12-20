@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.core.action.ActionKind;
-import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.core.action.ActionResult;
-import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
-import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

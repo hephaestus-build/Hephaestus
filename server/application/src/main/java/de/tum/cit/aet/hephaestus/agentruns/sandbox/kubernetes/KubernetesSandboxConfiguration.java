@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes;
 
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxProperties;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;

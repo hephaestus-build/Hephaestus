@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
-import de.tum.cit.aet.hephaestus.core.database.publication.EventPublicationStore;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportRunFixture;
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;

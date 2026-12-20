@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.List;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)

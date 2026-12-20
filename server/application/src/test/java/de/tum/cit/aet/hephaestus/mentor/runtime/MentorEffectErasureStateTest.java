@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval.State;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval.State;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome.Code;
 import org.junit.jupiter.api.Tag;

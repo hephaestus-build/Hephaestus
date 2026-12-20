@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -22,7 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 /**
  * Pins the integration cutover so a future commit cannot silently re-introduce:
  * <ol>
- *   <li>A {@code gitprovider} package beside {@code integration.scm}.</li>
+ *   <li>A {@code gitprovider} package beside {@code work.scm}.</li>
  *   <li>Per-vendor webhook routes alongside the unified {@code /webhooks/{kind}}.</li>
  *   <li>Denormalised SCM columns on {@code Workspace} that the Connection registry owns.</li>
  * </ol>
@@ -35,7 +36,7 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
         ArchRule rule = noClasses()
                 .should()
                 .resideInAPackage("..gitprovider..")
-                .because("gitprovider/ was renamed to integration.scm/; re-introducing it forks the module graph");
+                .because("gitprovider/ is now work.scm/; re-introducing it forks the module graph");
         rule.check(classes);
     }
 
@@ -129,8 +130,8 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
         // Compose entity-AND-workspace-package via DescribedPredicate#and — chaining two
         // `.areDeclaredInClassesThat()` fluents on the ArchRule builder ORs them and would
         // sweep DTOs/context records that legitimately keep these field names on the wire.
-        DescribedPredicate<JavaClass> entityInWorkspace = JavaClass.Predicates.resideInAPackage(
-                        "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
+        DescribedPredicate<JavaClass> entityInWorkspace = JavaClass.Predicates.resideInAnyPackage(
+                        BASE_PACKAGE + ".workspaces..", BASE_PACKAGE + "..workspace..")
                 .and(CanBeAnnotated.Predicates.annotatedWith(Entity.class));
         ArchRule rule = fields().that()
                 .areDeclaredInClassesThat(entityInWorkspace)

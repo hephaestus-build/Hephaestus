@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.agentruns.attempt;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.HashMap;

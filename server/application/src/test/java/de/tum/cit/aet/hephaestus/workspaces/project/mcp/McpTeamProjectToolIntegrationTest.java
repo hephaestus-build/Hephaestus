@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.project.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -11,16 +11,16 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.TeamReviewSetupService;
+import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -405,7 +405,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(setupsOf(team)).containsExactly(setup);
         assertThat(audit(team)).hasSize(1);
         AuditedRequestCheck.acceptUnchanged(
-                tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.SetTeamReviewSetupTool"), "call");
+                tool("de.tum.cit.aet.hephaestus.workspaces.mcp.SetTeamReviewSetupTool"), "call");
     }
 
     @Test
@@ -448,7 +448,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                                 "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d]}".formatted(setup, practice))
                         .containsEntry("new_value", "{\"reviewSetupId\":null,\"practiceIds\":null}"));
         AuditedRequestCheck.acceptUnchanged(
-                tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.RemoveTeamReviewSetupTool"), "call");
+                tool("de.tum.cit.aet.hephaestus.workspaces.mcp.RemoveTeamReviewSetupTool"), "call");
     }
 
     @Test
@@ -622,7 +622,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(setupsOf(team)).containsExactly(web.id(), other, webAgain.id());
         assertThat(audit(team)).hasSize(3);
         AuditedRequestCheck.acceptUnchanged(
-                tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.SetTeamReviewSetupTool"), "call");
+                tool("de.tum.cit.aet.hephaestus.workspaces.mcp.SetTeamReviewSetupTool"), "call");
     }
 
     @Test

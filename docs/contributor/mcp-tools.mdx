@@ -8,7 +8,7 @@ The workspace MCP endpoint lets an MCP client, such as Claude Code, read and cha
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) owns the design, the tool list and the data contract.
 The [admin guide](/admin/mcp-clients) tells operators how to turn it on.
 
-A tool is a Spring bean that implements `core.mcp.McpTool`.
+A tool is a Spring bean that implements `accounts.mcp.McpTool`.
 The MCP server registers every such bean on the server role.
 The tool runs on the request thread, so the workspace context and the authentication of the request apply.
 

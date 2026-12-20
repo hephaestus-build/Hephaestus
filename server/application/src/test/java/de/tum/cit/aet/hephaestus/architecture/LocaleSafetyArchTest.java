@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  */
 class LocaleSafetyArchTest extends HephaestusArchitectureTest {
 
-    private static final String WEBHOOK_PACKAGE = "..integration.core.webhook..";
+    private static final String WEBHOOK_PACKAGE = "..connections.webhook..";
 
     @Test
     void noLocaleGetDefault() {

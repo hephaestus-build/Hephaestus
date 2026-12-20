@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AdminPasskeyAccess;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import lombok.RequiredArgsConstructor;

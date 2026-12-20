@@ -1,0 +1,194 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+
+class CommitAuthorResolverTest extends BaseUnitTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private ErasedScmPeople erased;
+
+    private CommitAuthorResolver resolver;
+
+    @BeforeEach
+    void setUp() {
+        resolver = new CommitAuthorResolver(userRepository, erased);
+    }
+
+    // Helper
+
+    private User createUser(Long id) {
+        User user = new User();
+        user.setId(id);
+        return user;
+    }
+
+    // extractNativeIdFromNoreply (static, no mocks needed)
+
+    @Nested
+    class ExtractNativeIdFromNoreply {
+
+        @Test
+        void shouldExtractTheAccountId() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply("12345+username@users.noreply.github.com"))
+                    .isEqualTo(12345L);
+        }
+
+        @Test
+        void shouldBeCaseInsensitiveForDomain() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply("12345+user@Users.Noreply.GitHub.com"))
+                    .isEqualTo(12345L);
+        }
+
+        @Test
+        void shouldReturnNullWhenTheAddressHoldsNoAccountId() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply("username@users.noreply.github.com"))
+                    .isNull();
+        }
+
+        @Test
+        void shouldReturnNullForRegularEmail() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply("1+user@example.com"))
+                    .isNull();
+        }
+
+        @Test
+        void shouldReturnNullForPartialNoreplyMatch() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply("1+user@noreply.github.com"))
+                    .isNull();
+        }
+
+        @Test
+        void shouldReturnNullWhenTheIdHasALeadingZero() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply("012345+user@users.noreply.github.com"))
+                    .isNull();
+        }
+
+        @Test
+        void shouldReturnNullWhenTheIdCannotBeAnAccountId() {
+            assertThat(CommitAuthorResolver.extractNativeIdFromNoreply(
+                            "99999999999999999999999+user@users.noreply.github.com"))
+                    .isNull();
+        }
+    }
+
+    // resolveByEmail
+
+    @Nested
+    class ResolveByEmail {
+
+        private static final Long PROVIDER = 7L;
+
+        @Test
+        void shouldReturnNullWhenTheEmailIsNull() {
+            assertThat(resolver.resolveByEmail(null, PROVIDER)).isNull();
+            verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        void shouldReturnNullWhenTheEmailIsBlank() {
+            assertThat(resolver.resolveByEmail("  ", PROVIDER)).isNull();
+            verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        void shouldReturnTheUserWhenExactlyOneUserHasTheEmail() {
+            when(userRepository.findAllByEmailAndProviderId("a@example.com", PROVIDER))
+                    .thenReturn(List.of(createUser(1L)));
+
+            assertThat(resolver.resolveByEmail("a@example.com", PROVIDER)).isEqualTo(1L);
+        }
+
+        @Test
+        void shouldReturnNullWhenSeveralUsersHaveTheEmail() {
+            when(userRepository.findAllByEmailAndProviderId("a@example.com", PROVIDER))
+                    .thenReturn(List.of(createUser(1L), createUser(2L)));
+
+            assertThat(resolver.resolveByEmail("a@example.com", PROVIDER)).isNull();
+        }
+
+        @Test
+        void shouldResolveTheAccountIdWhenTheEmailIsAGitHubNoreplyAddress() {
+            String email = "12345+octocat@users.noreply.github.com";
+            when(userRepository.findAllByEmailAndProviderId(email, PROVIDER)).thenReturn(List.of());
+            when(userRepository.findGitHubUserIdByNativeId(12345L, PROVIDER)).thenReturn(Optional.of(3L));
+
+            assertThat(resolver.resolveByEmail(email, PROVIDER)).isEqualTo(3L);
+        }
+
+        @Test
+        void shouldReturnNullWhenNoUserHasTheEmailAndItIsNoNoreplyAddress() {
+            when(userRepository.findAllByEmailAndProviderId("ab12cde@mytum.de", PROVIDER))
+                    .thenReturn(List.of());
+
+            assertThat(resolver.resolveByEmail("ab12cde@mytum.de", PROVIDER)).isNull();
+            verify(userRepository, never()).findGitHubUserIdByNativeId(anyLong(), anyLong());
+        }
+    }
+
+    @Nested
+    class ResolveByLogin {
+
+        @Test
+        void shouldReturnNullForNullLogin() {
+            Long result = resolver.resolveByLogin(null, null);
+            assertThat(result).isNull();
+            verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        void shouldReturnNullForBlankLogin() {
+            Long result = resolver.resolveByLogin("  ", null);
+            assertThat(result).isNull();
+            verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        void shouldReturnUserIdWhenLoginFound() {
+            User user = createUser(33L);
+            when(userRepository.findByLogin("testuser")).thenReturn(Optional.of(user));
+
+            Long result = resolver.resolveByLogin("testuser", null);
+
+            assertThat(result).isEqualTo(33L);
+        }
+
+        @Test
+        void shouldReturnNullWhenLoginNotFound() {
+            when(userRepository.findByLogin("unknown")).thenReturn(Optional.empty());
+
+            Long result = resolver.resolveByLogin("unknown", null);
+
+            assertThat(result).isNull();
+        }
+    }
+
+    @Test
+    void shouldResolveNoErasedPersonFromTheirNoreplyAddress() {
+        when(userRepository.findAllByEmailAndProviderId("12345+erased@users.noreply.github.com", 1L))
+                .thenReturn(List.of());
+        when(erased.erased(1L, 12345L)).thenReturn(true);
+
+        assertThat(resolver.resolveByEmail("12345+erased@users.noreply.github.com", 1L))
+                .isNull();
+        verify(userRepository, never()).findGitHubUserIdByNativeId(anyLong(), anyLong());
+    }
+}

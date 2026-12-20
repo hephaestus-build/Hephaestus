@@ -1,0 +1,152 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The copy record of feedback: the people whose words its own composition read. A person's erasure reads it to find the
+ * feedback that can hold their words, and each record's own rows decide. A record is complete when it names all of them.
+ * A record that is not complete names everyone whose words the feedback may contain: each read of a composition goes
+ * into the receipt of its job before the feedback is prepared, and the record takes the people of those receipts. When
+ * the receipts of its own review cannot vouch for it, the record also takes everyone whom a result of the workspace
+ * copied.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class FeedbackCopiedIdentities {
+    private final FeedbackRepository feedback;
+    private final FeedbackCopiedIdentityRepository copies;
+    private final ReviewItemRepository assignments;
+    private final ReviewItemCopiedIdentityRepository copiedByResults;
+    private final HistoryCustodyQuery custody;
+
+    /** @param complete whether these are all the people whose words the composition read */
+    public record CopiedPeople(boolean complete, List<PersonCopyIdentity> people) {
+        public CopiedPeople {
+            people = List.copyOf(people);
+        }
+    }
+
+    /**
+     * The people to record for a new piece. When its composition does not know them all, they are the people whom the
+     * receipts of the jobs behind it name now: those of its own review, whose composition wrote it, and of the results that
+     * it cites. When the receipts of its own review cannot vouch for it, because a result of that review has no job or a
+     * receipt is gone or not complete, they are also everyone whom a stored result of the workspace copied. The feedback
+     * names them for as long as it is stored.
+     *
+     * <p>Call this before the transaction holds a person's identity: the read waits for an erasure that owns the copies,
+     * and that erasure may wait for the identity.
+     */
+    public CopiedPeople of(
+            long workspaceId,
+            UUID reviewId,
+            @Nullable List<PersonCopyIdentity> copiedPeople,
+            Collection<UUID> resultIds) {
+        if (copiedPeople != null) return new CopiedPeople(true, copiedPeople);
+        var own = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId);
+        var cited = assignments.findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(
+                workspaceId, resultIds);
+        var ownJobs = jobs(own);
+        var found = custody.findEach(
+                workspaceId,
+                Stream.concat(ownJobs.stream(), jobs(cited).stream()).distinct().toList());
+        var people = found.values().stream()
+                .flatMap(each -> each.copiedIdentities().stream())
+                .distinct();
+        // Each read of the composition goes into the receipt of a job of its own review, so only those receipts can
+        // vouch. A cited result's own complete record covers its words. Retention deletes a job and its receipt long
+        // before the results that it wrote.
+        boolean vouched = !ownJobs.isEmpty()
+                && ownJobs.stream().allMatch(job -> {
+                    var each = found.get(job);
+                    return each != null && each.complete();
+                })
+                && own.stream().noneMatch(item -> item.getResultId() != null && item.getJobId() == null);
+        if (vouched) return new CopiedPeople(false, people.toList());
+        return new CopiedPeople(
+                false,
+                Stream.concat(people, copiedByResults.findPeopleOfResults(workspaceId).stream())
+                        .distinct()
+                        .toList());
+    }
+
+    private static List<UUID> jobs(List<ReviewItem> items) {
+        return items.stream()
+                .map(ReviewItem::getJobId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * Records the people of one feedback, in the transaction that stores it. A complete record without people says that
+     * the composition read nobody's words.
+     *
+     * @param copied the people whose words this feedback's composition read, not those of the review's other feedback
+     * @throws IllegalStateException when this feedback already has a complete record: what a composition read does not
+     *     change
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(Feedback row, CopiedPeople copied) {
+        if (row.isCopiedIdentitiesRecorded())
+            throw new IllegalStateException("This feedback already has its copy record.");
+        if (copied.complete()) {
+            row.setCopiedIdentitiesRecorded(true);
+            feedback.saveAndFlush(row);
+        }
+        copies.saveAllAndFlush(copied.people().stream()
+                .distinct()
+                .map(person -> FeedbackCopiedIdentity.of(row, person))
+                .toList());
+    }
+
+    /**
+     * Adds to an edit's record the people of the piece that it corrects, and the people whom its own composition read. The
+     * edit can keep words of both, and the receipts of the review's jobs can be gone by the time of the edit. The record
+     * stays complete only when {@link #record} made it so.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void carry(Feedback edit, UUID correctedId, @Nullable List<PersonCopyIdentity> read) {
+        var rows = copies.findByWorkspaceIdAndFeedbackIdInOrderById(
+                edit.getWorkspaceId(), List.of(edit.getId(), correctedId));
+        var present = rows.stream()
+                .filter(row -> row.getFeedbackId().equals(edit.getId()))
+                .map(FeedbackCopiedIdentity::identity)
+                .collect(Collectors.toSet());
+        var corrected = rows.stream()
+                .filter(row -> row.getFeedbackId().equals(correctedId))
+                .map(FeedbackCopiedIdentity::identity);
+        copies.saveAllAndFlush(Stream.concat(corrected, read == null ? Stream.empty() : read.stream())
+                .distinct()
+                .filter(person -> !present.contains(person))
+                .map(person -> FeedbackCopiedIdentity.of(edit, person))
+                .toList());
+    }
+
+    /** The recorded people of each of these pieces that names any. */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<PersonCopyIdentity>> recorded(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        return copies.findByWorkspaceIdAndFeedbackIdInOrderById(workspaceId, feedbackIds).stream()
+                .collect(Collectors.groupingBy(
+                        FeedbackCopiedIdentity::getFeedbackId,
+                        Collectors.mapping(FeedbackCopiedIdentity::identity, Collectors.toList())));
+    }
+}

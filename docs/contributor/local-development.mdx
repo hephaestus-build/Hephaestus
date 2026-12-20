@@ -552,7 +552,7 @@ The k3d job also serves the release through the same Gateway, and sends the same
 
 ### Webhook receiver
 
-The webhook receiver lives in the Java server (`integration.core.webhook` package).
+The webhook receiver lives in the Java server (`connections.webhook` package).
 `vp run dev:server` exposes the unified `/webhooks/{kind}` endpoint (kinds: `github` and
 `slack`) alongside the rest of the API. GitLab and Outline post to their connection routes.
 

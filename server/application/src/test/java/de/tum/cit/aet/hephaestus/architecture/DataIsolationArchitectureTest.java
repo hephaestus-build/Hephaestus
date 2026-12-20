@@ -17,8 +17,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
@@ -143,7 +143,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global
             "CatalogEntry",
             "FxRate", // ECB daily reference rate for display-only conversion; a world fact, not tenant data
-            // core.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
+            // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.
             "PersonDataRequest",
             "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint

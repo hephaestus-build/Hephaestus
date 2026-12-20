@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.core.web.ReadableName;
+import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;

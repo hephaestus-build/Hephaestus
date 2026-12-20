@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailRequested;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
@@ -15,8 +14,9 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationS
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent.Kind;
-import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Locale;
 import org.jspecify.annotations.NonNull;

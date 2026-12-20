@@ -25,12 +25,12 @@ import org.junit.jupiter.api.Test;
  */
 class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final String OUTLINE = "de.tum.cit.aet.hephaestus.integration.outline..";
+    private static final String OUTLINE = "de.tum.cit.aet.hephaestus..outline..";
 
-    /** The integration module. */
+    /** The Outline code of every owner. */
     private static final DescribedPredicate<JavaClass> OUTLINE_FOOTPRINT = DescribedPredicate.describe(
-            "belong to the Outline footprint (integration.outline)",
-            javaClass -> javaClass.getPackageName().startsWith("de.tum.cit.aet.hephaestus.integration.outline"));
+            "belong to the Outline footprint",
+            javaClass -> javaClass.getPackageName().contains(".outline"));
 
     @Test
     @DisplayName("every Outline REST controller is workspace-scoped or a hidden webhook receiver")
@@ -89,11 +89,11 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                             @Override
                             public void check(JavaClass javaClass, ConditionEvents events) {
                                 boolean coreBase = javaClass.isAssignableTo(
-                                        "de.tum.cit.aet.hephaestus.integration.core.handler.AbstractIntegrationMessageHandler");
+                                        "de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler");
                                 // Allowlisted handlers still must honour the shared consumer contract.
                                 boolean allowlistedContract = HANDLER_BASE_ALLOWLIST.contains(javaClass.getSimpleName())
                                         && javaClass.isAssignableTo(
-                                                "de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandler");
+                                                "de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler");
                                 if (!coreBase && !allowlistedContract) {
                                     events.add(
                                             SimpleConditionEvent.violated(
@@ -127,7 +127,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     void outlineRepositoryFindersAreWorkspaceScopedAtCompileTime() {
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.integration.outline.domain..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.work.outline.domain..")
                 .and()
                 .areInterfaces()
                 .and()
@@ -222,12 +222,11 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
         methods()
                 .that()
                 .areDeclaredInClassesThat()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
                 .and()
                 .haveNameMatching("syncAll|catchUp|syncAllNow")
                 .should()
-                .beAnnotatedWith("de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic")
+                .beAnnotatedWith("de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic")
                 .because("the fan-out loops run the allowlisted fleet enumerations "
                         + "(OutlineCollectionRepository.findDistinctWorkspaceIdsWithPendingSync, "
                         + "ConnectionService.findWorkspaceIdsWithConnection) before any tenant is bound, so they "
@@ -241,20 +240,19 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
         // The *Now methods take vendor-supplied ids straight off a webhook. A TYPE-level @WorkspaceAgnostic
         // (or a stray method-level one) would disable WorkspaceStatementInspector on exactly those paths —
         // the safety net turned off where it matters most. They are workspace-scoped; keep them unbypassed.
-        assertThat(classes.get("de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler")
-                        .isAnnotatedWith("de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic"))
+        assertThat(classes.get("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
+                        .isAnnotatedWith("de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic"))
                 .as("OutlineDocumentSyncScheduler must NOT carry a type-level @WorkspaceAgnostic")
                 .isFalse();
 
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
                 .and()
                 .haveNameMatching("syncWorkspaceNow|syncCollectionNow|refreshDocumentNow|refreshCollectionCatalogNow")
                 .should()
-                .beAnnotatedWith("de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic")
+                .beAnnotatedWith("de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic")
                 .because("these pass-throughs are workspace-scoped and are fed by webhook-supplied ids — the tenancy "
                         + "StatementInspector must stay armed on them")
                 .check(classes);

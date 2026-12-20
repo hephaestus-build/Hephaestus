@@ -24,7 +24,7 @@ void test("a guide page has the ids of its headings, a custom id and an element 
 
 void test("a page has the headings of the partials that it includes", () => {
 	assert.ok(idsOf("admin/configuration-reference").has("config"));
-	assert.ok(idsOf("contributor/database-schema").has("core"));
+	assert.ok(idsOf("contributor/database-schema").has("platform"));
 	assert.equal(pages.get("admin/_configuration-reference/helm"), undefined);
 });
 

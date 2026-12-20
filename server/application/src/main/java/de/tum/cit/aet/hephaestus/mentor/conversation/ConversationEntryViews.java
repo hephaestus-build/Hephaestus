@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.action.LaneAction;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSources;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestFacts;
-import de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestPayload;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestDTO;
+import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts;
+import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestPayload;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

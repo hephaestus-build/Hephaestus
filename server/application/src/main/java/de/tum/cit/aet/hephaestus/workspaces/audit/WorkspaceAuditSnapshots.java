@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.audit;
 
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures;
 import java.nio.charset.StandardCharsets;

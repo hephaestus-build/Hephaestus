@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
 
-    private static final Path SCM = Path.of("src/main/java/de/tum/cit/aet/hephaestus/integration/scm");
+    private static final Path SCM = Path.of("src/main/java/de/tum/cit/aet/hephaestus/work/scm");
     // Connection setup, credential lifecycle, and feedback delivery have separate endpoint contracts.
     private static final Set<String> OTHER_OPERATIONS =
             Set.of("app", "connect", "credentials", "feedback", "workspace");

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.agentruns.practice.live;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedWork;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;

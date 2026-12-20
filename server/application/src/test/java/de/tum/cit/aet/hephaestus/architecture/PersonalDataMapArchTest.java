@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRegistry;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
 import java.io.IOException;
@@ -209,7 +209,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Protect the integrity of adopted resources against unresolved provider removals and authorization exchanges",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}

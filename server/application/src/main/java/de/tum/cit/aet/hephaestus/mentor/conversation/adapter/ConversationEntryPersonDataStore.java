@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import java.util.Comparator;
 import java.util.List;

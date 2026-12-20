@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
-import de.tum.cit.aet.hephaestus.core.authority.AuthorizationStamp;
+import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

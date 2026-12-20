@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads.LatestReview;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads.TeamItem;
 import io.swagger.v3.oas.annotations.media.Schema;

@@ -12,7 +12,7 @@ await test("server and webapp name the same consent wording version", () => {
 	assert.equal(
 		wordingVersion("webapp/src/components/auth/consent-wording.tsx"),
 		wordingVersion(
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/core/auth/consent/ConsentService.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/auth/consent/ConsentService.java",
 		),
 		"a mismatch locks every account out of setup",
 	);

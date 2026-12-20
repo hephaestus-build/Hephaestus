@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties.Limit;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties.Limit;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;

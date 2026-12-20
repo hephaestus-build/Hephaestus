@@ -2,14 +2,15 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelControllerAdvice;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalAiController;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationConcurrentWriteAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.web.ConversationController;
-import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewControllerAdvice;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelControllerAdvice;
+import de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiController;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationConcurrentWriteAdvice;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationControllerAdvice;
+import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -37,10 +38,22 @@ class AgentConflictScopeTest extends BaseUnitTest {
             .map(OwnerAdvice::of)
             .toList();
 
+    private static final String BASE_PACKAGE = Application.class.getPackageName();
+
+    /** The packages with the routes that a sandbox calls, or that show and steer an agent's work. */
+    private static final List<String> AGENT_PACKAGES = List.of(
+            "agentruns",
+            "aimodels",
+            "mentor.conversation.host",
+            "mentor.conversation.web",
+            "mentor.gateway",
+            "mentor.proxy",
+            "reviews.job");
+
     @Test
     void shouldAnswerAVersionConflictOnceOnEveryAgentRoute() {
         var controllers = ApplicationClasses.annotatedWith(RestController.class).stream()
-                .filter(controller -> controller.getPackageName().contains(".agent"))
+                .filter(AgentConflictScopeTest::isAgentRoute)
                 .toList();
 
         assertThat(controllers)
@@ -63,6 +76,11 @@ class AgentConflictScopeTest extends BaseUnitTest {
                 .allSatisfy(controller -> assertThat(answering(controller, ReviewJobStateConflictException.class))
                         .as(controller.getSimpleName())
                         .containsExactly(ReviewControllerAdvice.class));
+    }
+
+    private static boolean isAgentRoute(Class<?> controller) {
+        String name = controller.getPackageName() + ".";
+        return AGENT_PACKAGES.stream().anyMatch(owner -> name.startsWith(BASE_PACKAGE + "." + owner + "."));
     }
 
     private static List<Class<?>> answering(Class<?> controller, Class<? extends Throwable> thrown) {

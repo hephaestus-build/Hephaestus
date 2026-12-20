@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.AdviceErasureListener;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.mentor.spi.AdviceErasureListener;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

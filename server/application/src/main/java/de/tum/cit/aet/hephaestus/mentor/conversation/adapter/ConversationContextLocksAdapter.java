@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;

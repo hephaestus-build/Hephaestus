@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamStorageData;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import java.util.Objects;
 import java.util.UUID;

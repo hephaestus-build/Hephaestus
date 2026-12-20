@@ -7,6 +7,7 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
 import static com.tngtech.archunit.library.GeneralCodingRules.THROW_GENERIC_EXCEPTIONS;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.RELEASED_MIGRATIONS;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -69,7 +70,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
          */
         @Test
         void noCyclesBetweenModules() {
-            Set<String> platform = Set.of("integration", "workspaces", "work", "connections", "delivery");
+            Set<String> platform = Set.of("workspaces", "work", "connections", "delivery");
             Set<String> open = LegacyBoundaryBaseline.listed("open-modules");
             SliceAssignment boundedContexts = new SliceAssignment() {
                 @Override
@@ -81,18 +82,8 @@ class ArchitectureTest extends HephaestusArchitectureTest {
                     String tail = pkg.substring(BASE_PACKAGE.length() + 1);
                     int dot = tail.indexOf('.');
                     String top = dot < 0 ? tail : tail.substring(0, dot);
-                    // integration.slack and integration.outline are each their own bounded context — a
-                    // distinct integration modeled as its own Spring Modulith module (see the respective
-                    // integration/<vendor>/package-info.java), not part of the folded platform.
-                    // Folding one in would falsely couple its edges to the verticals to the platform's own
-                    // dependencies.
-                    if (tail.equals("integration.slack") || tail.startsWith("integration.slack.")) {
-                        return SliceIdentifier.of("integration-slack");
-                    }
-                    if (tail.equals("integration.outline") || tail.startsWith("integration.outline.")) {
-                        return SliceIdentifier.of("integration-outline");
-                    }
-                    if (open.contains(top) || top.equals("reviews")) {
+                    // Released migrations keep their old packages, and no module holds them.
+                    if (open.contains(top) || RELEASED_MIGRATIONS.contains(top)) {
                         return SliceIdentifier.ignore();
                     }
                     return platform.contains(top)
@@ -145,10 +136,10 @@ class ArchitectureTest extends HephaestusArchitectureTest {
         @Test
         void spiInterfacesAreInSpiPackage() {
             // Prevent Provider/Resolver/Listener SPI interfaces from creeping back
-            // into integration.scm — they belong in integration.spi.
+            // into the source-control domain. They belong in the spi package of their owner.
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..integration.scm.domain.common..")
+                    .resideInAPackage("..work.scm.domain.common..")
                     .and()
                     .areInterfaces()
                     .should()
@@ -157,7 +148,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
                     .haveSimpleNameEndingWith("Resolver")
                     .orShould()
                     .haveSimpleNameEndingWith("Listener")
-                    .because("Cross-module SPIs (Provider/Resolver/Listener) belong in integration.spi");
+                    .because("Cross-module SPIs (Provider/Resolver/Listener) belong in the spi package of their owner");
             rule.check(classes);
         }
     }

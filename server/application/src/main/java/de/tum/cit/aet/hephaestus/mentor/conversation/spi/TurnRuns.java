@@ -16,7 +16,7 @@ public interface TurnRuns {
      * now, and the owner's membership is checked after it in the caller's transaction (ADR 0134): a membership that
      * ended since the request's own check either refuses here or leaves the run with a stale stamp.
      *
-     * @throws de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException when the owner is no longer a member
+     * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException when the owner is no longer a member
      */
     UUID enqueue(long workspaceId, UUID conversationId, long ownerAccountId);
 

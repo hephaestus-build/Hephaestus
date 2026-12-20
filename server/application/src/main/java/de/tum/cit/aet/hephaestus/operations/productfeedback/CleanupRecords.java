@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

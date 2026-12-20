@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackModeSource;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

@@ -88,12 +88,12 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 - Run the affected [test tiers](./testing.mdx#gradle-recipes), including architecture checks when changing module boundaries.
 - Prefer integration tests that extend `BaseIntegrationTest`, or `AbstractWorkspaceIntegrationTest` for anything workspace-scoped, when you touch persistence logic. See [Testing](./testing.mdx).
 
-## Webhook receiver (`server/.../integration/core/webhook/`)
+## Webhook receiver (`server/.../connections/webhook/`)
 
 - `server/AGENTS.md` § Webhook receiver owns the layout, the role gate, the subject grammar, the
   ArchUnit guards and the JaCoCo floors.
 - The provider-specific verifiers and subject parsers are Spring-free and live with their provider,
-  under `integration/scm/github/webhook/` and `integration/scm/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
+  under `connections/scm/github/webhook/` and `connections/scm/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
   `server/application/src/test/resources/{github,gitlab}/`.
 - HMAC verification uses `MessageDigest.isEqual` (constant-time, length-tolerant).
 

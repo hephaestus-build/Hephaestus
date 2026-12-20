@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
 import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal.Reason;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.HashMap;

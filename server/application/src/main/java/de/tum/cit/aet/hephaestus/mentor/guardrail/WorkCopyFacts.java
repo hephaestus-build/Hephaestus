@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

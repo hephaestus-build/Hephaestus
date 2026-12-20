@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -20,7 +20,7 @@ import org.springframework.data.repository.query.Param;
  * Pull requests and issues for the Activity pages. Open work is scoped to the workspace's monitored
  * repositories, and to {@code repositoryIds}: those that the signed-in reader may read, which
  * {@link ActivityPeopleService#readableBy} decides (ADR 0125 decision 11). It lives here rather than in
- * {@code integration.scm} because it joins workspace entities.
+ * {@code work.scm} because it joins workspace entities.
  */
 @org.springframework.stereotype.Repository
 public interface WorkItemQueryRepository extends Repository<Issue, Long> {
@@ -42,7 +42,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             LEFT JOIN FETCH work.author
             JOIN FETCH work.provider
             WHERE request.user.id = :userId
-            AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue$State.OPEN
+            AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue$State.OPEN
             AND work.isDraft = false
             AND work.deletedAt IS NULL
             AND (work.author IS NULL OR work.author.id <> :userId)
@@ -70,7 +70,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
                 WHERE teamRequest.pullRequest = work
                 AND teamRequest.team.id IN :teamIds
             )
-            AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue$State.OPEN
+            AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue$State.OPEN
             AND work.isDraft = false
             AND work.deletedAt IS NULL
             AND (work.author IS NULL OR work.author.id <> :userId)
@@ -103,7 +103,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             LEFT JOIN FETCH work.author
             JOIN FETCH work.provider
             WHERE work.author.id = :userId
-            AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue$State.OPEN
+            AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue$State.OPEN
             AND work.deletedAt IS NULL
             AND
             """ + MONITORED + """
@@ -122,7 +122,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             LEFT JOIN FETCH work.author
             WHERE TYPE(work) = Issue
             AND assignee.id = :userId
-            AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue$State.OPEN
+            AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue$State.OPEN
             AND work.deletedAt IS NULL
             AND
             """ + MONITORED + """
@@ -149,7 +149,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             FROM RequestedReviewer request
             JOIN request.user reviewer
             WHERE request.pullRequest.id IN :ids
-            AND reviewer.type = de.tum.cit.aet.hephaestus.integration.scm.domain.user.User$Type.USER
+            AND reviewer.type = de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
             """)
     List<ReviewRequest> findRequestedReviewers(@Param("ids") Collection<Long> ids);
 
@@ -174,7 +174,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             WHERE review.pullRequest.id IN :ids
             AND
             """ + PullRequestReview.STANDING + """
-            AND author.type = de.tum.cit.aet.hephaestus.integration.scm.domain.user.User$Type.USER
+            AND author.type = de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
             """)
     List<StandingReview> findStandingReviews(@Param("ids") Collection<Long> ids);
 

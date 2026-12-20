@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;

@@ -6,13 +6,20 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
-import { completeHeaders, rewrite } from "./vertical-rewrite.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
-import { headerRecipe, sortImports } from "./verticals/headers.ts";
 import { inventory } from "./verticals/persistence.ts";
-import { classify, plan, recipe, root, typeName, unmatchedRules } from "./verticals/plan.ts";
+import {
+	packageName,
+	placed,
+	plan,
+	root,
+	type Sources,
+	typeName,
+	unmatchedHomes,
+} from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { javadocLinks } from "./verticals/references.ts";
+import { rewrite, sortImports } from "./verticals/rewrite.ts";
 
 const java = `server/application/src/main/java/${root.replaceAll(".", "/")}/`;
 const tests = java.replace("/main/", "/test/");
@@ -30,12 +37,12 @@ const before = new Map([
 		`@org.springframework.modulith.ApplicationModule\n@org.jspecify.annotations.NullMarked\npackage ${root}.account;\n`,
 	],
 	[
-		`${java}core/privacy/spi/RowSweepAdmission.java`,
-		`package ${root}.core.privacy.spi;\n\npublic interface RowSweepAdmission { Other lookup(); }\n`,
+		`${java}core/authority/spi/AccountGenerations.java`,
+		`package ${root}.core.authority.spi;\n\npublic interface AccountGenerations { AuthorityGenerations lookup(); }\n`,
 	],
 	[
-		`${java}core/privacy/spi/Other.java`,
-		`package ${root}.core.privacy.spi;\n\npublic interface Other { RowSweepAdmission lookup(); }\n`,
+		`${java}core/authority/spi/AuthorityGenerations.java`,
+		`package ${root}.core.authority.spi;\n\npublic interface AuthorityGenerations { AccountGenerations lookup(); }\n`,
 	],
 	[
 		`${java}workspace/package-info.java`,
@@ -43,67 +50,78 @@ const before = new Map([
 	],
 	[
 		`${tests}architecture/Guard.java`,
-		`package ${root}.architecture;\n\nimport ${root}.account.Person;\nimport ${root}.core.privacy.spi.RowSweepAdmission;\n\nclass Guard { Person p; RowSweepAdmission lookup; String pattern = "..account.."; }\n`,
+		`package ${root}.architecture;\n\nimport ${root}.account.Person;\nimport ${root}.core.authority.spi.AccountGenerations;\n\nclass Guard { Person p; AccountGenerations lookup; String pattern = "..account.."; }\n`,
 	],
 ]);
-const move = plan("accounts", before);
+const move = plan(before);
 
-const withImports = (...imports: string[]) =>
-	`package a;\n\n${imports.join("\n")}\n\nclass Report {\n\tString text = "import z.Last;";\n}\n`;
+/** Applies the move. The proof computes its expectation apart from the rewrite, so it must accept the result. */
+function moved(files: Sources) {
+	const planned = plan(files);
+	const after = rewrite(files, planned);
+	const { change } = inventory(files, planned).registry;
+	if (change) {
+		after.set(change.file, change.xml);
+	}
+	const proof = prove(files, after, planned);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+	assert.equal(plan(after).paths.size, 0);
+	return after;
+}
 
 void test("the imports of a moved class take the order that the format check expects", () => {
 	assert.equal(
-		sortImports(
-			withImports(
-				"import b.Person.Name;",
-				"import static c.Rows.all;",
-				"",
-				"import b.Person;",
-				"import a.Api;",
-			),
-		),
-		withImports(
+		sortImports([
+			"import b.Person.Name;",
+			"import static c.Rows.all;",
+			"import b.Person;",
+			"import a.Api;",
+			"import b.Person;",
+		]),
+		[
 			"import static c.Rows.all;",
 			"",
 			"import a.Api;",
 			"import b.Person;",
 			"import b.Person.Name;",
-		),
+			"",
+		].join("\n"),
 	);
-	for (const plain of [
-		"package a;\n\nclass Plain {}\n",
-		'package a;\n\nclass Plain {\n\tString text = """\nimport b.B;\nimport a.A;\n""";\n}\n',
-	]) {
-		assert.equal(sortImports(plain), plain);
-	}
+	assert.equal(sortImports([]), "");
 });
 
-void test("the inventory names the mapping rules that match no file", () => {
-	const rule = "java:integration/submission/adapter/TeamCitationVerifier.java -> owner:reviews";
-	const count = (files: string[]) =>
-		unmatchedRules(files).filter((line) => line.endsWith(` ${rule}`)).length;
-	assert.equal(count([]), 1);
-	assert.equal(count([`${java}integration/submission/adapter/TeamCitationVerifier.java`]), 0);
-	assert.equal(count([`${java}integration/submission/adapter/Renamed.java`]), 1);
+void test("the inventory names the homes that match no file, and accepts any earlier name", () => {
+	const missing = "unmatched home java:connections.integration.core.spi.IdentityProviderLookup";
+	const open = (...files: string[]) =>
+		unmatchedHomes(files.map((file) => `${java}${file}.java`)).includes(missing);
+	assert.equal(open(), true);
+	assert.equal(open("connections/integration/core/spi/IdentityProviderLookup"), false);
+	assert.equal(open("integration/core/spi/IdentityProviderLookup"), false);
+	assert.equal(open("connections/integration/core/spi/Renamed"), true);
 });
+
+/** The final folder of a class, from the name that it had before the first move. */
+function home(file: string, space: "java" | "test" = "java") {
+	return path.posix.dirname(placed(space, `${file}.java`));
+}
 
 void test("practice definitions, team decisions and item capabilities stay with their owners", () => {
-	assert.equal(classify("java", "practices/spi/PracticeLevel.java"), "owner:practices");
-	assert.equal(classify("java", "practices/spi/ReviewedByKind.java"), "owner:practices");
-	assert.equal(classify("java", "integration/core/spi/DecisionState.java"), "owner:workspaces");
-	assert.equal(classify("java", "integration/core/spi/CopyCapability.java"), "owner:work");
-	assert.equal(classify("java", "integration/core/spi/CopyReceipt.java"), "owner:delivery");
-	assert.equal(classify("java", "workspace/context/WorkspaceContext.java"), "owner:workspaces");
+	assert.equal(home("practices/spi/PracticeLevel"), "practices/spi");
+	assert.equal(home("practices/spi/ReviewedByKind"), "practices/spi");
+	assert.equal(home("integration/core/spi/DecisionState"), "workspaces/spi");
+	assert.equal(home("integration/core/spi/CopyCapability"), "work/spi");
+	assert.equal(home("integration/core/spi/CopyReceipt"), "delivery/spi");
+	assert.equal(home("workspace/context/WorkspaceContext"), "workspaces/context");
 	assert.equal(
-		classify("test", "workspace/context/WorkspaceContextFilterHostTest.java"),
-		"owner:workspaces",
+		home("workspace/context/WorkspaceContextFilterHostTest", "test"),
+		"workspaces/context",
 	);
 });
 
 void test("review admission owns trial limits and reports while Calibration requests trials", () => {
-	assert.equal(classify("java", "practices/review/PracticeTrialProperties.java"), "owner:reviews");
-	assert.equal(classify("java", "practices/review/report/TrialReport.java"), "owner:reviews");
-	assert.equal(classify("java", "practices/review/PracticeTrialService.java"), "owner:calibration");
+	assert.equal(home("practices/review/PracticeTrialProperties"), "reviews/review");
+	assert.equal(home("practices/review/report/TrialReport"), "reviews/review/report");
+	assert.equal(home("practices/review/PracticeTrialService"), "calibration/review");
 });
 
 void test("Work describes item capabilities and Workspaces keeps the repository reader proof", () => {
@@ -112,67 +130,89 @@ void test("Work describes item capabilities and Workspaces keeps the repository 
 		"ReviewLimitation",
 		"ReviewStateDimension",
 		"ReviewStateValue",
+		"ReviewRequestReason",
 	]) {
-		assert.equal(classify("java", `integration/core/spi/${type}.java`), "owner:work");
+		assert.equal(home(`integration/core/spi/${type}`), "work/spi");
 	}
 	for (const type of ["ProofReason", "ProofState"]) {
-		assert.equal(classify("java", `integration/core/spi/${type}.java`), "owner:workspaces");
+		assert.equal(home(`integration/core/spi/${type}`), "workspaces/spi");
 	}
-	assert.equal(classify("java", "integration/core/spi/ReviewRequestReason.java"), "owner:work");
 });
 
-void test("the longest matching rule owns a file, with test overrides and no wildcard descent", () => {
-	assert.equal(classify("java", "core/auth/User.java"), "owner:accounts");
-	assert.equal(classify("test", "architecture/User.java"), "shared:test-harness");
+void test("Delivery purges the outbox and Agent Runs purges the runs", () => {
+	assert.equal(home("agentruns/run/ActionPurgeContributor"), "delivery/adapter");
+	assert.equal(home("agentruns/run/AgentRunPurgeContributor"), "agentruns/run");
+});
+
+void test("the most specific home places a class, with test overrides and no descent from a type", () => {
+	assert.equal(home("core/auth/User"), "accounts/auth");
+	assert.equal(home("architecture/User", "test"), "architecture");
+	assert.equal(home("integration/core/spi/IdentityProviderLookup"), "accounts/identity/spi");
 	assert.equal(
-		classify("java", "integration/core/spi/IdentityProviderLookup.java"),
-		"owner:connections",
+		home("integration/core/spi/IdentityProviderLookup/Other"),
+		"connections/spi/IdentityProviderLookup",
 	);
-	assert.equal(
-		classify("java", "integration/core/spi/IdentityProviderLookup/Other.java"),
-		"shared:integration-framework",
-	);
-	assert.equal(
-		classify("java", "integration/core/connection/IdentityProviderType.java"),
-		"shared:integration-framework",
-	);
-	assert.equal(classify("java", "integration/core/connection/Neighbor.java"), "owner:connections");
-	assert.equal(
-		classify("test", "practices/feedback/FeedbackAdmissionReasonsTest.java"),
-		"owner:mentor",
-	);
-	assert.equal(classify("java", "practices/feedback/FeedbackDeliveryPolicy.java"), "owner:mentor");
+	assert.equal(home("integration/core/connection/IdentityProviderType"), "accounts/identity/spi");
+	assert.equal(home("integration/core/connection/Neighbor"), "connections/connection");
+	assert.equal(home("practices/feedback/FeedbackAdmissionReasonsTest", "test"), "mentor/feedback");
+	assert.equal(home("practices/feedback/FeedbackDeliveryPolicy"), "mentor/feedback");
 	for (const suffix of ["", "s", "Facts", "Stage"]) {
-		assert.equal(classify("java", `practices/spi/FeedbackCheck${suffix}.java`), "owner:mentor");
+		assert.equal(home(`practices/spi/FeedbackCheck${suffix}`), "mentor/spi");
 	}
-	assert.equal(classify("java", "core/auth/export/AccountExportRequested.java"), "owner:accounts");
-	assert.equal(
-		classify("test", "core/auth/web/AuthAuditControllerIntegrationTest.java"),
-		"shared:audit",
+	assert.equal(home("core/auth/export/AccountExportRequested"), "accounts/auth/export");
+	assert.equal(home("core/auth/export/AccountExport"), "accounts/auth/export");
+	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/spi");
+	assert.throws(() => plan(new Map([[`${java}unknown/Thing.java`, ""]])), /unmapped path/u);
+	assert.throws(
+		() => plan(new Map([["server/application/src/other/java/Thing.java", ""]])),
+		/unmapped Java path/u,
 	);
-	assert.equal(classify("java", "core/auth/export/AccountExport.java"), "owner:accounts");
-	assert.equal(
-		classify("java", "integration/core/spi/ProviderPersonLookup.java"),
-		"owner:connections",
-	);
-	assert.equal(
-		classify("java", "integration/core/connection/OutlineOriginBackfillChange.java"),
-		"shared:migrations",
-	);
-	assert.equal(
-		classify("java", "practices/model/ResultSourceKindsChange.java"),
-		"shared:migrations",
-	);
-	assert.throws(() => classify("java", "unknown/Thing.java"), /unmapped/u);
 });
 
-void test("a split moves a type, never its sibling, and recipes are stable across discovery order", () => {
-	assert.equal(recipe(move), recipe(plan("accounts", new Map([...before].toReversed()))));
-	assert.match(recipe(move), /org.openrewrite.java.ChangePackage/u);
-	assert.match(recipe(move), /org.openrewrite.java.ChangeType/u);
-	assert.equal(move.paths.has(`${java}core/privacy/spi/Other.java`), false);
+void test("a class keeps its place once it has an owner, so a second move finds nothing", () => {
+	for (const file of [
+		"core/auth/User",
+		"accounts/core/auth/User",
+		"integration/core/spi/IdentityProviderLookup",
+		"practices/review/PracticeTrialService",
+		"core/web/Csv",
+	]) {
+		const last = placed("java", `${file}.java`);
+		assert.equal(placed("java", last), last, file);
+	}
+});
+
+void test("a frozen migration class keeps its package and its users keep its name", () => {
+	const change = "server/application/src/migrations/java/de/tum/cit/aet/hephaestus/core/database/";
+	const file = `${change}ExampleChange.java`;
+	const source = `package ${root}.core.database;\n\nclass ExampleChange {}\n`;
+	const user = `${tests}core/database/ExampleChangeTest.java`;
+	const files = new Map([
+		[file, source],
+		[user, `package ${root}.core.database;\n\nclass ExampleChangeTest { ExampleChange change; }\n`],
+	]);
+	const after = moved(files);
+	assert.equal(after.get(file), source);
+	assert.match(
+		[...after].find(([name]) => name.endsWith("/ExampleChangeTest.java"))?.[1] ?? "",
+		/^import de\.tum\.cit\.aet\.hephaestus\.core\.database\.ExampleChange;$/mu,
+	);
+});
+
+void test("a split moves each type to its own owner and the plan is stable across discovery order", () => {
+	const reversed = plan(new Map([...before].toReversed()));
+	assert.deepEqual(reversed.paths, move.paths);
+	assert.deepEqual(reversed.names.edits, move.names.edits);
+	assert.equal(
+		move.paths.get(`${java}core/authority/spi/AuthorityGenerations.java`),
+		`${java}workspaces/authority/spi/AuthorityGenerations.java`,
+	);
+	assert.equal(
+		move.paths.get(`${java}core/authority/spi/AccountGenerations.java`),
+		`${java}accounts/authority/spi/AccountGenerations.java`,
+	);
 	assert.throws(
-		() => plan("accounts", new Map([...before, [`${java}accounts/Person.java`, ""] as const])),
+		() => plan(new Map([...before, [`${java}accounts/Person.java`, ""] as const])),
 		/collision/u,
 	);
 });
@@ -185,7 +225,8 @@ void test("proof reports every changed file and refuses logic hidden in a move o
 		`package ${root}.accounts;\n\npublic final class Person { public boolean enabled() { return true; } }\n`,
 	);
 	after.set(`${tests}architecture/Guard.java`, "return true;");
-	after.set(`${java}workspace/package-info.java`, "@Deprecated\npackage wrong;");
+	after.delete(`${java}workspace/package-info.java`);
+	after.set(`${java}workspaces/package-info.java`, "@Deprecated\npackage wrong;");
 	const result = prove(before, after, move);
 	assert.equal(result.ok, false);
 	assert.match(result.remainder.join("\n"), /return true/u);
@@ -223,20 +264,25 @@ class Consumer {
 		"server/application/src/main/resources/db/changelog/next/x.xml",
 		`<sql>UPDATE t SET v = '{"x":"${root}.account.Person$Detail"}'::jsonb</sql>`,
 	);
-	const report = inventory(files, plan("accounts", files));
+	const report = inventory(files, plan(files));
 	assert.ok(report.registry.changes.some((line) => line.startsWith("event_type\t")));
 	assert.ok(report.blocked.some((line) => line.includes("x.xml")));
 	assert.deepEqual(inventory(before, move).blocked, []);
 });
 
 const moduleFile = `${java}workspace/package-info.java`;
-const dependency = '    "core::privacy",\n';
+const movedModule = `${java}workspaces/package-info.java`;
+const dependency = '    "core::authority-spi",\n';
 const splitMetadata = new Map([
 	...before,
 	[`${java}core/package-info.java`, `@ApplicationModule\npackage ${root}.core;\n`] as const,
 	[
-		`${java}core/privacy/spi/package-info.java`,
-		`@NamedInterface("privacy")\npackage ${root}.core.privacy.spi;\n`,
+		`${java}core/authority/spi/AuthorityGenerations.java`,
+		`package ${root}.core.authority.spi;\n\npublic interface AuthorityGenerations {}\n`,
+	] as const,
+	[
+		`${java}core/authority/spi/package-info.java`,
+		`@NamedInterface("authority-spi")\npackage ${root}.core.authority.spi;\n`,
 	] as const,
 	[
 		moduleFile,
@@ -245,70 +291,141 @@ const splitMetadata = new Map([
 ]);
 
 void test("removing an unused dependency removes only its line and leaves no spaces", () => {
-	const planned = plan("pilot", splitMetadata);
-	const after = new Map(planned.create);
-	for (const [file, source] of splitMetadata) {
-		after.set(planned.paths.get(file) ?? file, source);
-	}
+	const planned = plan(splitMetadata);
+	const after = moved(splitMetadata);
 	const clean = (splitMetadata.get(moduleFile) ?? "")
 		.replace(dependency, "")
-		.replace('"account"', '"accounts"');
-	after.set(moduleFile, clean);
-	const check = () =>
-		prove(splitMetadata, after, planned).remainder.filter((line) => line.includes(moduleFile));
-	assert.match(check().join(""), /^review /u);
-	after.set(moduleFile, clean.replace('    "accounts",', '    \n    "accounts",'));
-	assert.match(check().join(""), /^unexpected /u);
-});
-
-void test("a file that the recipe's parser skips still imports a sibling that left its package", () => {
-	const proxy = `${java}agent/proxy/`;
-	const token = `package ${root}.agent.proxy;\n\nimport java.util.Set;\n\n/** Unlike Relay, a Token is checked. */\nclass Token { Identity identity; Set<String> scopes; }\n`;
-	const files = new Map([
-		[`${proxy}Token.java`, token],
-		[`${proxy}Identity.java`, `package ${root}.agent.proxy;\n\npublic record Identity() {}\n`],
-		[`${proxy}Relay.java`, `package ${root}.agent.proxy;\n\nclass Relay {}\n`],
-	]);
-	const types = new Map([
-		[`${root}.agent.proxy.Token`, `${root}.aimodels.agent.proxy.Token`],
-		[`${root}.agent.proxy.Identity`, `${root}.agentruns.agent.proxy.Identity`],
-		[`${root}.agent.proxy.Relay`, `${root}.reviews.agent.proxy.Relay`],
-	]);
-	const paths = new Map(
-		[...files.keys()].map((file) => {
-			const name = file.slice(java.length, -".java".length).replaceAll("/", ".");
-			const target = types.get(`${root}.${name}`) ?? "";
-			return [file, `${java}${target.slice(root.length + 1).replaceAll(".", "/")}.java`] as const;
-		}),
+		.replace('"account"', '"accounts"')
+		.replace(".workspace;", ".workspaces;");
+	assert.equal(after.get(movedModule), clean);
+	const check = () => prove(splitMetadata, after, planned);
+	assert.match(
+		check()
+			.remainder.filter((line) => line.includes(movedModule))
+			.join(""),
+		/^review /u,
 	);
-	const split = { ...move, types, paths, bindings: new Map<string, string>() };
-	const { yaml } = headerRecipe(new Map([[`${proxy}Token.java`, token]]), split, files);
-	assert.match(yaml, /import [\w.]+\.agentruns\.agent\.proxy\.Identity;/u);
-	// A comment names no type, and the existing import needs no second one.
-	assert.doesNotMatch(yaml, /import [\w.]+\.(?:Relay|Set);/u);
-	// Nothing is added when the parser already wrote the import.
-	const written = token
-		.replace("agent.proxy;", "aimodels.agent.proxy;")
-		.replace("import java", `import ${root}.agentruns.agent.proxy.Identity;\nimport java`);
-	const done = new Map([[paths.get(`${proxy}Token.java`) ?? "", written]]);
-	assert.equal(headerRecipe(done, split, files).sources.size, 0);
+	after.set(movedModule, clean.replace('    "accounts",', '    \n    "accounts",'));
+	assert.equal(check().ok, false);
 });
 
-void test("the header recipe only encodes changed imports even for large callers", () => {
-	const file = `${tests}architecture/Guard.java`;
-	const caller = (count: number) => {
-		const imports = Array.from({ length: count }, (_, i) => `import example.Type${i};\n`).join("");
-		const source = `package ${root}.architecture;\n${imports}import ${root}.account.Person;\nclass Guard { Person p; }\n`;
-		const files = new Map([[file, source]]);
-		return headerRecipe(files, move, files).yaml;
-	};
-	const change = caller(1);
-	assert.match(change, /accounts\.Person;/u);
-	assert.equal(caller(500), change);
+void test("the move changes a complete and a split package, their consumers and their patterns", () => {
+	const after = moved(splitMetadata);
+	assert.match(after.get(`${java}workspaces/People.java`) ?? "", /accounts\.Person/u);
+	assert.match(after.get(`${tests}architecture/Guard.java`) ?? "", /\.\.accounts\.\./u);
+	const split = `${java}accounts/authority/spi/AccountGenerations.java`;
+	const source = after.get(split) ?? "";
+	assert.match(source, /^import .*workspaces\.authority\.spi\.AuthorityGenerations;$/mu);
+	after.set(split, source.replace(/^import .*AuthorityGenerations;\n/mu, ""));
+	assert.equal(prove(splitMetadata, after, plan(splitMetadata)).ok, false);
+});
+
+void test("a class imports each sibling that leaves its package, and no class that only prose names", () => {
+	const job = `${java}agent/job/`;
+	const after = moved(
+		new Map([
+			[
+				`${job}Job.java`,
+				`package ${root}.agent.job;\n\nimport java.util.Set;\n\n/** Unlike Relay, a Job is checked. */\nclass Job { AgentProperties props; Set<String> scopes; Step step; }\n`,
+			],
+			[
+				`${job}AgentProperties.java`,
+				`package ${root}.agent.job;\n\n/** {@link Job} */\npublic class AgentProperties { String name = "Step"; }\n`,
+			],
+			[`${job}Relay.java`, `package ${root}.agent.job;\n\nclass Relay {}\n`],
+			[`${job}Step.java`, `package ${root}.agent.job;\n\nclass Step {}\n`],
+		]),
+	);
+	assert.equal(
+		after.get(`${java}reviews/job/Job.java`),
+		`package ${root}.reviews.job;\n\nimport ${root}.agentruns.job.AgentProperties;\nimport java.util.Set;\n\n/** Unlike Relay, a Job is checked. */\nclass Job { AgentProperties props; Set<String> scopes; Step step; }\n`,
+	);
+	assert.equal(
+		after.get(`${java}agentruns/job/AgentProperties.java`),
+		`package ${root}.agentruns.job;\n\nimport ${root}.reviews.job.Job;\n\n/** {@link Job} */\npublic class AgentProperties { String name = "Step"; }\n`,
+	);
+});
+
+void test("an import of a class that ends in the same package disappears, and only that one", () => {
+	const csv = `${java}core/web/Csv.java`;
+	const properties = `${java}config/ApplicationProperties.java`;
+	const body = "class Csv { ApplicationProperties properties; Row row; }\n";
+	const files = new Map([
+		[
+			csv,
+			`package ${root}.core.web;\n\nimport ${root}.config.ApplicationProperties;\nimport ${root}.config.ApplicationProperties.Row;\n\n${body}`,
+		],
+		[
+			properties,
+			`package ${root}.config;\n\npublic class ApplicationProperties { public record Row() {} }\n`,
+		],
+	]);
+	const target = `${java}platform/web/Csv.java`;
+	const after = moved(files);
+	assert.equal(
+		after.get(target),
+		`package ${root}.platform.web;\n\nimport ${root}.platform.web.ApplicationProperties.Row;\n\n${body}`,
+	);
+	const kept = `import ${root}.platform.web.ApplicationProperties;\n`;
+	for (const header of [
+		`${kept}import ${root}.platform.web.ApplicationProperties.Row;\n\n`,
+		"",
+		`import ${root}.platform.web.Other;\nimport ${root}.platform.web.ApplicationProperties.Row;\n\n`,
+	]) {
+		after.set(target, `package ${root}.platform.web;\n\n${header}${body}`);
+		assert.equal(prove(files, after, plan(files)).ok, false, header);
+	}
+});
+
+void test("two descriptions that meet leave one, and the proof names the dropped one", () => {
+	const described = (pkg: string, text: string) =>
+		[
+			`${java}${pkg.replaceAll(".", "/")}/package-info.java`,
+			`/** ${text} */\n@org.jspecify.annotations.NullMarked\npackage ${root}.${pkg};\n`,
+		] as const;
+	const files = new Map<string, string>([
+		described("core.web", "Web."),
+		[`${java}core/web/Csv.java`, `package ${root}.core.web;\n\nclass Csv {}\n`] as const,
+		described("platform.web", "Platform."),
+		[`${java}platform/web/Kept.java`, `package ${root}.platform.web;\n\nclass Kept {}\n`] as const,
+	]);
+	const planned = plan(files);
+	const info = `${java}platform/web/package-info.java`;
+	assert.deepEqual([...planned.dropped], [[`${java}core/web/package-info.java`, info]]);
+	const after = moved(files);
+	assert.equal(after.get(info), files.get(info));
+	assert.match(prove(files, after, planned).remainder.join("\n"), /dropped for .*Web\./su);
+	after.set(info, described("platform.web", "Web.")[1]);
+	assert.equal(prove(files, after, planned).ok, false);
+});
+
+void test("the move keeps a nested and a static import of a moved class and repeats without a change", () => {
+	const guard = `${tests}architecture/Guard.java`;
+	const files = new Map([
+		[
+			`${java}account/Person.java`,
+			`package ${root}.account;\n\npublic class Person { public record Row() { public static final int SIZE = 1; } }\n`,
+		],
+		[
+			guard,
+			`package ${root}.architecture;\n\nimport static ${root}.account.Person.Row.SIZE;\n\nimport ${root}.account.Person.Row;\n\nclass Guard { Row row; int size = SIZE; }\n`,
+		],
+	]);
+	const planned = plan(files);
+	const after = moved(files);
+	assert.equal(after.get(guard), (files.get(guard) ?? "").replaceAll(".account.", ".accounts."));
+	assert.deepEqual(rewrite(after, plan(after)), after);
+	after.set(
+		guard,
+		(after.get(guard) ?? "").replace(
+			"import static",
+			`import ${root}.reviews.Person;\nimport static`,
+		),
+	);
+	assert.equal(prove(files, after, planned).ok, false);
 });
 
 const authInfo = `${java}core/auth/package-info.java`;
-const movedInfo = `${java}accounts/core/auth/package-info.java`;
 const auth = `${root}.core.auth`;
 const links = `/**
  * See {@link
@@ -317,40 +434,22 @@ const links = `/**
  * {@link ${auth}.audit.AuthEvent AuthEvent} and {@code ${auth}.domain.Account}.
  */
 `;
-const linkedFiles = new Map([
-	[authInfo, `${links}package ${auth};\n`],
-	[
-		`${java}core/auth/provider/LoginProvider.java`,
-		`package ${auth}.provider;\npublic class LoginProvider {}\n`,
-	],
-	[
-		`${java}core/auth/domain/Account.java`,
-		`package ${auth}.domain;\npublic class Account { public enum State { READY } }\n`,
-	],
-	[`${java}core/auth/audit/AuthEvent.java`, `package ${auth}.audit;\npublic class AuthEvent {}\n`],
-]);
-const linkedPlan = plan("accounts", linkedFiles);
-const expectedLinks = links
-	.replace(`{@link ${auth}.domain`, `{@link ${root}.accounts.core.auth.domain`)
-	.replace(`* ${auth}.provider`, `* ${root}.accounts.core.auth.provider`)
-	.replace(`{@linkplain ${auth}.domain`, `{@linkplain ${root}.accounts.core.auth.domain`);
 
-void test("package links follow moved types and the proof refuses a stale target", async () => {
-	const parsed = new Map(linkedPlan.create);
-	for (const [file, body] of linkedFiles) {
-		const target = linkedPlan.paths.get(file);
-		parsed.set(
-			target ?? file,
-			target === undefined
-				? body
-				: body.replace(`package ${auth}`, `package ${root}.accounts.core.auth`),
-		);
+void test("package links follow moved types and the proof refuses a stale target", () => {
+	const files = new Map([[authInfo, `${links}package ${auth};\n`]]);
+	for (const type of ["provider.LoginProvider", "domain.Account", "audit.AuthEvent"]) {
+		const file = `${java}core/auth/${type.replace(".", "/")}.java`;
+		files.set(file, `package ${packageName(file)};\npublic class ${type.split(".")[1] ?? ""} {}\n`);
 	}
-	assert.equal(prove(linkedFiles, parsed, linkedPlan).ok, false);
-	const result = await completeHeaders(parsed, linkedPlan, linkedFiles);
-	assert.equal(result.get(movedInfo), `${expectedLinks}package ${root}.accounts.core.auth;\n`);
-	const proof = prove(linkedFiles, result, linkedPlan);
-	assert.ok(proof.ok, proof.remainder.join("\n"));
+	const info = `${java}accounts/auth/package-info.java`;
+	const after = moved(files);
+	const expected = (files.get(authInfo) ?? "").replaceAll(auth, `${root}.accounts.auth`);
+	assert.equal(after.get(info), expected);
+	after.set(
+		info,
+		expected.replace(`{@link ${root}.accounts.auth.domain`, `{@link ${root}.core.auth.domain`),
+	);
+	assert.equal(prove(files, after, plan(files)).ok, false);
 });
 
 void test("only the link target changes in Java source", () => {
@@ -358,134 +457,13 @@ void test("only the link target changes in Java source", () => {
 	const example = `/** ${member} */`;
 	const source = `// ${member}\nString example = """\n${example}\n""";\n`;
 	const types = new Map([
-		[`${auth}.spi.AccountDirectory`, `${root}.accounts.core.auth.spi.AccountDirectory`],
+		[`${auth}.spi.AccountDirectory`, `${root}.accounts.auth.spi.AccountDirectory`],
 	]);
 	assert.equal(
 		javadocLinks(source + example, types),
-		source + example.replace(auth, `${root}.accounts.core.auth`),
+		source + example.replace(auth, `${root}.accounts.auth`),
 	);
 });
-
-if (import.meta.main && process.argv.includes("--rewrite")) {
-	void test("OpenRewrite and replay keep qualified Javadoc targets current", async () => {
-		const after = await rewrite(linkedFiles, linkedPlan);
-		assert.equal(after.get(movedInfo)?.startsWith(expectedLinks), true);
-		const proof = prove(linkedFiles, after, linkedPlan);
-		assert.ok(proof.ok, proof.remainder.join("\n"));
-		assert.deepEqual(await rewrite(after, linkedPlan), after);
-	});
-	void test("OpenRewrite restores static and Javadoc imports and discards transitive imports after a split", async () => {
-		const caller = `${java}core/privacy/spi/Other.java`;
-		const moved = `${java}accounts/core/privacy/spi/RowSweepAdmission.java`;
-		const person = `${java}account/Person.java`;
-		const split = `${java}core/privacy/spi/RowSweepAdmission.java`;
-		const files = new Map([
-			[
-				person,
-				`package ${root}.account;\npublic class Person { public static final int SIZE = 1; }\n`,
-			],
-			[
-				caller,
-				`package ${root}.core.privacy.spi;\npublic interface Other { RowSweepAdmission lookup(); }\n`,
-			],
-			[
-				split,
-				`package ${root}.core.privacy.spi;
-
-import static ${root}.account.Person.SIZE;
-
-import ${root}.account.Person;
-
-/** {@link Person} */
-public interface RowSweepAdmission { Other lookup(); int LIMIT = SIZE; }
-`,
-			],
-		]);
-		const planned = plan("accounts", files);
-		const parsed = new Map([
-			...planned.create,
-			[person, files.get(person) ?? ""],
-			[
-				caller,
-				`package ${root}.core.privacy.spi;
-import ${root}.accounts.Person;
-import ${root}.accounts.core.privacy.spi.RowSweepAdmission;
-public interface Other { RowSweepAdmission lookup(); }
-`,
-			],
-			[
-				moved,
-				`package ${root}.accounts.core.privacy.spi;
-import ${root}.core.privacy.spi.Other;
-/** {@link Person} */
-public interface RowSweepAdmission { Other lookup(); int LIMIT = SIZE; }
-`,
-			],
-		]);
-		assert.equal(prove(files, parsed, planned).ok, false);
-		const result = await completeHeaders(parsed, planned, files);
-		const proof = prove(files, result, planned);
-		assert.ok(proof.ok, proof.remainder.join("\n"));
-		assert.doesNotMatch(result.get(caller) ?? "", /Person/u);
-		assert.match(result.get(moved) ?? "", /import static .*accounts\.Person\.SIZE;/u);
-		assert.match(result.get(moved) ?? "", /import .*accounts\.Person;/u);
-	});
-
-	void test("OpenRewrite corrects a skipped declaration and nested imports without rewriting the body", async () => {
-		const file = `${java}account/Person.java`;
-		const guard = `${tests}architecture/Guard.java`;
-		const files = new Map([
-			[
-				file,
-				`package ${root}.account;\npublic class Person { public record Row() { public static final int SIZE = 1; } }\n`,
-			],
-			[
-				guard,
-				`package ${root}.architecture;\nimport ${root}.account.Person.Row;\nimport static ${root}.account.Person.Row.SIZE;\nclass Guard { Row row; int size = SIZE; }\n`,
-			],
-		]);
-		const planned = plan("accounts", files);
-		const parsed = new Map([...files, ...planned.create]);
-		const original = files.get(guard) ?? "";
-		parsed.set(
-			guard,
-			original.replace(
-				"import static",
-				`import ${root}.reviews.account.Person.Row;\nimport static`,
-			),
-		);
-		const result = await completeHeaders(parsed, planned, files);
-		assert.doesNotMatch(result.get(guard) ?? "", /reviews\.account/u);
-		const proof = prove(files, result, planned);
-		assert.ok(proof.ok, proof.remainder.join("\n"));
-		assert.deepEqual(await completeHeaders(new Map(result), planned, files), result);
-		await assert.rejects(
-			completeHeaders(new Map([...result, ...files]), planned, files),
-			/Duplicate Java destination/u,
-		);
-	});
-
-	void test("OpenRewrite replays a complete and split package and the second pass does nothing", async () => {
-		const planned = plan("accounts", splitMetadata);
-		const after = await rewrite(splitMetadata, planned);
-		assert.doesNotMatch(after.get(moduleFile) ?? "", /[ \t]+$/mu);
-		const proof = prove(splitMetadata, after, planned);
-		assert.ok(proof.ok, proof.remainder.join("\n"));
-		assert.match(after.get(`${java}workspace/People.java`) ?? "", /accounts\.Person/u);
-		assert.match(after.get(`${tests}architecture/Guard.java`) ?? "", /\.\.accounts\.\./u);
-		assert.match(after.get(`${java}workspace/package-info.java`) ?? "", /"accounts"/u);
-		const splitFile = `${java}accounts/core/privacy/spi/RowSweepAdmission.java`;
-		const source = after.get(splitFile) ?? "";
-		assert.match(source, /import .*core\.privacy\.spi\.Other;/u);
-		const missing = new Map([
-			...after,
-			[splitFile, source.replace(/import .*Other;\n/u, "")] as const,
-		]);
-		assert.equal(prove(splitMetadata, missing, planned).ok, false);
-		assert.equal(plan("accounts", after).paths.size, 0);
-		assert.deepEqual(await rewrite(after, planned), after);
-	});
-}
 
 void test("a valid proof cannot hide a reassigned import or a line inside a text block", () => {
 	const file = `${tests}architecture/Guard.java`;
@@ -504,7 +482,7 @@ import example.Logic;
 		[file, source],
 		[`${java}account/Person.java`, `package ${root}.account;\nclass Person {}\n`],
 	]);
-	const planned = plan("accounts", inputs);
+	const planned = plan(inputs);
 	const output = source.replace(".account.Person", ".accounts.Person");
 	const after = new Map([
 		...planned.create,
@@ -531,7 +509,7 @@ void test("a stable listener id does not alias the event, and Jackson names do n
 		scanned("@JsonTypeInfo(use = JsonTypeInfo.Id.NAME) @Scheduled void tick() {}"),
 		[],
 	);
-	const missing = plan("accounts", before);
+	const missing = plan(before);
 	missing.types.delete(typeName(file));
 	for (const [annotation, column] of [
 		['@ApplicationModuleListener(id="fixed")', "event_type"],
@@ -596,7 +574,7 @@ void test("branch replay puts only the feature delta on the moved path and keeps
 	assert.equal(git("write-tree"), end);
 });
 
-const pilotFiles = new Map([
+const externalFiles = new Map([
 	[
 		`${java}agent/job/Job.java`,
 		`package ${root}.agent.job;\n\npublic class Job { AgentProperties props; }\n`,
@@ -633,60 +611,38 @@ const pilotFiles = new Map([
 		`[source](https://github.com/hephaestus-build/Hephaestus/blob/main/${java}account/Person.java#L3)\n`,
 	] as const,
 ]);
-void test("pilot and full plans share a mapping and reject names with no single safe destination", () => {
-	const pilot = plan("pilot", pilotFiles);
-	const all = plan("all", pilotFiles);
-	assert.deepEqual(inventory(pilotFiles, pilot).blocked, []);
-	assert.equal(pilot.external.length, 4);
-	for (const [from, to] of pilot.paths) {
-		assert.equal(all.paths.get(from), to);
+void test("the move updates external files and rejects names with no single safe destination", () => {
+	const planned = plan(externalFiles);
+	assert.deepEqual(inventory(externalFiles, planned).blocked, []);
+	assert.equal(planned.external.length, 4);
+	const after = moved(externalFiles);
+	for (const file of planned.external) {
+		assert.match(after.get(file) ?? "", /hephaestus[./](?:accounts|operations)\b/u, file);
 	}
-	assert.ok(all.paths.size > pilot.paths.size);
+	const job = after.get(`${java}reviews/job/Job.java`) ?? "";
+	assert.match(job, /import .*agentruns\.job\.AgentProperties;/u);
 	for (const body of [
-		'@EntityScan("de.tum.cit.aet.hephaestus.core.privacy.spi")',
+		'@EntityScan("de.tum.cit.aet.hephaestus.core.authority.spi")',
 		"registry.counter(Person.class.getName())",
 		"@SchedulerLock(name = Person.class.getName())",
 	]) {
 		const files = new Map([...before, [`${java}workspace/Risk.java`, body] as const]);
-		assert.ok(inventory(files, plan("pilot", files)).blocked.length > 0, body);
+		assert.ok(inventory(files, plan(files)).blocked.length > 0, body);
 	}
 });
-if (import.meta.main && process.argv.includes("--rewrite")) {
-	void test("one pilot invocation updates external files and one all invocation skips the pilot", async () => {
-		const pilot = plan("pilot", pilotFiles);
-		const after = await rewrite(pilotFiles, pilot);
-		const proof = prove(pilotFiles, after, pilot);
-		assert.ok(proof.ok, proof.remainder.join("\n"));
-		const remaining = plan("all", after);
-		assert.ok(remaining.paths.size > 0);
-		const full = await rewrite(after, remaining);
-		const finalProof = prove(after, full, remaining);
-		assert.ok(finalProof.ok, finalProof.remainder.join("\n"));
-		assert.match(
-			full.get(`${java}reviews/agent/job/Job.java`) ?? "",
-			/import .*agentruns\.job\.AgentProperties;/u,
-		);
-		assert.match(
-			full.get(`${java}agentruns/job/AgentProperties.java`) ?? "",
-			/import .*reviews\.agent\.job\.Job;/u,
-		);
-		assert.equal(plan("all", full).paths.size, 0);
-		assert.deepEqual(await rewrite(pilotFiles, plan("all", pilotFiles)), full);
-	});
-}
 
-void test("pilot ports keep their shared packages and their own owner", () => {
-	for (const pkg of ["core/instance", "core/image", "core/egress", "core/shared"]) {
-		assert.match(classify("java", `${pkg}/Port.java`), /^shared:/u);
-	}
-	for (const [pkg, owner] of [
-		["agent/proxy/drafting", "aimodels"],
-		["notification/reports", "delivery"],
-		["agent/productfeedback", "aimodels"],
-		["agent/productfeedback/drafting", "aimodels"],
-		["productfeedback", "operations"],
+void test("ports of the former core and of product feedback have one owner each", () => {
+	for (const [pkg, target] of [
+		["core/instance", "workspaces/instance"],
+		["core/image", "agentruns/image"],
+		["core/egress", "connections/egress"],
+		["agent/proxy/drafting", "aimodels/proxy/drafting"],
+		["notification/reports", "delivery/notification/reports"],
+		["agent/productfeedback", "aimodels/productfeedback"],
+		["agent/productfeedback/drafting", "aimodels/productfeedback/drafting"],
+		["productfeedback", "operations/productfeedback"],
 	] as const) {
-		assert.equal(classify("java", `${pkg}/Port.java`), `owner:${owner}`);
+		assert.equal(home(`${pkg}/Port`), target);
 	}
 });
 
@@ -700,14 +656,14 @@ void test("a split retains the source interface and a repeat does not replace ge
 		[`${java}practices/spi/Review.java`, ""],
 		[`${java}practices/spi/FeedbackCheck.java`, ""],
 	]);
-	const full = plan("all", files);
+	const full = plan(files);
 	assert.equal(full.paths.size, 2);
 	assert.equal(full.create.size, 2);
 	const projected = new Map(full.create);
 	for (const [file, source] of files) {
 		projected.set(full.paths.get(file) ?? file, source);
 	}
-	assert.equal(plan("all", projected).paths.size, 0);
+	assert.equal(plan(projected).paths.size, 0);
 	const metadata = new Map([
 		...before,
 		[
@@ -719,7 +675,7 @@ void test("a split retains the source interface and a repeat does not replace ge
 			`@ApplicationModule(allowedDependencies={"account::api"})\npackage ${root}.workspace;\n`,
 		] as const,
 	]);
-	assert.equal(plan("pilot", metadata).modules.get("account::api"), "accounts::api");
+	assert.equal(plan(metadata).modules.get("account::api"), "accounts::api");
 });
 
 void test("only a proved reference may change an external name", () => {
@@ -737,7 +693,7 @@ void test("only a proved reference may change an external name", () => {
 		const arg = annotation.includes(".") ? ".Person" : "";
 		const name = `${root}.account${arg}`;
 		files.set(caller, `@${annotation}("${name}")`);
-		const p = plan("pilot", files);
+		const p = plan(files);
 		assert.equal(p.names.edits.get(caller)?.get(name), `${root}.accounts${arg}`);
 	}
 	for (const [file, line] of [
@@ -754,28 +710,30 @@ void test("only a proved reference may change an external name", () => {
 		[caller, `Timer.builder("${root}.account.Person")`],
 		[
 			"docs/path.mdx",
-			`https://github.com/hephaestus-build/Hephaestus/tree/main/${java}core/privacy/spi`,
+			`https://github.com/hephaestus-build/Hephaestus/tree/main/${java}core/authority/spi`,
 		],
 	] as const) {
 		const files = new Map([...before, [file, line] as const]);
-		assert.ok(inventory(files, plan("pilot", files)).blocked.length > 0, line);
+		assert.ok(inventory(files, plan(files)).blocked.length > 0, line);
 	}
 });
 
 void test("proof refuses an unchanged qualified use when its target moved", () => {
 	const file = `${java}workspace/Usage.java`;
+	const target = `${java}workspaces/Usage.java`;
 	const source = `package ${root}.workspace;\nclass Usage { ${root}.account.Person user; }\n`;
 	const input = new Map([
 		[file, source],
 		[`${java}account/Person.java`, `package ${root}.account;\nclass Person {}\n`],
 	]);
-	const planned = plan("accounts", input);
+	const unchanged = source.replace(".workspace;", ".workspaces;");
+	const planned = plan(input);
 	const after = new Map([
 		...planned.create,
-		[file, source] as const,
+		[target, unchanged] as const,
 		[`${java}accounts/Person.java`, `package ${root}.accounts;\nclass Person {}\n`] as const,
 	]);
 	assert.equal(prove(input, after, planned).ok, false);
-	after.set(file, source.replace(".account.Person", ".accounts.Person"));
+	after.set(target, unchanged.replace(".account.Person", ".accounts.Person"));
 	assert.equal(prove(input, after, planned).ok, true);
 });

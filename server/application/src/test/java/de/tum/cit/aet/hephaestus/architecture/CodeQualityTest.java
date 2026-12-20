@@ -21,9 +21,11 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +54,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
     private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS = Map.of(
-            "de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor",
+            "de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor",
             9,
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
@@ -529,7 +531,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
                     // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
-                    // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
+                    // the Mentor lacks PersonalModelAdmission; an absent port admits no route and commits no answer
                     "ConversationBasis", // Redaction runs on every role. Only the server can check submitted team work
                     // through TeamEvidenceAccess.
                     "TeamDiscussionReader", // TeamQuestionAnswers is the mentor's port; a server without it shows
@@ -588,16 +590,16 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
-         * The person-data boundary: core.privacy, the adapters each module registers through its SPI
+         * The person-data boundary: accounts.privacy, the adapters each module registers through its SPI
          * or as an account lifecycle contributor, and the callers of the copy fence's leased session. They export,
          * absorb and erase across every module's tables, including tables without an entity, and
          * PersonalDataMapArchTest holds their SQL to the personal-data map.
          */
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
                 "the person-data boundary",
-                javaClass -> javaClass.getPackageName().startsWith(BASE_PACKAGE + ".core.privacy")
+                javaClass -> javaClass.getPackageName().startsWith(BASE_PACKAGE + ".accounts.privacy")
                         || javaClass.isAssignableTo(
-                                JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".core.privacy.spi.."))
+                                JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
                         || javaClass.isAssignableTo(AccountErasureContributor.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)
                         || javaClass.getDirectDependenciesFromSelf().stream()
@@ -606,9 +608,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
-         * repository query rules can see. Configuration hands them to libraries, core.database holds
-         * the schema infrastructure that has to run outside a repository's transaction, and the person-data
-         * boundary has its own guard.
+         * repository query rules can see. Configuration hands them to libraries. platform.persistence, the
+         * released migrations and the two named classes hold the schema infrastructure that has to run outside a
+         * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
         void rawSqlLivesInRepositories() {
@@ -616,7 +618,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage(BASE_PACKAGE + "..")
                     .and()
-                    .resideOutsideOfPackage(BASE_PACKAGE + ".core.database..")
+                    .resideOutsideOfPackages(
+                            BASE_PACKAGE + ".platform.persistence..",
+                            BASE_PACKAGE + ".core.database..",
+                            BASE_PACKAGE + ".core.privacy..")
+                    .and()
+                    .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
                     .and()
                     .areNotAssignableTo(Repository.class)
                     .and(DescribedPredicate.not(CONFIGURATION))

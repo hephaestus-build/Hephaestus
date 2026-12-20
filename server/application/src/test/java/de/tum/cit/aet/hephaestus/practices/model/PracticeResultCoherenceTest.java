@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;

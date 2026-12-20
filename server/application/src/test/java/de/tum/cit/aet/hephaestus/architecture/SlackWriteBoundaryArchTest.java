@@ -11,9 +11,9 @@ import com.slack.api.Slack;
 import com.slack.api.methods.AsyncMethodsClient;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
-import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
 
 /** Enforces the effect boundary owned by {@code docs/contributor/outbox.mdx#effect-boundary}. */
@@ -34,7 +34,7 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
     void shouldCreateSlackClientsOnlyInTheSendFence() {
         noClasses()
                 .that()
-                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendFence")
+                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendFence")
                 .should()
                 .accessTargetWhere(targetOwner(assignableTo(Slack.class).or(assignableTo(SlackHttpClient.class)))
                         .and(target(name("<init>").or(name("getInstance")).or(name("buildSlackHttpClient"))))

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.workspaces.audit;
 
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntryViewDTO;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditFilterParams;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditQuery;
-import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.core.web.TotalCountDTO;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntryViewDTO;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilterParams;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.TotalCountDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;

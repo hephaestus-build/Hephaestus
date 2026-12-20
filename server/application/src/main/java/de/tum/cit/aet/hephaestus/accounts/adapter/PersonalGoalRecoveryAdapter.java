@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PersonalGoalForgetContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRecordDeletions;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalGoalForgetContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;

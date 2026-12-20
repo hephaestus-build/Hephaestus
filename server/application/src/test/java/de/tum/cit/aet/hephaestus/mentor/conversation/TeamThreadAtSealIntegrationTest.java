@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSealed;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import java.util.List;
 import java.util.UUID;

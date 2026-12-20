@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedProblemSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.DutyBasis;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.HostCoverage;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads.SealedTeamResult;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

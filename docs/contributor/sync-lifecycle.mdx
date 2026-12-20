@@ -637,10 +637,10 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 
 | Concern | Class |
 | --- | --- |
-| Job types and what each implies | `work.integration.core.sync.SyncJobType` |
+| Job types and what each implies | `work.sync.SyncJobType` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
 | Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineMirrorRetentionService#tombstoneVanished` |
-| SCM erasure | `integration.scm.workspace.ScmWorkspaceContentEraser`, `integration.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
+| SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Slack / Outline erasure | `SlackWorkspaceContentEraser`, `OutlineConnectionStrategy#eraseLocalData`, `OutlineWorkspacePurgeAdapter` |
 | Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
-| Subject grammar | `…webhook.*SubjectKeyDeriver`, `integration.core.consumer.ConsumerSubjectMath` |
+| Subject grammar | `…webhook.*SubjectKeyDeriver`, `connections.consumer.ConsumerSubjectMath` |

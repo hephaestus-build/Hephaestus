@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.AttemptBasisWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisEdgeRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;

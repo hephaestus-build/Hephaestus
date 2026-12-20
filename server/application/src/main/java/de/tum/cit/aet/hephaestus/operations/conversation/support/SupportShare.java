@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.conversation.support;
 
-import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
+import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

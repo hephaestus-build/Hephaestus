@@ -1,0 +1,133 @@
+package de.tum.cit.aet.hephaestus.accounts.privacy;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/** What the restored journal says about a manifest's facts, and the record of the facts that recovery replayed. */
+@Component
+@Profile("erasure-recovery")
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class RecoveryJournal {
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+    private final PrivacyJournalShipping shipping;
+    private final ObjectMapper mapper;
+
+    /**
+     * A fact replays unless the restored journal holds it, or journal retention pruned it before the restored
+     * database's backup: then the restored database already holds its effect.
+     */
+    List<Replay> unapplied(List<Replay> declared) {
+        if (declared.isEmpty()) return List.of();
+        Set<UUID> restored = Set.copyOf(jdbc.queryForList(
+                "SELECT entry_id FROM privacy_journal WHERE entry_id = ANY(?)",
+                UUID.class,
+                new SqlArrayValue("uuid", declared.stream().map(Replay::entryId).toArray())));
+        List<@Nullable Timestamp> floor = jdbc.queryForList(
+                "SELECT pruned_before FROM privacy_journal_prune_floor WHERE id = 1", Timestamp.class);
+        @Nullable Timestamp boundary = floor.isEmpty() ? null : floor.getFirst();
+        @Nullable Instant prunedBefore = boundary == null ? null : boundary.toInstant();
+        return RecoveryOrder.sorted(declared.stream()
+                .filter(replay -> !restored.contains(replay.entryId()))
+                .filter(replay -> {
+                    Instant recordedAt = replay.recordedAt();
+                    return prunedBefore == null || recordedAt == null || !recordedAt.isBefore(prunedBefore);
+                })
+                .toList());
+    }
+
+    /**
+     * The IDs that recovery leaves unused above the highest recorded ID of each sequence. The journal marks each
+     * sequence when it writes a fact, so an ID that the sequence gave out before a manifest's last fact is at or below a
+     * mark. An ID given out after that fact, or after the backup when no fact followed it, has no mark. The margin keeps
+     * the next IDs free for those. A sequence also gives out an ID for an insert that writes no row, such as an
+     * {@code ON CONFLICT} upsert of a known item. More sequence values than the margin after the last fact can repeat an
+     * ID of a row from that time, but no fact names it. Each column is a bigint, so the IDs that the margin skips cost
+     * nothing.
+     */
+    static final long ID_MARGIN = 1_000;
+
+    /**
+     * Moves each ID sequence that a fact can name past every ID that the journal recorded: the IDs that the facts name
+     * and the marks that the journal wrote with them. The restore undid those rows, but the journal still holds their
+     * IDs, so a new row must never take one. Each sequence moves to the highest of these IDs, its restored value and
+     * its table's highest ID, plus {@link #ID_MARGIN}. It only moves forward. A restart moves it once more by the
+     * margin, which skips IDs and repeats none.
+     */
+    void reserveIds(List<Replay> declared, Map<JournalIdSequence, Long> marks) {
+        Map<JournalIdSequence, Long> highest = new EnumMap<>(JournalIdSequence.class);
+        highest.putAll(marks);
+        for (var replay : declared) {
+            JournalIdSequence.named(replay.refs(), (sequence, id) -> highest.merge(sequence, id, Math::max));
+        }
+        for (var sequence : JournalIdSequence.values()) {
+            jdbc.queryForObject(
+                    """
+                    SELECT setval('%1$s', GREATEST(?, (SELECT last_value FROM %1$s),
+                        (SELECT COALESCE(max(id), 0) FROM public.%2$s)) + ?)
+                    """.formatted(sequence.sequence(), sequence.table()),
+                    Long.class,
+                    highest.getOrDefault(sequence, 0L),
+                    ID_MARGIN);
+        }
+    }
+
+    /**
+     * The replay record: each replayed fact becomes a journal row with its own entry ID. A restore of a later backup
+     * finds it and does not replay the fact again, also after a new account or workspace took the same ID. A restart
+     * before this commit replays every fact again, which is safe because each step is idempotent.
+     *
+     * <p>The row counts as shipped. A fact with its original entry ID already has its object, and a second write
+     * under that key with other bytes would fail forever. A hand fact needs only the backups that hold this row.
+     *
+     * <p>The same transaction records the restore on the instance: {@code restored_at} is now, and
+     * {@code restore_point} is the manifest's. {@code restored_at} has millisecond precision: a browser reads it as a
+     * {@code Date} and sends it back to dismiss the notice, and a finer value would never match. Each client drops its
+     * cached data when it reads a new {@code restored_at}. A run that finds the same recovery point already recorded,
+     * such as a start after completion, changes nothing. A run that fails before this commit records nothing.
+     */
+    void recordReplayed(List<Replay> replays, Instant restorePoint) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO instance_settings(id, restored_at, restore_point)
+                    VALUES (1, date_trunc('milliseconds', clock_timestamp()), ?)
+                    ON CONFLICT (id) DO UPDATE
+                    SET restored_at = date_trunc('milliseconds', clock_timestamp()),
+                        restore_point = EXCLUDED.restore_point,
+                        version = instance_settings.version + 1
+                    WHERE instance_settings.restore_point IS DISTINCT FROM EXCLUDED.restore_point
+                    """, Timestamp.from(restorePoint));
+            for (var replay : replays) {
+                Instant recordedAt = replay.recordedAt();
+                jdbc.update(
+                        """
+                        INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)
+                        VALUES (?, ?, CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?, clock_timestamp())
+                        ON CONFLICT (entry_id) DO NOTHING
+                        """,
+                        replay.entryId(),
+                        replay.kind().name(),
+                        mapper.writeValueAsString(new TreeMap<>(replay.refs())),
+                        recordedAt == null ? null : Timestamp.from(recordedAt),
+                        shipping.enabled());
+            }
+        });
+    }
+}

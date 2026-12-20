@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService.Outgoing;
-import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService.Posted;
-import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Outgoing;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Posted;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import java.util.function.BooleanSupplier;
 import org.mockito.stubbing.Answer;
 

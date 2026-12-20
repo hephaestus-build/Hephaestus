@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.project.dto;
 
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.Preview;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmissionDraftDTO.HostSubmissionNoteDTO;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Preview;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.net.URI;

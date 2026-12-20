@@ -1,0 +1,1832 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
+
+import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.slack.api.model.block.MarkdownBlock;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationStatements;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackGatewayTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
+import okhttp3.Call;
+import okhttp3.EventListener;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+/** Only complete admitted answers reach Slack, once, through the real outbox. */
+class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String FEEDBACK_TEXT = "Your review explains the tradeoff.";
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private ConversationService conversations;
+
+    @Autowired
+    private ConversationTurnService turns;
+
+    @Autowired
+    private ConversationTurnClaims claims;
+
+    @Autowired
+    private ConversationTurnCompletion completion;
+
+    @Autowired
+    private ConversationEntryService entries;
+
+    @Autowired
+    private ConversationSlackMessages messages;
+
+    @Autowired
+    private ConversationRedaction redaction;
+
+    @Autowired
+    private ConversationSlackReplies replies;
+
+    @Autowired
+    private ModelLinkHosts linkHosts;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private WorkspaceSummaryQuery workspaceSummaries;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private PracticeModelTestFixtures practiceRows;
+
+    @Autowired
+    private FeedbackDecisionService decisions;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private SqlStatementCounter statements;
+
+    private final SlackMessageService slack = mock(SlackMessageService.class);
+    private Workspace workspace;
+    private Conversation main;
+    private ActionExecutor executor;
+    private SlackConversationProjector projector;
+    private long account;
+    private int nextQuestion = 100;
+
+    @BeforeEach
+    void setup() {
+        var developer = persistUser("slack-outbox");
+        workspace = createWorkspace("slack-outbox", "Slack", "slack-outbox", AccountType.ORG, developer);
+        account = accountId(developer);
+        main = conversations.findOrCreateMain(workspace.getId(), account);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U1", "D9");
+        when(slack.isConnected(workspace.getId())).thenReturn(true);
+        executor = executorFor(slack);
+        projector = new SlackConversationProjector(messages, replies, executor, owners, transactionManager);
+    }
+
+    private ActionExecutor executorFor(SlackMessageService transport) {
+        return executorFor(transport, new OutboundEgressGuard(() -> false, () -> false));
+    }
+
+    private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard) {
+        return executorFor(transport, guard, workspaceSummaries);
+    }
+
+    private ActionExecutor executorFor(
+            SlackMessageService transport, OutboundEgressGuard guard, WorkspaceSummaryQuery summaries) {
+        var beans = new StaticListableBeanFactory(Map.of("slack", transport));
+        var adapter = new SlackPostAdapter(
+                beans.getBeanProvider(SlackMessageService.class),
+                replies,
+                messages,
+                completion,
+                linkHosts,
+                mapper,
+                summaries,
+                guard);
+        return ActionTestSupport.withAdapter(context, adapter);
+    }
+
+    private ConversationTurnService.Submission ask(Conversation conversation, ConversationTurn.Surface surface) {
+        String ts = nextQuestion++ + ".1";
+        var root = conversations.require(workspace.getId(), conversation.rootId());
+        String source = "slack:" + root.getSlackTeamId() + ":" + root.getSlackChannelId() + ":" + ts;
+        return turns.submit(
+                workspace.getId(),
+                conversation.getId(),
+                new ConversationTurnService.Question(surface, "How are my reviews?", source, ts, null));
+    }
+
+    private void end(ConversationTurn running, String text) {
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), text)),
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    private void changed(ConversationTurn turn) {
+        projector.turnChanged(event(turn));
+    }
+
+    /** The change that the ledger publishes for the turn as it stands now. */
+    private ConversationLedgerEvents.TurnChanged event(ConversationTurn turn) {
+        var now = turns.require(workspace.getId(), turn.getId());
+        return new ConversationLedgerEvents.TurnChanged(
+                workspace.getId(),
+                now.getConversationId(),
+                now.getAccountId(),
+                now.getId(),
+                now.getStatus(),
+                now.getSurface(),
+                now.getAttempt());
+    }
+
+    private String key(ConversationTurnService.Submission asked) {
+        return ConversationSlackReplies.replyKey(asked.question().getId());
+    }
+
+    private UUID action(ConversationTurnService.Submission asked) {
+        return replies.forQuestion(workspace.getId(), asked.question().getId()).orElseThrow();
+    }
+
+    private void attempt(ConversationTurnService.Submission asked) {
+        ActionTestSupport.due(jdbc, key(asked));
+        ActionTestSupport.runLane(executor, jdbc, key(asked));
+    }
+
+    private void expired(ConversationTurnService.Submission asked) {
+        ActionTestSupport.expireLease(jdbc, key(asked));
+    }
+
+    private void posts() {
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", "200.1")));
+    }
+
+    /**
+     * The projector finds the ended turn's question with the developer's account bound as the owner of a read-only
+     * transaction, as the conversation tables' owner policy needs, and wakes the outbox for its post. One statement
+     * checks the owner and finds the question, so an absorption cannot commit between two of its reads, and it reads no
+     * content.
+     */
+    @Test
+    void shouldReadTheEndedTurnAsItsDeveloperInAReadOnlyTransactionWhenASlackTurnEnds() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Your reviews are quick.");
+        var wakes = mock(ActionExecutor.class);
+        var reading = new SlackConversationProjector(messages, replies, wakes, owners, transactionManager);
+        var ended = event(asked.turn());
+
+        var measured = statements.measureOwners(() -> {
+            reading.turnChanged(ended);
+            return asked;
+        });
+
+        assertThat(ConversationStatements.of(measured))
+                .as("the projector's reads of the conversation tables")
+                .singleElement()
+                .satisfies(statement -> {
+                    assertThat(statement.owner()).as(statement.sql()).isEqualTo(account);
+                    assertThat(statement.readOnly()).as(statement.sql()).isTrue();
+                    assertThat(statement.sql()).as("no content").doesNotContain("text", "payload");
+                });
+        verify(wakes).runNow(action(asked));
+    }
+
+    /**
+     * A change that names no account, as a payload without one reads, or that names another account than the turn's,
+     * wakes no post. Neither does a change whose conversation an absorption moved to another account after the change
+     * was published. Polling claims the post.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"no account", "another account", "owner moved after the change"})
+    void shouldWakeNoPostWhenTheChangeNamesNoAccountOrNotTheTurnsOwner(String change) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Your reviews are quick.");
+        var ended = event(asked.turn());
+        long named = switch (change) {
+            case "no account" -> 0L;
+            case "another account" -> ended.accountId() + 1;
+            default -> ended.accountId();
+        };
+        if (change.equals("owner moved after the change")) {
+            // An absorption moves the conversation to the claiming account; its turns and messages follow it.
+            long claiming = accountId(persistUser("slack-outbox-claiming"));
+            jdbc.update("UPDATE conversation SET account_id = ? WHERE id = ?", claiming, main.getId());
+        }
+        var wakes = mock(ActionExecutor.class);
+
+        new SlackConversationProjector(messages, replies, wakes, owners, transactionManager)
+                .turnChanged(new ConversationLedgerEvents.TurnChanged(
+                        ended.workspaceId(),
+                        ended.conversationId(),
+                        named,
+                        ended.turnId(),
+                        ended.status(),
+                        ended.surface(),
+                        ended.attempt()));
+
+        verifyNoInteractions(wakes);
+        assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
+                .as("the post stays for the executor's poll")
+                .isPresent();
+    }
+
+    @Test
+    void shouldSendNoPartialAnswerAndPostTheCompleteAnswerOnlyOnce() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        changed(running);
+        verifyNoInteractions(slack);
+        assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
+                .isEmpty();
+        end(running, "Your reviews explain their decisions.");
+        posts();
+        changed(running);
+        changed(running);
+        attempt(asked);
+        verify(slack, times(1))
+                .postAdmitted(
+                        eq(workspace.getId()),
+                        argThat(post -> {
+                            var metadata = post.metadata();
+                            return "D9".equals(post.channelId())
+                                    && post.threadTs() == null
+                                    && post.text().contains("Your reviews")
+                                    && metadata != null
+                                    && "hephaestus_delivery".equals(metadata.getEventType())
+                                    && "answer"
+                                            .equals(metadata.getEventPayload().get("kind"))
+                                    && List.of(Objects.requireNonNull(
+                                                    asked.question().getSlackTs()))
+                                            .equals(metadata.getEventPayload().get("covers"));
+                        }),
+                        any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload IS NULL FROM agent_action WHERE id=?", Boolean.class, action(asked)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldReadBackAnAcceptedReplyWhenTheAppClockIsAheadOfSlack() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String replyTs = "200.1";
+        assertThat(SlackTs.compare(replyTs, SlackTs.ofInstant(asked.question().getCreatedAt())))
+                .isNegative();
+        var running = claims.claim(asked.turn());
+        end(running, "Complete answer");
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+        }));
+        changed(running);
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
+                .thenAnswer(call -> new SlackMessageService.Matches(
+                        SlackTs.compare(call.getArgument(3), replyTs) <= 0 ? List.of(replyTs) : List.of(), false));
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        verify(slack)
+                .readWorkspaceMessages(
+                        anyLong(), eq("D9"), isNull(), eq(asked.question().getSlackTs()), any(), eq(1));
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_ts FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' ORDER BY seq DESC LIMIT 1",
+                        String.class,
+                        running.getId()))
+                .isEqualTo(replyTs);
+    }
+
+    @Test
+    void shouldReadBackAfterAnExecutorCrashAtTheWriteFence() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                        .orElseThrow()
+                        .fence()
+                        .beginWrite())
+                .isTrue();
+        expired(asked);
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
+        attempt(asked);
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    @Test
+    void shouldWithdrawAReplyWhenTheDeveloperMovesToAnotherDmBeforeTheWrite() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete answer");
+        changed(running);
+
+        var admitted = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            admitted.incrementAndGet();
+            return new SlackMessageService.Posted("D9", "200.1");
+        }));
+        var pausedSummaries = mock(WorkspaceSummaryQuery.class);
+        when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
+            // The first attempt has read D9 and is preparing the reply before the write fence.
+            conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+            expired(asked);
+            assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                    .contains(new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE));
+            return Optional.empty();
+        });
+
+        var expiredExecutor = executorFor(slack, new OutboundEgressGuard(() -> false, () -> false), pausedSummaries);
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.runLane(expiredExecutor, jdbc, key(asked)))
+                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
+                        String.class,
+                        asked.question().getId()))
+                .isNull();
+        // The fence refused the expired attempt, so no reply reached Slack.
+        assertThat(admitted).hasValue(0);
+        verify(slack, never()).postAdmitted(anyLong(), argThat(post -> "D10".equals(post.channelId())), any());
+    }
+
+    /** #5447: the post records the DM of its reply on the question when the write is admitted. */
+    @Test
+    void shouldRecordTheDmOfTheReplyOnItsQuestionBeforeTheSend() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        posts();
+        changed(running);
+        attempt(asked);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT slack_post_team_id AS team, slack_post_channel_id AS channel FROM conversation_entry"
+                                + " WHERE id=?",
+                        asked.question().getId()))
+                .isEqualTo(Map.of("team", "T1", "channel", "D9"));
+    }
+
+    /**
+     * #5842: Slack refused the admitted send, so no reply is in the DM. The question keeps no DM, and an erasure does
+     * not list the answer as one that Slack may hold. A send with an unknown outcome keeps it.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheRecordedDmOnlyWhileTheReplyMayBeInSlack(boolean refused) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        ActionTestSupport.due(jdbc, key(asked));
+        var claim =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(claim.fence().beginWrite(() -> {
+                    messages.recordDestination(
+                            workspace.getId(), asked.question().getId(), "T1", "D9");
+                    return true;
+                }))
+                .isTrue();
+
+        ActionTestSupport.record(
+                context,
+                claim,
+                refused
+                        ? new ActionResult.Failed(ActionStopReason.REJECTED)
+                        : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
+                        String.class,
+                        asked.question().getId()))
+                .isEqualTo(refused ? null : "D9");
+    }
+
+    /**
+     * #5447 A12: a reply whose write started went to the DM recorded before it. After a relink, the readback still looks
+     * there, so it finds the reply instead of sending a second one to the new DM.
+     */
+    @Test
+    void shouldReadBackAStartedReplyInTheDmItWentToAfterARelink() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(tx -> messages.recordDestination(
+                        workspace.getId(), asked.question().getId(), "T1", "D9"));
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                        .orElseThrow()
+                        .fence()
+                        .beginWrite())
+                .isTrue();
+        expired(asked);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
+
+        attempt(asked);
+
+        verify(slack).readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any(), eq(1));
+        verify(slack, never()).readWorkspaceMessages(anyLong(), eq("D10"), any(), anyString(), any(), eq(1));
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    /**
+     * #5447 A11: an erasure redacted the answer while its post was unknown, and the readback then found the reply. The
+     * reply is in Slack, and its words can no longer be read, so the feedback stays unconfirmed, never absent: a
+     * person's erasure lists the reply.
+     */
+    @Test
+    void shouldKeepTheFeedbackOfAReplyUnconfirmedWhenItsAnswerWasRedactedBeforeTheReadbackFoundIt() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback = endWithFeedback(running);
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                        .orElseThrow()
+                        .fence()
+                        .beginWrite())
+                .isTrue();
+        expired(asked);
+        redaction.redact(jdbc
+                .queryForList(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        UUID.class,
+                        running.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList());
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of("200.1"), true));
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).isPresent();
+
+        ConversationReceipts.awaitSettled(jdbc);
+        var settled = jdbc.queryForMap(
+                "SELECT f.state AS feedback, COALESCE(c.readback, '-') AS readback FROM feedback f"
+                        + " JOIN feedback_copy c ON c.feedback_id = f.id WHERE f.id=?",
+                feedback);
+        assertThat(settled.get("feedback")).isEqualTo("UNCONFIRMED");
+        assertThat(settled.get("readback")).isNotEqualTo("ABSENT");
+        // #5842: the timestamp stays, so that a person's erasure can delete the reply in Slack.
+        assertThat(lastAnswerTimestamp(running)).isEqualTo("200.1");
+    }
+
+    /** #5842: Slack accepted the reply, and a disconnect cleared the conversation's DM before the receipt settled. */
+    @Test
+    void shouldKeepTheTimestampOfAReplyWhoseDmADisconnectCleared() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "A complete answer");
+        ActionTestSupport.due(jdbc, key(asked));
+        var claim =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(claim.fence().beginWrite()).isTrue();
+        conversations.clearSlackIdentities(workspace.getId());
+
+        ActionTestSupport.record(
+                context, claim, new ActionResult.Done("{\"channelId\":\"D9\",\"ts\":\"200.1\"}", "200.1"));
+
+        assertThat(lastAnswerTimestamp(running)).isEqualTo("200.1");
+    }
+
+    private @Nullable String lastAnswerTimestamp(ConversationTurn turn) {
+        return jdbc.queryForObject(
+                "SELECT slack_ts FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' ORDER BY seq DESC LIMIT 1",
+                String.class,
+                turn.getId());
+    }
+
+    private enum History {
+        SKIPPED,
+        FOUND,
+        EMPTY,
+        PARTIAL,
+        UNREADABLE
+    }
+
+    private static Stream<Arguments> replyRecovery() {
+        var withdrawn = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        var reread = new ActionResult.Reread(ConversationSlackReplies.REREAD);
+        var delivered = new ActionResult.Done("200.1");
+        return Stream.of(
+                Arguments.of(false, History.SKIPPED, false, delivered),
+                Arguments.of(false, History.SKIPPED, true, withdrawn),
+                Arguments.of(true, History.FOUND, false, delivered),
+                Arguments.of(true, History.FOUND, true, delivered),
+                Arguments.of(true, History.EMPTY, false, new ActionResult.Retry(ConversationSlackReplies.REREAD)),
+                Arguments.of(true, History.EMPTY, true, withdrawn),
+                Arguments.of(true, History.PARTIAL, false, reread),
+                Arguments.of(true, History.PARTIAL, true, reread),
+                Arguments.of(true, History.UNREADABLE, false, reread),
+                Arguments.of(true, History.UNREADABLE, true, reread));
+    }
+
+    @ParameterizedTest(name = "marker={0}, history={1}, removed={2}")
+    @MethodSource("replyRecovery")
+    void shouldSettleAReplyFromItsMarkerAndSlackHistory(
+            boolean marked, History history, boolean removed, ActionResult expected) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete");
+        var id = action(asked);
+        if (marked) {
+            assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                            .orElseThrow()
+                            .fence()
+                            .beginWrite())
+                    .isTrue();
+            expired(asked);
+        }
+        if (removed) entries.deleteMessage(workspace.getId(), asked.question().getId());
+        switch (history) {
+            case SKIPPED -> posts();
+            case FOUND ->
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                        .thenReturn(new SlackMessageService.Matches(List.of("200.1"), true));
+            case EMPTY ->
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                        .thenReturn(new SlackMessageService.Matches(List.of(), false));
+            case PARTIAL ->
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                        .thenReturn(new SlackMessageService.Matches(List.of(), true));
+            case UNREADABLE ->
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                        .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
+        }
+
+        var result = ActionTestSupport.runLane(executor, jdbc, key(asked)).orElseThrow();
+        if (expected instanceof ActionResult.Done done) {
+            assertThat(result)
+                    .isInstanceOfSatisfying(
+                            ActionResult.Done.class,
+                            actual -> assertThat(actual.providerObjectId()).isEqualTo(done.providerObjectId()));
+        } else {
+            assertThat(result).isEqualTo(expected);
+        }
+
+        verify(slack, times(marked ? 1 : 0))
+                .readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1));
+        verify(slack, times(!marked && !removed ? 1 : 0)).postAdmitted(anyLong(), any(), any());
+        var stored = jdbc.queryForList(
+                "SELECT state, write_started_at IS NOT NULL AS marked FROM agent_action WHERE id=?", id);
+        switch (expected) {
+            case ActionResult.Done ignored -> {
+                if (removed) assertThat(stored).isEmpty();
+                else assertThat(stored).containsExactly(Map.of("state", "DONE", "marked", true));
+            }
+            case ActionResult.Cancelled ignored -> assertThat(stored).isEmpty();
+            case ActionResult.Retry ignored ->
+                assertThat(stored).containsExactly(Map.of("state", "ADMITTED", "marked", false));
+            case ActionResult.Reread ignored ->
+                assertThat(stored).containsExactly(Map.of("state", "EXECUTING", "marked", true));
+            default -> throw new AssertionError(expected);
+        }
+    }
+
+    /**
+     * B29: the answer's only content is feedback that the developer can no longer read. The turn did not fail, so Slack
+     * gets no failure notice: the reply is withdrawn, and nothing is posted.
+     */
+    @Test
+    void shouldWithdrawNotFailAReplyWhoseOnlySourceTheDeveloperCanNoLongerRead() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        String call = "call-" + UUID.randomUUID();
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.showFeedback(
+                                        ConversationLedgerFixtures.piId(),
+                                        "",
+                                        Map.of(call, UUID.randomUUID()),
+                                        "Say why you chose the cache."),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), call, "show_feedback", "Shown", false)),
+                        null,
+                        null,
+                        null,
+                        null));
+        posts();
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldRetryAReplyWhenTheCallIsCancelledDuringAdmissionAndSlackHistoryIsEmpty() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var currentCall = new AtomicReference<Call>();
+        var listener = new EventListener() {
+            @Override
+            public void callStart(Call call) {
+                currentCall.set(call);
+            }
+        };
+        var cancelFirst = new AtomicBoolean(true);
+        var guard = new OutboundEgressGuard(
+                () -> {
+                    // The deadline may cancel the transport while the admission transaction still owns the question
+                    // lock.
+                    if (cancelFirst.getAndSet(false)) currentCall.get().cancel();
+                    return false;
+                },
+                () -> false);
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"ok\":true,\"messages\":[],\"has_more\":false}")
+                    .build());
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = SlackGatewayTestSupport.withConnectionListener(
+                    new SlackProperties(slackApi.url("/").toString()), credentials, listener)) {
+                var outbox = executorFor(gateway, guard);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Reread(ConversationSlackReplies.REREAD));
+                assertThat(slackApi.getRequestCount()).isZero();
+                assertThat(jdbc.queryForObject(
+                                "SELECT write_started_at IS NOT NULL FROM agent_action WHERE id=?",
+                                Boolean.class,
+                                action(asked)))
+                        .isTrue();
+
+                ActionTestSupport.due(jdbc, key(asked));
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Retry(ConversationSlackReplies.REREAD));
+                var history = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
+                assertThat(history.getUrl().encodedPath()).isEqualTo("/api/conversations.history");
+
+                ActionTestSupport.due(jdbc, key(asked));
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)).orElseThrow())
+                        .isInstanceOf(ActionResult.Done.class);
+                var post = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
+                assertThat(post.getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+                assertThat(slackApi.getRequestCount()).isEqualTo(2);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNeverResendAnUnknownPostWhenHistoryIsUnreadableOrHasMorePages(boolean more) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+        }));
+        changed(running);
+        if (more)
+            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                    .thenReturn(new SlackMessageService.Matches(List.of(), true));
+        else
+            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                    .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
+        attempt(asked);
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldKeepTerminalDeliveryInTheOutboxAfterGenericRetention() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        posts();
+        changed(running);
+        jdbc.update("""
+            WITH old AS (DELETE FROM agent_action WHERE id=? RETURNING *)
+            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
+                attempts,max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,ended_at)
+            SELECT id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
+                attempts,max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,
+                ended_at-interval '31 days' FROM old
+            """, action(asked));
+        ActionTestSupport.pruneEnded(context, Duration.ofDays(30));
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        changed(running);
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, key(asked)))
+                        .isZero());
+        changed(running);
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldWithdrawTheReplyWhenItsQuestionIsDeletedDuringCredentialLookup() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete reply to the deleted question");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenAnswer(invocation -> {
+            // The adapter has built the reply. Commit deletion before the gateway authorizes its write.
+            entries.deleteMessage(workspace.getId(), asked.question().getId());
+            return Optional.of(new BearerToken("xoxb-test", null));
+        });
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked)))
+                        .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+            }
+            assertThat(slackApi.getRequestCount()).isZero();
+        }
+        assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
+                .isEmpty();
+    }
+
+    /**
+     * #5248: an erasure redacts the answer after the adapter read it and before the send is admitted. The admission
+     * shares the tree and finds the answer gone, so this attempt sends nothing. The retry reads the turn again, finds
+     * only the redacted answer, and withdraws the reply. Slack receives nothing.
+     */
+    @Test
+    void shouldSendNoAnswerThatAnErasureRedactedAfterTheReplyReadIt() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete reply that an erasure removes");
+        List<UUID> answers = jdbc
+                .queryForList(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        UUID.class,
+                        running.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+        var credentials = mock(SlackCredentialProvider.class);
+        var redacted = new AtomicBoolean();
+        when(credentials.resolve(any())).thenAnswer(invocation -> {
+            // The adapter has built the reply. Commit the redaction before the gateway admits its write.
+            if (redacted.compareAndSet(false, true))
+                transactions.executeWithoutResult(status -> redaction.redact(answers));
+            return Optional.of(new BearerToken("xoxb-test", null));
+        });
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                var outbox = executorFor(gateway);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+
+                expired(asked);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+            }
+            assertThat(redacted).isTrue();
+            assertThat(slackApi.getRequestCount()).isZero();
+        }
+    }
+
+    /**
+     * #5272: the developer deletes an earlier message that the waiting reply's answer read through a search. The delete
+     * redacts the answer with the message and locks their tree. The send admission shares that tree and checks the
+     * answer again, so the attempt sends nothing and the retry withdraws the reply. With {@code held}, the delete is
+     * still uncommitted when the admission runs; otherwise it commits after the attempt read the reply and before the
+     * admission. In a thread, the answer read the main conversation, which is the root of the thread's tree.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,false", "false,false", "true,true"})
+    void shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead(boolean held, boolean inThread)
+            throws Exception {
+        var earlier = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(earlier.turn()), "Earlier answer");
+        UUID read = earlier.question().getId();
+        var where = inThread ? conversations.openThread(workspace.getId(), read) : main;
+        var asked = ask(where, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        assertThat(entries.searchForTurn(
+                        workspace.getId(),
+                        running.getId(),
+                        new ConversationEntryService.SearchQuery(
+                                "reviews", ConversationEntryService.SearchScope.ALL, null, null, 20)))
+                .extracting(ConversationEntryService.SearchHit::entryId)
+                .contains(read);
+        end(running, "Reply that repeats the earlier message");
+        Runnable delete = () -> entries.deleteMessage(workspace.getId(), read);
+        var sent = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(invocation -> {
+            if (!held) delete.run();
+            return admittedPost(sending -> {
+                        sent.incrementAndGet();
+                        return new SlackMessageService.Posted("D9", "200.1");
+                    })
+                    .answer(invocation);
+        });
+
+        if (held) {
+            var deleting = HeldTransaction.holdIn(transactions, jdbc, delete);
+            var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(executor, jdbc, key(asked)));
+            deleting.commitAfter(attempt);
+            assertThat(attempt.get(20, TimeUnit.SECONDS))
+                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+        } else {
+            assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+        }
+        expired(asked);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        assertThat(sent).as("Slack receives nothing after the delete").hasValue(0);
+    }
+
+    @Test
+    void shouldSuppressTheReplyBeforeMarkingItsWriteWhenSilentModeEngagesDuringAdmission() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete reply");
+        var actionId = action(asked);
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var silentModeEngaged = new AtomicBoolean();
+        var guard = new OutboundEgressGuard(silentModeEngaged::get, () -> false);
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials, guard)) {
+                var outbox = executorFor(gateway, guard);
+                var questionLock = HeldTransaction.holdIn(
+                        transactions,
+                        jdbc,
+                        () -> jdbc.queryForObject(
+                                "SELECT id FROM conversation_entry WHERE id = ? FOR UPDATE",
+                                UUID.class,
+                                asked.question().getId()));
+                var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(outbox, jdbc, key(asked)));
+                questionLock.commitAfter(attempt, () -> silentModeEngaged.set(true));
+
+                assertThat(attempt.get(20, TimeUnit.SECONDS))
+                        .contains(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+                assertThat(jdbc.queryForObject(
+                                "SELECT write_started_at IS NULL FROM agent_action WHERE id = ?",
+                                Boolean.class,
+                                actionId))
+                        .as("Silent Mode must refuse the write before the outbox records its start")
+                        .isTrue();
+            }
+            assertThat(slackApi.getRequestCount()).isZero();
+        }
+    }
+
+    @Test
+    void shouldScheduleTheNextPostAtOrAfterTheRecordedThrottleDeadline() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete reply");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var metrics = new SimpleMeterRegistry();
+        var throttles = new SlackRateLimitTracker(metrics);
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(new MockResponse.Builder()
+                    .code(429)
+                    .addHeader("Retry-After", "121")
+                    .build());
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = new SlackMessageService(
+                    credentials,
+                    throttles,
+                    new OutboundEgressGuard(() -> false, () -> false),
+                    new SlackMetrics(metrics),
+                    new SlackProperties(slackApi.url("/").toString()))) {
+                var outbox = executorFor(gateway);
+                long workspaceId = workspace.getId();
+                assertThatThrownBy(() -> gateway.postAdmitted(
+                                workspaceId,
+                                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "First post", null),
+                                () -> true))
+                        .isInstanceOfSatisfying(
+                                SlackSendException.class,
+                                failure -> assertThat(failure.isRateLimited()).isTrue());
+                var observation = Objects.requireNonNull(throttles.snapshot(workspaceId));
+                var deadline = Timestamp.from(Objects.requireNonNull(observation.throttledUntil()));
+
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Defer.class));
+                assertThat(slackApi.getRequestCount()).isOne();
+                assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+                assertThat(jdbc.queryForObject("""
+                                SELECT next_attempt_at >= ? AND attempts = 0 AND write_started_at IS NULL
+                                FROM agent_action WHERE lane_key = ?
+                                """, Boolean.class, deadline, key(asked)))
+                        .isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldWithdrawTheReplyWhenItsQuestionIsDeletedDuringSlackBackoff() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete reply to the deleted question");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(new MockResponse.Builder()
+                    .code(429)
+                    .addHeader("Retry-After", "1")
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"ok\":false,\"error\":\"ratelimited\"}")
+                    .build());
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                var outbox = executorFor(gateway);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Defer(ConversationSlackReplies.REREAD));
+                assertThat(slackApi.getRequestCount()).isOne();
+                assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+
+                entries.deleteMessage(workspace.getId(), asked.question().getId());
+                ActionTestSupport.due(jdbc, key(asked));
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+            }
+            assertThat(slackApi.getRequestCount()).isOne();
+        }
+    }
+
+    @Test
+    void shouldWithdrawTheReplyWhenItsQuestionIsDeletedDuringTheRetryConnectionSetup() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete reply to the deleted question");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var requests = new AtomicInteger();
+        var deleted = new AtomicBoolean();
+        var listener = new EventListener() {
+            @Override
+            public void callStart(Call call) {
+                requests.incrementAndGet();
+            }
+
+            @Override
+            public void connectionAcquired(Call call, okhttp3.Connection connection) {
+                // The retry has its connection, and it has yet to enter the network interceptor.
+                if (requests.get() == 2 && deleted.compareAndSet(false, true)) {
+                    entries.deleteMessage(workspace.getId(), asked.question().getId());
+                }
+            }
+        };
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(new MockResponse.Builder()
+                    .code(429)
+                    .addHeader("Retry-After", "0")
+                    .addHeader("Connection", "close")
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"ok\":false,\"error\":\"ratelimited\"}")
+                    .build());
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = SlackGatewayTestSupport.withConnectionListener(
+                    new SlackProperties(slackApi.url("/").toString()), credentials, listener)) {
+                var outbox = executorFor(gateway);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Defer(ConversationSlackReplies.REREAD));
+                assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+
+                ActionTestSupport.due(jdbc, key(asked));
+                var retry = ActionTestSupport.runLane(outbox, jdbc, key(asked));
+
+                assertThat(deleted).isTrue();
+                assertThat(jdbc.queryForObject(
+                                "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?",
+                                Boolean.class,
+                                asked.question().getId()))
+                        .isTrue();
+                assertThat(slackApi.getRequestCount())
+                        .as("the retry must not post after deletion during connection setup")
+                        .isOne();
+                assertThat(retry).contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+            }
+        }
+    }
+
+    /**
+     * #4957: a channel erasure leaves none of the channel's words in any column of any table, for any developer of the
+     * workspace, and a reply that was still queued is withdrawn. The scan covers the ledger with its copied tool
+     * results, the outbox's payloads and receipts, the provider inbox and the team messages alike.
+     */
+    @Test
+    void shouldKeepNoWordsOfAnErasedSlackChannelForAnyDeveloper() {
+        String words = "zebra" + UUID.randomUUID().toString().replace("-", "");
+        String channel = "C1ERASED";
+        var channelRows = new SlackThreadTestSupport(jdbc);
+        channelRows.seedChannel(workspace.getId(), "T1", channel, "ACTIVE");
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                        + " VALUES (?, ?, 'ACTIVE', now())",
+                workspace.getId(),
+                channel);
+        channelRows.seedMessage(workspace.getId(), "T1", channel, "100.000001", null, words);
+        context.getBean(ProviderEventStore.class)
+                .store(List.of(new ProviderEventStore.Arrival(
+                        workspace.getId(),
+                        "slack",
+                        "slack.T1." + channel + ".message",
+                        "slack-" + UUID.randomUUID(),
+                        Map.of(),
+                        words.getBytes(StandardCharsets.UTF_8))));
+        var colleague = persistUser("slack-outbox-colleague");
+        ensureMembership(workspace, colleague, Membership.WorkspaceRole.MEMBER);
+        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(colleague));
+        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), "T1", "U2", "D10");
+        posts();
+        var delivered = ask(theirs, ConversationTurn.Surface.SLACK);
+        var first = claims.claim(delivered.turn());
+        endAfterReading(first, words);
+        changed(first);
+        attempt(delivered);
+        var queued = ask(main, ConversationTurn.Surface.SLACK);
+        var second = claims.claim(queued.turn());
+        endAfterReading(second, words);
+        assertThat(replies.delivery(workspace.getId(), key(delivered)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(replies.delivery(workspace.getId(), key(queued))).isEqualTo(ConversationEntry.SlackDelivery.PENDING);
+        assertThat(tablesHolding(words)).contains("conversation_entry", "provider_event", "slack_message");
+
+        context.getBean(SlackChannelErasure.class).erase(workspace.getId(), channel, Instant.now());
+
+        assertThat(tablesHolding(words)).isEmpty();
+        changed(second);
+        attempt(queued);
+        // The erasure redacted the queued answer, so its reply is withdrawn and forgotten: only the earlier reply was
+        // ever posted (#5146).
+        var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
+        verify(slack, times(1)).postAdmitted(anyLong(), sent.capture(), any());
+        assertThat(sent.getValue().channelId()).isEqualTo("D10");
+        assertThat(replies.forQuestion(workspace.getId(), queued.question().getId()))
+                .isEmpty();
+        assertThat(tablesHolding(words)).isEmpty();
+    }
+
+    /** One turn that reads a file, stores what it read and repeats it in its answer. */
+    private void endAfterReading(ConversationTurn running, String read) {
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.toolCall(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call-read",
+                                        "read",
+                                        JsonNodeFactory.instance.objectNode().put("path", "slack/channel.md")),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), "call-read", "read", read, false),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "It said " + read + ".")),
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    /**
+     * The tables with a column that holds the words, as text or as bytes. The schema owner reads them, because row
+     * security hides other people's rows from the application role.
+     */
+    private List<String> tablesHolding(String words) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var probes = owner.queryForList("""
+                        SELECT c.table_name AS name, c.column_name AS col, c.data_type AS type
+                        FROM information_schema.columns c
+                        JOIN information_schema.tables t USING (table_schema, table_name)
+                        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+                        """).stream()
+                .map(column -> {
+                    String name = "\"" + column.get("col") + "\"";
+                    String holds = "bytea".equals(column.get("type"))
+                            ? "position(convert_to(w.v, 'UTF8') in " + name + ") > 0"
+                            : "strpos(" + name + "::text, w.v) > 0";
+                    return "SELECT '" + column.get("name") + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM \""
+                            + column.get("name") + "\" WHERE " + holds + ")";
+                })
+                .toList();
+        return owner
+                .queryForList(
+                        "WITH w(v) AS (SELECT ?::text) SELECT DISTINCT name FROM (" + String.join(" UNION ALL ", probes)
+                                + ") holding ORDER BY name",
+                        String.class,
+                        words)
+                .stream()
+                .map(String::valueOf)
+                .toList();
+    }
+
+    @Test
+    void shouldTurnLinkAndMediaPreviewsOffWhenAReplyIsPosted() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked))
+                                .orElseThrow())
+                        .isInstanceOf(ActionResult.Done.class);
+            }
+
+            var post = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
+            assertThat(post.getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+            assertThat(Objects.requireNonNull(post.getBody()).utf8().split("&"))
+                    .contains("unfurl_links=0", "unfurl_media=0");
+        }
+    }
+
+    @Test
+    void shouldNotResendTheReplyWhenSlackReturns503AfterItsQuestionIsDeleted() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "Complete reply to the deleted question");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var firstRequest = new AtomicBoolean(true);
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (!firstRequest.getAndSet(false)) return acceptedPost();
+                    entries.deleteMessage(workspace.getId(), asked.question().getId());
+                    return new MockResponse.Builder()
+                            .code(503)
+                            .addHeader("Retry-After", "0")
+                            .build();
+                }
+            });
+            slackApi.start();
+            try (var gateway = gateway(slackApi, credentials)) {
+                var result = ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked));
+
+                assertThat(slackApi.getRequestCount())
+                        .as("one outbox admission must issue one Slack request")
+                        .isOne();
+                assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+                assertThat(jdbc.queryForObject(
+                                "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?",
+                                Boolean.class,
+                                asked.question().getId()))
+                        .isTrue();
+                assertThat(result).contains(new ActionResult.Reread(ConversationSlackReplies.REREAD));
+            }
+        }
+    }
+
+    private static SlackMessageService gateway(MockWebServer slackApi, SlackCredentialProvider credentials) {
+        return gateway(slackApi, credentials, new OutboundEgressGuard(() -> false, () -> false));
+    }
+
+    private static SlackMessageService gateway(
+            MockWebServer slackApi, SlackCredentialProvider credentials, OutboundEgressGuard guard) {
+        var metrics = new SimpleMeterRegistry();
+        return new SlackMessageService(
+                credentials,
+                new SlackRateLimitTracker(metrics),
+                guard,
+                new SlackMetrics(metrics),
+                new SlackProperties(slackApi.url("/").toString()));
+    }
+
+    private static MockResponse acceptedPost() {
+        return new MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .body("{\"ok\":true,\"channel\":\"D9\",\"ts\":\"200.1\"}")
+                .build();
+    }
+
+    @Test
+    void shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        var claim =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(claim.fence().beginWrite()).isTrue();
+        var unknown = new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
+        var ending =
+                HeldTransaction.holdIn(transactions, jdbc, () -> ActionTestSupport.record(context, claim, unknown));
+        // Tests run durable listeners inline, so this future includes the cleanup after redaction commits.
+        var redaction = CompletableFuture.runAsync(
+                () -> entries.deleteMessage(workspace.getId(), asked.question().getId()));
+        ending.commitAfter(redaction);
+        redaction.get(20, TimeUnit.SECONDS);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, claim.id()))
+                .isZero();
+        verifyNoInteractions(slack);
+    }
+
+    /** A developer's delete or a Slack disconnect removes the question, and the lane withdraws its pending reply. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionIsRemoved(boolean disconnect) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Private complete answer");
+        var id = action(asked);
+
+        if (disconnect) context.getBean(SlackWorkspaceContentEraser.class).eraseWorkspace(workspace.getId());
+        else entries.deleteMessage(workspace.getId(), asked.question().getId());
+        attempt(asked);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+                .isZero();
+        verifyNoInteractions(slack);
+    }
+
+    @Test
+    void shouldEraseThePendingPayloadAndSendNothingAfterErasure() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Private complete answer");
+        var id = action(asked);
+        context.getBean(ActionPersonDataCatalog.class).eraseAccount(account);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+                .isZero();
+        changed(running);
+        verifyNoInteractions(slack);
+    }
+
+    /**
+     * #5146: another person's erasure redacted the answer while its reply waited. The turn did not fail, so the lane
+     * posts no failure, and the withdrawn reply is forgotten with the answer.
+     */
+    @Test
+    void shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "An answer that read another person's data");
+        var id = action(asked);
+        redaction.redact(answers(running));
+
+        attempt(asked);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+                .isZero();
+        verifyNoInteractions(slack);
+    }
+
+    /** #5146: a reply is keyed by its question, so the redaction of its only answer forgets the delivered reply. */
+    @Test
+    void shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "A complete answer");
+        posts();
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+
+        redaction.redact(answers(running));
+
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, key(asked)))
+                        .isZero());
+    }
+
+    /** An older redacted answer beside a live one: the reply carries the live answer, posts, and stays delivered. */
+    @Test
+    void shouldPostAndKeepTheReplyWhenOnlyAnOlderAnswerIsRedacted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Older words"),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "The live answer")),
+                        null,
+                        null,
+                        null,
+                        null));
+        redaction.redact(List.of(answers(running).getFirst()));
+        posts();
+
+        attempt(asked);
+
+        verify(slack, times(1))
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post -> post.text().contains("The live answer")
+                                && !post.text().contains("Older words")),
+                        any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    private List<UUID> answers(ConversationTurn turn) {
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' ORDER BY seq",
+                        UUID.class,
+                        turn.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    private UUID endWithFeedback(ConversationTurn running) {
+        UUID feedback =
+                ConversationFeedbackRows.claimedBy(jdbc, workspace.getId(), account, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        return feedback;
+    }
+
+    private void endWithFeedback(ConversationTurn running, UUID feedback) {
+        String call = "call-" + UUID.randomUUID();
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.showFeedback(
+                                        ConversationLedgerFixtures.piId(),
+                                        "Here is what I saw.",
+                                        Map.of(call, feedback),
+                                        FEEDBACK_TEXT),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), call, "show_feedback", "Shown", false),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "What do you think?")),
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    private Result readableFeedbackSupport() {
+        long workspaceId = workspace.getId();
+        String team = "T" + workspaceId;
+        var connection = new Connection(
+                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        return new SlackThreadTestSupport(jdbc)
+                .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone(boolean deleteQuestion) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback = endWithFeedback(running);
+        if (deleteQuestion)
+            entries.deleteMessage(workspace.getId(), asked.question().getId());
+        else conversations.clearSlackIdentities(workspace.getId());
+        attempt(asked);
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
+                .isEqualTo("FAILED");
+        verifyNoInteractions(slack);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseTheRenderedQuoteWhenWithdrawalCommitsBeforeOrDuringAdmission(boolean held) throws Exception {
+        var support = readableFeedbackSupport();
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback =
+                ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        Runnable withdraw = () -> withdrawFeedback(feedback);
+        var sent = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(invocation -> {
+            SlackMessageService.Outgoing post = invocation.getArgument(1);
+            assertThat(post.text()).contains(FEEDBACK_TEXT);
+            if (!held) withdraw.run();
+            return admittedPost(sending -> {
+                        sent.incrementAndGet();
+                        return new SlackMessageService.Posted("D9", "200.1");
+                    })
+                    .answer(invocation);
+        });
+
+        if (held) {
+            var withdrawing = HeldTransaction.holdIn(transactions, jdbc, withdraw);
+            var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(executor, jdbc, key(asked)));
+            withdrawing.commitAfter(
+                    attempt,
+                    () -> assertThat(withdrawing.blockedStatements())
+                            .anySatisfy(sql -> assertThat(sql)
+                                    .containsIgnoringCase("from feedback")
+                                    .containsIgnoringCase("for share")));
+            assertThat(attempt.get(20, TimeUnit.SECONDS)).containsInstanceOf(ActionResult.Abandoned.class);
+        } else {
+            assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                    .containsInstanceOf(ActionResult.Abandoned.class);
+        }
+        verify(slack).postAdmitted(anyLong(), any(), any());
+        assertThat(sent).hasValue(0);
+        assertThat(jdbc.queryForObject(
+                        "SELECT write_started_at IS NULL FROM agent_action WHERE id=?", Boolean.class, action(asked)))
+                .isTrue();
+    }
+
+    private void withdrawFeedback(UUID feedback) {
+        decisions.decide(
+                workspace.getId(),
+                feedback,
+                account,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Incorrect advice."));
+    }
+
+    @Test
+    void shouldSendOnlyTheRestOfTheAnswerWhenTheNextClaimFollowsARefusedQuote() {
+        var support = readableFeedbackSupport();
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback =
+                ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        var sent = new ArrayList<SlackMessageService.Outgoing>();
+        var send = admittedPost(invocation -> {
+            sent.add(invocation.getArgument(1));
+            return new SlackMessageService.Posted("D9", "200.1");
+        });
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(invocation -> {
+                    SlackMessageService.Outgoing post = invocation.getArgument(1);
+                    assertThat(post.text()).contains(FEEDBACK_TEXT);
+                    withdrawFeedback(feedback);
+                    return send.answer(invocation);
+                })
+                .thenAnswer(send);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .containsInstanceOf(ActionResult.Abandoned.class);
+        assertThat(sent).isEmpty();
+        expired(asked);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).containsInstanceOf(ActionResult.Done.class);
+        ConversationReceipts.awaitSettled(jdbc);
+
+        assertThat(sent).singleElement().satisfies(post -> {
+            assertThat(mapper.writeValueAsString(post)).doesNotContain(FEEDBACK_TEXT, feedback.toString());
+            assertThat(post.text()).contains("Here is what I saw.", "What do you think?");
+            assertThat(post.blocks().getFirst())
+                    .isInstanceOfSatisfying(
+                            MarkdownBlock.class,
+                            block -> assertThat(block.getText())
+                                    .isEqualToNormalizingWhitespace("Here is what I saw. What do you think?"));
+        });
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(ConversationFeedbackRows.settled(jdbc, feedback)).isEqualTo("FAILED/FAILED/-");
+    }
+
+    @Test
+    void shouldSettleClaimedFeedbackAsNotDeliveredWhenSlackGetsOnlyTheRestOfTheAnswer() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback = endWithFeedback(running);
+        posts();
+
+        changed(running);
+        ConversationReceipts.awaitSettled(jdbc);
+
+        var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
+        verify(slack).postAdmitted(anyLong(), sent.capture(), any());
+        var post = sent.getValue();
+        assertThat(post.text()).contains("Here is what I saw.").doesNotContain(FEEDBACK_TEXT);
+        assertThat(post.blocks().getFirst())
+                .isInstanceOfSatisfying(
+                        MarkdownBlock.class,
+                        block -> assertThat(block.getText())
+                                .contains("What do you think?")
+                                .doesNotContain(FEEDBACK_TEXT));
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(ConversationFeedbackRows.settled(jdbc, feedback)).isEqualTo("FAILED/FAILED/-");
+    }
+
+    @Test
+    void shouldConfirmFeedbackOnlyAfterSlackReadbackConfirmsTheCompleteQuote() {
+        var support = readableFeedbackSupport();
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback =
+                ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+        }));
+        changed(running);
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
+                .isEqualTo("UNCONFIRMED");
+        verify(slack)
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post -> post.blocks().getFirst() instanceof MarkdownBlock block
+                                && block.getText().contains("> " + FEEDBACK_TEXT)),
+                        any());
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
+        attempt(asked);
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
+                .isEqualTo("DELIVERED");
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldKeepAnUnknownEffectUnconfirmedWhenSlackIsDisconnected() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+        }));
+        changed(running);
+        when(slack.isConnected(workspace.getId())).thenReturn(false);
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldEraseTheRetainedOutcomeAndProviderReferenceWithTheAccount() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        posts();
+        changed(running);
+        UUID id = action(asked);
+        context.getBean(ActionPersonDataCatalog.class).eraseAccount(account);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+                .isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheAiDisclosureForTheFirstRealAnswerAfterAFailureOrBlankAnswer(boolean failed) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        failed ? ConversationTurn.Status.FAILED : ConversationTurn.Status.DONE,
+                        List.of(ConversationLedgerFixtures.answer(
+                                ConversationLedgerFixtures.piId(), failed ? "unfinished" : "")),
+                        failed ? "unavailable" : null,
+                        null,
+                        null,
+                        null));
+        posts();
+        changed(running);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' AND slack_ts IS NOT NULL",
+                        Long.class,
+                        running.getId()))
+                .isZero();
+        var next = ask(main, ConversationTurn.Surface.SLACK);
+        var nextRunning = claims.claim(next.turn());
+        end(nextRunning, "A complete answer");
+        changed(nextRunning);
+        verify(slack)
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post ->
+                                post.text().contains(SlackConversationPosts.aiLabel(workspace.getDisplayName()))),
+                        any());
+    }
+
+    @Test
+    void shouldHonorRateLimitBackoffAcrossRepeatedNotificationsAndPostOnlyOnceAfterIt() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(admittedPost(invocation -> {
+                    throw new SlackSendException(workspace.getId(), "D9", "ratelimited", 5000L);
+                }))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", "200.1")));
+        changed(running);
+        changed(running);
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        verify(slack, times(2)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldFailClaimedFeedbackWithoutLinkingAnAnswerWhenSilentModePreventsThePost() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback = endWithFeedback(running);
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(workspace.getId(), "D9", "silent_mode_engaged");
+        }));
+        changed(running);
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
+                .isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_action WHERE id=?", String.class, action(asked)))
+                .isEqualTo("SILENCED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' AND slack_ts IS NOT NULL",
+                        Long.class,
+                        running.getId()))
+                .isZero();
+        attempt(asked);
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldSendNothingToSlackWhenTheTurnWasStoppedInTheApp() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.STOPPED, List.of(), null, null, null, null));
+        changed(running);
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked))).isEqualTo(ConversationEntry.SlackDelivery.FAILED);
+        verifyNoInteractions(slack);
+    }
+
+    @Test
+    void shouldSendNothingForQuestionsAskedInTheApp() {
+        var asked = ask(main, ConversationTurn.Surface.APP);
+        var running = claims.claim(asked.turn());
+        end(running, "Only in app");
+        changed(running);
+        verifyNoInteractions(slack);
+    }
+}

@@ -529,6 +529,101 @@ erDiagram
         INTEGER ordinal "NOT NULL"
     }
 
+    ProvenanceSigningKey {
+        VARCHAR(64) kid PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        BYTEA public_key "NOT NULL"
+        BYTEA private_key "NOT NULL"
+    }
+
+    SlackChannelConsentEvent {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id "NOT NULL"
+        VARCHAR(16) from_state
+        VARCHAR(16) to_state "NOT NULL"
+        BIGINT actor_account_id FK
+        TEXT reason
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    SlackMessage {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id "NOT NULL"
+        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(32) slack_ts UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts
+        VARCHAR(32) author_slack_user_id
+        TEXT text
+        TIMESTAMPTZ edited_at
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ ingested_at "NOT NULL"
+        BIGINT author_account_id FK
+    }
+
+    SlackMonitoredChannel {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id "NOT NULL"
+        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(256) channel_name
+        VARCHAR(16) consent_state "NOT NULL"
+        TIMESTAMPTZ consent_announced_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(32) last_history_synced_ts
+        TIMESTAMPTZ history_synced_at
+        VARCHAR(2048) last_sync_error
+        VARCHAR(32) history_check_cursor_ts
+        TIMESTAMPTZ history_checked_at
+        UUID consent_announcement_id
+        TIMESTAMPTZ ingest_after
+        TIMESTAMPTZ readers_synced_at
+        VARCHAR(16) visibility_class "NOT NULL"
+        VARCHAR(32) proof_reason "NOT NULL"
+        VARCHAR(16) proof_state "NOT NULL"
+        BIGINT proof_generation "NOT NULL"
+        VARCHAR(32) history_gap_ts
+    }
+
+    SlackParticipantConsent {
+        BIGINT workspace_id PK,FK
+        VARCHAR(32) slack_user_id PK
+        BOOLEAN ingestion_opted_out "NOT NULL"
+        TIMESTAMPTZ decided_at "NOT NULL"
+    }
+
+    SlackPersonalContextGrant {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) team_id "NOT NULL"
+        VARCHAR(64) slack_user_id "NOT NULL"
+        BIGINT generation "NOT NULL"
+        INTEGER terms_version "NOT NULL"
+        TIMESTAMPTZ granted_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+    }
+
+    SlackRequestClaim {
+        VARCHAR(80) signature PK
+        TIMESTAMPTZ claimed_at "NOT NULL"
+    }
+
+    SlackThread {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts UK "NOT NULL"
+        VARCHAR(32) first_ts
+        VARCHAR(32) last_ts
+        INTEGER message_count "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        ARRAY participant_account_ids "NOT NULL"
+        VARCHAR(32) last_reviewed_ts
+    }
+
     TeamAdvice {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -652,6 +747,7 @@ erDiagram
 
     Account["Account · Accounts"]
     AgentRun["AgentRun · Agent Runs"]
+    Connection["Connection · Connections"]
     Item["Item · Work"]
     Membership["Membership · Workspaces"]
     Practice["Practice · Practices"]
@@ -743,6 +839,15 @@ erDiagram
     Problem ||--o{ PracticeAdviceSource : has
     Result ||--o{ PracticeAdviceSource : has
     PracticeAdviceRevision ||--o{ PracticeAdviceSource : has
+    Account ||--o{ SlackChannelConsentEvent : has
+    Workspace ||--o{ SlackChannelConsentEvent : has
+    Membership ||--o{ SlackMessage : references
+    Workspace ||--o{ SlackMessage : has
+    Workspace ||--o{ SlackMonitoredChannel : has
+    Workspace ||--o{ SlackParticipantConsent : has
+    Account ||--o{ SlackPersonalContextGrant : has
+    Connection ||--o{ SlackPersonalContextGrant : has
+    Workspace ||--o{ SlackThread : has
     Practice ||--o{ TeamAdvice : has
     TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
     TeamAdvice ||--o{ TeamAdviceRevision : has
@@ -775,6 +880,7 @@ erDiagram
 
     class Account referenceEntity
     class AgentRun referenceEntity
+    class Connection referenceEntity
     class Item referenceEntity
     class Membership referenceEntity
     class Practice referenceEntity

@@ -6,9 +6,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.GENERATED_GRAPHQL_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ProviderCouplingArchTest.ADAPTERS;
-import static de.tum.cit.aet.hephaestus.architecture.ProviderCouplingArchTest.KERNEL;
-import static de.tum.cit.aet.hephaestus.architecture.ProviderCouplingArchTest.SHARED;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -18,18 +16,27 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /** Structural fitness functions pinning the integration package layout and vendor-neutral core. */
 class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
+
+    /** Migrations that a released changelog names. Their names can never change, and no other class may join them. */
+    private static final Set<String> FROZEN_MIGRATIONS = Set.of(
+            "de.tum.cit.aet.hephaestus.core.database.CommitContributorAuthorRelinkChange",
+            "de.tum.cit.aet.hephaestus.core.database.CommitContributorProviderRepairChange",
+            "de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange",
+            "de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange",
+            "de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange",
+            "de.tum.cit.aet.hephaestus.core.privacy.RestrictionAliasBackfillChange",
+            "de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange",
+            "de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange");
 
     private static final Set<String> VENDOR_LITERALS = Set.of("GitHub", "GitLab", "Slack", "Outline");
 
@@ -37,10 +44,10 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void scmDomainDoesNotDependOnVendorAdapters() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage("..integration.scm.domain..")
+                .resideInAPackage("..scm.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..integration.scm.github..", "..integration.scm.gitlab..")
+                .resideInAnyPackage("..scm.github..", "..scm.gitlab..")
                 .because("SCM shared kernel must remain vendor-neutral.");
         rule.check(classes);
     }
@@ -49,7 +56,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void spiHasNoVendorLiteralIdentifiers() {
         ArchRule rule = classes()
                 .that()
-                .resideInAPackage("..integration.core.spi..")
+                .resideInAnyPackage(PROVIDER_PORTS)
                 .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
                 .because("Unified SPI must be vendor-neutral by name.");
         rule.check(classes);
@@ -59,18 +66,18 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void coreConsumerHasNoVendorLiteralIdentifiers() {
         ArchRule classRule = classes()
                 .that()
-                .resideInAPackage("..integration.core.consumer..")
+                .resideInAPackage("..connections.consumer..")
                 .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
                 .because("Consumer wiring must be vendor-neutral.");
         ArchRule fieldRule = fields().that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..integration.core.consumer..")
+                .resideInAPackage("..connections.consumer..")
                 .should(hasNoVendorLiteralIn("field name", JavaField::getName))
                 .because("Vendor-literal field names re-pin the consumer to a specific provider.");
         ArchRule methodRule = methods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..integration.core.consumer..")
+                .resideInAPackage("..connections.consumer..")
                 .should(hasNoVendorLiteralIn("method name", JavaMethod::getName))
                 .because("Vendor-literal method names re-pin the consumer to a specific provider.");
         classRule.check(classes);
@@ -93,29 +100,67 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         rule.check(classes);
     }
 
+    /** The twelve owners, the platform and the packages of the eight frozen migrations are the whole top level. */
     @Test
-    void integrationTopLevelHasOnlyExpectedSubpackages() throws IOException {
-        Path local = Path.of("src/main/java");
-        Path application = Path.of(BASE_PACKAGE.replace('.', '/'));
-        Path sources =
-                Files.isDirectory(local.resolve(application)) ? local : Path.of("server/application/src/main/java");
-        Path base = sources.resolve(application);
-        var actual = new HashSet<Path>();
-        // Integration packages live directly under the application or under their owner.
-        try (var roots = Files.find(base, 2, (path, attrs) -> attrs.isDirectory() && path.endsWith("integration"))) {
-            for (Path root : roots.toList()) {
-                try (var children = Files.list(root)) {
-                    children.map(sources::relativize).forEach(actual::add);
-                }
-            }
-        }
-        var expected = new HashSet<>(KERNEL);
-        expected.addAll(ADAPTERS);
-        expected.add(SHARED.resolve("package-info.java"));
-        // The owners of a review and of the advice keep the rules for submitted work that has no provider.
-        expected.add(application.resolve("mentor/integration/submission"));
-        expected.add(application.resolve("reviews/integration/submission"));
+    void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
+        var owners = Set.of(
+                "accounts",
+                "agentruns",
+                "aimodels",
+                "calibration",
+                "connections",
+                "delivery",
+                "mentor",
+                "operations",
+                "practices",
+                "reviews",
+                "work",
+                "workspaces");
+        var actual = classes.stream()
+                .map(JavaClass::getPackageName)
+                .filter(name -> name.startsWith(BASE_PACKAGE + "."))
+                .map(name -> name.substring(BASE_PACKAGE.length() + 1).replaceFirst("\\..*", ""))
+                .collect(Collectors.toCollection(TreeSet::new));
+        var expected = new TreeSet<>(owners);
+        expected.add("platform");
+        // Only the frozen migrations, which the next rule names.
+        expected.add("core");
+        expected.add("integration");
         assertThat(actual).isEqualTo(expected);
+    }
+
+    /** A new class belongs to one of the owners or to the platform. The root package only wires them. */
+    @Test
+    void shouldHoldOnlyTheApplicationAndItsWiringInTheRootPackage() {
+        var root = classes.stream()
+                .filter(type -> type.getPackageName().equals(BASE_PACKAGE))
+                .map(type -> type.getName().substring(BASE_PACKAGE.length() + 1).replaceFirst("\\$.*", ""))
+                .filter(name -> !name.equals("package-info"))
+                .collect(Collectors.toCollection(TreeSet::new));
+        assertThat(root)
+                .containsExactly(
+                        "Application",
+                        "OpenAPIConfiguration",
+                        "OpenApiResponseSchemas",
+                        "ProblemSecurityResponses",
+                        "SecurityConfig",
+                        "WebAppConfig",
+                        "WebAppConfiguration",
+                        "WebAppDiscoveryController",
+                        "WebAppIndex",
+                        "WebAppProperties",
+                        "WebConfig");
+    }
+
+    /** A released changelog names these classes, so they keep their old names and a source folder of their own. */
+    @Test
+    void shouldKeepOnlyTheFrozenMigrationsOutsideTheOwners() {
+        var outside = classes.stream()
+                .map(type -> type.getName().replaceFirst("\\$.*", ""))
+                .filter(name -> name.matches(BASE_PACKAGE.replace(".", "\\.") + "\\.(?:core|integration)\\..*"))
+                .filter(name -> !name.endsWith(".package-info"))
+                .collect(Collectors.toCollection(TreeSet::new));
+        assertThat(outside).isEqualTo(new TreeSet<>(FROZEN_MIGRATIONS));
     }
 
     private static <T> ArchCondition<T> hasNoVendorLiteralIn(String what, Function<? super T, String> identifier) {

@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope.MonitoredWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope.SyncedPart;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;

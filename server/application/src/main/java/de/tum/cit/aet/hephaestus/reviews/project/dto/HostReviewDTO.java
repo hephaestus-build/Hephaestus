@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.project.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
-import de.tum.cit.aet.hephaestus.core.web.OpenWireCode;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedSnapshots.ElementRef;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamReviewObservations;
+import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots.ElementRef;
+import de.tum.cit.aet.hephaestus.work.spi.TeamReviewObservations;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;

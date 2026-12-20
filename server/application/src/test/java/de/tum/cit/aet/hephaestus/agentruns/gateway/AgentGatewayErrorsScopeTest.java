@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelAssignmentController;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.SandboxMarkedPersonRoute;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.UnmarkedSandboxMethodRoute;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController;
-import de.tum.cit.aet.hephaestus.core.evaluation.EvaluationController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController;
-import de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxController;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentController;
+import de.tum.cit.aet.hephaestus.aimodels.config.SandboxMarkedPersonRoute;
+import de.tum.cit.aet.hephaestus.aimodels.config.UnmarkedSandboxMethodRoute;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
+import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
+import de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationController;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.Method;
 import java.util.List;

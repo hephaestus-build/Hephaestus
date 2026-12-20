@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationThreadLookup;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationThreadLookup;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofReason;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofState;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
+import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

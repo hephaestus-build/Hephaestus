@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;

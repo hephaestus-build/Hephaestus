@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.AGENT_CODE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -12,12 +14,11 @@ import org.junit.jupiter.api.Test;
  * Locks the consumer surface in place.
  *
  * <ol>
- *   <li>{@code integration/scm/sync/} holds no non-{@code backfill} production code.
- *       The unified consumer fleet lives under {@code integration/consumer/}; per-kind
- *       sync drivers live under {@code integration/<kind>/sync/}. New code in the legacy
- *       package would re-grow the coupling this boundary exists to prevent.</li>
- *   <li>The {@code agent/} runtime role never imports {@code integration.consumer..}.
- *       Consumer beans are server-role-only ({@link de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole#SERVER_PROPERTY});
+ *   <li>{@code work/scm/sync/} holds no production code of its own, only its subpackages do.
+ *       The unified consumer fleet lives under {@code connections/consumer/}, and each sync driver
+ *       lives with its provider. New code there would re-grow the coupling this boundary exists to prevent.</li>
+ *   <li>The code that runs for the agent role never imports {@code connections.consumer..}.
+ *       Consumer beans are server-role-only ({@link de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole#SERVER_PROPERTY});
  *       letting the agent role link against them would re-introduce the bean-cluster
  *       leak that ADR 0008 separates by role.</li>
  * </ol>
@@ -31,14 +32,13 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void scmSyncIsEmptyOfNonBackfillCode() {
         List<String> violations = classes.stream()
-                .filter(c -> c.getPackageName().equals("de.tum.cit.aet.hephaestus.integration.scm.sync"))
+                .filter(c -> c.getPackageName().equals("de.tum.cit.aet.hephaestus.work.scm.sync"))
                 .map(JavaClass::getFullName)
                 .collect(Collectors.toList());
 
         assertThat(violations)
-                .as("integration/scm/sync/ must be empty of production code — the unified "
-                        + "consumer lives under integration/consumer/ and the per-kind sync drivers live "
-                        + "under integration/<kind>/sync/")
+                .as("work/scm/sync/ must be empty of production code: the unified consumer lives under "
+                        + "connections/consumer/ and the sync drivers live with their provider")
                 .isEmpty();
     }
 
@@ -46,13 +46,14 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
     void agentDoesNotDependOnIntegrationConsumer() {
         noClasses()
                 .that()
-                .resideInAPackage(
-                        "de.tum.cit.aet.hephaestus.[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]")
+                .resideInAnyPackage(AGENT_CODE)
+                .or()
+                .resideInAPackage(BASE_PACKAGE + ".reviews..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.integration.core.consumer..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.connections.consumer..")
                 .because("the agent run queue is PostgreSQL-backed; depending on "
-                        + "integration.consumer would mix bean clusters across roles and break the "
+                        + "connections.consumer would mix bean clusters across roles and break the "
                         + "runtime-role isolation locked by RuntimeRoleBoundaryTest")
                 .check(classes);
     }

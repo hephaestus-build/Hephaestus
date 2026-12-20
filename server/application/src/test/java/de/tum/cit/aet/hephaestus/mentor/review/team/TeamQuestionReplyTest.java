@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamQuestionReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;

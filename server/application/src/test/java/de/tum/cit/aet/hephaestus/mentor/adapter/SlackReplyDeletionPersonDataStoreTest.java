@@ -1,0 +1,97 @@
+package de.tum.cit.aet.hephaestus.mentor.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+
+/** Which replies an erasure freezes for Hephaestus to delete (#5447 C1, #5842). */
+class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
+    private static final String REPLY =
+            "slack:T0TEAM/D0DM/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
+
+    private final ExternalFeedbackPersonDataStore copies = mock(ExternalFeedbackPersonDataStore.class);
+    private final PersonConversationReplies replies = mock(PersonConversationReplies.class);
+    private final PersonScope person = new PersonScope(42L, List.of(), List.of());
+
+    @Test
+    void shouldFreezeEachDeletableReplyByItsWorkspaceAndLocator() {
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("deletion", (SlackReplyDeletion)
+                (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
+        var selected = new PersonDataSelection(List.of());
+        when(copies.select(person)).thenReturn(selected);
+        when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        var store =
+                new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
+
+        var frozen = store.select(person);
+
+        assertThat(frozen.rows())
+                .containsExactly(new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", REPLY)));
+        assertThat(store.erase(frozen, person)).isOne();
+        assertThat(store.export(frozen, person)).isEmpty();
+    }
+
+    /**
+     * #5842: an answer in the person's own DM is frozen once, also when a feedback copy names it too. The line of a
+     * DM's unconfirmed answers is frozen for the administrator. A conversation without a DM stays with its own store.
+     */
+    @Test
+    void shouldFreezeEachOwnAnswerOnceAndTheLineOfTheUnconfirmedOnes() {
+        String unconfirmed = "slack:T0TEAM/D0DM?after=1700000000.000400&answers=2";
+        String other = "slack:T0TEAM/D0DM/1700000000.000300?question=0b1c2d3e-0000-4000-8000-000000000002";
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("deletion", (SlackReplyDeletion)
+                (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
+        var selected = new PersonDataSelection(List.of());
+        when(copies.select(person)).thenReturn(selected);
+        when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        when(replies.ownAnswers(42L))
+                .thenReturn(List.of(
+                        new ExternalDelivery(7L, REPLY),
+                        new ExternalDelivery(8L, other),
+                        new ExternalDelivery(8L, unconfirmed),
+                        new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
+        var store =
+                new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
+
+        assertThat(store.select(person).rows())
+                .containsExactly(
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", REPLY)),
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", other)),
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", unconfirmed)));
+    }
+
+    /** Row 13: with Slack off on this server, nothing is frozen, and the replies stay the administrator's. */
+    @Test
+    void shouldFreezeNothingWithoutASlackConnection() {
+        var store = new SlackReplyDeletionPersonDataStore(
+                copies, replies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+
+        assertThat(store.select(person).rows()).isEmpty();
+        verifyNoInteractions(copies, replies);
+    }
+
+    /** Row 18: live, so an erasure frozen before this store existed takes an empty selection for it. */
+    @Test
+    void shouldBeALiveStoreBeforeTheCopiesAreDeleted() {
+        var store = new SlackReplyDeletionPersonDataStore(
+                copies, replies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+
+        assertThat(store.selectionMustStayUnchanged()).isFalse();
+        assertThat(store.getOrder()).isLessThan(-210);
+        assertThat(store.store()).isEqualTo(SlackReplyDeletion.STORE);
+    }
+}

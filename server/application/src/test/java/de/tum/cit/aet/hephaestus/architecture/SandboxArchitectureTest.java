@@ -48,8 +48,8 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
                     .that()
                     .resideOutsideOfPackages(
                             "..agentruns.sandbox.kubernetes..",
-                            "..core.database.backup.kubernetes..",
-                            "..operations.core.release.kubernetes..")
+                            "..platform.backup.kubernetes..",
+                            "..operations.release.kubernetes..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")
@@ -62,10 +62,10 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void backupScheduleClientNotImportedOutside() {
             noClasses()
                     .that()
-                    .resideOutsideOfPackage("..core.database.backup..")
+                    .resideOutsideOfPackage("..platform.backup..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..core.database.backup.kubernetes..")
+                    .resideInAPackage("..platform.backup.kubernetes..")
                     .because("Only the BackupSchedules interface should be used outside the backup package")
                     .check(classes);
         }

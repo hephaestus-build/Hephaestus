@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import java.util.List;

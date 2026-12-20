@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**

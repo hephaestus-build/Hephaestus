@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.util.Map;
 
 public interface MembershipRoster {

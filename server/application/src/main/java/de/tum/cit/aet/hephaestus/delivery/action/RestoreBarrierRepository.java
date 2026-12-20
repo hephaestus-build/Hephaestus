@@ -1,0 +1,217 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * The statements of the restore barrier: its one row, and the check state of each action that a restore left live. A
+ * check never changes the epoch, attempts or write fence. A found or unprovable effect ends the action.
+ */
+interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
+
+    /** Whether the barrier holds the instance's sends now. It reads one row. */
+    @WorkspaceAgnostic("Reads the instance's one barrier row")
+    @Query(value = "SELECT NOT " + RestoreBarrier.DOWN, nativeQuery = true)
+    boolean isUp();
+
+    /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
+    @WorkspaceAgnostic("Writes the instance's one barrier row")
+    @Query(value = """
+            INSERT INTO restore_barrier (id, held_since) VALUES (1, clock_timestamp())
+            ON CONFLICT (id) DO UPDATE SET held_since = clock_timestamp(), lifted_at = NULL, lift_counts = NULL
+            RETURNING held_since
+            """, nativeQuery = true)
+    Instant raise();
+
+    /**
+     * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
+     * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
+     * decoding test is NULL, not false, so it counts as undecodable explicitly.
+     */
+    @WorkspaceAgnostic("A restore affects the live actions of every workspace")
+    @Modifying
+    @Query(
+            value = """
+            UPDATE agent_action SET restore_barrier_at = :heldSince,
+                   restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
+                     , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
+                   check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
+                     , false) AND kind NOT IN (:repeat) THEN clock_timestamp() END,
+                   check_leased_until = NULL, check_token = NULL, checks = 0
+             WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+            """,
+            nativeQuery = true)
+    int mark(
+            @Param("heldSince") Instant heldSince,
+            @Param("repeat") Collection<String> repeatKinds,
+            @Param("decodable") String decodable);
+
+    /**
+     * Waits for a raise that is still marking actions. Lift's own statement then reads the marks: an UPDATE that waits
+     * for a row lock reads its subqueries from the snapshot it started with. A lifted barrier is not locked, and a raise
+     * over it is not in lift's snapshot either, so the next run sees it.
+     */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since IS NOT NULL AND lifted_at IS NULL FOR UPDATE) b
+            """, nativeQuery = true)
+    int lockForLift();
+
+    /**
+     * Lifts the barrier when no action waits for its check, and stores the count of each outcome. It holds only the
+     * barrier row, which {@link #lockForLift()} took first in the same transaction.
+     */
+    @WorkspaceAgnostic("Writes the instance's one barrier row")
+    @Modifying
+    @Query(value = """
+            UPDATE restore_barrier b SET lifted_at = clock_timestamp(), lift_counts = COALESCE((
+                     SELECT jsonb_object_agg(o.restore_outcome, o.actions)
+                       FROM (SELECT restore_outcome, count(*) AS actions FROM agent_action
+                              WHERE restore_barrier_at = b.held_since GROUP BY restore_outcome) o), '{}'::jsonb)
+             WHERE b.id = 1 AND b.held_since IS NOT NULL AND b.lifted_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM agent_action WHERE restore_outcome = 'PENDING')
+            """, nativeQuery = true)
+    int lift();
+
+    /** Up to {@code limit} live actions of a suppressed kind that wait for the barrier to end them. */
+    @WorkspaceAgnostic("The barrier ends the suppressed actions of every workspace")
+    @Query(value = """
+            SELECT id FROM agent_action
+             WHERE restore_outcome = 'PENDING' AND kind IN (:suppress) ORDER BY id LIMIT :limit
+            """, nativeQuery = true)
+    List<UUID> findSuppressible(@Param("suppress") Collection<String> suppressKinds, @Param("limit") int limit);
+
+    /** Ends one live action whose effect no provider can prove. It is never sent again. */
+    @WorkspaceAgnostic("Ends one action by its id")
+    @Query(value = """
+            WITH ended AS (
+              UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', restore_outcome = :outcome,
+                     restore_reason = CAST(:reason AS text),
+                     check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,
+                     leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+               WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+                 AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
+                 AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
+              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+            """ + AgentActionRepository.ENDED, nativeQuery = true)
+    Optional<AgentActionRepository.SettledRow> endUnproven(
+            @Param("id") UUID id,
+            @Param("outcome") String outcome,
+            @Param("token") @Nullable UUID token,
+            @Param("reason") @Nullable String reason);
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO restore_target_read (workspace_id, provider_target, barrier_held_since, read_at)
+        VALUES (:workspaceId, :providerTarget, :heldSince, clock_timestamp())
+        ON CONFLICT (workspace_id, provider_target, barrier_held_since) DO NOTHING
+        """, nativeQuery = true)
+    int recordTargetRead(
+            @Param("workspaceId") long workspaceId,
+            @Param("providerTarget") String providerTarget,
+            @Param("heldSince") Instant barrierHeldSince);
+
+    interface CheckRow {
+        UUID getId();
+
+        @Nullable
+        Long getWorkspaceId();
+
+        String getKind();
+
+        String getIdempotencyKey();
+
+        String getDeliveryKey();
+
+        Instant getBarrierHeldSince();
+
+        String getPayload();
+
+        @Nullable
+        String getReadbackRef();
+
+        @Nullable
+        String getNativeRecipient();
+
+        UUID getToken();
+
+        int getChecks();
+    }
+
+    /**
+     * Takes up to {@code limit} due checks under a check lease. A check reads only, so it ignores lanes: two actions of
+     * one lane can be checked at once, and an action that holds its lane holds no check. It starts no check while a
+     * migration runs, as no claim does ({@link MaintenanceBarrier}).
+     */
+    @WorkspaceAgnostic("The barrier checks the actions of every workspace")
+    @Query(value = """
+            WITH due AS (
+              SELECT d.id FROM agent_action d
+               WHERE d.restore_outcome = 'PENDING' AND d.kind IN (:check) AND d.check_after <= clock_timestamp()
+                 AND (d.check_leased_until IS NULL OR d.check_leased_until <= clock_timestamp())
+                 AND\s""" + MaintenanceBarrier.LIFTED + """
+                 AND\s""" + AgentActionRepository.DECODABLE + """
+               ORDER BY d.check_after, d.id
+               LIMIT :limit
+               FOR UPDATE OF d SKIP LOCKED)
+            UPDATE agent_action c SET check_token = gen_random_uuid(), checks = c.checks + 1,
+                   check_leased_until = clock_timestamp() + make_interval(secs => :lease)
+              FROM due WHERE c.id = due.id
+            RETURNING c.id AS "id", c.workspace_id AS "workspaceId", c.kind AS "kind",
+              c.idempotency_key AS "idempotencyKey", c.delivery_key AS "deliveryKey",
+              c.payload::text AS "payload", c.readback_ref AS "readbackRef",
+              c.native_recipient::text AS "nativeRecipient", c.restore_barrier_at AS "barrierHeldSince",
+              c.check_token AS "token", c.checks AS "checks"
+            """, nativeQuery = true)
+    List<CheckRow> claim(
+            @Param("limit") int limit,
+            @Param("lease") long leaseSeconds,
+            @Param("check") Collection<String> checkKinds,
+            @Param("decodable") String decodable);
+
+    /** Ends the checked action: its effect exists. A held lease of a normal attempt keeps it. */
+    @WorkspaceAgnostic("Settles one check by its action and token")
+    @Query(value = """
+            WITH ended AS (
+              UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', restore_outcome = 'FOUND',
+                     readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref), check_after = NULL,
+                     check_leased_until = NULL, check_token = NULL, payload = NULL, leased_until = NULL,
+                     ended_at = clock_timestamp(), updated_at = clock_timestamp()
+               WHERE id = :id AND check_token = :token AND restore_outcome = 'PENDING'
+                 AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
+              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+            """ + AgentActionRepository.ENDED, nativeQuery = true)
+    Optional<AgentActionRepository.SettledRow> found(
+            @Param("id") UUID id, @Param("token") UUID token, @Param("ref") @Nullable String readbackRef);
+
+    /** Records a check that leaves the action to run after the lift: {@code ABSENT} or {@code LOCATED}. */
+    @WorkspaceAgnostic("Settles one check by its action and token")
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET restore_outcome = :outcome, check_after = NULL, check_leased_until = NULL,
+                   check_token = NULL, updated_at = clock_timestamp()
+             WHERE id = :id AND check_token = :token AND restore_outcome = 'PENDING'
+            """, nativeQuery = true)
+    int decided(@Param("id") UUID id, @Param("token") UUID token, @Param("outcome") String outcome);
+
+    /** Keeps the action waiting for its check, which runs again after {@code after}. */
+    @WorkspaceAgnostic("Settles one check by its action and token")
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET check_after = clock_timestamp() + make_interval(secs => :after),
+                   check_leased_until = NULL, check_token = NULL
+             WHERE id = :id AND check_token = :token AND restore_outcome = 'PENDING'
+            """, nativeQuery = true)
+    int unknown(@Param("id") UUID id, @Param("token") UUID token, @Param("after") long afterSeconds);
+}

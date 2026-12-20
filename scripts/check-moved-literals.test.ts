@@ -58,7 +58,7 @@ void test("a stable listener id does not excuse a stale use of the same name", (
 	const listener = `@ApplicationModuleListener(id = "${old}.on(${event})") void on(${event} event) {}`;
 	const files = new Map([
 		[
-			`${main}accounts/core/auth/AccountDeletionRecord.java`,
+			`${main}accounts/auth/AccountDeletionRecord.java`,
 			`class AccountDeletionRecord { ${listener}\n@Query("select new ${old}(e)") void query() {} }`,
 		],
 	]);

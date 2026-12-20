@@ -13,25 +13,23 @@ import org.junit.jupiter.api.Test;
  * Architecture boundaries for the unified Pi-runtime kernel.
  *
  * <ul>
- *   <li>{@code agent.runtime} must not depend on agent-domain packages (practice / conversation) —
+ *   <li>{@code agentruns.runtime} must not depend on agent-domain packages (practice / conversation) —
  *       the kernel stays role-agnostic.</li>
  * </ul>
  */
 class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
 
-    private static final String RUNTIME = "[..agent.runtime..|de.tum.cit.aet.hephaestus.agentruns.runtime..]";
-    private static final String CONTEXT = "[..agent.context..|de.tum.cit.aet.hephaestus.agentruns.context..]";
-    private static final String CONTEXT_PROVIDERS = "..agent.context.providers..";
-    private static final String PRACTICE = "[..agent.practice..|de.tum.cit.aet.hephaestus.agentruns.practice..]";
-    private static final String CONVERSATION =
-            "[..agent.conversation..|de.tum.cit.aet.hephaestus.agentruns.conversation..]";
+    private static final String RUNTIME = "de.tum.cit.aet.hephaestus.agentruns.runtime..";
+    private static final String CONTEXT = "de.tum.cit.aet.hephaestus.agentruns.context..";
+    private static final String PRACTICE = "de.tum.cit.aet.hephaestus.agentruns.practice..";
+    private static final String CONVERSATION = "de.tum.cit.aet.hephaestus.agentruns.conversation..";
     private static final String TASK = "..agentruns.task..";
 
     @Nested
     class RuntimeBoundary {
 
         @Test
-        @DisplayName("agent.runtime must not depend on agent.practice or agent.conversation")
+        @DisplayName("agentruns.runtime must not depend on agentruns.practice or agentruns.conversation")
         void runtimeIndependentOfDomains() {
             ArchRule rule = noClasses()
                     .that()
@@ -39,7 +37,7 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(PRACTICE, CONVERSATION)
-                    .because("agent.runtime is the shared Pi kernel reused by both domains — it must stay"
+                    .because("agentruns.runtime is the shared Pi kernel reused by both domains — it must stay"
                             + " role-agnostic");
             rule.check(classes);
         }
@@ -49,7 +47,7 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
     class TaskBoundary {
 
         @Test
-        @DisplayName("agent.task must not depend on agent.practice or agent.conversation")
+        @DisplayName("agentruns.task must not depend on agentruns.practice or agentruns.conversation")
         void taskIndependentOfDomains() {
             ArchRule rule = noClasses()
                     .that()
@@ -66,7 +64,7 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
     class PiRunnerProfilePlacement {
 
         @Test
-        @DisplayName("PiRunnerProfile implementations reside in agent.practice or agent.conversation")
+        @DisplayName("PiRunnerProfile implementations reside in agentruns.practice or agentruns.conversation")
         void profilesInDomainPackages() {
             ArchRule rule = classes()
                     .that()
@@ -83,18 +81,16 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
     class ContextBoundary {
 
         @Test
-        @DisplayName("agent.context (excluding providers) must not depend on agent.practice or agent.conversation")
+        @DisplayName("agentruns.context must not depend on agentruns.practice or agentruns.conversation")
         void contextCoreIndependentOfDomains() {
             ArchRule rule = noClasses()
                     .that()
                     .resideInAPackage(CONTEXT)
-                    .and()
-                    .resideOutsideOfPackage(CONTEXT_PROVIDERS)
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(PRACTICE, CONVERSATION)
-                    .because("Context orchestration is shared across job types; only the providers under "
-                            + "agent.context.providers may take domain-specific dependencies.");
+                    .because("Context orchestration is shared across job types; the providers of domain facts are "
+                            + "in the owners of the facts.");
             rule.check(classes);
         }
     }

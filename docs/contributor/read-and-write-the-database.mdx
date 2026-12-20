@@ -19,7 +19,7 @@ Use this page when you add or change a server read or write.
 
    ```java
    @Query("""
-       SELECT new de.tum.cit.aet.hephaestus.integration.slack.domain.SlackLiveMessage(m.slackTs, m.slackThreadTs)
+       SELECT new de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage(m.slackTs, m.slackThreadTs)
        FROM SlackMessage m
        WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND m.deletedAt IS NULL
          AND COALESCE(m.slackThreadTs, m.slackTs) >= :oldest AND COALESCE(m.slackThreadTs, m.slackTs) <= :latest

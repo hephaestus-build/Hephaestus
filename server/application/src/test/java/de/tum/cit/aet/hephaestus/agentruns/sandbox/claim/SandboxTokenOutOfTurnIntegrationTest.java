@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -26,25 +26,25 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
-import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnContexts;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurns;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnContextLoads;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
+import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
+import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxController;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurns;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
+import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -171,7 +171,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 runs, sandboxes, transactions, List.of(review), mock(SourceCarrierSandboxes.class));
         var application = new SpringApplication(
                 GatewayApplication.class,
-                Class.forName("de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxySecurityConfig"),
+                Class.forName("de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig"),
                 Class.forName("de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrors"));
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();

@@ -1,0 +1,120 @@
+package de.tum.cit.aet.hephaestus.work.item;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ItemRepository extends JpaRepository<Item, Long> {
+    Optional<Item> findByIdAndWorkspaceId(long itemId, long workspaceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM Item i WHERE i.workspaceId = :workspaceId AND i.id = :itemId")
+    Optional<Item> lockByIdAndWorkspaceId(@Param("itemId") long itemId, @Param("workspaceId") long workspaceId);
+
+    /** For the removal of a workspace. One statement, because an item can be the parent of another. */
+    @Modifying
+    @Query("DELETE FROM Item i WHERE i.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
+
+    /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */
+    @Query(
+            value = "SELECT id, COALESCE(path, '') AS path FROM item WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[]))",
+            nativeQuery = true)
+    List<ItemPath> paths(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    interface ItemPath {
+        long getId();
+
+        String getPath();
+    }
+
+    @Query(
+            value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
+            nativeQuery = true)
+    Optional<Item> findSource(
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
+
+    /**
+     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. A kind and a source
+     * id name at most one item of a workspace ({@code uk_item_source}).
+     */
+    @Query(
+            value = "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
+                    + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id IN (:sourceIds)",
+            nativeQuery = true)
+    List<SourceItem> findSources(
+            @Param("workspaceId") long workspaceId,
+            @Param("kinds") Collection<String> kinds,
+            @Param("sourceIds") Collection<Long> sourceIds);
+
+    interface SourceItem {
+        long getId();
+
+        String getKind();
+
+        long getSourceId();
+    }
+
+    Optional<Item> findByWorkspaceIdAndParentIdAndPath(long workspaceId, long parentId, String path);
+
+    @WorkspaceAgnostic(
+            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
+    @Query(value = """
+            WITH RECURSIVE tree(workspace_id, id, removed_at) AS (
+              SELECT s.workspace_id, s.id, s.removed_at FROM item s
+              WHERE s.kind = :kind AND s.source_id IN (:sourceIds)
+              UNION ALL
+              SELECT c.workspace_id, c.id, c.removed_at FROM item c
+              JOIN tree t ON c.workspace_id = t.workspace_id AND c.parent_id = t.id
+            )
+            SELECT DISTINCT workspace_id FROM tree WHERE removed_at IS NULL
+            """, nativeQuery = true)
+    List<Long> findWorkspaceIdsHoldingSources(
+            @Param("kind") String kind, @Param("sourceIds") Collection<Long> sourceIds);
+
+    @WorkspaceAgnostic(
+            "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
+    @Query(
+            value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds) AND source_id IN (:sourceIds)",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsWithSources(
+            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Collection<Long> sourceIds);
+
+    @Modifying
+    @Query(
+            value =
+                    "INSERT INTO item(workspace_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
+            nativeQuery = true)
+    int insertIfAbsent(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("sourceId") @Nullable Long sourceId,
+            @Param("parentId") @Nullable Long parentId,
+            @Param("path") @Nullable String path,
+            @Param("at") Instant at);
+
+    /** Every child of one item, removed or not: a removed item can still have live items below it. */
+    List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);
+
+    @Modifying
+    @Query(
+            "UPDATE Item i SET i.removedAt = :at WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NULL")
+    int remove(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("at") Instant at);
+
+    @Modifying
+    @Query(
+            "UPDATE Item i SET i.removedAt = NULL WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NOT NULL")
+    int restore(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+}

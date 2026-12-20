@@ -1,24 +1,24 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccountRefusedException;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.WorkspaceOwnerChangeAssurance;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
-import de.tum.cit.aet.hephaestus.core.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceOwnerChangeAssurance;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
+import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
@@ -47,8 +47,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipService {
     private static final String ERASING =
-            "a.status IN (de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETING,"
-                    + "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETED)";
+            "a.status IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETING,"
+                    + "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETED)";
 
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;

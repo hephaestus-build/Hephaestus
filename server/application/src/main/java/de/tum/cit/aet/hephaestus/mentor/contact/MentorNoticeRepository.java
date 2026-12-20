@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

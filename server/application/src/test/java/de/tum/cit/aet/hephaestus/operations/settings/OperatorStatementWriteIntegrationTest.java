@@ -1,0 +1,274 @@
+package de.tum.cit.aet.hephaestus.operations.settings;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementAdminController.OperatorStatementSettingsDTO;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** Who may change who runs the server, what they may save, and what the change records (#4958, rows P1 to P10). */
+class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    private static final String URI = "/admin/settings/operator";
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long adminId;
+
+    @BeforeEach
+    void anInstanceAdmin() {
+        adminId = Objects.requireNonNull(persistInstanceAdmin("Operator admin").getId());
+    }
+
+    @Test
+    void shouldRefuseEveryoneButAnInstanceAdmin() {
+        long memberId = Objects.requireNonNull(persistAccount("Plain member").getId());
+        long ownerId = Objects.requireNonNull(persistAccount("Workspace owner").getId());
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operator-owner"));
+        jdbc.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'OWNER', 'PERSON')",
+                workspace.getId(),
+                ownerId);
+
+        put(null, "\"0\"", statement("Example University", null, true, null))
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+        for (long accountId : new long[] {memberId, ownerId}) {
+            put("mock-jwt-member-" + accountId, "\"0\"", statement("Example University", null, true, null))
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings", Long.class))
+                .isZero();
+    }
+
+    @Test
+    void shouldInsertTheFailSafeRowOnTheFirstSaveAndKeepSilentModeEngaged() {
+        OperatorStatementSettingsDTO initial = get();
+        assertThat(initial).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, "\"0\""));
+
+        OperatorStatementSettingsDTO saved = save(
+                initial.etag(),
+                statement(" Example University ", "https://example.org/operator", true, "Ask the counselling service"));
+
+        assertThat(saved.name()).isEqualTo("Example University");
+        assertThat(saved.notEmployer()).isTrue();
+        assertThat(saved.etag()).isNotEqualTo(initial.etag());
+        assertThat(jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class))
+                .isTrue();
+    }
+
+    @Test
+    void shouldRecordOneEventWithTheOldAndNewDeclarationAndNoneForAnUnchangedSave() {
+        OperatorStatementSettingsDTO declared = save(get().etag(), statement("Example University", null, true, null));
+
+        OperatorStatementSettingsDTO withdrawn =
+                save(declared.etag(), statement("Example University", null, false, null));
+        save(withdrawn.etag(), statement("Example University", null, false, null));
+        AuditedRequestCheck.acceptUnchanged(OperatorStatementAdminController.class, "update");
+
+        assertThat(events())
+                .containsExactly(
+                        "{\"previousNotEmployer\":false,\"notEmployer\":true}",
+                        "{\"previousNotEmployer\":true,\"notEmployer\":false}");
+        assertThat(get().etag()).isEqualTo(withdrawn.etag());
+    }
+
+    @Test
+    void shouldClearATextThatIsNullOrBlank() {
+        OperatorStatementSettingsDTO saved =
+                save(get().etag(), statement("Example University", "https://example.org/operator", false, "Help text"));
+
+        OperatorStatementSettingsDTO cleared = save(saved.etag(), statement("  ", null, false, "\n"));
+
+        assertThat(cleared).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, cleared.etag()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ftp://example.org/statement",
+                "example.org/statement",
+                "https:///statement",
+                "https://someone:secret@example.org/statement",
+                "javascript:alert(1)",
+                "https://exa mple.org",
+            })
+    void shouldRefuseAStatementUrlThatIsNotAWebAddress(String url) {
+        put(admin(), get().etag(), statement("Example University", url, false, null))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat((String) detail).contains("statement URL"));
+
+        assertThat(get().statementUrl()).isNull();
+    }
+
+    @Test
+    void shouldRefuseTheDeclarationWithoutANameAfterTrimmingIt() {
+        put(admin(), get().etag(), statement("   ", null, true, null))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat((String) detail).contains("who runs this server"));
+
+        assertThat(get().notEmployer()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "statementUrl", "notEmployer", "supportResources"})
+    void shouldRefuseABodyWithoutEveryKey(String missing) {
+        ObjectNode body = statement("Example University", null, false, null);
+        body.remove(missing);
+
+        put(admin(), get().etag(), body).expectStatus().isBadRequest().expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRefuseANullDeclaration() {
+        put(admin(), get().etag(), statement("Example University", null, null, null))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRequireTheCurrentRevision() {
+        OperatorStatementSettingsDTO initial = get();
+        save(initial.etag(), statement("Example University", null, true, null));
+
+        put(admin(), null, statement("Example University", null, false, null))
+                .expectStatus()
+                .isEqualTo(428)
+                .expectBody(Void.class);
+        put(admin(), initial.etag(), statement("Example University", null, false, null))
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+
+        assertThat(get().notEmployer()).isTrue();
+    }
+
+    @Test
+    void shouldRefuseAFormLoadedBeforeSilentModeWasEngaged() {
+        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)");
+        OperatorStatementSettingsDTO loaded = get();
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = TRUE, version = version + 1 WHERE id = 1");
+
+        put(admin(), loaded.etag(), statement("Example University", null, false, null))
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+
+        OperatorStatementSettingsDTO saved = save(get().etag(), statement("Example University", null, false, null));
+        assertThat(jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class))
+                .isTrue();
+        // An older replica saves the whole row under the version it read, so the bump makes its save miss.
+        assertThat(jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE, version = version + 1"
+                        + " WHERE id = 1 AND version = 1"))
+                .isZero();
+        assertThat(saved.etag()).isEqualTo("\"2\"");
+    }
+
+    private List<@Nullable String> events() {
+        return jdbc.queryForList(
+                "SELECT details FROM auth_event WHERE event_type = 'OPERATOR_STATEMENT_CHANGED'"
+                        + " AND acting_account_id = ? AND result = 'SUCCESS' ORDER BY id",
+                String.class,
+                adminId);
+    }
+
+    /** A JSON object that keeps its null keys, which the application's own mapper would leave out. */
+    private static ObjectNode statement(
+            @Nullable String name,
+            @Nullable String statementUrl,
+            @Nullable Boolean notEmployer,
+            @Nullable String supportResources) {
+        return JsonMapper.shared()
+                .createObjectNode()
+                .put("name", name)
+                .put("statementUrl", statementUrl)
+                .put("notEmployer", notEmployer)
+                .put("supportResources", supportResources);
+    }
+
+    private String admin() {
+        return "mock-jwt-admin-" + adminId;
+    }
+
+    private OperatorStatementSettingsDTO get() {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri(URI)
+                .headers(headers -> headers.setBearerAuth(admin()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(OperatorStatementSettingsDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private OperatorStatementSettingsDTO save(String etag, ObjectNode body) {
+        return Objects.requireNonNull(put(admin(), etag, body)
+                .expectStatus()
+                .isOk()
+                .expectBody(OperatorStatementSettingsDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec put(@Nullable String token, @Nullable String etag, ObjectNode body) {
+        // An anonymous write carries a CSRF token, so that authentication, not CSRF, is what refuses it.
+        Consumer<HttpHeaders> caller;
+        if (token == null) {
+            caller = TestAuthUtils.withCsrf(TestAuthUtils.fetchCsrfToken(webTestClient));
+        } else {
+            String bearer = token;
+            caller = headers -> headers.setBearerAuth(bearer);
+        }
+        return webTestClient
+                .put()
+                .uri(URI)
+                .headers(headers -> {
+                    caller.accept(headers);
+                    if (etag != null) {
+                        headers.set(HttpHeaders.IF_MATCH, etag);
+                    }
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body.toString())
+                .exchange();
+    }
+}

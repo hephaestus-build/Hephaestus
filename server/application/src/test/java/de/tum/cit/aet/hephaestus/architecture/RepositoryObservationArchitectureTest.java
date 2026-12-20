@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.ResourceReaders;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 class RepositoryObservationArchitectureTest extends HephaestusArchitectureTest {
     private static final String QUERIES =
-            "de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries";
+            "de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries";
     private static final Set<String> OLD_WRITES = Set.of(
             "recordRepositoryPrivatized",
             "recordRepositoryMetadata",

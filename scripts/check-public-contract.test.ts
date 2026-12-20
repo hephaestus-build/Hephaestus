@@ -40,7 +40,7 @@ const SCM = "docker/agents/practice-scripts/kits/scm/api.ts";
 const CHAT = "docker/agents/practice-scripts/kits/chat/index.ts";
 const DOCS = "docker/agents/practice-scripts/kits/docs/index.ts";
 const PROBLEMS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/exception/ProblemType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
 const TEMPLATE = "deploy/chart/hephaestus/templates/server.yaml";
 
 const secretEnv = (env: string, optional = false) =>

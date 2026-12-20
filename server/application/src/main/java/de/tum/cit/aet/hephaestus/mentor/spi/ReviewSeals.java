@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 
 /** What a sealed review's own job recorded at its seal. The review runtime implements it; database only. */
 public interface ReviewSeals {

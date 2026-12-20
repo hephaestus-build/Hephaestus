@@ -10,13 +10,13 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Structural invariants of the {@code integration.slack} module that a careless commit would otherwise break
+ * Structural invariants of the {@code mentor.slack} module that a careless commit would otherwise break
  * silently:
  *
  * <ul>
@@ -33,11 +33,11 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>The manifest ↔ handler parity check lives with the manifest test
- * ({@code integration.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
+ * ({@code mentor.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
  */
 class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final String SLACK = "de.tum.cit.aet.hephaestus.integration.slack..";
+    private static final String SLACK = "de.tum.cit.aet.hephaestus..slack..";
 
     /**
      * User-scoped (not workspace-scoped) controllers, allowed by name: the cross-workspace preferences read is
@@ -87,7 +87,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
         // TransactionTemplate boundary around its DB-writing ingest.
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.integration.slack.webhook..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.slack.webhook..")
                 .and()
                 .haveSimpleNameEndingWith("MessageHandler")
                 .and()
@@ -96,9 +96,9 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean slackBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.integration.slack.webhook.AbstractSlackEnvelopeHandler");
+                                "de.tum.cit.aet.hephaestus.mentor.slack.webhook.AbstractSlackEnvelopeHandler");
                         boolean coreBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.integration.core.handler.AbstractIntegrationMessageHandler");
+                                "de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler");
                         if (!slackBase && !coreBase) {
                             events.add(SimpleConditionEvent.violated(
                                     javaClass,
@@ -134,7 +134,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     void slackRepositoryFindersAreWorkspaceScopedAtCompileTime() {
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.integration.slack.domain..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.slack.domain..")
                 .and()
                 .areInterfaces()
                 .and()

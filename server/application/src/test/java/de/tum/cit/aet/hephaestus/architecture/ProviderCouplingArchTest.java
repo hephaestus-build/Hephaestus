@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 import static de.tum.cit.aet.hephaestus.architecture.JavaSources.parse;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,21 +10,11 @@ import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
-import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveConnectionGuard;
-import de.tum.cit.aet.hephaestus.connections.integration.identity.connect.RegistrationToGitProviderResolver;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
-import de.tum.cit.aet.hephaestus.reviews.integration.core.events.ReviewCommand;
-import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.integration.submission.TeamItem;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -44,42 +35,16 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("architecture")
 class ProviderCouplingArchTest {
-    private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
+    private static final Path SOURCES = Path.of("src/main/java");
 
-    // Paths relative to the Java source root. Only these eight families are exempt, even when an owner
-    // also holds part of the neutral kernel. Submission holds work a team submits itself (ADR 0165).
-    // Figma and Apollon read the documents their hosts capture.
-    static final Path SHARED = integrationRoot(ProviderStateVersion.class);
-    private static final Path WORK = integrationRoot(TeamItem.class);
-    static final Set<Path> ADAPTERS = Set.of(
-            SHARED.resolve("scm"),
-            SHARED.resolve("slack"),
-            SHARED.resolve("outline"),
-            SHARED.resolve("figma"),
-            SHARED.resolve("apollon"),
-            WORK.resolve("chat"),
-            WORK.resolve("docs"),
-            WORK.resolve("submission"));
+    /**
+     * The eight families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
+     * Figma and Apollon read the documents their hosts capture.
+     */
+    private static final Set<String> FAMILIES =
+            Set.of("scm", "slack", "outline", "figma", "apollon", "chat", "docs", "submission");
 
-    // Several owners can share a root. Identity owns OIDC login because core.auth must never
-    // import integration types (ADR 0017).
-    static final Set<Path> KERNEL = Set.copyOf(List.of(
-            SHARED.resolve("core"),
-            integrationRoot(ItemEventService.class).resolve("core"),
-            integrationRoot(ActiveConnectionGuard.class).resolve("core"),
-            integrationRoot(ReviewCommand.class).resolve("core"),
-            integrationRoot(AboutRole.class).resolve("core"),
-            integrationRoot(CopyDisposition.class).resolve("core"),
-            integrationRoot(UsagePricingState.class).resolve("core"),
-            integrationRoot(RegistrationToGitProviderResolver.class).resolve("identity")));
-
-    private static Path integrationRoot(Class<?> marker) {
-        Path path = Path.of(marker.getPackageName().replace('.', '/'));
-        while (!path.endsWith("integration")) {
-            path = Objects.requireNonNull(path.getParent(), marker.getName());
-        }
-        return path;
-    }
+    private static final Path ROOT = Path.of(ArchitectureTestConstants.BASE_PACKAGE.replace('.', '/'));
 
     private static final Set<String> PROVIDERS = Set.of("GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "APOLLON");
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
@@ -88,12 +53,14 @@ class ProviderCouplingArchTest {
     @Test
     void shouldAddNoProviderNameOutsideTheAdapters() throws IOException {
         var counts = new TreeMap<String, Integer>();
-        Path root = PRODUCTION_SOURCES.toAbsolutePath();
-        for (CompilationUnitTree unit : parse(coreSources())) {
-            String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
-                    .toString()
-                    .replace('\\', '/');
-            names(unit).forEach((name, count) -> counts.put(file + " " + name, count));
+        for (Path sources : PRODUCTION_SOURCES) {
+            Path root = sources.toAbsolutePath();
+            for (CompilationUnitTree unit : parse(coreSources(sources))) {
+                String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
+                        .toString()
+                        .replace('\\', '/');
+                names(unit).forEach((name, count) -> counts.put(file + " " + name, count));
+            }
         }
         LegacyBoundaryBaseline.assertMatches(
                 "provider-coupling",
@@ -128,40 +95,45 @@ class ProviderCouplingArchTest {
 
     @Test
     void shouldExcludeOnlyAdapterSources() throws IOException {
-        var checked = coreSources();
-        for (Path adapter : ADAPTERS) {
-            Path root = PRODUCTION_SOURCES.resolve(adapter);
-            try (var files = Files.walk(root)) {
-                assertThat(files)
-                        .as("adapter sources in %s", root)
-                        .anyMatch(path -> path.toString().endsWith(".java") && !path.endsWith("package-info.java"));
+        var checked = coreSources(SOURCES);
+        for (String family : FAMILIES) {
+            try (var files = Files.walk(SOURCES)) {
+                assertThat(files.map(SOURCES::relativize).filter(ProviderCouplingArchTest::inAdapter))
+                        .as("adapter sources of %s", family)
+                        .anyMatch(path -> path.toString().endsWith(".java")
+                                && path.getName(ROOT.getNameCount() + 1)
+                                        .toString()
+                                        .equals(family));
             }
-            assertThat(checked).noneMatch(source -> source.startsWith(root));
-            Path sibling = adapter.resolveSibling(adapter.getFileName() + "Extra");
-            assertThat(inAdapter(sibling.resolve("Probe.java"))).isFalse();
-            assertThat(inAdapter(Path.of("other").resolve(adapter).resolve("Probe.java")))
+            assertThat(inAdapter(ROOT.resolve("work").resolve(family).resolve("Probe.java")))
+                    .isTrue();
+            assertThat(inAdapter(ROOT.resolve("work").resolve(family + "Extra").resolve("Probe.java")))
+                    .isFalse();
+            assertThat(inAdapter(ROOT.resolve(family).resolve("work").resolve("Probe.java")))
+                    .isFalse();
+            assertThat(inAdapter(Path.of("other", "work", family, "Probe.java")))
                     .isFalse();
         }
-        for (Path kernel : KERNEL) {
+        for (String neutral : Set.of("connections/connection", "work/api", "delivery/spi", "workspaces/spi")) {
             assertThat(checked)
-                    .as("neutral sources in %s", kernel)
-                    .anyMatch(source -> source.startsWith(PRODUCTION_SOURCES.resolve(kernel))
-                            && !source.endsWith("package-info.java"));
+                    .as("neutral sources in %s", neutral)
+                    .anyMatch(source -> source.startsWith(SOURCES.resolve(ROOT).resolve(neutral)));
         }
-        assertThat(checked).contains(PRODUCTION_SOURCES.resolve(SHARED).resolve("package-info.java"));
     }
 
-    private static List<Path> coreSources() throws IOException {
-        try (Stream<Path> files = Files.walk(PRODUCTION_SOURCES)) {
+    private static List<Path> coreSources(Path sources) throws IOException {
+        try (Stream<Path> files = Files.walk(sources)) {
             return files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !inAdapter(PRODUCTION_SOURCES.relativize(path)))
+                    .filter(path -> !inAdapter(sources.relativize(path)))
                     .sorted()
                     .toList();
         }
     }
 
     private static boolean inAdapter(Path source) {
-        return ADAPTERS.stream().anyMatch(source::startsWith);
+        return source.startsWith(ROOT)
+                && source.getNameCount() > ROOT.getNameCount() + 2
+                && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());
     }
 
     /** Each kind or provider that the unit names, with how often. */

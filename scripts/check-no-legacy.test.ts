@@ -39,7 +39,7 @@ await describe("owned source and configuration", async () => {
 		["server/application/src/test/java/example/Test.java", "@Deprecated class Fixture {}"],
 		["webapp/src/api/types.gen.ts", "/** @deprecated */ type Generated = string;"],
 		[
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/scm/github/jackson/GitHubIssueMixin.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/work/scm/github/jackson/GitHubIssueMixin.java",
 			'@JsonAlias("issueState")',
 		],
 		[
@@ -70,6 +70,24 @@ await describe("route, server and docs redirects", async () => {
 	] satisfies [string, string][]) {
 		await it(`rejects ${source}`, () => assert.ok(findings(file, source).length > 0));
 	}
+	await it("permits login redirects only under the authentication and OAuth packages", () => {
+		const redirect = 'return new RedirectView("/login", false);';
+		for (const folder of ["accounts/auth", "connections/oauth"]) {
+			assert.deepEqual(findings(server.replace("example", folder), redirect), []);
+		}
+		for (const folder of [
+			"accounts/access",
+			"connections/connection",
+			"core/auth",
+			"integration/core/oauth",
+		]) {
+			assert.ok(
+				findings(server.replace("example", folder), redirect).some(
+					(item) => item.rule === "path-alias",
+				),
+			);
+		}
+	});
 	await it("permits authentication and current landing routes", () => {
 		assert.deepEqual(
 			findings(

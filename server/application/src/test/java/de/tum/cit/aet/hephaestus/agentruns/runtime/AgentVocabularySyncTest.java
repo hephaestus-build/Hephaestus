@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.candidate.CandidateLimits;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateLimits;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

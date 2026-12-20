@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void shouldKeepManagedProviderReferencesLimitedToTheExistingMirrorWriters() {
-        String prefix = ArchitectureTestConstants.BASE_PACKAGE + ".integration.scm.";
+        String prefix = ArchitectureTestConstants.BASE_PACKAGE + ".work.scm.";
         Set<String> writers = Set.of(
                 prefix + "github.organization.GitHubOrganizationProcessor",
                 prefix + "github.label.GitHubLabelProcessor",

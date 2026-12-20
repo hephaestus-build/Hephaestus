@@ -1,0 +1,303 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
+
+import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.resultBuilder;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.web.server.ResponseStatusException;
+
+@Tag("unit")
+class FeedbackPreparationServiceTest {
+    final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
+    final ResultRepository results = mock(ResultRepository.class);
+    final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
+    final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
+    final FeedbackCompositionContextService composition = mock(FeedbackCompositionContextService.class);
+    final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
+    final UUID reviewId = UUID.randomUUID(), resultId = UUID.randomUUID();
+    final Instant now = Instant.parse("2026-10-14T00:00:00Z");
+    final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
+    final FeedbackPreparationService service = new FeedbackPreparationService(
+            reviews,
+            results,
+            basis,
+            catalog,
+            Clock.fixed(now, ZoneOffset.UTC),
+            versions,
+            repeated,
+            mock(FeedbackSupersession.class),
+            support,
+            composition);
+
+    @BeforeEach
+    void setup() {
+        var snapshot = mock(ReviewSnapshot.class);
+        var item = new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null, null);
+        when(snapshot.item()).thenReturn(item);
+        when(reviews.find(1, reviewId)).thenReturn(Optional.of(snapshot));
+        var descriptor = mock(ItemDescriptor.class);
+        when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY));
+        when(catalog.descriptorFor(item.kind())).thenReturn(Optional.of(descriptor));
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId))).thenReturn(List.of(result(resultId, 3)));
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(resultId, 3))));
+        when(composition.pageDecision(any(), anyList(), any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.PageAdmission(PracticePageDecision.ADMIT, null));
+    }
+
+    private Result result(UUID id, long item) {
+        return Result.builder()
+                .id(id)
+                .reviewId(reviewId)
+                .workspaceId(1)
+                .practiceId(5)
+                .itemId(item)
+                .developerId(7L)
+                .outcome(ResultOutcome.NOT_MET)
+                .recordedAt(now.minusSeconds(60))
+                .build();
+    }
+
+    private FeedbackDraft draft(List<UUID> ids) {
+        var edges = new ArrayList<FeedbackBasisInput>();
+        for (var id : ids) edges.add(new FeedbackBasisInput(id, null, edges.size()));
+        return new FeedbackDraft(
+                FeedbackIds.practicePage(1, reviewId, 7, resultId),
+                1,
+                reviewId,
+                null,
+                7,
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.READY,
+                null,
+                "Add a focused test when changing behavior.",
+                edges,
+                List.of(),
+                Map.of(),
+                null,
+                null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true,Test this case.,",
+        "false,Test this case.,REPEATS_DELIVERED_NOTE",
+        "true,,REPEATS_DELIVERED_NOTE",
+        "true,' ',EMPTY_AFTER_SANITIZE"
+    })
+    void shouldAllowTheSameDirectionOnlyForCommandsWithNotes(
+            boolean command, @Nullable String text, @Nullable FeedbackStopReason reason) {
+        var descriptor = mock(ItemDescriptor.class);
+        when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+        when(catalog.descriptorFor(any())).thenReturn(Optional.of(descriptor));
+        var version = TestEntities.practiceVersion();
+        long versionId = Objects.requireNonNull(version.getId());
+        when(versions.findByIdAndWorkspaceId(versionId, 1L)).thenReturn(Optional.of(version));
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId)))
+                .thenReturn(List.of(resultBuilder(result(resultId, 3))
+                        .practiceVersionId(versionId)
+                        .build()));
+        when(reviews.requestedByComment(1, reviewId, 3)).thenReturn(command);
+        String body = "See the review notes on the changed files.";
+        when(repeated.repeats(1, 3, 7, body)).thenReturn(true);
+        var summary = new FeedbackCopyInput(
+                UUID.randomUUID(), FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, "summary");
+        var note = new FeedbackCopyInput(
+                UUID.randomUUID(), FeedbackCopyKind.LINE_NOTE, 1, text, "A.java", 1, 1, null, "line");
+        var draft = new FeedbackDraft(
+                FeedbackIds.onWork(1, reviewId, 7),
+                1,
+                reviewId,
+                3L,
+                7,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.READY,
+                null,
+                body,
+                List.of(new FeedbackBasisInput(resultId, null, 0)),
+                text == null ? List.of(summary) : List.of(summary, note),
+                Map.of(),
+                null,
+                null);
+
+        var prepared = service.prepare(draft, Optional.empty()).draft();
+        assertThat(prepared.state()).isEqualTo(reason == null ? FeedbackState.READY : FeedbackState.WITHHELD);
+        assertThat(prepared.stopReason()).isEqualTo(reason);
+    }
+
+    @Test
+    void shouldBindOnlyServerSelectedDistinctProblemWorkToARecurringCard() {
+        UUID previous = UUID.randomUUID();
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(
+                        Optional.empty(), List.of(result(resultId, 3), result(previous, 4))));
+        var prepared =
+                service.prepare(draft(List.of(resultId)), Optional.empty()).draft();
+        assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
+        assertThat(prepared.itemId()).isNull();
+        assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, previous);
+    }
+
+    @Test
+    void shouldKeepAnsweredHistoryInTheBasisAndOmitItFromTheCardsEvidence() {
+        UUID answered = UUID.randomUUID(), visible = UUID.randomUUID();
+        var cutoff = now.minusSeconds(1);
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(
+                        Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
+        var window = new FeedbackStore.PageAnswerWindow(cutoff, Set.of(resultId, visible));
+
+        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window);
+        assertThat(prepared.draft().state()).isEqualTo(FeedbackState.READY);
+        assertThat(prepared.draft().basis())
+                .extracting(FeedbackBasisInput::resultId)
+                .containsExactly(resultId, answered, visible);
+        assertThat(prepared.omittedEvidenceOrdinals()).containsExactly(1);
+    }
+
+    @Test
+    void shouldWithholdAnUncorroboratedPatternWithoutClaimingMissingCapture() {
+        doReturn(new FeedbackCompositionContextService.PageAdmission(
+                        PracticePageDecision.UNCORROBORATED, FeedbackStopReason.UNCORROBORATED))
+                .when(composition)
+                .pageDecision(any(), anyList(), any(), any());
+        var prepared =
+                service.prepare(draft(List.of(resultId)), Optional.empty()).draft();
+        assertThat(prepared.state()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(prepared.stopReason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
+    }
+
+    @Test
+    void shouldRejectCallerChosenHistoricalIdsBeforePreparingAnyFeedback() {
+        UUID historical = UUID.randomUUID();
+        var older =
+                resultBuilder(result(historical, 4)).reviewId(UUID.randomUUID()).build();
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, historical)))
+                .thenReturn(List.of(result(resultId, 3), older));
+        assertThatThrownBy(() -> service.prepare(draft(List.of(resultId, historical)), Optional.empty()))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void shouldAcceptExactlyTheAuthorizedHistoricalBasisAndRecheckItAtPreparation() {
+        UUID historical = UUID.randomUUID();
+        var current = result(resultId, 3);
+        var older =
+                resultBuilder(result(historical, 4)).reviewId(UUID.randomUUID()).build();
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, historical))).thenReturn(List.of(current, older));
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, older)));
+        assertThat(service.prepare(draft(List.of(resultId, historical)), Optional.empty())
+                        .draft()
+                        .state())
+                .isEqualTo(FeedbackState.READY);
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current)));
+        assertThatThrownBy(() -> service.prepare(draft(List.of(resultId, historical)), Optional.empty()))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void shouldReplayTheFrozenCardBasisInsteadOfAddingNewHistory() {
+        UUID retained = UUID.randomUUID();
+        var stored = Feedback.builder().id(draft(List.of(resultId)).id()).build();
+        when(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(1, stored.getId()))
+                .thenReturn(List.of(
+                        FeedbackBasis.builder().resultId(resultId).build(),
+                        FeedbackBasis.builder().resultId(retained).build()));
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, retained)))
+                .thenReturn(List.of(result(resultId, 3), result(retained, 4)));
+        var prepared =
+                service.prepare(draft(List.of(resultId)), Optional.of(stored)).draft();
+        assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, retained);
+        verify(support, never()).select(anyLong(), anyLong(), anyLong(), any(), nullable(Instant.class));
+    }
+
+    @Test
+    void shouldRecordTheSameGateReasonAtPagePreparation() {
+        doReturn(new FeedbackCompositionContextService.PageAdmission(
+                        PracticePageDecision.GATE_REFUSED, FeedbackStopReason.NO_AI))
+                .when(composition)
+                .pageDecision(any(), anyList(), any(), any());
+        assertThat(service.prepare(draft(List.of(resultId)), Optional.empty())
+                        .draft()
+                        .stopReason())
+                .isEqualTo(FeedbackStopReason.NO_AI);
+    }
+
+    @Test
+    void shouldKeepTheExactProblemBasisThatCompositionSupplied() {
+        UUID communicatedId = UUID.randomUUID();
+        var original = draft(List.of(resultId));
+        var exact = new FeedbackDraft(
+                original.id(),
+                original.workspaceId(),
+                original.reviewId(),
+                null,
+                original.developerId(),
+                original.destination(),
+                original.state(),
+                null,
+                original.body(),
+                List.of(new FeedbackBasisInput(resultId, communicatedId, 0)),
+                List.of(),
+                Map.of(),
+                null,
+                null);
+        var prepared = service.prepare(exact, Optional.empty()).draft();
+        assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
+        assertThat(prepared.basis()).containsExactly(new FeedbackBasisInput(resultId, communicatedId, 0));
+    }
+}

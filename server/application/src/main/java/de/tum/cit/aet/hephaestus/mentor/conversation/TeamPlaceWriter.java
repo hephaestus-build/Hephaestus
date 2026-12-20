@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamThreadSequence;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHolds;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

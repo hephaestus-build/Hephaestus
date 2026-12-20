@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingApprovalRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingRefusalRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingRequestDTO;

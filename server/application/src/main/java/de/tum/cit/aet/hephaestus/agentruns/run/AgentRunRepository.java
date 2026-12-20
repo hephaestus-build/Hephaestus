@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.EFFECTIVE_BA
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.EVENT_FRESHNESS;
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.REVIEW_SOURCE;
 
-import de.tum.cit.aet.hephaestus.core.EvaluationWork;
-import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

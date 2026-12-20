@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
-import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import java.io.Serial;
 
 /** A check-in change that its current state refuses. Nothing was written. */

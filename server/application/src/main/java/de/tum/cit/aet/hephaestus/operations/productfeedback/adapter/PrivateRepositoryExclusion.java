@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationSettings;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

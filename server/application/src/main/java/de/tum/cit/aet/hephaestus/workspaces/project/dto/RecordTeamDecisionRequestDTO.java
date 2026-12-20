@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.OwnWords;
+import de.tum.cit.aet.hephaestus.platform.web.OwnWords;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecision;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecisionState;
 import io.swagger.v3.oas.annotations.media.Schema;

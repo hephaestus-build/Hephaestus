@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -14,6 +14,8 @@ import {
 	leanness,
 } from "./check-architecture-debt.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { main, packageName, plan, root, type Sources } from "./verticals/plan.ts";
+import { rewrite } from "./verticals/rewrite.ts";
 
 for (const name of [
 	"private-scm-review-members.txt",
@@ -128,12 +130,13 @@ void test("the core counts its provider and kind branches, and every mapped tabl
 });
 
 void test("a branch answers for its own entries, not for the ones that main removed after it started", () => {
-	const root = mkdtempSync(path.join(tmpdir(), "architecture-debt-"));
+	const checkout = mkdtempSync(path.join(tmpdir(), "architecture-debt-"));
 	const env = environmentForGitFixture({ PR_BASE_SHA: undefined });
-	const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env, stdio: "pipe" });
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { cwd: checkout, env, stdio: "pipe" });
 	const baseline = (...lines: string[]) =>
 		writeFileSync(
-			path.join(root, BASELINE_DIRECTORY, "calls.txt"),
+			path.join(checkout, BASELINE_DIRECTORY, "calls.txt"),
 			[DEBT_MARKER, ...lines].join("\n"),
 		);
 	const commit = (message: string) => {
@@ -144,10 +147,10 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		spawnSync(
 			process.execPath,
 			[fileURLToPath(new URL("check-architecture-debt.ts", import.meta.url))],
-			{ cwd: root, encoding: "utf8", env: { ...env, PR_BASE_SHA: base } },
+			{ cwd: checkout, encoding: "utf8", env: { ...env, PR_BASE_SHA: base } },
 		);
 	try {
-		mkdirSync(path.join(root, BASELINE_DIRECTORY), { recursive: true });
+		mkdirSync(path.join(checkout, BASELINE_DIRECTORY), { recursive: true });
 		git("init", "--quiet", "--initial-branch=main");
 		git("config", "user.email", "fixture@example.test");
 		git("config", "user.name", "Fixture");
@@ -178,7 +181,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.match(gate().stderr, /calls.txt grew from 5 to 6/u);
 		baseline("kept", "lowered x3", "removed");
 
-		const keys = path.join(root, BASELINE_DIRECTORY, "split-foreign-keys.txt");
+		const keys = path.join(checkout, BASELINE_DIRECTORY, "split-foreign-keys.txt");
 		const listed = (count: number, ...added: string[]) =>
 			writeFileSync(
 				keys,
@@ -210,7 +213,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 
 		const modules = (list: string, ...names: string[]) =>
 			writeFileSync(
-				path.join(root, BASELINE_DIRECTORY, list),
+				path.join(checkout, BASELINE_DIRECTORY, list),
 				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
 			);
 		modules("open-modules.txt", "integration.core", "integration.slack");
@@ -258,6 +261,266 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.notEqual(missing.status, 0);
 		assert.match(missing.stderr, /base origin\/main is unavailable/u);
 	} finally {
-		rmSync(root, { recursive: true, force: true });
+		rmSync(checkout, { recursive: true, force: true });
+	}
+});
+
+const job = (type: string) => `${root}.reviews.job.${type}`;
+const runs = (type: string) => `${root}.agentruns.job.${type}`;
+const oldJob = (name: string, body: string, imports = "") =>
+	[
+		`${main}agent/job/${name}.java`,
+		`package ${root}.agent.job;\n${imports}\npublic class ${name} { ${body} }\n`,
+	] as const;
+
+/** A repository whose base is the tree before the move. The gate compares it with the moved tree and the given lists. */
+function moveGate(t: TestContext, before: Sources, lists: Record<string, string>) {
+	const cwd = mkdtempSync(path.join(tmpdir(), "architecture-move-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	const env = environmentForGitFixture({ PR_BASE_SHA: undefined });
+	const git = (...args: string[]) => execFileSync("git", args, { cwd, env, stdio: "pipe" });
+	const write = (file: string, body: string) => {
+		mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+		writeFileSync(path.join(cwd, file), body);
+	};
+	const list = (name: string, ...lines: string[]) =>
+		write(`${BASELINE_DIRECTORY}/${name}`, [DEBT_MARKER, ...lines, ""].join("\n"));
+	for (const [file, body] of before) {
+		write(file, body);
+	}
+	for (const [name, lines] of Object.entries(lists)) {
+		list(name, lines);
+	}
+	git("init", "--quiet", "--initial-branch=main");
+	git("config", "user.email", "fixture@example.test");
+	git("config", "user.name", "Fixture");
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "before the move");
+	git("update-ref", "refs/remotes/origin/main", "HEAD");
+	const planned = plan(before);
+	for (const file of before.keys()) {
+		rmSync(path.join(cwd, file));
+	}
+	for (const [file, body] of rewrite(before, planned)) {
+		write(file, body);
+	}
+	const gate = () => {
+		const { status, stdout, stderr } = spawnSync(
+			process.execPath,
+			[fileURLToPath(new URL("check-architecture-debt.ts", import.meta.url))],
+			{ cwd, encoding: "utf8", env },
+		);
+		return { passed: status === 0, output: stdout + stderr };
+	};
+	return { gate, list, write };
+}
+
+const jobs = new Map([
+	oldJob("Job", "AgentProperties props; AgentProperties.Limit limit;"),
+	oldJob("Relay", '/** Not an AgentProperties. */ String name = "AgentProperties";'),
+	oldJob("AgentProperties", "public record Limit() {}"),
+	[
+		`${main}reviews/Kept.java`,
+		`package ${root}.reviews;\n\nclass Kept { ${root}.agent.job.AgentProperties props; Stays stays; }\n`,
+	] as const,
+	[`${main}reviews/Stays.java`, `package ${root}.reviews;\n\nclass Stays {}\n`] as const,
+]);
+
+for (const name of ["hidden-types.txt", "moved-repository-uses.txt", "moved-entity-uses.txt"]) {
+	void test(`a moved use enters ${name}, and a new use in the same commit is refused`, (t) => {
+		const { gate, list, write } = moveGate(t, jobs, { [name]: "" });
+		const why = "# Agent Runs has no interface with it yet.";
+		const use = `${job("Job")} -> ${runs("AgentProperties")} x1`;
+		list(name, why, use, `${job("Job")} -> ${runs("AgentProperties$Limit")} x1`);
+		const moved = gate();
+		assert.ok(moved.passed, moved.output);
+		list(name, why, `${root}.reviews.Kept -> ${runs("AgentProperties")} x1`);
+		const usedMoves = gate();
+		assert.ok(usedMoves.passed, usedMoves.output);
+
+		write(
+			`${main}reviews/job/Relay.java`,
+			`package ${root}.reviews.job;\n\nimport ${runs("AgentProperties")};\n\npublic class Relay { AgentProperties props; }\n`,
+		);
+		for (const [line, problem] of [
+			[`${job("Relay")} -> ${runs("AgentProperties")} x1`, /can only shrink/u],
+			[`${job("Job")} -> ${runs("Added")} x1`, /can only shrink/u],
+			[`${root}.reviews.Kept -> ${root}.reviews.Stays x1`, /can only shrink/u],
+			[`${job("Job")} -> ${runs("AgentProperties")}`, /can only shrink/u],
+		] as const) {
+			list(name, why, line);
+			const refused = gate();
+			assert.equal(refused.passed, false, line);
+			assert.match(refused.output, problem, line);
+		}
+		list(name, use);
+		assert.match(gate().output, /give the reason for .*Job/u);
+	});
+}
+
+const propertyUse = (count: number) =>
+	`${job("Job")} -> ${runs("AgentProperties")} x${String(count)}`;
+
+const tableRead = (type: string, table: string) =>
+	`reviews ${job(type)} reads ${table} of agentruns x1`;
+
+void test("a move cannot raise the count that a list of the base has for the use", (t) => {
+	const old = `${root}.agent.job.Job -> ${root}.agent.job.AgentProperties x2`;
+	const { gate, list } = moveGate(t, jobs, {
+		"moved-repository-uses.txt": `# No interface yet.\n${old}`,
+		"hidden-types.txt": "",
+	});
+	list("moved-repository-uses.txt", "# No interface yet.", propertyUse(3));
+	assert.match(gate().output, /moved-repository-uses\.txt:3: .*can only shrink/u);
+	list("moved-repository-uses.txt");
+	list("hidden-types.txt", "# The repository type is internal.", propertyUse(3));
+	assert.match(gate().output, /hidden-types\.txt:3: .*can only shrink/u);
+	list("hidden-types.txt", "# The repository type is internal.", propertyUse(2));
+	const closed = gate();
+	assert.ok(closed.passed, closed.output);
+});
+
+void test("a moved class keeps the tables that its SQL named, and reads no other", (t) => {
+	const { gate, list } = moveGate(
+		t,
+		new Map([
+			oldJob("Job", '@Query(value = "SELECT 1 FROM run_lease", nativeQuery = true) void find();'),
+			oldJob("Relay", "/* FROM run_lease */"),
+		]),
+		{ "moved-table-reads.txt": "", "split-native-table-reads.txt": "" },
+	);
+	const why = "# Agent Runs has no read port yet.";
+	list("moved-table-reads.txt", why, tableRead("Job", "run_lease"));
+	list(
+		"split-native-table-reads.txt",
+		`${tableRead("Job", "run_lease")} | one query before the move`,
+	);
+	const moved = gate();
+	assert.ok(moved.passed, moved.output);
+	list("split-native-table-reads.txt");
+	for (const line of [tableRead("Relay", "run_lease"), tableRead("Job", "run_input")]) {
+		list("moved-table-reads.txt", why, line);
+		assert.match(gate().output, /moved-table-reads\.txt:3: .*can only shrink/u, line);
+	}
+});
+
+void test("a listed JPQL read can move to the stricter table list without increasing its count", (t) => {
+	const { gate, list } = moveGate(
+		t,
+		new Map([
+			oldJob("Job", '@Query("SELECT i FROM Identity i") void find();'),
+			[
+				`${main}accounts/Identity.java`,
+				`package ${root}.accounts;\n@Table(name = "identity") class Identity {}\n`,
+			],
+		]),
+		{
+			"legacy-native-table-reads.txt": `agent ${root}.agent.job.Job reads identity of accounts x1`,
+			"moved-table-reads.txt": "",
+		},
+	);
+	list("legacy-native-table-reads.txt");
+	const read = `reviews ${job("Job")} reads identity of accounts`;
+	const reason = "# The moved reader has no read port yet.";
+	list("moved-table-reads.txt", reason, `${read} x1`);
+	const moved = gate();
+	assert.ok(moved.passed, moved.output);
+	list("moved-table-reads.txt", reason, `${read} x2`);
+	assert.match(gate().output, /moved-table-reads\.txt:3: .*can only shrink/u);
+});
+
+const javaSource = (file: string) =>
+	[
+		`${main}${file}.java`,
+		`package ${packageName(`${main}${file}.java`)};\n\nclass ${path.posix.basename(file)} {}\n`,
+	] as const;
+
+void test("a package enters the arrivals of the Mentor only when all its classes came from outside", (t) => {
+	const { gate, list, write } = moveGate(
+		t,
+		new Map([
+			javaSource("practices/feedback/FeedbackDeliveryPolicy"),
+			javaSource("mentor/agent/composer/Draft"),
+			javaSource("mentor/runtime/Turn"),
+		]),
+		{ "moved-mentor-packages.txt": "mentor.agent.composer" },
+	);
+	list("moved-mentor-packages.txt", "# Arrived.", "mentor.composer", "mentor.feedback");
+	const arrived = gate();
+	assert.ok(arrived.passed, arrived.output);
+	for (const name of ["mentor", "mentor.runtime", "mentor.none"]) {
+		list("moved-mentor-packages.txt", "# Arrived.", name);
+		assert.match(gate().output, /moved-mentor-packages\.txt:3: .*can only shrink/u, name);
+	}
+	write(
+		`${main}mentor/feedback/Added.java`,
+		`package ${root}.mentor.feedback;\n\nclass Added {}\n`,
+	);
+	list("moved-mentor-packages.txt", "# Arrived.", "mentor.feedback");
+	assert.match(gate().output, /cannot take mentor\.feedback/u);
+});
+
+const packageInfo = (pkg: string) =>
+	[
+		`${main}${pkg.replaceAll(".", "/")}/package-info.java`,
+		`/** ${pkg} */\npackage ${root}.${pkg};\n`,
+	] as const;
+
+void test("a description that meets another one is no rename", (t) => {
+	const { gate } = moveGate(
+		t,
+		new Map<string, string>([packageInfo("core.web"), packageInfo("platform.web"), ...jobs]),
+		{ "hidden-types.txt": "" },
+	);
+	const { passed, output } = gate();
+	assert.ok(passed, output);
+});
+
+void test("a moved class with unchanged code keeps a use that its source does not name", (t) => {
+	const { gate, list, write } = moveGate(
+		t,
+		new Map([...jobs, oldJob("Relay", "void run(Job job) { var props = job.props; }")]),
+		{ "hidden-types.txt": "" },
+	);
+	list(
+		"hidden-types.txt",
+		"# Agent Runs has no interface with it yet.",
+		`${job("Relay")} -> ${runs("AgentProperties")} x1`,
+	);
+	const moved = gate();
+	assert.ok(moved.passed, moved.output);
+	write(
+		`${main}reviews/job/Relay.java`,
+		`package ${root}.reviews.job;\n\nclass Relay { void run(Job job) { var props = job.props; var more = job.props; } }\n`,
+	);
+	assert.match(gate().output, /can only shrink/u);
+});
+
+void test("a moved class keeps its meter names, its contracts and its provider names", (t) => {
+	const use = `${job("Job")} -> ${runs("AgentProperties")}`;
+	const contract = `${job("Job")} implements SPI but is not in adapter package x1`;
+	const lines = {
+		"moved-meter-names.txt": ["# Agent Runs holds these names.", use],
+		"moved-spi-implementations.txt": ["# Reviews implements it.", contract],
+		"mentor-provider-names.txt": ["# Names.", `field ${job("Job")}#props | The job holds it.`],
+	};
+	const { gate, list } = moveGate(
+		t,
+		jobs,
+		Object.fromEntries(Object.keys(lines).map((name) => [name, ""])),
+	);
+	for (const [name, entries] of Object.entries(lines)) {
+		list(name, ...entries);
+	}
+	const moved = gate();
+	assert.ok(moved.passed, moved.output);
+	for (const [name, line] of [
+		["moved-meter-names.txt", `${job("Job")} -> ${runs("Added")}`],
+		["moved-spi-implementations.txt", contract.replace("job.Job", "job.Added")],
+		["mentor-provider-names.txt", `field ${job("Job")}#slack | The job holds it.`],
+	] as const) {
+		list(name, ...lines[name], line);
+		assert.equal(gate().passed, false, line);
+		list(name, ...lines[name]);
 	}
 });

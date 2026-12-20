@@ -14,12 +14,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.CopyingSourceRetention;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DueEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DuePage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

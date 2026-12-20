@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -31,10 +32,8 @@ class SourceCatalogCoverageTest {
         // The tier's shared import, tests included. A separate import of these packages would sit in the one
         // architecture JVM next to the shared ones.
         return HephaestusArchitectureTest.classesWithTests
-                .that(
-                        resideInAnyPackage(
-                                "de.tum.cit.aet.hephaestus.[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..",
-                                "de.tum.cit.aet.hephaestus.[agentruns.context|mentor.agent.context|reviews.agent.context|work.agent.context].."))
+                .that(resideInAnyPackage(INTEGRATION_CODE)
+                        .or(resideInAnyPackage("de.tum.cit.aet.hephaestus.*.context..")))
                 .stream()
                 .map(JavaClass::reflect)
                 .filter(type -> !type.isInterface() && !Modifier.isAbstract(type.getModifiers()))

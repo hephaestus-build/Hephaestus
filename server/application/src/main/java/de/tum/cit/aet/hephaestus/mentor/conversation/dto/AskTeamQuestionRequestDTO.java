@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.OwnWords;
+import de.tum.cit.aet.hephaestus.platform.web.OwnWords;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;

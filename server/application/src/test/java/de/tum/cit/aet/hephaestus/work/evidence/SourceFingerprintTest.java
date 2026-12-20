@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
-import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;

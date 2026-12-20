@@ -8,11 +8,14 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,12 +32,16 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
+    /** Every move in the order in which a database runs them. A later move can rename a class again. */
+    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners");
+
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
     private static final Pattern AGGREGATE = Pattern.compile("string_agg\\(((?:[^()]|\\([^()]*\\))*)\\)");
 
     // A listener that arrives after a move never had an old name, so a later one would fail this check. It covers only
-    // the pilot. The fixture of the other move comes from the listeners on both sides of that move.
+    // the pilot, under the names that the pilot gave. The fixtures of the other moves come from the listeners on both
+    // sides of those moves.
     @Test
     void shouldRenameExactlyTheClassesThatTheStoredDeliveriesNameWhenThePilotMoves() throws IOException {
         var forward = pairs(sections("pilot")[0]);
@@ -48,19 +55,24 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 }
             }
         }
-        participants.removeIf(name -> !isPilot(name));
+        var later = laterMoves("pilot");
+        var pilotNames = participants.stream()
+                .map(name -> namedBefore(later, name))
+                .filter(PublicationMoveChangelogTest::isPilot)
+                .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(new TreeSet<>(forward.values()))
                 .as("classes that a stored delivery names, which moved into accounts or operations")
-                .isEqualTo(participants);
+                .isEqualTo(pilotNames);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
     void shouldMoveOnlyThePackageOfEachRenamedClass(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var existing = new TreeSet<String>();
         classesWithTests.forEach(type -> existing.add(type.getFullName()));
+        var later = laterMoves(move);
 
         assertThat(forward).isNotEmpty();
         forward.forEach((before, after) -> {
@@ -68,14 +80,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                     .as("%s keeps its simple name", before)
                     .isEqualTo(before.substring(before.lastIndexOf('.')));
             assertThat(existing)
-                    .as("the class that %s names after the move", before)
-                    .contains(after);
+                    .as("the class that %s names after the move and the moves that follow it", before)
+                    .contains(namedAfter(later, after));
             assertThat(existing).as("the old name of %s", after).doesNotContain(before);
         });
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
         var forward = pairs(sections[0]);
@@ -95,7 +107,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
     // clause, so a database run alone cannot show that it is missing.
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
             assertTokensInOrder(sql(section));
@@ -103,7 +115,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
             String sql = sql(section);
@@ -128,7 +140,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var fixture = new TreeSet<String>();
@@ -146,6 +158,34 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
         assertThat(fixture)
                 .as("renamed classes that no fixture row runs through the SQL")
                 .containsAll(forward.values());
+    }
+
+    /** The name of a class after {@code moves}, which found it under {@code name}. */
+    private static String namedAfter(List<Map<String, String>> moves, String name) {
+        String current = name;
+        for (var move : moves) current = move.getOrDefault(current, current);
+        return current;
+    }
+
+    /** The name of a class before {@code moves}, which left it under {@code name}. */
+    private static String namedBefore(List<Map<String, String>> moves, String name) {
+        String then = name;
+        for (var move : moves.reversed()) {
+            for (var pair : move.entrySet()) {
+                if (pair.getValue().equals(then)) {
+                    then = pair.getKey();
+                    break;
+                }
+            }
+        }
+        return then;
+    }
+
+    /** The renames of each move after {@code move}, old name to new name. */
+    private static List<Map<String, String>> laterMoves(String move) throws IOException {
+        var later = new ArrayList<Map<String, String>>();
+        for (String next : MOVES.subList(MOVES.indexOf(move) + 1, MOVES.size())) later.add(pairs(sections(next)[0]));
+        return later;
     }
 
     private static boolean isPilot(String name) {

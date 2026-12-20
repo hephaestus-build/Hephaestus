@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

@@ -5,7 +5,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.config.JSpecifyRequiredModelConverter;
+import de.tum.cit.aet.hephaestus.platform.openapi.JSpecifyRequiredModelConverter;
 import org.junit.jupiter.api.Test;
 
 /**

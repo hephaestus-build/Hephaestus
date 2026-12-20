@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
-import de.tum.cit.aet.hephaestus.core.PeopleCount;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectJoinDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectJoinPreviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectJoinRequestDTO;

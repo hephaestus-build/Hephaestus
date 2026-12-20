@@ -44,7 +44,7 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		"server/application/src/main/resources/db/master.xml",
 		"server/application/src/main/resources/db/changelog/next/a.xml",
 		"server/application/src/main/resources/db/schema-fingerprint.sql",
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/database/UpgradeFloor.java",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/persistence/UpgradeFloor.java",
 		"server/application/src/test/resources/db/cutover-seeds/a.seed.sql",
 		"server/application/src/test/resources/db/practice-native/assert-migrated.sql",
 		"server/application/src/test/resources/db/practice-native/result-parent.sql",

@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorErasureRemovals;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

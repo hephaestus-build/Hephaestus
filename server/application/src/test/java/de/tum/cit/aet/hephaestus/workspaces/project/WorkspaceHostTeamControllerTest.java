@@ -9,8 +9,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;

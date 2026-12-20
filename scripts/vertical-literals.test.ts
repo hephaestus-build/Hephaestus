@@ -15,7 +15,7 @@ import { prove } from "./verticals/proof.ts";
 import { externalNames } from "./verticals/references.ts";
 
 function check(files: Sources) {
-	const move = plan("all", files);
+	const move = plan(files);
 	return { move, ...inventory(files, move) };
 }
 
@@ -42,7 +42,7 @@ class Lookup {
 			target,
 			body
 				.replace(packageName(path), packageName(target))
-				.replace('tool("Set', `tool("${root}.workspaces.practices.mcp.Set`)
+				.replace('tool("Set', `tool("${root}.workspaces.mcp.Set`)
 				.replace('tool("Remove', `tool("${pkg}.Remove`)
 				.replace(`"${pkg}." + simpleName`, "simpleName"),
 		);
@@ -50,7 +50,7 @@ class Lookup {
 	const result = prove(files, after, move);
 	assert.ok(result.ok, result.remainder.join("\n"));
 	const target = move.paths.get(file) ?? file;
-	after.set(target, (after.get(target) ?? "").replace(".workspaces.practices.", ".practices."));
+	after.set(target, (after.get(target) ?? "").replace(".workspaces.mcp.", ".practices.mcp."));
 	assert.equal(prove(files, after, move).ok, false);
 	for (const extra of [
 		'tool("MissingTool");',
@@ -105,7 +105,7 @@ void test("only the class consumers in tests follow the exact type and retain an
 		for (const [from, to] of changes) {
 			result = result.replaceAll(from, to);
 		}
-		assert.equal(result, body.replace(old, `${root}.aimodels.agent.proxy.LlmProxySecurityConfig`));
+		assert.equal(result, body.replace(old, `${root}.aimodels.proxy.LlmProxySecurityConfig`));
 		files.set(file, `${body}\nstore("${old}");`);
 		assert.ok(check(files).blocked.length, path);
 	}
@@ -142,7 +142,7 @@ void test("the role notice fixture and publication migration track the event tog
 		],
 	]);
 	// Deliberately move the event in this fixture, even if the mapping pins it.
-	const move = plan("pilot", files);
+	const move = plan(files);
 	const destination = `${main}delivery/notification/RoleChangeEmailRequested.java`;
 	move.paths.set(event, destination);
 	move.types.set(typeName(event), typeName(destination));

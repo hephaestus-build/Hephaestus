@@ -22,11 +22,11 @@ final class TableOwners {
 
     /** The owner module of each table that no entity or association maps. */
     static final Map<String, String> NATIVE_TABLES = Map.of(
-            "event_publication", "core",
-            "shedlock", "core",
-            "auth_rate_limit_bucket", "core",
-            "account_public_activity_hidden_by_default", "core",
-            "restore_barrier", "core",
+            "event_publication", "platform",
+            "shedlock", "platform",
+            "auth_rate_limit_bucket", "accounts",
+            "account_public_activity_hidden_by_default", "accounts",
+            "restore_barrier", "delivery",
             "reply_coverage", "mentor");
 
     /** Each mapped table and its owner module. */

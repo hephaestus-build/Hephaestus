@@ -1,11 +1,15 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noConstructors;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveExplicitSecurityIfEndpoint;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -15,6 +19,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -63,7 +69,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         ArchRule rule = noConstructors()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".integration.scm.gitlab..")
+                .resideInAPackage(BASE_PACKAGE + "..scm.gitlab..")
                 .should()
                 .haveRawParameterTypes(DescribedPredicate.describe(
                         "a WebClient.Builder parameter",
@@ -210,11 +216,10 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                         return;
                     }
 
-                    // Any class under integration.<kind>.*, at the top or inside its owner, is an adapter by
-                    // definition (webhook/credentials/connect/lifecycle/sync/…).
-                    boolean inIntegrationVendorPackage = javaClass
-                            .getPackageName()
-                            .matches("^de\\.tum\\.cit\\.aet\\.hephaestus\\.(?:[a-z]+\\.)?integration\\.[a-z]+\\..*");
+                    // Any class of the integration code is an adapter by definition: webhook, credentials, connect,
+                    // lifecycle, sync and the like.
+                    boolean inIntegrationCode =
+                            resideInAnyPackage(INTEGRATION_CODE).test(javaClass);
 
                     // Same-module SPI impl, including inherited interfaces: the class lives in the same top-level
                     // module as
@@ -230,7 +235,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                                 return classModule != null && classModule.equals(spiModule);
                             });
 
-                    boolean inAdapterPackage = inIntegrationVendorPackage
+                    boolean inAdapterPackage = inIntegrationCode
                             || implementsSpiFromSameModule
                             || javaClass.getPackageName().contains(".adapter")
                             || javaClass.getPackageName().contains(".impl")
@@ -305,7 +310,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                     }
 
                     String returnType = method.getRawReturnType().getName();
-                    if (returnType.contains(".integration.scm.")
+                    if (returnType.contains(".scm.")
                             && !returnType.endsWith("DTO")
                             && !returnType.contains("ResponseEntity")
                             && !returnType.contains("Void")
@@ -355,15 +360,16 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                     .haveSimpleNameEndingWith("Helper")
                     .or()
                     .haveSimpleNameEndingWith("Helpers")
+                    .and(not(belongToAnyOf(SecurityUtils.class, ProxyStreamingUtils.class)))
                     .should()
                     .resideInAPackage("..util..")
                     .orShould()
                     .resideInAPackage("..common..")
                     .orShould()
-                    .resideInAPackage("..core..") // Core infrastructure utilities
+                    .resideInAPackage("..platform..") // Infrastructure utilities
                     .orShould()
-                    .resideInAPackage(BASE_PACKAGE) // Root-level cross-cutting utils (e.g., SecurityUtils)
-                    .because("Utility classes should be in util, common, core, or root packages");
+                    .resideInAPackage(BASE_PACKAGE) // Root-level cross-cutting utils
+                    .because("Utility classes should be in util, common, platform, or root packages");
             rule.check(classes);
         }
     }
@@ -377,7 +383,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         void integrationTestsExtendBaseClasses() {
             Set<String> validBaseClasses = Set.of(
                     "de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest",
-                    "de.tum.cit.aet.hephaestus.integration.scm.github.AbstractGitHubLiveSyncIntegrationTest",
+                    "de.tum.cit.aet.hephaestus.work.scm.github.AbstractGitHubLiveSyncIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest");
 

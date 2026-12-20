@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

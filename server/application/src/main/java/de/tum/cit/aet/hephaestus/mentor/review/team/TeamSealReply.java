@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoiceDropped;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
+import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.context.ApplicationContext;
 

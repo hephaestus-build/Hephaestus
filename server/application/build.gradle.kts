@@ -212,9 +212,16 @@ val testAnalysis = providers.gradleProperty("testAnalysis").map(String::toBoolea
 
 tasks.named<JavaCompile>("compileTestJava") { options.errorprone.enabled.set(testAnalysis) }
 
+// Released changelogs name these classes, so their packages cannot change.
+sourceSets.main { java.srcDir("src/migrations/java") }
+
 spotless {
     java {
-        target("src/main/java/**/*.java", "src/test/java/**/*.java")
+        target(
+            "src/main/java/**/*.java",
+            "src/migrations/java/**/*.java",
+            "src/test/java/**/*.java",
+        )
         palantirJavaFormat(libs.versions.palantir.java.format.get())
     }
 }
@@ -302,11 +309,11 @@ val testTiers =
 // (docs/contributor/ci-cd.mdx § Integration shards).
 val reviewShardTests =
     listOf(
-        "de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewEndToEndIntegrationTest",
+        "de.tum.cit.aet.hephaestus.reviews.review.ReviewEndToEndIntegrationTest",
         "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
-        "de.tum.cit.aet.hephaestus.core.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
-        "de.tum.cit.aet.hephaestus.observability.ScrapeContractIntegrationTest",
+        "de.tum.cit.aet.hephaestus.platform.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
+        "de.tum.cit.aet.hephaestus.platform.logging.ScrapeContractIntegrationTest",
         "*CostIntegrationTest",
     )
 
@@ -707,7 +714,8 @@ tasks.jacocoTestReport {
     }
 }
 
-// The ten-owner move split agent.handler between the Mentor and Reviews. Its one floor still covers
+// The move to the owners split one handler package between the Mentor and Reviews. Its one floor
+// still covers
 // the same classes, so it counts both parts together. When the Mentor's part reaches 0.73, give
 // each part this floor below and delete the task.
 val splitHandlerCoverage =
@@ -719,8 +727,7 @@ val splitHandlerCoverage =
         val root = layout.buildDirectory.dir("classes/java/main").get()
         val mainClasses =
             if (packagedServer.get()) files(root) else sourceSets.main.get().output.classesDirs
-        val packages =
-            listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/agent/handler" }
+        val packages = listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/handler" }
         classDirectories.setFrom(
             mainClasses.asFileTree.matching { include(packages.map { "$it/*.class" }) }
         )
@@ -755,16 +762,16 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.integration.core.webhook",
-                    "de.tum.cit.aet.hephaestus.integration.scm.github.webhook",
-                    "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook",
-                    "de.tum.cit.aet.hephaestus.integration.outline.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook",
+                    "de.tum.cit.aet.hephaestus.work.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
-                    "de.tum.cit.aet.hephaestus.mentor.agent.context",
-                    "de.tum.cit.aet.hephaestus.reviews.agent.context",
-                    "de.tum.cit.aet.hephaestus.work.agent.context",
-                    "de.tum.cit.aet.hephaestus.mentor.agent.context.providers",
-                    "de.tum.cit.aet.hephaestus.reviews.agent.context.providers",
+                    "de.tum.cit.aet.hephaestus.mentor.context",
+                    "de.tum.cit.aet.hephaestus.reviews.context",
+                    "de.tum.cit.aet.hephaestus.work.context",
+                    "de.tum.cit.aet.hephaestus.mentor.context.providers",
+                    "de.tum.cit.aet.hephaestus.reviews.context.providers",
                 )
             limit {
                 counter = "BRANCH"
@@ -776,7 +783,7 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.integration.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.mentor.slack.webhook",
                     "de.tum.cit.aet.hephaestus.work.evidence",
                 )
             limit {
@@ -786,9 +793,9 @@ tasks.jacocoTestCoverageVerification {
             }
         }
         mapOf(
-                "reviews.practices.review.admission" to "0.81",
-                "reviews.practices.review.admission.candidate" to "0.83",
-                "mentor.practices.feedback.text" to "0.85",
+                "reviews.review.admission" to "0.81",
+                "reviews.review.admission.candidate" to "0.83",
+                "mentor.feedback.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {
@@ -831,30 +838,30 @@ pitest {
     failWhenNoMutations.set(true)
     targetClasses.set(
         setOf(
-            "de.tum.cit.aet.hephaestus.core.security.ServerUrlValidator",
-            "de.tum.cit.aet.hephaestus.core.security.PrivateAddressGuard",
-            "de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.HmacOAuthStateService",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AdminBootstrapPolicy",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.ReturnToValidator",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AuthIntentCookie",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
-            "de.tum.cit.aet.hephaestus.connections.integration.core.connection.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredential",
+            "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
+            "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
+            "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
+            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
+            "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext",
+            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential",
         )
     )
     targetTests.set(
         setOf(
-            "de.tum.cit.aet.hephaestus.core.security.ServerUrlValidatorTest",
-            "de.tum.cit.aet.hephaestus.core.security.PrivateAddressGuardTest",
-            "de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.HmacOAuthStateServiceTest",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AdminBootstrapPolicyTest",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.ReturnToValidatorTest",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AuthIntentCookieTest",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
-            "de.tum.cit.aet.hephaestus.connections.integration.core.connection.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredentialTest",
+            "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
+            "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
+            "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
+            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
+            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
+            "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContextTest",
+            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredentialTest",
         )
     )
 }

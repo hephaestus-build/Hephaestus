@@ -1,0 +1,201 @@
+package de.tum.cit.aet.hephaestus.accounts.auth.web;
+
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Instance-admin CRUD for {@code login_provider} rows — the sign-in options offered on the login page
+ * (GitHub, GitLab.com, self-hosted GitLab). One row per SCM instance; the {@code (type, baseUrl)}
+ * uniqueness is enforced at the DB layer, so a duplicate surfaces as a 409.
+ *
+ * <p>The client secret is write-only: it is sealed at rest and never returned. Each view carries the
+ * {@code redirectUri} the admin must register on the upstream OAuth app — the single most error-prone
+ * step when wiring a self-hosted GitLab.
+ */
+@ConditionalOnServerRole
+@RestController
+@RequestMapping("/admin/login-providers")
+@Tag(name = "Admin")
+@RequireInstanceAdmin
+public class LoginProviderAdminController {
+
+    private final LoginProviderService loginProviderService;
+
+    private final String callbackBase;
+    private final PublicApiUrls publicApiUrls;
+
+    public LoginProviderAdminController(
+            LoginProviderService loginProviderService, AuthProperties authProperties, PublicApiUrls publicApiUrls) {
+        this.loginProviderService = loginProviderService;
+        this.callbackBase = authProperties.apiBaseUrl();
+        this.publicApiUrls = publicApiUrls;
+    }
+
+    @GetMapping
+    @Operation(summary = "List login providers", operationId = "adminListLoginProviders")
+    public ResponseEntity<List<LoginProviderViewDTO>> list() {
+        return ResponseEntity.ok(loginProviderService.listAll().stream()
+                .map(p -> toView(p, callbackBase))
+                .toList());
+    }
+
+    @PostMapping
+    @Operation(summary = "Create a login provider", operationId = "adminCreateLoginProvider")
+    @ApiResponse(responseCode = "201", description = "Login provider created; URL in the Location header")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LOGIN_PROVIDER_CREATED")
+    public ResponseEntity<LoginProviderViewDTO> create(@Valid @RequestBody CreateLoginProviderRequestDTO body) {
+        LoginProvider created = loginProviderService.create(new LoginProviderService.Draft(
+                body.registrationId(),
+                body.type(),
+                body.displayName(),
+                body.baseUrl(),
+                body.clientId(),
+                body.clientSecret(),
+                body.scopes(),
+                body.identifierClaim()));
+        LoginProviderViewDTO view = toView(created, callbackBase);
+        URI location = publicApiUrls.uri("/admin/login-providers/{registrationId}", created.getRegistrationId());
+        return ResponseEntity.created(location).body(view);
+    }
+
+    @PatchMapping("/{registrationId}")
+    @Operation(summary = "Update a login provider", operationId = "adminUpdateLoginProvider")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LOGIN_PROVIDER_UPDATED")
+    public ResponseEntity<LoginProviderViewDTO> update(
+            @PathVariable String registrationId, @Valid @RequestBody UpdateLoginProviderRequestDTO body) {
+        LoginProvider updated = loginProviderService.update(
+                registrationId,
+                new LoginProviderService.Patch(
+                        body.displayName(),
+                        body.baseUrl(),
+                        body.clientId(),
+                        body.clientSecret(),
+                        body.scopes(),
+                        body.enabled(),
+                        body.identifierClaim()));
+        return ResponseEntity.ok(toView(updated, callbackBase));
+    }
+
+    @DeleteMapping("/{registrationId}")
+    @Operation(summary = "Delete a login provider", operationId = "adminDeleteLoginProvider")
+    @ApiResponse(responseCode = "204", description = "Login provider deleted")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LOGIN_PROVIDER_DELETED")
+    public ResponseEntity<Void> delete(@PathVariable String registrationId) {
+        loginProviderService.delete(registrationId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static LoginProviderViewDTO toView(LoginProvider p, String callbackBase) {
+        return new LoginProviderViewDTO(
+                p.getRegistrationId(),
+                p.getType().name(),
+                p.getDisplayName(),
+                p.getBaseUrl(),
+                p.getScopes(),
+                p.getIdentifierClaim(),
+                p.isEnabled(),
+                p.isSeededFromEnv(),
+                callbackBase + "/login/oauth2/code/" + p.getRegistrationId(),
+                p.getCreatedAt(),
+                p.getUpdatedAt());
+    }
+
+    /** Admin view of a login provider. The client secret is never included. */
+    public record LoginProviderViewDTO(
+            @NonNull String registrationId,
+            @NonNull String type,
+            @NonNull String displayName,
+            @NonNull String baseUrl,
+            @NonNull String scopes,
+
+            @Nullable @Schema(description = "Name of the OpenID Connect ID token claim used as the identifier")
+            String identifierClaim,
+
+            boolean enabled,
+            boolean seededFromEnv,
+
+            @NonNull @Schema(description = "Redirect/callback URI to register on the upstream OAuth app")
+            String redirectUri,
+
+            @NonNull Instant createdAt,
+            @NonNull Instant updatedAt) {}
+
+    public record CreateLoginProviderRequestDTO(
+            @NotBlank
+            @Schema(
+                    description = "Stable id used in the OAuth callback path and identity resolution",
+                    example = "gitlab-acme")
+            String registrationId,
+
+            @NotNull LoginProvider.ProviderType type,
+
+            @Nullable @Schema(description = "Label shown on the login button; defaults to the registrationId")
+            String displayName,
+
+            @Nullable
+            @Schema(
+                    description = "Instance base URL of a self-hosted GitLab or Outline, or the exact issuer of an"
+                            + " OpenID Connect provider. GitHub and Slack have a fixed host.",
+                    example = "https://gitlab.example.com")
+            String baseUrl,
+
+            @NotBlank String clientId,
+
+            @NotBlank @Schema(description = "OAuth client secret; sealed at rest, never returned")
+            String clientSecret,
+
+            @Nullable @Schema(description = "Space-separated scopes; defaulted by provider type if omitted")
+            String scopes,
+
+            @Nullable @Schema(description = "Optional name of an OpenID Connect ID token claim", example = "uid")
+            String identifierClaim) {}
+
+    public record UpdateLoginProviderRequestDTO(
+            @Nullable String displayName,
+
+            @Nullable @Schema(description = "Omit this field. The address of a saved login provider cannot change.")
+            String baseUrl,
+
+            @Nullable String clientId,
+
+            @Nullable @Schema(description = "Omit to leave the existing secret unchanged")
+            String clientSecret,
+
+            @Nullable String scopes,
+            @Nullable Boolean enabled,
+
+            @Nullable
+            @Schema(description = "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.")
+            String identifierClaim) {}
+}

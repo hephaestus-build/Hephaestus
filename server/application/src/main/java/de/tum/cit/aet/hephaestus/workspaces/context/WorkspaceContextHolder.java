@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.context;
 
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

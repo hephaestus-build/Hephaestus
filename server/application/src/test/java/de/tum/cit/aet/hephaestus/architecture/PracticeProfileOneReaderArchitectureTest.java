@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackDisplayEvidence;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
@@ -101,9 +101,9 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
     @Test
     void developerPageAndProfileReadersCannotReadRawCardBasis() {
         var developers = classes.stream()
-                .filter(type -> type.getPackageName().contains(".reviews.practices.profile")
-                        || type.getPackageName().contains(".reviews.practices.acrossworkspace")
-                        || (type.getPackageName().contains(".mentor.practices.feedback.page")
+                .filter(type -> type.getPackageName().contains(".reviews.profile")
+                        || type.getPackageName().contains(".reviews.acrossworkspace")
+                        || (type.getPackageName().contains(".mentor.feedback.page")
                                 && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
                 .toList();
         var rawBasis = developers.stream()

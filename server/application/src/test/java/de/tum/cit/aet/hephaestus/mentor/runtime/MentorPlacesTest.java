@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
-import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;

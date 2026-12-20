@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
-import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReleaseController;
 import de.tum.cit.aet.hephaestus.practices.PracticeReleaseService;

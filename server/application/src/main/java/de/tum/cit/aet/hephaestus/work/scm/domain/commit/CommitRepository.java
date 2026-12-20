@@ -1,0 +1,400 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Commits are shared mirror rows: a {@link de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository}
+ * can be monitored by several workspaces, and {@code git_commit} has no {@code workspace_id} column. Reads key on
+ * {@code repository_id}, which the tenancy check accepts. A write that it refuses names its reason with
+ * {@code @WorkspaceAgnostic}.
+ */
+@Repository
+@WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+public interface CommitRepository extends JpaRepository<Commit, Long> {
+    Optional<Commit> findByShaAndRepositoryId(String sha, Long repositoryId);
+
+    /**
+     * Per-repository commit count for the sync-observability breakdown, batched over every repository of
+     * a connection in one grouped query. No join needed — a commit carries {@code repository_id}
+     * directly, and {@code idx_git_commit_repository_id} already covers the grouping.
+     */
+    @Query("SELECT c.repository.id AS repositoryId, COUNT(c) AS itemCount FROM Commit c "
+            + "WHERE c.repository.id IN :repositoryIds GROUP BY c.repository.id")
+    List<RepositoryItemCountProjection> countGroupedByRepositoryIds(
+            @Param("repositoryIds") Collection<Long> repositoryIds);
+
+    boolean existsByShaAndRepositoryId(String sha, Long repositoryId);
+
+    @WorkspaceAgnostic(
+            "Commit detail sync replaces the file changes of one shared commit of a repository taken from the sync")
+    @Modifying
+    @Transactional
+    // Hibernate renders joined deletes as correlated EXISTS; resolving the commit once permits the commit_id index.
+    @Query("DELETE FROM CommitFileChange f WHERE f.commit.id = "
+            + "(SELECT c.id FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha)")
+    void deleteFileChanges(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
+
+    @Query(
+            "SELECT c.sha FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
+    Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
+
+    /** Distinct author emails on commits with no linked user yet ({@code author_id IS NULL}). */
+    @Query(value = """
+        SELECT DISTINCT gc.author_email FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId AND gc.author_id IS NULL AND gc.author_email IS NOT NULL
+        """, nativeQuery = true)
+    List<String> findDistinctUnresolvedAuthorEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
+
+    /** Distinct committer emails on commits with no linked user yet ({@code committer_id IS NULL}). */
+    @Query(value = """
+        SELECT DISTINCT gc.committer_email FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId AND gc.committer_id IS NULL AND gc.committer_email IS NOT NULL
+        """, nativeQuery = true)
+    List<String> findDistinctUnresolvedCommitterEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
+
+    /**
+     * Whether the person a provider names by its own user id for this commit is erased (#6189). The id is read on the
+     * provider of the commit's repository, as {@link CommitContributorRepository#upsertContributorByNativeUserId}
+     * resolves it; null when the commit is gone.
+     */
+    @WorkspaceAgnostic("The commit mirror checks its contributor within the provider of its stored repository")
+    @Query(value = """
+        SELECT public.person_identity_erased(r.provider_id, CAST(:nativeUserId AS text), '')
+        FROM git_commit c JOIN repository r ON r.id = c.repository_id
+        WHERE c.id = :commitId
+        """, nativeQuery = true)
+    @Nullable
+    Boolean nativeUserErased(@Param("commitId") long commitId, @Param("nativeUserId") long nativeUserId);
+
+    /** The provider of a stored commit's repository; null when the commit is gone. */
+    @WorkspaceAgnostic("The commit mirror reads the provider of one stored commit's repository")
+    @Query(value = """
+        SELECT r.provider_id FROM git_commit c JOIN repository r ON r.id = c.repository_id WHERE c.id = :commitId
+        """, nativeQuery = true)
+    @Nullable
+    Long providerIdOfCommit(@Param("commitId") long commitId);
+
+    /** Sets {@code author_id} only where still NULL, so a concurrent resolver's write is never clobbered. */
+    @WorkspaceAgnostic("Author resolution links the commits of one shared repository to the user an email resolves to")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET author_id = :authorId, updated_at = NOW()
+        WHERE repository_id = :repositoryId AND author_id IS NULL AND author_email = :email
+          AND NOT public.scm_user_erased(CAST(:authorId AS bigint))
+        """, nativeQuery = true)
+    int bulkUpdateAuthorIdByEmail(
+            @Param("email") String email,
+            @Param("repositoryId") Long repositoryId,
+            @Param("authorId") @Nullable Long authorId);
+
+    /** Sets {@code committer_id} only where still NULL, so a concurrent resolver's write is never clobbered. */
+    @WorkspaceAgnostic("Author resolution links the commits of one shared repository to the user an email resolves to")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET committer_id = :committerId, updated_at = NOW()
+        WHERE repository_id = :repositoryId AND committer_id IS NULL AND committer_email = :email
+          AND NOT public.scm_user_erased(CAST(:committerId AS bigint))
+        """, nativeQuery = true)
+    int bulkUpdateCommitterIdByEmail(
+            @Param("email") String email,
+            @Param("repositoryId") Long repositoryId,
+            @Param("committerId") @Nullable Long committerId);
+
+    /** A stored email cannot refill a link while the provider clears it. Lock its queue row before the commit. */
+    @WorkspaceAgnostic("Stored-email resolution is bound to one shared repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        WITH answers AS MATERIALIZED (
+            SELECT q.state FROM commit_identity_resolution q
+            JOIN git_commit representative ON representative.id = q.commit_id
+            LEFT JOIN commit_contributor contributor ON contributor.id = q.contributor_id
+            WHERE q.repository_id = :repositoryId
+              AND CASE q.source WHEN 'AUTHOR' THEN representative.author_email
+                                WHEN 'COMMITTER' THEN representative.committer_email
+                                ELSE contributor.email END = :email
+            ORDER BY q.id
+            FOR UPDATE OF q
+        )
+        UPDATE git_commit SET author_id = :userId, updated_at = NOW()
+        WHERE repository_id = :repositoryId AND author_id IS NULL AND author_email = :email
+          AND NOT EXISTS (SELECT 1 FROM answers WHERE state IN ('RESOLVED', 'NO_ACCOUNT'))
+          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
+        """, nativeQuery = true)
+    int bulkUpdateAuthorIdFromStoredEmail(
+            @Param("email") String email, @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);
+
+    /** A stored email cannot refill a link while the provider clears it. Lock its queue row before the commit. */
+    @WorkspaceAgnostic("Stored-email resolution is bound to one shared repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        WITH answers AS MATERIALIZED (
+            SELECT q.state FROM commit_identity_resolution q
+            JOIN git_commit representative ON representative.id = q.commit_id
+            LEFT JOIN commit_contributor contributor ON contributor.id = q.contributor_id
+            WHERE q.repository_id = :repositoryId
+              AND CASE q.source WHEN 'AUTHOR' THEN representative.author_email
+                                WHEN 'COMMITTER' THEN representative.committer_email
+                                ELSE contributor.email END = :email
+            ORDER BY q.id
+            FOR UPDATE OF q
+        )
+        UPDATE git_commit SET committer_id = :userId, updated_at = NOW()
+        WHERE repository_id = :repositoryId AND committer_id IS NULL AND committer_email = :email
+          AND NOT EXISTS (SELECT 1 FROM answers WHERE state IN ('RESOLVED', 'NO_ACCOUNT'))
+          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
+        """, nativeQuery = true)
+    int bulkUpdateCommitterIdFromStoredEmail(
+            @Param("email") String email, @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);
+
+    /**
+     * Find one representative SHA per unresolved email for GraphQL author lookup.
+     * Returns pairs of (email, sha) where author_id or committer_id is NULL.
+     * Uses DISTINCT ON to pick exactly one SHA per email efficiently. Each branch reads the mirror by its repository
+     * directly, so the tenancy guard sees the monitored scope that keys it (ADR 0077).
+     */
+    @Query(value = """
+        SELECT DISTINCT ON (gc.author_email) gc.author_email AS email, gc.sha AS sha
+        FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId
+          AND gc.author_id IS NULL
+          AND gc.author_email IS NOT NULL
+        UNION ALL
+        SELECT DISTINCT ON (gc.committer_email) gc.committer_email AS email, gc.sha AS sha
+        FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId
+          AND gc.committer_id IS NULL
+          AND gc.committer_email IS NOT NULL
+        """, nativeQuery = true)
+    List<Object[]> findRepresentativeShasByUnresolvedEmail(@Param("repositoryId") Long repositoryId);
+
+    /**
+     * Upsert a commit by SHA and repository_id.
+     * <p>
+     * On conflict (same SHA in same repository), updates the mutable fields. {@code COALESCE} keeps an
+     * existing value where the caller passes null, because a webhook or API payload carries less
+     * than JGit. What JGit captured — {@code git_details_captured_at} set — is never
+     * overwritten by a lesser source: the message, the timestamps and the statistics stay.
+     * Existing actor links take precedence over the stored-email match supplied by commit capture.
+     * Only provider resolution may replace a linked actor.
+     * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        INSERT INTO git_commit (sha, message, message_body, html_url, authored_at, committed_at,
+            additions, deletions, changed_files, last_sync_at, created_at, updated_at,
+            repository_id, author_id, committer_id, author_email, committer_email, git_details_captured_at)
+        VALUES (:sha, :message, :messageBody, :htmlUrl, :authoredAt, :committedAt,
+            COALESCE(:additions, 0), COALESCE(:deletions, 0), COALESCE(:changedFiles, 0),
+            :lastSyncAt, NOW(), NOW(),
+            :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
+        ON CONFLICT (sha, repository_id) DO UPDATE SET
+            message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
+                ELSE EXCLUDED.message END,
+            message_body = COALESCE(EXCLUDED.message_body, git_commit.message_body),
+            html_url = COALESCE(EXCLUDED.html_url, git_commit.html_url),
+            authored_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.authored_at
+                ELSE EXCLUDED.authored_at END,
+            committed_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.committed_at
+                ELSE EXCLUDED.committed_at END,
+            additions = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.additions
+                ELSE COALESCE(:additions, git_commit.additions) END,
+            deletions = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.deletions
+                ELSE COALESCE(:deletions, git_commit.deletions) END,
+            changed_files = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.changed_files
+                ELSE COALESCE(:changedFiles, git_commit.changed_files) END,
+            last_sync_at = EXCLUDED.last_sync_at,
+            updated_at = NOW(),
+            author_id = CASE WHEN :fromStoredEmail THEN COALESCE(git_commit.author_id, EXCLUDED.author_id)
+                ELSE COALESCE(EXCLUDED.author_id, git_commit.author_id) END,
+            committer_id = CASE WHEN :fromStoredEmail THEN COALESCE(git_commit.committer_id, EXCLUDED.committer_id)
+                ELSE COALESCE(EXCLUDED.committer_id, git_commit.committer_id) END,
+            author_email = COALESCE(EXCLUDED.author_email, git_commit.author_email),
+            committer_email = COALESCE(EXCLUDED.committer_email, git_commit.committer_email),
+            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at)
+        """, nativeQuery = true)
+    void upsertCommit(
+            @Param("sha") String sha,
+            @Param("message") String message,
+            @Param("messageBody") @Nullable String messageBody,
+            @Param("htmlUrl") @Nullable String htmlUrl,
+            @Param("authoredAt") @Nullable Instant authoredAt,
+            @Param("committedAt") @Nullable Instant committedAt,
+            @Param("additions") @Nullable Integer additions,
+            @Param("deletions") @Nullable Integer deletions,
+            @Param("changedFiles") @Nullable Integer changedFiles,
+            @Param("lastSyncAt") Instant lastSyncAt,
+            @Param("repositoryId") Long repositoryId,
+            @Param("authorId") @Nullable Long authorId,
+            @Param("committerId") @Nullable Long committerId,
+            @Param("authorEmail") @Nullable String authorEmail,
+            @Param("committerEmail") @Nullable String committerEmail,
+            @Param("gitDetailsCapturedAt") @Nullable Instant gitDetailsCapturedAt,
+            @Param("fromStoredEmail") boolean fromStoredEmail);
+
+    /**
+     * Find SHAs of commits that have no contributor rows yet.
+     * These commits need metadata enrichment (multi-author data + PR links).
+     */
+    @Query(value = """
+        SELECT gc.sha FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId
+          AND NOT EXISTS (
+              SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
+          )
+        """, nativeQuery = true)
+    List<String> findShasWithoutContributorsByRepositoryId(@Param("repositoryId") Long repositoryId);
+
+    /** Links a commit to pull requests by PR number within the same repository. Idempotent ({@code ON CONFLICT DO NOTHING}). */
+    @WorkspaceAgnostic("Commit sync resolves the stored commit and its repository before linking mirror rows")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        INSERT INTO commit_pull_request (commit_id, pull_request_id)
+        SELECT :commitId, i.id
+        FROM issue i
+        WHERE i.repository_id = :repositoryId
+          AND i.number IN (:prNumbers)
+          AND NOT i.retired
+          AND i.issue_type = 'PULL_REQUEST'
+        ON CONFLICT DO NOTHING
+        """, nativeQuery = true)
+    void linkCommitToPullRequests(
+            @Param("commitId") Long commitId,
+            @Param("repositoryId") Long repositoryId,
+            @Param("prNumbers") List<Integer> prNumbers);
+
+    /**
+     * Link a merge request by its native ID to commits by SHA within the same repository.
+     * <p>
+     * Used by the GitLab commit↔MR linker, which gets data MR-first from
+     * GraphQL ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }})
+     * — the inverse of the commit-first GitHub path.
+     * <p>
+     * Idempotent: {@code ON CONFLICT DO NOTHING} skips pairs that are already
+     * linked. Returns the number of rows inserted.
+     */
+    @WorkspaceAgnostic("Merge request sync links mirror rows by one provider repository and its commit SHAs")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        INSERT INTO commit_pull_request (commit_id, pull_request_id)
+        SELECT gc.id, i.id
+        FROM git_commit gc
+        JOIN issue i ON i.repository_id = gc.repository_id
+        JOIN repository r ON r.id = gc.repository_id
+        WHERE gc.repository_id = :repositoryId
+          AND gc.sha IN (:shas)
+          AND i.provider_id = r.provider_id
+          AND i.native_id = :nativeId
+          AND i.deleted_at IS NULL
+          AND i.issue_type = 'PULL_REQUEST'
+        ON CONFLICT DO NOTHING
+        """, nativeQuery = true)
+    int linkPullRequestToCommits(
+            @Param("repositoryId") Long repositoryId,
+            @Param("nativeId") long nativeId,
+            @Param("shas") List<String> shas);
+
+    /**
+     * Bulk-update enrichment metadata fields on a commit.
+     * <p>
+     * Uses {@code COALESCE} so that NULL parameters preserve existing database values.
+     * This ensures webhook-delivered data is not overwritten with NULLs if the
+     * GraphQL response omits a field.
+     */
+    @WorkspaceAgnostic("Commit enrichment writes provider metadata to one shared commit found through the sync")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET
+            additions = COALESCE(:additions, git_commit.additions),
+            deletions = COALESCE(:deletions, git_commit.deletions),
+            changed_files = COALESCE(:changedFiles, git_commit.changed_files),
+            authored_at = COALESCE(:authoredAt, git_commit.authored_at),
+            committed_at = COALESCE(:committedAt, git_commit.committed_at),
+            message = COALESCE(:message, git_commit.message),
+            message_body = COALESCE(:messageBody, git_commit.message_body),
+            html_url = COALESCE(:htmlUrl, git_commit.html_url),
+            signature_valid = COALESCE(:signatureValid, git_commit.signature_valid),
+            authored_by_committer = COALESCE(:authoredByCommitter, git_commit.authored_by_committer),
+            committed_via_web = COALESCE(:committedViaWeb, git_commit.committed_via_web),
+            parent_count = COALESCE(:parentCount, git_commit.parent_count),
+            signature_state = COALESCE(:signatureState, git_commit.signature_state),
+            signature_was_signed_by_github = COALESCE(:signatureWasSignedByGitHub, git_commit.signature_was_signed_by_github),
+            signature_signer_login = COALESCE(:signatureSignerLogin, git_commit.signature_signer_login),
+            parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
+            status_check_rollup_state = COALESCE(:statusCheckRollupState, git_commit.status_check_rollup_state),
+            on_behalf_of_login = COALESCE(:onBehalfOfLogin, git_commit.on_behalf_of_login),
+            updated_at = NOW()
+        WHERE git_commit.id = :commitId
+        """, nativeQuery = true)
+    void updateEnrichmentMetadata(
+            @Param("commitId") Long commitId,
+            @Param("additions") @Nullable Integer additions,
+            @Param("deletions") @Nullable Integer deletions,
+            @Param("changedFiles") @Nullable Integer changedFiles,
+            @Param("authoredAt") @Nullable Instant authoredAt,
+            @Param("committedAt") @Nullable Instant committedAt,
+            @Param("message") @Nullable String message,
+            @Param("messageBody") @Nullable String messageBody,
+            @Param("htmlUrl") @Nullable String htmlUrl,
+            @Param("signatureValid") @Nullable Boolean signatureValid,
+            @Param("authoredByCommitter") @Nullable Boolean authoredByCommitter,
+            @Param("committedViaWeb") @Nullable Boolean committedViaWeb,
+            @Param("parentCount") @Nullable Integer parentCount,
+            @Param("signatureState") @Nullable String signatureState,
+            @Param("signatureWasSignedByGitHub") @Nullable Boolean signatureWasSignedByGitHub,
+            @Param("signatureSignerLogin") @Nullable String signatureSignerLogin,
+            @Param("parentShas") @Nullable String parentShas,
+            @Param("statusCheckRollupState") @Nullable String statusCheckRollupState,
+            @Param("onBehalfOfLogin") @Nullable String onBehalfOfLogin);
+
+    /**
+     * Populate parent metadata ({@code parent_count}, {@code parent_shas}) for a
+     * single commit.
+     * <p>
+     * Uses {@code COALESCE} for {@code parent_shas} so a null parameter preserves
+     * an existing value. {@code parent_count} is always written when non-null,
+     * allowing the enrichment to recompute when the GitLab API reports a different
+     * parent list (rare, but possible with force pushes).
+     * <p>
+     * This complements {@link #upsertCommit}, which does not accept parent fields
+     * — the GitLab REST commit list endpoint exposes {@code parent_ids}, so we
+     * backfill immediately after the upsert to keep the commit path atomic-enough
+     * from a single caller's point of view while keeping {@code upsertCommit}'s
+     * parameter surface small.
+     */
+    @WorkspaceAgnostic("GitLab commit sync writes parent shas to one shared commit of a repository from the sync")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET
+            parent_count = COALESCE(:parentCount, git_commit.parent_count),
+            parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
+            updated_at = NOW()
+        WHERE repository_id = :repositoryId AND sha = :sha
+        """, nativeQuery = true)
+    int updateParentMetadataBySha(
+            @Param("repositoryId") Long repositoryId,
+            @Param("sha") String sha,
+            @Param("parentCount") @Nullable Integer parentCount,
+            @Param("parentShas") @Nullable String parentShas);
+}

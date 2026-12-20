@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import de.tum.cit.aet.hephaestus.core.event.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

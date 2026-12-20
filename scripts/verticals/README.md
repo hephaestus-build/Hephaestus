@@ -1,44 +1,77 @@
 # Move server packages
 
-Use a clean worktree. Run `vp install --frozen-lockfile` at the repository root.
-For a move or a rebase, install Maven 3.9 and set `JAVA_HOME` to JDK 25.
-Check the JVM with `mvn -version`. Maven downloads the pinned OpenRewrite plugin on first use.
+Each Java class belongs to one of twelve owners or to the platform.
+This tooling moved the classes there. It now replays that move on the branches that started before it.
 
-## Check the input
+Use a clean worktree. Run `vp install --frozen-lockfile` at the repository root. The tooling needs only Node.
 
-Run `vp run move:plan pilot`. To inspect a commit without checking it out, append its revision.
-Use `pilot` for accounts and operations together, `all` for all owners, or a single package name from
-[mapping.json](mapping.json). The same scopes apply to the move and the proof.
+## Rebase a branch over the move
 
-Read the files under `.context/verticals/<scope>/`. Each run replaces these reports.
+Let `<target>` be the main that has the move. Let `<before>` be the commit before the move on the branch of the move.
+That branch renamed some classes first, so the main commit before the merge is not enough. This command prints it:
 
-| File               | Contents                                                                                                                               |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `paths.tsv`        | One row per application file in the input commit. Columns are `source`, `destination` and `owner`. Paths start at the repository root. |
-| `rewrite.yml`      | The generated recipe for this scope and input tree.                                                                                    |
-| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                                           |
-| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                                                   |
-| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.                                  |
-| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the command.                                                         |
+```sh
+git log -1 --format=%P --grep "move every class to one of the twelve owners" origin/build/twelve-owners
+```
 
-The mapping assigns paths under the production and test Java roots, the resource roots and the application directory.
-The most specific literal prefix wins. An exact filename takes precedence over a wildcard.
-A wildcard matches within one path segment. Test rules take precedence over production rules.
-An unknown path, a tie or a destination collision stops the plan.
-The `targets` entries give each owner's package and intended dependencies.
+1. Rebase the branch onto the last commit before the move. Resolve each conflict here, where the old names still apply.
+
+   ```sh
+   git fetch origin
+   git switch <branch>
+   git rebase <before>
+   ```
+
+2. Replay the move on the branch. Run this in a clean checkout of the target, which has the tooling.
+
+   ```sh
+   git switch --detach <target>
+   vp install --frozen-lockfile
+   vp run move:rebase <branch> <target> <before>
+   ```
+
+   The command moves and proves the fork and each commit of the branch before it changes a branch.
+   It then writes the signed commits to `<branch>-over-move`. It keeps `<branch>`, and it does not push.
+
+3. Read each `REVIEW` line. It is a name that the branch adds and that the move cannot decide, such as a class name in a string.
+   Correct it on `<branch>-over-move`.
+4. Run `vp run format`, compile the server and run the tests that the branch touches.
+   Run `vp run gate:architecture-debt`.
+
+The branch must have a linear history. One replay takes one to two minutes for each commit, so squash a long branch first.
+If the branch and the target changed the same lines, the command stops. `<branch>-over-move` then has the moved commits on the old base.
+Run the `git rebase` that the command prints, on `<branch>-over-move`, and resolve the conflict there. Keep the new names.
+Do not change package names by hand.
+
+If the plan reports a `destination collision`, the branch does not contain `<before>`. Repeat step 1.
+
+## Read the plan
+
+Run `vp run move:plan`. To inspect another commit without a checkout, append its revision.
+The command writes its reports to `.context/verticals/` and replaces the earlier ones.
+
+| File               | Contents                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `paths.tsv`        | One row for each Java file that moves, with its source and destination.                                       |
+| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                  |
+| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                          |
+| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.         |
+| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the move. A rebase compares it per commit.  |
+| `proof.txt`        | Each change that the proof accepted, for the review.                                                          |
+
+[homes.json](homes.json) gives the place of a package or a class. [mapping.json](mapping.json) gives the owner from the first move.
+Together they find the final place from any name that a class had before. A home of a class has precedence over a home of its package.
+A home in the tests has precedence over the home of the production package.
+A class without a home, a tie or a destination collision stops the plan.
+The migration classes in `src/migrations/java` keep their names, because applied changelogs name them.
+
 For a split named interface, the plan checks which types each production module uses.
 Review changes to the interface and its consumers in the proof.
-When a closed module moves under Mentor, Delivery or Work, the plan maps its existing grants
-to the [named interfaces](nested.ts) of the new owner. A root and its SPI keep separate grants.
-For example, `conversation` becomes `mentor::conversation` and `conversation::spi` becomes `mentor::conversation-spi`.
-The plan removes grants that now point to the caller's own module.
-Only the two evidence grants can follow a caller into Mentor.
-For each grant, the caller must use the contract and its original module must declare the dependency.
-Shared code and resources keep their paths.
+If two packages become one, one package description stays and the proof prints the others.
 
 ## Resolve names before the move
 
-Review the inventory on the **old** tree. It includes consumers outside the selected owners.
+Review the inventory on the **old** tree.
 
 - Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
   on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
@@ -63,16 +96,16 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
   and relative method names in the after-commit repair inventory.
   Only the declaring type moves. Nested class names, method names and context keys stay fixed.
   A split package can have more than one destination. Resolve its consumers before retrying.
-- The move updates qualified Java types in Javadoc `{@link}` and `{@linkplain}` targets, including in
-  `package-info.java`. It keeps labels and member names. The proof rejects a link to a type at its old path.
+- The move updates each qualified Java type in code, comments and Javadoc, including in `package-info.java`.
+  It keeps labels and member names. The proof rejects a type at its old path.
 - Read each `bare package name`. An architecture test can join such a name to the base package.
   The plan cannot rewrite it. Update the list in the commit of the move.
 - Read each `package pattern (… gained, … lost)`. The package receives or loses classes in the move.
   Decide whether the rule or the exemption must cover the new set.
 - Read each `unread package pattern`. The plan cannot rewrite a slice, a set, a wildcard segment,
   an escaped expression or a prefix that the test joins to another string. Update it in the commit of the move.
-- Read each `unmatched mapping rule`. Its file moved earlier or exists only on another branch.
-  Correct the rule if the file has a new name, because a broader rule then decides its owner.
+- Read each `unmatched home`. Its file moved earlier or exists only on another branch.
+  Correct the home if the file has a new name, because the home of its package then decides its place.
 - Check the source paths and dotted names in tracked text, including files without an extension.
   The plan projects code ownership, workflow filters, PMD types, service registrations and build selectors.
   A relative source filter must select the same files after the move.
@@ -89,7 +122,7 @@ It updates live source links in decisions. A recorded test duration follows its 
 
 The check reads source files. It cannot inspect deployed rows, external configuration or arbitrary runtime data flow.
 If a name can persist, establish a stable contract and test old values before moving the class.
-There is no command-line override. Correct an ambiguous mapping or add a focused test and a narrow rule for a proved use.
+There is no command-line override. Correct an ambiguous home or add a focused test and a narrow rule for a proved use.
 
 ## Identify registry listeners
 
@@ -101,70 +134,35 @@ If the setting is missing or ambiguous, the inventory checks those listeners as 
 
 ## Run and prove the move
 
-1. Run `vp run move:vertical pilot`. After the pilot lands, run `vp run move:vertical all` on the next clean base.
-   The command plans all selected owners together. A completed scope has no paths left to move.
+1. Run `vp run move:vertical`. It stops if a name is open. A tree without a class to move does not change.
 2. If the move adds a publication migration, fetch the latest main and run `vp run db:reorder` last.
    The command places the new file after migrations on main and in the queue.
    Only the filename timestamp can advance. Keep the generated change set ID and SQL intact.
-3. Run `vp run move:proof pilot` or `vp run move:proof all` before committing.
-   For a committed move, append the exact pre-move commit to the proof command.
+3. Run `vp run move:proof` before committing. For a committed move, append the exact pre-move commit.
    Keep the proof output with the review. Read every printed difference.
 4. Compile the server and run the applicable architecture and behavior tests in the normal verification environment.
    Regenerate the ERD with `vp run db:generate-erd-docs`, and run the server's `databaseTest` task.
    A draft pull request runs neither. A split can expose foreign keys that stayed within one module.
    Check the dependencies that still cross owners. Keep module policy and behavior changes separate from the mechanical move.
 
-The runner copies production and test sources into one temporary Maven project.
-It uses `ChangeType` for individual types and nonrecursive `ChangePackage` for the remaining packages.
-It preserves the original package declaration for siblings that stay and adds nullness metadata to new packages.
-File-specific text recipes update the names in the inventory.
-If the parser skips a declaration or leaves an import on the old class, a second OpenRewrite pass
-uses `MoveFile` and `FindAndReplace` on the affected files.
-The runner applies the result to the worktree only after the proof passes.
-The changes remain unstaged. The source-only parser lacks the server dependency classpath.
-Compilation must still check type resolution, imports and package-private access.
+[rewrite.ts](rewrite.ts) changes each file in one pass. It replaces the types, the names of the inventory and the package line.
+It adds an import for each class that leaves the package and removes an import of a class that ends in the same package.
+It sorts the imports as Spotless does. It writes to the worktree only after the proof passes. The changes remain unstaged.
+Compilation must still check type resolution and package-private access.
 
-The proof reads the original Git blobs and computes the expected result independently of the recipe output.
-It uses the same projection rules as the recipe to calculate the expected architecture stores.
-It checks declarations, projected imports and the newly explicit imports that a split permits.
+[proof.ts](proof.ts) reads the original Git blobs and computes the expected result apart from the rewrite.
+Both use the same projection rules for the architecture lists.
+The proof checks declarations, each import that appears or disappears, and the full body of every file.
 It prints changes to qualified references, literals, package metadata and external files.
 It rejects unexpected paths, headers, body changes and unrelated edits.
 If a check fails, correct the inputs and replay from a clean base.
 
 Run `vp run gate:architecture-debt` after the move.
 Its `check-moved-literals.ts` check scans only Java string literals in production and test code
-for old class names whose mapped destinations now exist.
-It reports the file, line and destination. Check the original listener IDs and request keys before you change a literal.
+for old class names whose destinations now exist.
+It reports the file, line and destination. Check the original listener IDs before you change a literal.
 The full inventory checks package names, slash paths and non-Java tracked files when you plan,
 apply, prove or replay a move.
-
-## Rebase a feature across a move
-
-Fetch the moved main branch. From a clean checkout that contains this tooling, run
-`vp run move:rebase <local-feature-branch>`. Append a target revision to use it in place of `origin/main`.
-
-The feature must have a linear history since the fork. The command detects a complete pilot or full move on the target.
-It replays and proves the same scope on the fork and each feature revision **before** Git rebases the feature.
-It creates signed commits on `<local-feature-branch>-over-move` and drops the temporary move commit during the rebase.
-It preserves the original branch and does not push. A content conflict aborts the rebase.
-Inspect any hook or signing failure on the new branch. Correct the cause and retry from the original history.
-Do not resolve package renames by hand.
-
-### Across the ten-owner move
-
-The command needs a target that still has the preparation commit. The squash of #6985 hides that commit on `main`, and the pull request head keeps it.
-
-- `PREP` is `9ff3057ed615e515866a67f3596a23f65f6c8d93`, the last commit with the old names.
-- `MOVED` is `4076cf4785b7f5a7e392b6e923474277df2bc6e0`, the head of #6985.
-
-1. Fetch both and stay on `main`: `git fetch origin main refs/pull/6985/head && git checkout --detach origin/main`.
-2. Put the feature on `PREP` and resolve its content conflicts there: `git rebase --onto PREP <old-base> <feature>`.
-   `<old-base>` is the last commit below the feature.
-3. Return to `main` with `git checkout --detach origin/main`. Then run `vp run move:rebase <feature> MOVED`.
-   Squash a long feature first, because the command replays the move for each commit.
-4. Put the result on `main`: `git rebase --onto origin/main MOVED <feature>-over-move`.
-5. Compare: `git range-diff PREP..<feature> origin/main..<feature>-over-move`. Only packages, imports, paths and grants may differ.
-6. Compile the tests and run the architecture tier. Another commit on `main` can have added a use of an old name.
 
 ## When a list refuses an entry
 
@@ -181,8 +179,20 @@ Do not edit the list. Change the code:
 4. If your module may not depend on the owner, the owner implements an interface that your module publishes.
    [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
 
+A package move can expose a use that was within one module. The gate compares the list with the base commit and accepts the line if:
+
+- the change moves the caller or the used class to its home, and
+- the base source of the caller already uses that class, and
+- the line writes its count, and the count is not above the one that a list of the base has for the use.
+
+This applies to `hidden-types.txt`, `moved-entity-uses.txt`, `moved-repository-uses.txt`
+and the lists of table reads. For a table read without a previous entry, the base source must name the table in a string.
+For an inferred type, the caller must move with the same code and equivalent imports.
+`moved-mentor-packages.txt` takes a package if each class below it was outside the Mentor on the base, or below a listed package.
+Each line still needs a reason.
+
 For `open-modules.txt` and `moved-cycle-modules.txt`, remove the dependency that opens the module or closes the cycle.
-When you close an integration module, remove its name from `open-modules.txt`.
+When you close a module, remove its name from `open-modules.txt`.
 If the module still belongs to a cycle, move its name to `moved-cycle-modules.txt` in the same change.
 
 The gate rejects each new use in `hidden-types.txt`, even when you close a module.
@@ -191,13 +201,13 @@ Remove the listed use first, or ask the maintainers.
 
 ## Remove the tooling
 
-The rules for moved files, [nested.ts](nested.ts) and the evidence grants serve this move and the branches behind it.
-Delete them after the last open branch is rebased across the move.
+The homes, the mapping and the rules for moved files serve this move and the branches behind it.
+Delete them after the last open branch is rebased over the move.
 
 ## Test the tooling
 
-Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts scripts/check-architecture-debt.test.ts` for the offline fixtures.
-Run `node scripts/move-vertical.test.ts --rewrite` with Maven and JDK 25 for the OpenRewrite fixtures.
+Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts scripts/check-architecture-debt.test.ts`.
+The tests need no database.
 The tooling tests compare the database fixture with the generated change set.
 The database tier runs `PublicationRewriteDatabaseTest` on PostgreSQL to check class boundaries,
 explicit listener IDs, a repeated update and rollback.

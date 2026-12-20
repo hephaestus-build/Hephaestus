@@ -23,7 +23,7 @@ class ContentSourceContractTest extends BaseUnitTest {
             "src/main/java/de/tum/cit/aet/hephaestus", "server/application/src/main/java/de/tum/cit/aet/hephaestus");
 
     /** Each module can have its own folder of providers. */
-    private static final Path PROVIDERS = Path.of("agent", "context", "providers");
+    private static final Path PROVIDERS = Path.of("context", "providers");
 
     @Test
     @DisplayName("no SCM content provider names a practice slug — connectors carry no practice-dependent logic")

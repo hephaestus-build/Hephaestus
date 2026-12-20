@@ -10,22 +10,26 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaConstructor;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackLedgerRecorder;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.ComposedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.FeedbackTextPolicy;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.FeedbackTextRefusedException;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackLedgerRecorder;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import org.junit.jupiter.api.Test;
 
 class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
+    /** These Reviews packages held the readers before the move. Modulith checks their dependencies on the Mentor. */
+    private static final String FEEDBACK_READERS =
+            "..reviews.[acrossworkspace|adapter|feedback|profile|result|review|reviewoutput]..";
+
     @Test
     void shouldKeepFeedbackRepositoriesInsideTheirOwningModule() {
         noClasses()
                 .that()
-                .resideOutsideOfPackage("..practices..")
+                .resideOutsideOfPackages("..mentor..", FEEDBACK_READERS)
                 .should()
-                .dependOnClassesThat(resideInAnyPackage("..practices.feedback..")
+                .dependOnClassesThat(resideInAnyPackage("..mentor.feedback..")
                         .and(not(belongToAnyOf(
                                 ComposedFeedback.class, FeedbackTextPolicy.class, FeedbackTextRefusedException.class))))
                 .because("the runtime prepares and sends feedback through the frozen feedback ports")

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 

@@ -1,0 +1,106 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.spi.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackSyncProperties;
+import de.tum.cit.aet.hephaestus.work.framework.CronSchedules;
+import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
+import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/** Read-only Slack sync state built without vendor API calls. */
+@Component
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProvider {
+
+    private final SlackMonitoredChannelRepository monitoredChannelRepository;
+    private final SlackSyncProperties properties;
+    private final SlackRateLimitTracker rateLimitTracker;
+    private final Clock clock;
+
+    public SlackConnectionSyncStateProvider(
+            SlackMonitoredChannelRepository monitoredChannelRepository,
+            SlackSyncProperties properties,
+            SlackRateLimitTracker rateLimitTracker,
+            Clock clock) {
+        this.monitoredChannelRepository = monitoredChannelRepository;
+        this.properties = properties;
+        this.rateLimitTracker = rateLimitTracker;
+        this.clock = clock;
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
+        // webhookRegistered is null — "not tracked" — and not a derived TRUE. Every other integration
+        // reports an observation: GitHub the App installation (null for a PAT, which has no webhook of
+        // ours), GitLab the stored `gitlabWebhookId`, Outline the stored subscription id. Slack has no
+        // equivalent fact to report: Events API subscriptions are declared once in the app manifest at
+        // the *app* level, not created per installation, so no per-connection subscription id exists —
+        // `SlackConfig` stores none, and there is no per-workspace API to ask. Reading TRUE off the
+        // connection merely being ACTIVE restated "the install exists" in a column the admin reads as
+        // "deliveries are wired up", which is a different claim and one we cannot make.
+        Boolean webhookRegistered = null;
+
+        // Slack reports no budget, ever — no remaining/limit headers exist, and its per-method tiers are
+        // published as floors ("50+ per minute"), not quotas. The only rate-limit fact Slack can state is
+        // "I threw a 429 and asked you to wait until T", so that is the only thing this snapshot carries;
+        // it is null until Slack has actually done so. Inventing a gauge from the tier tables would be a
+        // fabrication — see SlackRateLimitTracker.
+        RateLimitSnapshot rateLimit = rateLimitTracker.snapshot(ref.workspaceId());
+
+        return new ConnectionSyncDetails(
+                webhookRegistered,
+                CronSchedules.nextRun(properties.cron(), clock),
+                CronSchedules.interval(properties.cron(), clock),
+                rateLimit,
+                null,
+                false);
+    }
+
+    /**
+     * Each monitored channel without its stored message count. A person's opt-out deletes their messages, so in a
+     * quiet channel the count falling would tell an admin who opted out.
+     */
+    @Override
+    public List<SyncResourceState> resources(IntegrationRef ref, long connectionId) {
+        return monitoredChannelRepository
+                .findByWorkspaceIdAndConsentStateNot(ref.workspaceId(), ConsentState.REVOKED)
+                .stream()
+                .map(SlackConnectionSyncStateProvider::toResourceState)
+                .toList();
+    }
+
+    private static SyncResourceState toResourceState(SlackMonitoredChannel channel) {
+        String name = channel.getChannelName() != null ? channel.getChannelName() : channel.getSlackChannelId();
+        Instant lastSyncedAt = SlackTs.toInstant(channel.getLastHistorySyncedTs());
+        return new SyncResourceState(
+                channel.getId(),
+                channel.getSlackChannelId(),
+                name,
+                SyncResourceState.Type.CHANNEL,
+                channel.getConsentState().name(),
+                lastSyncedAt,
+                null,
+                List.of(),
+                null,
+                channel.getLastSyncError(),
+                null,
+                null);
+    }
+}

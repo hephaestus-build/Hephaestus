@@ -83,7 +83,7 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral `integration.core.spi` package. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `delivery.spi`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: eight parts wired by their interfaces, with the ports /api, /webhooks, /internal/agent and /internal/llm.">
 
@@ -102,14 +102,14 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests and feedback approvals reach the review pipeline here. | each module's controllers, `accounts.core.auth`, `mentor.agent.conversation.web` |
-| Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `integration.core.webhook`, `integration.core.consumer` |
-| Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryWriter` and `LineNoteWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | `integration.scm`, `integration.slack`, `integration.outline` |
-| Review pipeline | Selection, capture, admission, composition and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.practices` |
-| Conversation | The conversation of each account, its turns and its digests ([Conversation runtime](./unified-pi-runtime)). | `mentor.conversation`, `mentor.agent.conversation` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests and feedback approvals reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentor.conversation.web` |
+| Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.consumer` |
+| Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryWriter` and `LineNoteWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `delivery`, `mentor`, `reviews` and `workspaces` |
+| Review pipeline | Selection, capture, admission, composition and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
+| Conversation | The conversation of each account, its turns and its digests ([Conversation runtime](./unified-pi-runtime)). | `mentor.conversation` |
 | Agent control | The run queue behind `AgentRuns`, the sandbox of each subject and the reapers ([Agent runs](./agent-runs.mdx)). It writes the `SandboxClaim` to the Kubernetes API. | `agentruns.run`, `agentruns.sandbox` |
-| Sandbox gateway | Port 8081, for sandbox tokens only. `/internal/agent` serves the next run, its context, the lease, the proposals and the answer deltas. Each run kind plugs in as a `SandboxRunKind`. `/internal/llm` serves the LLM proxy, which holds the model API keys and the call permits, and the staging and sealing of review results. | `agentruns.gateway`, `aimodels.agent.proxy` |
-| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `core.action`, `delivery.notification.email` |
+| Sandbox gateway | Port 8081, for sandbox tokens only. `/internal/agent` serves the next run, its context, the lease, the proposals and the answer deltas. Each run kind plugs in as a `SandboxRunKind`. `/internal/llm` serves the LLM proxy, which holds the model API keys and the call permits, and the staging and sealing of review results. | `agentruns.gateway`, `aimodels.proxy` |
+| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `delivery.action`, `delivery.notification.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
 The view also leaves out `AgentRunHandler`: through it, the reaper moves a review or a turn together with its run ([Agent runs](./agent-runs.mdx)).
@@ -164,7 +164,7 @@ The chart runs two servers by default.
 
 ## Module boundaries
 
-`integration` adapters own provider identity, source sync, and provider-side operations. GitHub,
+The provider adapters own provider identity, source sync, and provider-side operations. GitHub,
 GitLab, Slack, and Outline each have their own adapter. A deployment syncs one configured GitLab
 instance.
 Additional login providers do not create additional GitLab sync instances.
@@ -173,14 +173,12 @@ Additional login providers do not create additional GitLab sync instances.
 Agent Runs owns the run queue, the sandboxes and the gateway. AI Models owns the LLM proxy.
 Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.
 
-Core uses neutral item, capture and citation-verifier ports.
-Domain modules own kind, version, role and evidence meaning.
-Provider adapters own APIs, roster sync, capture and external writes.
-Core imports neither provider persistence nor an SCM diff shape.
+Each module owns the provider adapters that implement its contracts.
+The adapters handle provider APIs, roster sync, capture and external writes.
+The platform supplies shared mechanisms and has no dependency on a product module.
 
-All twelve verticals are closed. Only five integration modules remain [open](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.open).
-Modulith verification therefore does not enforce their persistence encapsulation.
-The architecture tests enforce the core, domain and provider boundary.
+All twelve modules are closed. The architecture tests check their declared dependencies and record each remaining use of a private type.
+[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) lists the exceptions and the checks that prevent new ones.
 [Workspace context](./workspace-context) owns tenant enforcement.
 
 ### The Mentor module
@@ -188,12 +186,11 @@ The architecture tests enforce the core, domain and provider boundary.
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
 The `mentor` module owns the conversation, the feedback, the check-ins and the rules for contact.
-It also hosts its own runs: `mentor.agent` holds its run kinds, gateway routes and tools.
+It hosts its own runs and owns their gateway routes and tools.
 
-Operations and the provider adapters may depend on the Mentor.
-An adapter calls a port such as `mentor::spi`. The `integration.core` module supplies neutral interfaces.
-No other module may depend on the Mentor. `ModulithVerificationTest` checks every module's declaration.
-The Mentor never depends on Operations or on a provider adapter.
+Only Operations may depend on the Mentor.
+`ModulithVerificationTest` checks every module's declaration.
+The Mentor cannot depend on Operations. Its Slack adapter uses Connections to receive events and read credentials.
 
 These tests apply the module rules:
 
@@ -203,7 +200,7 @@ These tests apply the module rules:
 | SQL reads no table of another module. The test reads string literals, joined literals and text blocks in the source, and the compiled `@Query` annotations. It also forbids SQL built at run time: plain JDBC, `JdbcClient`, `JdbcOperations` and `EntityManager.createNativeQuery`. | `TableOwnershipArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
-| The Mentor uses no source-control contract and no integration package except `integration.core`. | `DomainNeutralityArchTest` |
+| The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
 | Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. | `ProviderCouplingArchTest` |
 | No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
@@ -250,7 +247,7 @@ The architecture tier keeps these counts in `architecture.json` with the context
 The snapshot records one revision. The push gate checks the change against the branch base.
 
 Spring Modulith verifies declared dependencies, cycles and named interfaces.
-The shared SCM mirror is still open. `ScmMemberBoundaryArchTest` checks the nested types that other modules use from its domain.
+Work owns the shared SCM mirror. `ScmMemberBoundaryArchTest` checks the nested types that other modules use from its domain.
 The test checks each type separately. For example, exposing a writer does not expose a record inside it.
 It also checks the review state in the map that a caller passes to `replaceRequestedReviewers`.
 
@@ -274,7 +271,7 @@ Every event that crosses the boundary of a mentoring module does too.
 A free-form component, such as a `String` or JSON, needs `@ContentFree`: an ID, a key, a fixed code, a public URL or a configuration snapshot.
 `RegistryEventShapeArchTest` finds each listener through merged annotations and checks these events.
 A listener of an interface or a superclass receives each concrete application class that implements it. The test checks each of these classes too, and a payload must be a record.
-Main's source-control domain events still carry provider text from `integration.scm` to other modules in memory. The registry does not store them.
+Main's source-control domain events still carry provider text from `work.scm` to other modules in memory. The registry does not store them.
 
 Each pair of a mentoring listener and an event that it handles needs a test that implements `IdempotentListenerIntegrationTest`.
 The harness delivers each event twice, and both events in swapped order. The listener must reach the same state in each case.
@@ -330,7 +327,7 @@ A cause removes a source or narrows who may read it. These are the causes:
 - A narrowing: what the workspace's turns may read narrows while the source stays.
 
 A record that depends on the source must follow the cause.
-`CascadeCause` and `CascadeDependent` in `core.privacy.spi` register the causes and the dependent kinds.
+`CascadeCause` and `CascadeDependent` in `accounts.privacy.spi` register the causes and the dependent kinds.
 `CascadeTableTest` holds one cell for each pair: the action, and the tests that prove it through the cause
 ([ADR 0128](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md), decision 3).
 
@@ -397,32 +394,24 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
-| `accounts` | Sign-in, linked identities, profile, account erasure and export | Customer/Supplier: Core supplies audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `accounts` | Sign-in, linked identities, profile, audit of configuration changes, account erasure and export | Customer/Supplier: it supplies the audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `aimodels` | Permission and metering of model calls | Customer/Supplier: Agent Runs, Reviews and the Mentor call models through it. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `aimodels` | Permission and metering of model calls | Customer/Supplier: Reviews and the Mentor call models through Agent Runs. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `calibration` | The comparison of candidates and its report | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `config` | Shared Spring properties and executor names | Shared Kernel: technical configuration | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `connections` | Installations, credential generations and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `core` | Shared access checks, privacy, logging, action and web contracts | Shared Kernel: platform contracts | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `connections` | Installations, credential generations, the inbox for provider events, verified route headers and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `delivery` | Authorized effects, account notifications and their receipts | Customer/Supplier: modules that request an effect or a notification | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `integration` | Provider identity linking | Anticorruption Layer: provider identities to accounts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.apollon` | Apollon adapter for submitted team models | Anticorruption Layer: Apollon class diagrams to stored elements through [the snapshot indexer](#apollon-snapshot-indexer) | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
-| `integration.core` | [Connection lifecycle](#connection-lifecycle), inbox, verified route headers and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.figma` | Figma adapter: the FigJam document that the Figma plugin captures | Anticorruption Layer: the plugin's `figma-selection/1` document to citable elements behind `SnapshotIndexer` | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
-| `integration.outline` | Outline adapter | Anticorruption Layer: Outline API to integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.scm` | Neutral SCM model, shared mirror and the issue, pull request and commit write contracts | Shared Kernel: SCM adapters and activity | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.scm.github` | GitHub adapter, stable issue numbers | Anticorruption Layer: GitHub API to SCM and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.scm.gitlab` | GitLab adapter, reusable issue numbers | Anticorruption Layer: GitLab API to SCM and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.slack` | Slack adapter | Anticorruption Layer: Slack API to chat and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `mentor` | The personal mentor: its mailbox, requests, conversations, settings and feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `observability` | Structured logging and metric contracts | Shared Kernel: observability | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Practices supplies bundled criteria and review digests. AI Models runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `practices` | Definitions and versions of practices | Customer/Supplier: Reviews and Calibration read the definitions | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and Agent Runs runs the review. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `work` | Item identity, team projects, captured revisions, evidence and activity | Customer/Supplier: adapters publish items through its contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `work` | Item identity, the shared SCM mirror, team projects, captured revisions, evidence and activity | Customer/Supplier: adapters publish items through its contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 
-[ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) permits five integration modules to stay open. Their allowed dependencies still constrain their edges.
+Each provider adapter is a folder of the owner that uses it. Work, Delivery and Connections each have a `scm/github` and a `scm/gitlab` folder.
+Apollon and Figma are in Work. Slack is mainly in the Mentor, and Outline is mainly in Work.
+[ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) requires one adapter for each provider behind neutral contracts.
+
 The architecture tests guard provider isolation. [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) owns the declaration and repository-ownership rules.
 
 `RepositoryOwnershipArchTest` refuses a repository access from outside the repository's module.

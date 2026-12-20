@@ -8,19 +8,19 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryWriter;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.ThreadResolutionWriter;
+import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlInterceptor;
-import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
@@ -37,7 +37,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
     /** Package-private, so named here by its fully qualified name. */
     private static final String GITLAB_NOTES_API =
-            "de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabNotesApi";
+            "de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabNotesApi";
 
     @Test
     void shouldDeclareEveryScmWriterAsGateway() {
@@ -143,10 +143,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
-                .resideInAnyPackage(
-                        "..integration.scm.github.app..",
-                        "..integration.scm.gitlab.common..",
-                        "..integration.slack.connect..")
+                .resideInAnyPackage("..work.scm.github.app..", "..scm.gitlab.common..", "..mentor.slack.connect..")
                 .because("delivery writers must not self-exempt outside the declared control-plane allowlist");
 
         rule.check(classes);
@@ -176,7 +173,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         for (String method : new String[] {"post", "put", "patch", "delete"}) {
             noClasses()
                     .that()
-                    .resideInAPackage("..integration.scm..")
+                    .resideInAPackage("..scm..")
                     .and()
                     .areNotAnnotatedWith(OutboundEgressGateway.class)
                     .and()
@@ -189,7 +186,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..integration.scm..")
+                .resideInAPackage("..scm..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -201,7 +198,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..integration.scm..")
+                .resideInAPackage("..scm..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -214,7 +211,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..integration.scm..")
+                .resideInAPackage("..scm..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -245,7 +242,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..integration.scm..")
+                .resideInAPackage("..scm..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)
@@ -289,7 +286,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .haveSimpleNameEndingWith("GraphQlConfig")
                 .and()
-                .resideInAnyPackage("..integration.scm.github.graphql..", "..integration.scm.gitlab.common.graphql..")
+                .resideInAnyPackage("..work.scm.github.graphql..", "..work.scm.gitlab.common.graphql..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(SilentModeGraphQlClientFactory.class)

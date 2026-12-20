@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import jakarta.persistence.criteria.CriteriaQuery;
 import java.util.List;
 import java.util.Optional;

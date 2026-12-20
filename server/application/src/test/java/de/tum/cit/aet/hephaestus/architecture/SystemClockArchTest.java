@@ -39,7 +39,7 @@ class SystemClockArchTest extends HephaestusArchitectureTest {
     void shouldReadMentoringTimeFromQueryParameters() throws IOException {
         var readers = new TreeSet<String>();
         for (JavaClass type : classes) {
-            if (!MentoringModules.holds(type.getPackageName())) continue;
+            if (!MentoringModules.holds(type.getName())) continue;
             var sql = new ArrayList<String>();
             Path source = Path.of("src/main/java", type.getName().replace('.', '/') + ".java");
             if (Files.exists(source))

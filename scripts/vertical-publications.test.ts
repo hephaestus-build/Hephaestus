@@ -39,8 +39,8 @@ const files = new Map([
 	],
 ]);
 
-function project(scope: string, before: Sources) {
-	const move = plan(scope, before);
+function project(before: Sources) {
+	const move = plan(before);
 	const report = inventory(before, move);
 	assert.deepEqual(report.blocked, []);
 	const { change, changes } = report.registry;
@@ -77,28 +77,31 @@ public class Worker {}
 }`,
 		],
 	]);
-	const report = inventory(input, plan("pilot", input));
+	const report = inventory(input, plan(input));
 	assert.match(report.blocked.join("\n"), /unresolved listener/u);
 	assert.equal(report.registry.change, undefined);
 });
 
-void test("pilot and remaining migrations match their sources and skip previous deltas", () => {
-	const pilot = project("pilot", files);
-	assert.ok(pilot.change.file.endsWith("/20261218090000-move-pilot.xml"));
-	assert.match(pilot.change.xml, /<changeSet id="1797584400000-1" author="hephaestus">/u);
-	const next = project("all", pilot.after);
-	assert.ok(next.change.file.endsWith("/20261218090001-move-all.xml"));
-	assert.match(next.change.xml, /<changeSet id="1797584401000-1" author="hephaestus">/u);
-	assert.doesNotMatch(next.change.xml, /ExportGenerationWorker|AccountExportRequested|Batch/u);
-	assert.equal(pilot.changes.length, 4);
-	assert.equal(next.changes.length, 2);
-	assert.deepEqual([...pilot.changes, ...next.changes].toSorted(), project("all", files).changes);
-	assert.equal(publications(next.after, plan("all", next.after)).change, undefined);
-	assert.deepEqual(project("pilot", new Map([...files].toReversed())).change, pilot.change);
+void test("one migration covers every pair, in any file order, and a moved tree needs none", () => {
+	const { change, changes, after } = project(files);
+	// The replay generates the same draft before the queue orders the migration.
+	const draftStamp = "20261220090001";
+	assert.equal(
+		change.file,
+		`${application}src/main/resources/db/changelog/next/${draftStamp}-move-twelve-owners.xml`,
+	);
+	assert.match(change.xml, /<changeSet id="1797757201000-1" author="hephaestus">/u);
+	assert.equal(changes.length, 6);
+	for (const name of ["ExportGenerationWorker", "AccountExportRequested", "Send", "Notice"]) {
+		assert.ok(change.xml.includes(`.${name}'`), name);
+	}
+	assert.ok(change.xml.includes(".Batch$Requested'"));
+	assert.equal(publications(after, plan(after)).change, undefined);
+	assert.deepEqual(project(new Map([...files].toReversed())).change, change);
 });
 
 void test("the proof refuses a missing or edited pair, a changed rollback and a second file", () => {
-	const { move, after, change } = project("pilot", files);
+	const { move, after, change } = project(files);
 	const check = () => prove(files, after, move).ok;
 	after.delete(change.file);
 	assert.equal(check(), false);
@@ -111,7 +114,7 @@ void test("the proof refuses a missing or edited pair, a changed rollback and a 
 		after.set(change.file, mutant);
 		assert.equal(check(), false);
 	}
-	after.set(change.file.replace("20261218", "20261219"), change.xml);
+	after.set(change.file.replace("20261220", "20261221"), change.xml);
 	assert.equal(check(), false);
 	after.delete(change.file);
 	assert.equal(check(), true);
@@ -127,7 +130,7 @@ void test("the guard needs a class pair for both ends, including previously unse
 		] as const,
 	]);
 	for (const file of [extra, worker, batch, request]) {
-		const move = plan("pilot", more);
+		const move = plan(more);
 		move.types.delete(typeName(file));
 		assert.match(inventory(more, move).blocked.join("\n"), /event_publication.*unpaired/u);
 	}
@@ -144,20 +147,19 @@ void test("the guard needs a class pair for both ends, including previously unse
 		)}}`,
 	]) {
 		const input = new Map([...files, [worker, changed] as const]);
-		assert.ok(inventory(input, plan("pilot", input)).blocked.length > 0, changed);
+		assert.ok(inventory(input, plan(input)).blocked.length > 0, changed);
 	}
 	const lower = new Map([
 		...files,
 		[`${directory}lower.java`, source.replaceAll("ExportGenerationWorker", "lower")] as const,
 	]);
-	assert.match(inventory(lower, plan("pilot", lower)).blocked.join("\n"), /listener_id unpaired/u);
-	const move = plan("pilot", files);
+	assert.match(inventory(lower, plan(lower)).blocked.join("\n"), /listener_id unpaired/u);
+	const move = plan(files);
 	move.types.set(handler, `${root}.accounts.wrong.ExportGenerationWorker`);
 	assert.match(inventory(files, move).blocked.join("\n"), /listener_id unpaired/u);
 	assert.throws(
 		() =>
 			migration(
-				"pilot",
 				new Map([
 					[event, handler],
 					[handler, nested],
@@ -179,13 +181,13 @@ function rewrite(sql: string) {
 		assert.ok(from !== undefined && to !== undefined);
 		pairs.set(from, to);
 	}
-	assert.equal(pairs.size, 3);
+	assert.equal(pairs.size, 5);
 	const tokens = new RegExp(pattern, "gu");
 	return (id: string) => id.replaceAll(tokens, (part) => pairs.get(part) ?? part);
 }
 
 void test("the SQL recognizes only whole binary names in overloaded and repeated parameter positions", () => {
-	const { change, changes } = project("pilot", files);
+	const { change, changes } = project(files);
 	const [up, down] = change.xml.split("<rollback>");
 	assert.ok(up !== undefined && down !== undefined);
 	assert.match(up, /c.old_name = p.event_type/u);
@@ -203,19 +205,19 @@ void test("the SQL recognizes only whole binary names in overloaded and repeated
 		assert.equal(undo(from), from);
 	}
 	const id = `${handler}.on(${event},${nested},${event})`;
-	const target = id.replaceAll(".core.auth.", ".accounts.core.auth.");
+	const target = id.replaceAll(".core.auth.", ".accounts.auth.");
 	assert.equal(apply(id), target);
 	assert.equal(undo(target), id);
 	for (const suffix of ["[]", ":x"]) {
 		assert.equal(apply(event + suffix), event + suffix);
-		const moved = event.replace(".core.auth.", ".accounts.core.auth.");
+		const moved = event.replace(".core.auth.", ".accounts.auth.");
 		assert.equal(undo(moved + suffix), moved + suffix);
 	}
 	for (const left of ["", ".", "(", ",", ")"]) {
 		for (const right of ["", ".", "(", ",", ")"]) {
 			assert.equal(
 				apply(left + event + right),
-				left + event.replace(".core.", ".accounts.core.") + right,
+				left + event.replace(".core.", ".accounts.") + right,
 			);
 		}
 	}
@@ -247,10 +249,10 @@ class ExportGenerationWorker {
 		[request, files.get(request) ?? ""],
 		[config, yaml],
 	]);
-	const move = plan("pilot", input);
+	const move = plan(input);
 	const after = new Map(move.create);
 	for (const [file, text] of input) {
-		after.set(move.paths.get(file) ?? file, text.replace(".core.auth.", ".accounts.core.auth."));
+		after.set(move.paths.get(file) ?? file, text.replace(".core.auth.", ".accounts.auth."));
 	}
 	const proof = prove(input, after, move);
 	assert.equal(proof.ok, true);
@@ -412,7 +414,7 @@ class ExportBeans<T extends Comparable<T>> {
 	];
 	for (const [name, added, expected] of cases) {
 		const input = new Map([...files, ...added]);
-		const report = inventory(input, plan("pilot", input));
+		const report = inventory(input, plan(input));
 		const inheritedLines = report.blocked.filter((line) => line.includes("inherited listener"));
 		assert.deepEqual(inheritedLines.toSorted(), expected.toSorted(), name);
 		assert.equal(report.registry.change, undefined, name);
@@ -440,35 +442,44 @@ abstract class ExportWorkerBase {
 			`package ${packageName(base)}; class Child extends ExportWorkerBase {}`,
 		],
 	]);
-	const report = publications(input, plan("pilot", input));
+	const report = publications(input, plan(input));
 	assert.deepEqual(report.blocked, []);
 	assert.equal(report.excluded.length, 1);
-	assert.deepEqual(report.change, publications(files, plan("pilot", files)).change);
+	assert.deepEqual(report.change, publications(files, plan(files)).change);
 });
 
 void test("only a move of a durable listener, subtype or event needs the inherited ID", () => {
-	const base = `${main}notification/Send.java`;
+	const base = `${main}delivery/notification/Send.java`;
 	const input = new Map([
 		...files,
 		[
+			`${main}delivery/notification/Notice.java`,
+			`package ${root}.delivery.notification;\nrecord Notice() {}`,
+		],
+		[
 			base,
-			`package ${root}.notification;
+			`package ${root}.delivery.notification;
 abstract class Send { @ApplicationModuleListener void on(Notice event) {} }`,
 		],
-		[`${main}notification/Relay.java`, `package ${root}.notification; class Relay extends Send {}`],
+		[
+			`${main}delivery/notification/Relay.java`,
+			`package ${root}.delivery.notification; class Relay extends Send {}`,
+		],
 	]);
-	const report = () => publications(input, plan("pilot", input));
+	input.delete(`${main}notification/Notice.java`);
+	input.delete(`${main}notification/Send.java`);
+	const report = () => publications(input, plan(input));
 	assert.deepEqual(report().blocked, []);
 	input.set(
 		`${directory}Child.java`,
 		`package ${packageName(worker)};
-class Child extends ${root}.notification.Relay {}`,
+class Child extends ${root}.delivery.notification.Relay {}`,
 	);
 	assert.ok(report().blocked.includes(abstractListener(base)));
 	input.delete(`${directory}Child.java`);
 	input.set(
 		base,
-		`package ${root}.notification;
+		`package ${root}.delivery.notification;
 abstract class Send { @ApplicationModuleListener void on(${event} event) {} }`,
 	);
 	assert.ok(report().blocked.includes(abstractListener(base)));
@@ -512,6 +523,6 @@ class ExportUses {
 			`package ${root}.notification;\nfinal class LaterExport extends ExportGenerationWorker {}`,
 		],
 	]);
-	const { changes } = project("pilot", input);
-	assert.deepEqual(changes, project("pilot", files).changes);
+	const { changes } = project(input);
+	assert.deepEqual(changes, project(files).changes);
 });

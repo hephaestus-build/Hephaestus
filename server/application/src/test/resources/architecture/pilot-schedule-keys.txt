@@ -2,6 +2,7 @@ AccountHardDeleteSweeper#sweep cron=0 5 * * * * lock=account-hard-delete-sweep a
 AuthRateLimitBucketSweeper#sweep cron=0 30 * * * * lock=auth-rate-limit-bucket-sweep atMost=PT5M atLeast=PT30S
 CleanupService#announceDue fixedDelayString=PT1M initialDelayString=PT2M lock=product-feedback-cleanup atMost=PT2M atLeast=PT30S
 ClientSessionCleanupJob#cleanup cron=0 15 * * * * lock=client-session-cleanup atMost=PT10M atLeast=PT1M
+ConfigAuditRetentionJob#sweep cron=0 20 0 * * * lock=config-audit-retention atMost=PT30M atLeast=PT1M
 DestinationService#keepPrivateRepositoryOutOfWorkspaces fixedDelayString=PT15M initialDelayString=PT1M lock=product-feedback-private-repository atMost=PT10M atLeast=PT1M
 DestinationService#refreshSnapshot fixedDelayString=PT15M initialDelayString=PT1M lock=product-feedback-snapshot atMost=PT10M atLeast=PT1M
 ExportRetentionSweeper#sweep cron=0 0 * * * * lock=account-export-retention-sweep atMost=PT5M atLeast=PT30S
@@ -11,6 +12,9 @@ FollowService#followDue fixedDelayString=PT1M initialDelayString=PT90S lock=prod
 IssuedJwtCleanupJob#cleanupExpired cron=0 30 3 * * * lock=issued-jwt-cleanup atMost=PT10M atLeast=PT1M
 JwtSigningKeyService#retireSupersededKeys fixedDelayString=PT10M initialDelayString=PT1M lock=jwt-signing-key-retirement atMost=PT5M atLeast=PT10S
 McpClientGrantCleanupJob#cleanup cron=0 25 * * * * lock=mcp-client-grant-cleanup atMost=PT10M atLeast=PT1M
+PersonDataJobRunner#run fixedDelay=5000 lock=personDataErasure atMost=PT30M atLeast=PT1S
+PrivacyJournalMaintenance#retryShipping fixedDelay=15000 lock=privacyJournalShipping atMost=PT3M atLeast=PT1S
+PrivacyJournalMaintenance#sweep cron=0 45 1 * * * lock=privacyJournalRetention atMost=PT30M atLeast=PT1S
 PublicUsagePolicyService#refreshLastKnownAllowed fixedDelayString=PT30S lock=none
 ReleaseCheckService#poll fixedDelayString=PT1M initialDelayString=PT1M lock=none
 ReleaseHistory#report fixedDelayString=PT1M initialDelayString=PT1M lock=none

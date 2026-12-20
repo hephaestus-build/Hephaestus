@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnContexts;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts;
+import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import org.junit.jupiter.api.Test;
 
 /**

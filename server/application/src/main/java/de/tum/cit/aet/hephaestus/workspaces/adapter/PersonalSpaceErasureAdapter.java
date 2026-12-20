@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

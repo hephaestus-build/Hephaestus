@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import de.tum.cit.aet.hephaestus.core.event.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

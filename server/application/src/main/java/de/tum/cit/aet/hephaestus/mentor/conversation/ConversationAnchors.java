@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamEvidenceModel;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedElements;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedElements;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.nio.charset.StandardCharsets;

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.MemberNames;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads.Place;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.Place;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

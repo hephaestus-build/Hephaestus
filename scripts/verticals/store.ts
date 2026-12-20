@@ -1,4 +1,3 @@
-import { nestedGrant } from "./nested.ts";
 import {
 	application,
 	javaRoot,
@@ -63,7 +62,7 @@ export function storeEntry(raw: string) {
 	const reason = separator === -1 ? "" : line.slice(separator + 2).trim();
 	const suffix = / x(?<count>\d+)$/u.exec(entry);
 	const key = suffix === null ? entry : entry.slice(0, suffix.index);
-	return { key, count: Number(suffix?.groups?.count ?? 1), reason };
+	return { key, count: Number(suffix?.groups?.count ?? 1), counted: suffix !== null, reason };
 }
 
 function moduleOf(declarations: Set<string>, file: string) {
@@ -132,6 +131,7 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 	const before = new Set<string>();
 	const after = new Set<string>();
 	const tables = new Map<string, Set<string>>();
+	const entityFiles = new Map<string, string>();
 	for (const [file, source] of files) {
 		if (!file.startsWith(main)) {
 			continue;
@@ -139,16 +139,25 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 		const code = javaCode(source);
 		if (file.endsWith("/package-info.java") && moduleAnnotation.test(code)) {
 			before.add(packageName(file).slice(root.length + 1));
-			// A former root can become an ordinary package of the destination module.
+			// The plan knows no descriptor of the moved tree: there, the first package names the module. A checkout has the
+			// descriptors, and a former root that kept its module annotation keeps its label.
 			const destination = paths.get(file);
 			if (
-				destination === undefined ||
-				(descriptor === undefined
-					? nestedGrant(packageName(file).slice(root.length + 1), paths) === undefined
-					: moduleAnnotation.test(javaCode(descriptor(destination))))
+				descriptor !== undefined &&
+				(destination === undefined || moduleAnnotation.test(javaCode(descriptor(destination))))
 			) {
 				after.add(packageName(destination ?? file).slice(root.length + 1));
 			}
+		}
+		// JPQL uses the entity name, which can differ from both the table and the Java type.
+		const annotation =
+			/@(?:jakarta\.persistence\.)?Entity\b(?:\(\s*name\s*=\s*"(?<name>\w+)"\s*\))?/u.exec(code);
+		if (annotation) {
+			const name = annotation.groups?.name ?? typeName(file).split(".").at(-1) ?? "";
+			if (name === "" || entityFiles.has(name)) {
+				throw new Error(`Ambiguous entity owner: ${name}`);
+			}
+			entityFiles.set(name, file);
 		}
 		for (const match of code.matchAll(TABLE)) {
 			const name = match.groups?.table ?? "";
@@ -164,8 +173,13 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 		if (destination === undefined) {
 			return previous;
 		}
-		const target = packageName(destination).slice(root.length + 1);
-		if (!before.has(previous) || !after.has(target)) {
+		const target = moduleOf(after, destination);
+		// The module that receives a former root can be new in the change, so the checkout declares it.
+		const declared = () =>
+			descriptor === undefined ||
+			after.has(target) ||
+			moduleAnnotation.test(javaCode(descriptor(`${main}${target}/package-info.java`)));
+		if (!before.has(previous) || !declared()) {
 			throw new Error(`Unresolved native table owner: ${previous}`);
 		}
 		return target;
@@ -188,7 +202,14 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 		}
 		return target;
 	}
-	return { owner, table, manual: native.result };
+	function entity(name: string, previous: string) {
+		const file = entityFiles.get(name);
+		if (file === undefined) {
+			throw new Error(`Unresolved entity owner: ${name}`);
+		}
+		return owner(file, previous);
+	}
+	return { owner, table, entity, manual: native.result };
 }
 
 const qualified =
@@ -199,7 +220,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 	if (paths.size === 0) {
 		return changed;
 	}
-	const { owner, table, manual } = ownership(files, paths, descriptor);
+	const { owner, table, entity, manual } = ownership(files, paths, descriptor);
 	if (manual !== undefined && manual !== files.get(tableOwners)) {
 		changed.set(tableOwners, manual);
 	}
@@ -247,7 +268,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				(_, relation: string, old: string) => `${relation} (${table(relation, old)})`,
 			);
 		}
-		if (name.endsWith("-table-reads.txt")) {
+		if (name.endsWith("-table-reads.txt") || name === "moved-jpql-reads.txt") {
 			const match =
 				/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
 			if (!match) {
@@ -255,7 +276,8 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			}
 			const [, caller = "", type = "", relation = "", old = ""] = match;
 			const file = source(type);
-			return `${owner(file, caller)} ${typeName(paths.get(file) ?? file)} reads ${relation} of ${table(relation, old)}`;
+			const resolve = name === "moved-jpql-reads.txt" ? entity : table;
+			return `${owner(file, caller)} ${typeName(paths.get(file) ?? file)} reads ${relation} of ${resolve(relation, old)}`;
 		}
 		return key.replaceAll(qualified, (type) => {
 			const target = paths.get(source(type));

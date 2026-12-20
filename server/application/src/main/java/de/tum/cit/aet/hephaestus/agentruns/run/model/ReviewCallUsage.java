@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
-import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

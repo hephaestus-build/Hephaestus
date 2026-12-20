@@ -5,6 +5,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyO
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -16,32 +17,32 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.core.action.ActionKind;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryWriter;
-import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNoticeActions;
-import de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.agent.handler.FeedbackCompositionService;
-import de.tum.cit.aet.hephaestus.mentor.agent.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.ComposedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.FeedbackTextPolicy;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedPackage;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
+import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
@@ -85,10 +86,10 @@ import org.junit.jupiter.api.Test;
  * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String COMPOSER = BASE_PACKAGE + ".mentor.agent.composer.";
+    private static final String COMPOSER = BASE_PACKAGE + ".mentor.composer.";
 
     private static final DescribedPredicate<JavaClass> REVIEW_HANDLER =
-            resideInAnyPackage(BASE_PACKAGE + ".[mentor.agent.handler|reviews.agent.handler]..");
+            resideInAnyPackage(BASE_PACKAGE + ".[mentor|reviews].handler..");
 
     /** The classes the work-place composer runs on, with their nested types: the scope reads what the seal hands it. */
     private static final Set<String> COMPOSER_SIDE =
@@ -113,18 +114,17 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
                     BASE_PACKAGE + ".[mentor.conversation|operations.conversation]..",
-                    BASE_PACKAGE + ".[agentruns.conversation|mentor.agent.conversation]..",
+                    BASE_PACKAGE + ".agentruns.conversation..",
                     BASE_PACKAGE + ".[accounts|accounts.adapter..|accounts.spi..]",
                     BASE_PACKAGE + ".delivery.notification..",
                     BASE_PACKAGE + ".mentor.relationship..",
-                    BASE_PACKAGE + ".reviews.practices.profile..",
-                    BASE_PACKAGE + ".reviews.practices.review.admission..",
-                    BASE_PACKAGE + ".mentor.practices.weeklydigest..",
-                    BASE_PACKAGE + ".[agentruns.job|mentor.agent.job|reviews.agent.job]..",
-                    BASE_PACKAGE + ".core.action..",
-                    BASE_PACKAGE
-                            + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..")
-            .or(resideInAnyPackage(BASE_PACKAGE + ".[mentor.practices.feedback|reviews.practices.feedback]..")
+                    BASE_PACKAGE + ".reviews.profile..",
+                    BASE_PACKAGE + ".reviews.review.admission..",
+                    BASE_PACKAGE + ".mentor.weeklydigest..",
+                    BASE_PACKAGE + ".[agentruns|mentor|reviews].job..",
+                    BASE_PACKAGE + ".delivery.action..")
+            .or(resideInAnyPackage(INTEGRATION_CODE))
+            .or(resideInAnyPackage(BASE_PACKAGE + ".mentor.feedback..")
                     .and(not(belongToAnyOf(FeedbackTextPolicy.class, ComposedFeedback.class))))
             // The composer may use the package record of the review handler, which reads nothing.
             .or(REVIEW_HANDLER.and(not(belongToAnyOf(FeedbackPackage.class))))
@@ -134,16 +134,16 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String MENTOR = BASE_PACKAGE + ".mentor.";
 
     private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation.";
-    private static final String CONVERSATION_HOST = BASE_PACKAGE + ".mentor.agent.conversation.host.";
+    private static final String CONVERSATION_HOST = BASE_PACKAGE + ".mentor.conversation.host.";
     private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
-    private static final String CORE_ACTION = BASE_PACKAGE + ".core.action.";
-    private static final String PRACTICES_REVIEW = BASE_PACKAGE + ".reviews.practices.review.";
-    private static final String REVIEWS_SPI = BASE_PACKAGE + ".reviews.practices.spi.";
-    private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.practices.spi.";
+    private static final String CORE_ACTION = BASE_PACKAGE + ".delivery.action.";
+    private static final String PRACTICES_REVIEW = BASE_PACKAGE + ".reviews.review.";
+    private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.spi.";
 
-    private static final String DELIVERY = BASE_PACKAGE + ".mentor.practices.feedback.";
+    private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
 
-    private static final String INTEGRATION = BASE_PACKAGE + ".integration.";
+    private static final String SLACK = BASE_PACKAGE + ".mentor.slack.";
+    private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
 
     /**
      * A method that composes learner feedback or sends it, and the packages that may call it. A subtype's method of the
@@ -153,7 +153,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<Door> DOORS = List.of(
             new Door(PRACTICES_SPI + "OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
-            new Door(REVIEWS_SPI + "TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
+            new Door(TeamFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
@@ -161,36 +161,36 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(
                     PRACTICES_SPI + "FeedbackStore",
                     Set.of("prepareAll", "decide", "retry"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
                     PRACTICES_SPI + "FeedbackRepair",
                     Set.of("prepare"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
                     PRACTICES_SPI + "ConversationClaims",
                     Set.of("claimConversationCopy"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
                     DELIVERY + "delivery.FeedbackPreparationService",
                     Set.of("prepare"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.", MENTOR)),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
             new Door(
                     DELIVERY + "FeedbackSendQueue",
                     Set.of("queue", "queueBySeal", "follow"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.", MENTOR)),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
             new Door(FeedbackCompositionService.class.getName(), Set.of("prepare", "repair"), Set.of()),
             new Door(
                     LineNoteWriter.class.getName(),
                     Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
                     SummaryWriter.class.getName(),
                     Set.of("updateSummary"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
-            new Door(INTEGRATION + "slack.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
+            new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
-                    INTEGRATION + "slack.messaging.SlackInteractiveReplyAdapter",
+                    SLACK + "messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
@@ -207,20 +207,20 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "ActionRequest",
-                    INTEGRATION + "slack.conversation.SlackNoticeActions",
-                    INTEGRATION + "slack.conversation.SlackNoticeAdapter",
-                    INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"),
+                    SLACK + "conversation.SlackNoticeActions",
+                    SLACK + "conversation.SlackNoticeAdapter",
+                    SLACK + "retention.SlackWorkspaceContentEraser"),
             "SLACK_POST",
             Set.of(
                     CORE_ACTION + "ActionRequest",
                     CONVERSATION + "ConversationSlackReplies",
-                    INTEGRATION + "slack.conversation.SlackPostAdapter"),
+                    SLACK + "conversation.SlackPostAdapter"),
             "MENTOR_EFFECT",
             Set.of(
                     CORE_ACTION + "ActionRequest",
                     MENTOR + "runtime.MentorEffects",
-                    INTEGRATION + "slack.conversation.MentorSlackEffectAdapter",
-                    INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"));
+                    SLACK + "conversation.MentorSlackEffectAdapter",
+                    SLACK + "retention.SlackWorkspaceContentEraser"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -256,25 +256,24 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("ScmCommentReplySink.reply"),
                     "the answer to a review command that judged nothing"),
             new StatusText(
-                    INTEGRATION + "slack.events.SlackConversationService",
+                    SLACK + "events.SlackConversationService",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
                     "the input guard's refusals and replies in a Slack direct message, the account-link notice and the"
                             + " membership notices"),
             new StatusText(
-                    INTEGRATION + "slack.events.SlackChannelJoinNoticeHandler",
+                    SLACK + "events.SlackChannelJoinNoticeHandler",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the consent notice to a person who joins a read channel"),
             new StatusText(
-                    INTEGRATION + "slack.interactivity.SlackInteractivityHandler",
+                    SLACK + "interactivity.SlackInteractivityHandler",
                     Set.of(
                             "SlackInteractiveReplyAdapter.sendEphemeralForTeam",
                             "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
     /** The item kinds of the work place: their copy on the work is the Mentor's to decide after the cutover. */
-    private static final Set<String> WORK_PLACE_SURFACES = Set.of(
-            INTEGRATION + "scm.domain.item.PullRequestItemDescriptor",
-            INTEGRATION + "scm.domain.item.PullRequestReviewItemDescriptor");
+    private static final Set<String> WORK_PLACE_SURFACES =
+            Set.of(WORK_ITEMS + "PullRequestItemDescriptor", WORK_ITEMS + "PullRequestReviewItemDescriptor");
 
     private static final Set<String> ON_WORK_COPIES =
             Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());
@@ -726,14 +725,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         var origin = access.getOriginOwner();
         return origin.equals(access.getTargetOwner())
                 || door.callers().stream()
-                        .anyMatch(prefix -> ((origin.getPackageName() + ".").startsWith(prefix)
+                        .anyMatch(prefix -> (origin.getPackageName() + ".").startsWith(prefix)
                                 && (!prefix.equals(MENTOR)
-                                        || (!(origin.getPackageName() + ".").startsWith(MENTOR + "agent.")
-                                                && !(origin.getPackageName() + ".").startsWith(MENTOR + "conversation.")
-                                                && !(origin.getPackageName() + ".").startsWith(MENTOR + "integration.")
-                                                && !(origin.getPackageName() + ".").startsWith(MENTOR + "practices.")
+                                        || (MentoringModules.holds(origin.getName())
                                                 && !(origin.getPackageName() + ".")
-                                                        .startsWith(MENTOR + "relationship.")))));
+                                                        .startsWith(MENTOR + "relationship."))));
     }
 
     private static boolean covers(Set<String> listed, String caller) {

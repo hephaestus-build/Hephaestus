@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.core.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogConflictException;
-import de.tum.cit.aet.hephaestus.workspaces.practices.review.PracticeReviewPreconditionRequiredException;
-import de.tum.cit.aet.hephaestus.workspaces.practices.review.StalePracticeReviewSettingsException;
+import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
+import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.core.Ordered;

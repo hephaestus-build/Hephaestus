@@ -14,14 +14,13 @@ import java.util.stream.Collectors;
  * The module of the Mentor and the modules that may depend on it (ADR 0188). {@link ModulithVerificationTest} fails
  * when a name here is not a module, so a rename cannot empty the rules that read these lists.
  *
- * <p>Only the listed modules and the provider adapters sit above the Mentor. An adapter calls the Mentor's ports, and
- * the Mentor never names an adapter (ADR 0095). No other module may depend on it.
+ * <p>Only the listed modules sit above the Mentor. No other module may depend on it.
  */
 final class MentoringModules {
     static final List<String> LAYERS = List.of("mentor");
 
     /**
-     * The packages that the ten-owner move brought into the Mentor. The rules for the module edges and the rows cover
+     * The packages and classes that the moves brought into the Mentor. The rules for the module edges and the rows cover
      * them. The rules for how the Mentor's own code logs, reads the clock, runs SQL and names results did not cover this
      * code before the move, so they pass over it until it leaves the Mentor or follows them. The list must become empty,
      * and the debt gate refuses a new name.
@@ -30,12 +29,9 @@ final class MentoringModules {
 
     /** The Mentor's own code: every package of the modules that did not arrive with the move, so also a new one. */
     static final DescribedPredicate<JavaClass> CODE =
-            DescribedPredicate.describe("mentoring classes", type -> holds(type.getPackageName()));
+            DescribedPredicate.describe("mentoring classes", type -> holds(type.getName()));
 
     static final Set<String> ABOVE = Set.of("operations");
-
-    /** The neutral integration kernel. Every other {@code integration.*} module is a provider adapter. */
-    private static final String INTEGRATION_KERNEL = "integration.core";
 
     private MentoringModules() {}
 
@@ -43,21 +39,21 @@ final class MentoringModules {
         return LAYERS.contains(module);
     }
 
-    /** Whether a package holds the Mentor's own code. */
-    static boolean holds(String packageName) {
-        return within(packageName, LAYERS) && !within(packageName, ARRIVED);
+    /** Whether a package holds the Mentor's own code, or a class belongs to it. */
+    static boolean holds(String name) {
+        return within(name, LAYERS) && !within(name, ARRIVED);
     }
 
-    private static boolean within(String packageName, Collection<String> roots) {
+    private static boolean within(String name, Collection<String> roots) {
         return roots.stream()
                 .map(root -> BASE_PACKAGE + "." + root)
-                .anyMatch(root -> packageName.equals(root) || packageName.startsWith(root + "."));
+                .anyMatch(root -> name.equals(root) || name.startsWith(root + ".") || name.startsWith(root + "$"));
     }
 
-    /** The listed packages that hold no class of {@code packages}. */
-    static Set<String> withoutCode(Set<String> listed, Set<String> packages) {
+    /** The listed packages and classes that hold none of {@code classes}. */
+    static Set<String> withoutCode(Set<String> listed, Set<String> classes) {
         return listed.stream()
-                .filter(root -> packages.stream().noneMatch(name -> within(name, Set.of(root))))
+                .filter(root -> classes.stream().noneMatch(name -> within(name, Set.of(root))))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
@@ -68,7 +64,7 @@ final class MentoringModules {
 
     /**
      * Whether {@code source} may depend on {@code target} by the layer order. A mentoring target is constrained, and a
-     * mentoring module never depends on a module above it or on a provider adapter.
+     * mentoring module never depends on a module above it.
      */
     static boolean mayDependOn(String source, String target) {
         if (contains(source) && above(target)) return false;
@@ -77,6 +73,6 @@ final class MentoringModules {
     }
 
     private static boolean above(String module) {
-        return ABOVE.contains(module) || (module.startsWith("integration.") && !module.equals(INTEGRATION_KERNEL));
+        return ABOVE.contains(module);
     }
 }

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import io.swagger.v3.oas.annotations.media.Schema;

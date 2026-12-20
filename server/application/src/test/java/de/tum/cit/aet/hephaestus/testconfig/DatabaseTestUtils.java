@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.core.database.RowSweepAdmissionKey;
-import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService;
-import de.tum.cit.aet.hephaestus.core.tenancy.TenancyBypass;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.SQLException;

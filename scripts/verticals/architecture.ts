@@ -603,7 +603,7 @@ export function architectureLiteral(
 	if (
 		relativeReference(file, key, text, move, reference) ||
 		singlePattern(key, before, text, move, record) ||
-		pilotPattern(key, before, text, move, record)
+		alternativesPattern(key, before, text, move, record)
 	) {
 		return true;
 	}
@@ -702,7 +702,13 @@ function singlePattern(key: string, before: string, text: string, move: Names, r
 	return false;
 }
 
-function pilotPattern(key: string, before: string, text: string, move: Names, record: RecordEdit) {
+function alternativesPattern(
+	key: string,
+	before: string,
+	text: string,
+	move: Names,
+	record: RecordEdit,
+) {
 	const pattern = /^(?<prefix>[\w.]+)\[(?<roots>[\w.|]+)\]\.\.$/u.exec(key);
 	if (
 		pattern &&

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ScopeIdResolver;
+import de.tum.cit.aet.hephaestus.workspaces.handler.IntegrationDispatchScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 

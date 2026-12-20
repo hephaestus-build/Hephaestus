@@ -9,6 +9,39 @@ erDiagram
 
     direction LR
 
+    AgentAction {
+        UUID id PK
+        INTEGER attempts "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        TIMESTAMPTZ expires_at
+        VARCHAR(255) idempotency_key UK "NOT NULL"
+        VARCHAR(32) kind "NOT NULL"
+        VARCHAR(255) lane_key "NOT NULL"
+        BIGINT lease_epoch "NOT NULL"
+        TIMESTAMPTZ leased_until
+        INTEGER max_attempts "NOT NULL"
+        TIMESTAMPTZ next_attempt_at "NOT NULL"
+        JSONB payload
+        VARCHAR(998) readback_ref
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) stop_reason
+        BIGINT subject_account_id FK
+        TIMESTAMPTZ updated_at "NOT NULL"
+        BIGINT workspace_id FK,UK
+        TIMESTAMPTZ write_started_at
+        JSONB native_recipient
+        TIMESTAMPTZ restore_barrier_at
+        VARCHAR(16) restore_outcome
+        TIMESTAMPTZ check_after
+        TIMESTAMPTZ check_leased_until
+        UUID check_token
+        INTEGER checks "NOT NULL"
+        TEXT restore_reason
+        TEXT delivery_key UK "NOT NULL"
+        VARCHAR(16) uncertainty_resolution
+    }
+
     NotificationSubscription {
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"
@@ -19,10 +52,20 @@ erDiagram
         BIGINT version "NOT NULL"
     }
 
+    RestoreTargetRead {
+        BIGINT workspace_id PK
+        TEXT provider_target PK
+        TIMESTAMPTZ barrier_held_since PK
+        TIMESTAMPTZ read_at "NOT NULL"
+    }
+
     Account["Account · Accounts"]
+    Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-Many relationships
+    Account ||--o{ AgentAction : has
+    Workspace ||--o{ AgentAction : has
     Account ||--o{ NotificationSubscription : has
 
     %% Styling
@@ -32,3 +75,4 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Workspace referenceEntity

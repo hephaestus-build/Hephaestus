@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
-import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettings;
-import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettings;
+import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;

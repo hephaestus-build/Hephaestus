@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 import static de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostSessionController.HostSessionRefreshDTO;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.Pkce;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostSessionController.HostSessionRefreshDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.Pkce;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSessionDTO;
 import io.micrometer.core.instrument.MeterRegistry;

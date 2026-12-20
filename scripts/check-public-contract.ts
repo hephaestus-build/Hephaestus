@@ -33,7 +33,7 @@ const CATALOG = "server/application/src/main/resources/practices/default-catalog
 const SCRIPT_CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ROUTE_TREE = "webapp/src/routeTree.gen.ts";
 const PROBLEM_TYPES =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/exception/ProblemType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
 /** The chart templates: each key of the release Secret that they read. */
 const CHART_TEMPLATES = "deploy/chart/hephaestus/templates/";
 

@@ -3,46 +3,75 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Agent Runs still holds these meter names in agentruns.metrics.AgentMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ReviewModelToolChoiceGauge -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolMeters -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRepricingSweeper -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.UnknownCostSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnQueueSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.web.ConversationLiveHub -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.agent.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceReconciler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.handler.ReviewProducerSignals -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.PracticeScriptRunRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobTelemetry -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.agent.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.catalog.ReviewModelToolChoiceGauge -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolMeters -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.context.EvidenceReconciler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.handler.ReviewProducerSignals -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTelemetry -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 
-# an integration module still holds these meter names in integration.core.metrics.IntegrationCoreMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialRotationService -> de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairDispatcher -> de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairMetrics -> de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceCleanupJob -> de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncEventHub -> de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncPushService -> de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics
+# Connections still holds these meter names in connections.outline.metrics.OutlineMetrics. Move each name to the module that records it.
+de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.outline.metrics.OutlineMetrics
 
-# Reviews still holds these meter names in reviews.practices.metrics.PracticeMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackDeliveryFreshness -> de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackOutcomes -> de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.command.CardCommandSettlement -> de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackReadbackMeters -> de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadMeters -> de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics
+# de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics still holds these meter names in platform.metrics.CoreMetrics. Move each name to the module that records it.
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.mcp.McpToolMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.ListedCopies -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataErasureWaitMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalMaintenance -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalShipping -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.accounts.privacy.RecoveryResearchSteps -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteAdapter -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultRecorder -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsHttpConfiguration -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
+
+# de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics still holds these meter names in platform.metrics.IntegrationCoreMetrics. Move each name to the module that records it.
+de.tum.cit.aet.hephaestus.connections.connection.CredentialRotationService -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairDispatcher -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageMeters -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.consumer.IntegrationPoisonHandler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventBacklogSampler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceCleanupJob -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+
+# Reviews still holds these meter names in reviews.metrics.PracticeMetrics. Move each name to the module that records it.
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
+de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
+de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
+de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadMeters -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics

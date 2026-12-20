@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors.Anchor;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors.Checked;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors.Kind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamEvidenceModel;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHolds;
-import de.tum.cit.aet.hephaestus.work.integration.core.api.TeamItemAttribution;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedElements;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
+import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedElements;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.util.ArrayList;
 import java.util.Collection;

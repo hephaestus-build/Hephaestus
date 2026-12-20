@@ -1,0 +1,63 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The restore barrier: after a restore, no action that the restore left live sends until its effect is checked
+ * against its provider, or until it is suppressed. A restore cannot know whether such an effect reached the provider
+ * after the backup's recovery point.
+ *
+ * <p>While the barrier is up, the executor claims nothing, {@code OutboundEgressGuard} refuses delivery writes, and
+ * {@link RestoreChecks} checks each pending action. The barrier lifts when none is pending. Not gated on the runtime
+ * role: the guard asks it wherever an adapter runs.
+ */
+@Component
+@RequiredArgsConstructor
+@WorkspaceAgnostic("The barrier holds the sends of the whole instance")
+public class RestoreBarrier implements RestoreBarrierQuery {
+
+    /**
+     * True while the barrier is down. An uncorrelated subquery of one row, so PostgreSQL tests it once per statement.
+     */
+    static final String DOWN =
+            "(NOT EXISTS (SELECT 1 FROM restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL))";
+
+    static final List<String> REPEAT = kinds(RestoreTreatment.REPEAT);
+    static final List<String> CHECK = kinds(RestoreTreatment.CHECK);
+    static final List<String> SUPPRESS = kinds(RestoreTreatment.SUPPRESS);
+
+    private final RestoreBarrierRepository barrier;
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isUp() {
+        return barrier.isUp();
+    }
+
+    /**
+     * Raises the barrier over every live action: each one waits for its check, or for the lift when its kind repeats
+     * safely. A raise over a barrier that is up marks every live action again.
+     *
+     * @return the barrier's time, which each marked action names
+     */
+    @Transactional
+    public Instant raise(ActionAdmission admission) {
+        Instant heldSince = barrier.raise();
+        barrier.mark(heldSince, REPEAT, admission.json());
+        return heldSince;
+    }
+
+    private static List<String> kinds(RestoreTreatment treatment) {
+        return Arrays.stream(ActionKind.values())
+                .filter(kind -> kind.restoreTreatment() == treatment)
+                .map(ActionKind::name)
+                .toList();
+    }
+}

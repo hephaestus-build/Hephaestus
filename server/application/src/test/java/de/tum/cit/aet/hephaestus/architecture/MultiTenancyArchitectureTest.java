@@ -15,39 +15,39 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.AccountController;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.PatWorkspaceRegistryController;
-import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.OAuthCallbackController;
-import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.privacy.PersonDataDeliveryController;
-import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.api.PatWorkspaceRegistryController;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
-import de.tum.cit.aet.hephaestus.integration.core.webhook.WebhookController;
-import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookController;
-import de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubInstallationClaimController;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabConnectionWebhookController;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabPreflightController;
-import de.tum.cit.aet.hephaestus.integration.slack.interactivity.SlackInteractivityController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController;
-import de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
+import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
+import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.operations.conversation.support.OwnSupportShareController;
-import de.tum.cit.aet.hephaestus.operations.core.settings.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
-import de.tum.cit.aet.hephaestus.operations.practices.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxController;
-import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.WorkAcrossWorkspacesController;
+import de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementController;
+import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
+import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationClaimController;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -69,6 +69,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -110,17 +111,11 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     /**
      * Package prefixes that are inherently workspace-agnostic.
      *
-     * <p>The {@code integration.scm} package is the shared SCM kernel (entities, SPIs,
-     * sync orchestrator). The per-vendor ETL handlers under {@code integration.<kind>} operate at
-     * the external entity level (GitHub/GitLab IDs) and resolve workspace context through entity
-     * relationships, so they are workspace-agnostic for the purposes of this rule.
-     * Workspace filtering happens at the domain/application layer, not at the
-     * integration.scm/integration ETL layer.
+     * <p>The source-control packages hold the mirror of a provider: its entities, its ports, the sync and the handlers of
+     * GitHub and GitLab. They work on the identifiers of the provider and reach a workspace through the relationships of
+     * the entities, so the domain above them filters by workspace.
      */
-    static final String SCM_PACKAGE = BASE_PACKAGE + ".integration.scm";
-
-    static final String INTEGRATION_GITHUB_PACKAGE = BASE_PACKAGE + ".integration.scm.github";
-    static final String INTEGRATION_GITLAB_PACKAGE = BASE_PACKAGE + ".integration.scm.gitlab";
+    static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE) + "\\.[a-z]+\\.scm(?:\\..*)?");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared
@@ -185,7 +180,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
 
                         String repoName = method.getOwner().getSimpleName();
 
-                        // integration.scm is the inherently workspace-agnostic ETL layer
+                        // work.scm is the inherently workspace-agnostic ETL layer
                         if (isInWorkspaceAgnosticPackage(method.getOwner())) {
                             return;
                         }
@@ -261,10 +256,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private static boolean isInWorkspaceAgnosticPackage(JavaClass javaClass) {
-        String pkg = javaClass.getPackageName();
-        return (pkg.startsWith(SCM_PACKAGE)
-                || pkg.startsWith(INTEGRATION_GITHUB_PACKAGE)
-                || pkg.startsWith(INTEGRATION_GITLAB_PACKAGE));
+        return SOURCE_CONTROL.matcher(javaClass.getPackageName()).matches();
     }
 
     /**
@@ -298,7 +290,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             RequireWorkspaceOwner.class,
             WorkspaceAgnostic.class);
 
-    private static final String CORE_AUTH_PACKAGE = BASE_PACKAGE + ".accounts.core.auth";
+    private static final String CORE_AUTH_PACKAGE = BASE_PACKAGE + ".accounts.auth";
 
     /**
      * Controllers that act before or outside any workspace. Named by class, so a new controller never inherits the
@@ -412,7 +404,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String repoName = javaClass.getSimpleName();
 
-                            // integration.scm is the inherently workspace-agnostic ETL layer
+                            // work.scm is the inherently workspace-agnostic ETL layer
                             if (isInWorkspaceAgnosticPackage(javaClass)) {
                                 return;
                             }
@@ -701,7 +693,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "PersonProviderInstanceRegistered",
                                         "ContextRefreshedEvent", // Spring lifecycle, no workspace needed
                                         "WorkspacesInitializedEvent", // Startup lifecycle, signals all workspaces ready
-                                        // core.auth (ADR 0017): authentication is USER/SYSTEM-scoped, never
+                                        // accounts.auth (ADR 0017): authentication is USER/SYSTEM-scoped, never
                                         // workspace-scoped (same rationale as the @WorkspaceAgnostic auth controllers
                                         // exempted below). These Spring Security login events drive auth.login metrics
                                         // in AuthLoginEventMetrics and carry no workspace by design.
@@ -934,7 +926,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             String controllerName = method.getOwner().getSimpleName();
                             String methodName = method.getName();
 
-                            // The core.auth module (ADR 0017): sign-in, sessions and OIDC discovery belong to a person
+                            // The accounts.auth module (ADR 0017): sign-in, sessions and OIDC discovery belong to a
+                            // person
                             // or to the instance, never to one workspace. Matched as a package boundary, not a prefix.
                             String packageName = method.getOwner().getPackageName();
                             if (packageName.equals(CORE_AUTH_PACKAGE)

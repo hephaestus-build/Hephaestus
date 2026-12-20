@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestions;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamQuestionBasis;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamQuestionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;

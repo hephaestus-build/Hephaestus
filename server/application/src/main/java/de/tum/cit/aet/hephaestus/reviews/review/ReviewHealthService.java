@@ -1,0 +1,146 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ReviewHealthService {
+    private static final Duration MINIMUM_STALL_WAIT = Duration.ofMinutes(30);
+    private static final Duration QUEUE_TIMING_WINDOW = Duration.ofDays(7);
+
+    private final ReviewQueueService queue;
+    private final ReviewTimingService timing;
+    private final PracticeReviewSettingsService settings;
+    private final PracticeService practices;
+    private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
+
+    @Transactional(readOnly = true)
+    public List<Problem> health(WorkspaceContext context, long readerAccountId) {
+        long workspaceId = context.id();
+        var totals = queue.totals(workspaceId, readerAccountId);
+        var snapshot = totals.all();
+        var config = settings.getSettings(context);
+        var problems = new ArrayList<Problem>();
+
+        var stall = stalled(workspaceId, totals);
+        if (stall != null) {
+            problems.add(stall);
+        }
+        if (snapshot.heldForBudget() > 0) {
+            problems.add(new Problem(
+                    Code.QUEUE_HELD_FOR_BUDGET,
+                    Severity.WARNING,
+                    new QueueBudgetEvidenceDTO(snapshot.heldForBudget()),
+                    "get_review_queue"));
+        }
+        if (config.deliveryStatus() == PracticeDeliveryStatus.PAUSED) {
+            problems.add(new Problem(
+                    Code.DELIVERY_PAUSED,
+                    Severity.WARNING,
+                    new DeliveryEvidenceDTO(config.deliveryStatus()),
+                    "get_review_settings"));
+        }
+        var inUse = practices.listPractices(context, null).stream()
+                .filter(practice -> practice.getState() == PracticeState.ACTIVE)
+                .toList();
+        long off = inUse.stream()
+                .filter(practice -> FeedbackModeResolver.effectiveModeOf(practice, config.defaultFeedbackMode())
+                        == FeedbackMode.OFF)
+                .count();
+        if (!inUse.isEmpty() && off == inUse.size()) {
+            problems.add(new Problem(
+                    Code.FEEDBACK_OFF,
+                    Severity.WARNING,
+                    new FeedbackModeEvidenceDTO(inUse.size(), off),
+                    "list_practices"));
+        }
+        var scope = config.scopeSummary();
+        // An empty pool is no scope problem: a Slack or Outline workspace monitors no repository, and a new
+        // workspace has no linked member yet. Only a selection that leaves out the whole pool is.
+        boolean noRepository = scope.selectedRepositories() == 0 && scope.monitoredRepositories() > 0;
+        boolean noPerson = scope.selectedPeople() == 0 && scope.eligiblePeople() > 0;
+        if (noRepository || noPerson) {
+            problems.add(new Problem(
+                    Code.NOTHING_IN_SCOPE,
+                    Severity.WARNING,
+                    new ScopeEvidenceDTO(scope.selectedRepositories(), scope.selectedPeople()),
+                    "get_review_settings"));
+        }
+        return List.copyOf(problems);
+    }
+
+    // Every review decides a stall, including a team's review that the reader may not read. The evidence carries
+    // counts, and the oldest wait only among the reviews that the reader may read.
+    private @Nullable Problem stalled(long workspaceId, ReviewQueueTotals totals) {
+        var snapshot = totals.all();
+        var oldest = snapshot.oldestWaitingSince();
+        if (snapshot.waiting() == 0 || snapshot.finishedLastHour() != 0 || oldest == null) {
+            return null;
+        }
+        var wait = Duration.between(oldest, snapshot.asOf());
+        if (wait.compareTo(MINIMUM_STALL_WAIT) <= 0) {
+            return null;
+        }
+        var window = new TimeRange(snapshot.asOf().minus(QUEUE_TIMING_WINDOW), snapshot.asOf());
+        var p90 = timing.timing(workspaceId, window).queue().p90Seconds();
+        if (p90 != null && seconds(wait) <= p90) {
+            return null;
+        }
+        var readableOldest = totals.oldestReadableWaitingSince();
+        return new Problem(
+                Code.QUEUE_STALLED,
+                Severity.CRITICAL,
+                new QueueStallEvidenceDTO(
+                        snapshot.waiting(),
+                        readableOldest == null ? null : seconds(Duration.between(readableOldest, snapshot.asOf())),
+                        snapshot.finishedLastHour(),
+                        p90,
+                        dispatchEvidence(workspaceId)),
+                "get_review_queue");
+    }
+
+    private @Nullable DispatchHoldEvidenceDTO dispatchEvidence(long workspaceId) {
+        var dispatch = dispatchHolds.getIfAvailable();
+        if (dispatch == null) {
+            return null;
+        }
+        var held = dispatch.heldByReason(workspaceId);
+        return new DispatchHoldEvidenceDTO(
+                held.getOrDefault(ReviewHoldReason.STARTING, 0L),
+                held.getOrDefault(ReviewHoldReason.ADMITTED, 0L),
+                held.getOrDefault(ReviewHoldReason.FULL, 0L),
+                held.getOrDefault(ReviewHoldReason.CONGESTED, 0L),
+                held.getOrDefault(ReviewHoldReason.SPACING, 0L));
+    }
+
+    private static double seconds(Duration duration) {
+        return duration.getSeconds() + duration.getNano() / 1_000_000_000.0;
+    }
+}
