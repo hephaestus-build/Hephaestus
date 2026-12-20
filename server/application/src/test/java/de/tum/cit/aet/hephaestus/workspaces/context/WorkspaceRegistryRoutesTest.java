@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelAdminController;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelAdminController;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import java.lang.reflect.Method;
 import java.util.Arrays;

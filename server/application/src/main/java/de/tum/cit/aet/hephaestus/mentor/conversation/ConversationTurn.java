@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
-import de.tum.cit.aet.hephaestus.core.WorkReason;
+import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
+import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

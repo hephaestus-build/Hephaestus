@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.core.AuditExempt;
-import de.tum.cit.aet.hephaestus.core.AuditLedger;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackNeedsActionListDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;

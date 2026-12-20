@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import org.springframework.context.annotation.Configuration;

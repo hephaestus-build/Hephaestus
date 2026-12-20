@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import java.time.Instant;
 
 /** Accounts in a given status, reached through the legal moves of {@link Account.Status}. */

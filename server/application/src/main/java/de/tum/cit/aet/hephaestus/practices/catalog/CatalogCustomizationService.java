@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionField;
@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogGroupUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeInputDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

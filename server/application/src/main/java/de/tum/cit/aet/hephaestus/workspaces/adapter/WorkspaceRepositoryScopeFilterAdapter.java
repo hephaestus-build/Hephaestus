@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeFilter;
 import org.springframework.stereotype.Component;
 
 /**

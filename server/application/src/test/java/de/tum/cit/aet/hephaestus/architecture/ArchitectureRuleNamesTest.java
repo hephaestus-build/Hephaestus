@@ -128,7 +128,7 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                         BASE_PACKAGE + ".integration.scm.github",
                         BASE_PACKAGE + ".mentor");
         assertThat(allowsEmpty(unit)).isTrue();
-        var packages = Set.of(BASE_PACKAGE + ".mentor.spi", BASE_PACKAGE + ".integration.scm.github.app");
+        var packages = Set.of(BASE_PACKAGE + ".mentor.spi", BASE_PACKAGE + ".work.scm.github.app");
         assertThat(exists(BASE_PACKAGE + ".mentor", packages)).isTrue();
         assertThat(exists(BASE_PACKAGE + ".integration.scm.github", packages)).isTrue();
         assertThat(exists(BASE_PACKAGE + ".mentoring", packages)).isFalse();

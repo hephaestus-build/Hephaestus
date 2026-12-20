@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.context;
 
-import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;

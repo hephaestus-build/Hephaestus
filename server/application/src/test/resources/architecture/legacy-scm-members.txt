@@ -1,115 +1,115 @@
 # debt: shrink-only
-work.activity.ActivityEventListener -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
-work.activity.overview.ActivityPeopleService -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
-work.activity.overview.OpenWorkService -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity projection uses the shared RequestedReviewer contract while the mirror is open.
-work.activity.overview.OpenWorkService -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
-work.activity.overview.WorkItemQueryRepository -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
-work.activity.overview.dto.PublicActivityWorkDTO -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
-work.activity.overview.dto.WorkItemDTO -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
-integration.scm.github.check.GitHubCommitCheckRuns -> integration.scm.domain.pullrequest.HeadCheckRuns$Run | GitHub uses the shared HeadCheckRuns contract while the mirror is open.
-integration.scm.github.check.GitHubHeadCheckRunsReread -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.commit.CommitAuthorEnrichmentService -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.github.commit.CommitMetadataEnrichmentService -> integration.scm.domain.commit.CommitContributor$Role | GitHub uses the shared CommitContributor contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitBackfillService -> integration.scm.domain.commit.CommitDetailsPersister$Origin | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitBackfillService -> integration.scm.domain.commit.CommitDetailsPersister$Outcome | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer$Account | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer$NoAccount | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Batch | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$CredentialGeneration | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Pause | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Question | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.github.commit.GitHubCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Stop | The identity batch carries the reason to stop the lookup.
-integration.scm.github.commit.GitHubPushMessageHandler -> integration.scm.domain.commit.CommitDetailsPersister$Origin | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.github.commit.GitHubPushMessageHandler -> integration.scm.domain.commit.CommitDetailsPersister$Outcome | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.github.common.BaseGitHubProcessor -> integration.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
-integration.scm.github.common.BaseGitHubProcessor -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.github.issue.GitHubIssueProcessor -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.issue.GitHubIssueProcessor -> integration.scm.domain.issue.Issue$StateReason | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.github.issuecomment.GitHubIssueCommentProcessor -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.issuetype.GitHubIssueTypeSyncService -> integration.scm.domain.issuetype.IssueType$Color | GitHub uses the shared IssueType contract while the mirror is open.
-integration.scm.github.lifecycle.GitHubInstallationLifecycle -> integration.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.github.lifecycle.GitHubInstallationLifecycle -> integration.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.github.lifecycle.GitHubInstallationProvisioning -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.github.milestone.GitHubMilestoneProcessor -> integration.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
-integration.scm.github.pullrequest.GitHubDiscussionReader -> integration.scm.domain.capture.ScmDiscussionSource$Outcome | GitHub uses the shared ScmDiscussionSource contract while the mirror is open.
-integration.scm.github.pullrequest.GitHubDiscussionReader -> integration.scm.domain.capture.ScmDiscussionSource$Target | GitHub uses the shared ScmDiscussionSource contract while the mirror is open.
-integration.scm.github.pullrequest.GitHubPullRequestProcessor -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor -> integration.scm.domain.pullrequestreview.PullRequestReview$State | GitHub uses the shared PullRequestReview contract while the mirror is open.
-integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
-integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitHub uses the shared PullRequestReviewComment contract while the mirror is open.
-integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitHub uses the shared PullRequestReviewThread contract while the mirror is open.
-integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitHub uses the shared PullRequestReviewComment contract while the mirror is open.
-integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitHub uses the shared PullRequestReviewThread contract while the mirror is open.
-integration.scm.github.pullrequestreviewthread.GitHubPullRequestReviewThreadProcessor -> integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitHub uses the shared PullRequestReviewThread contract while the mirror is open.
-integration.scm.github.repository.GitHubMemberMessageHandler -> integration.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitHub uses the shared RepositoryCollaborator contract while the mirror is open.
-integration.scm.github.repository.GitHubRepositoryMessageHandler -> integration.scm.domain.repository.Repository$Visibility | GitHub uses the shared Repository contract while the mirror is open.
-integration.scm.github.repository.GitHubRepositoryMessageHandler -> integration.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.github.repository.GitHubRepositoryMessageHandler -> integration.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.github.repository.GitHubRepositorySyncService -> integration.scm.domain.repository.Repository$Visibility | GitHub uses the shared Repository contract while the mirror is open.
-integration.scm.github.repository.GitHubRepositorySyncService -> integration.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.github.repository.GitHubRepositorySyncService -> integration.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> integration.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitHub uses the shared RepositoryCollaborator contract while the mirror is open.
-integration.scm.github.team.GitHubMembershipMessageHandler -> integration.scm.domain.team.membership.TeamMembership$Role | GitHub uses the shared TeamMembership contract while the mirror is open.
-integration.scm.github.team.GitHubTeamMessageHandler -> integration.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitHub uses the shared TeamRepositoryPermission contract while the mirror is open.
-integration.scm.github.team.GitHubTeamProcessor -> integration.scm.domain.team.Team$Privacy | GitHub uses the shared Team contract while the mirror is open.
-integration.scm.github.team.GitHubTeamSyncService -> integration.scm.domain.team.membership.TeamMembership$Role | GitHub uses the shared TeamMembership contract while the mirror is open.
-integration.scm.github.team.GitHubTeamSyncService -> integration.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitHub uses the shared TeamRepositoryPermission contract while the mirror is open.
-integration.scm.github.user.GitHubUserProcessor -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.github.user.dto.GitHubUserDTO -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitBackfillService -> integration.scm.domain.commit.CommitContributor$Role | GitLab uses the shared CommitContributor contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitBackfillService -> integration.scm.domain.commit.CommitDetailsPersister$Enrichment | The GitLab backfill supplies an enrichment callback to the shared write.
-integration.scm.gitlab.commit.GitLabCommitBackfillService -> integration.scm.domain.commit.CommitDetailsPersister$Origin | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitBackfillService -> integration.scm.domain.commit.CommitDetailsPersister$Outcome | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitBackfillService -> integration.scm.domain.workdir.GitRepositoryManager$GitOperationException | GitLab uses the shared GitRepositoryManager contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer | The batch maps each question to an identity answer.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer$Account | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Answer$NoAccount | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Batch | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$CredentialGeneration | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$CredentialLost | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Pause | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Question | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> integration.scm.domain.commit.identity.CommitIdentityProvider$Stop | The identity batch carries the reason to stop the lookup.
-integration.scm.gitlab.commit.GitLabCommitSyncService -> integration.scm.domain.commit.CommitContributor$Role | GitLab uses the shared CommitContributor contract while the mirror is open.
-integration.scm.gitlab.feedback.GitLabDiffVersionReader -> integration.scm.domain.capture.ScmDiffVersionSource$Version | GitLab uses the shared ScmDiffVersionSource contract while the mirror is open.
-integration.scm.gitlab.issue.GitLabIssueProcessor -> integration.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor -> integration.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor -> integration.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.issuecomment.GitLabNoteSyncService -> integration.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.issuetype.GitLabIssueTypeSyncService -> integration.scm.domain.issuetype.IssueType$Color | GitLab uses the shared IssueType contract while the mirror is open.
-integration.scm.gitlab.milestone.GitLabMilestoneProcessor -> integration.scm.domain.milestone.Milestone$State | GitLab uses the shared Milestone contract while the mirror is open.
-integration.scm.gitlab.organization.GitLabGroupSyncService -> integration.scm.domain.repository.RepositoryObservationStore$Result | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.gitlab.organization.GitLabMemberMessageHandler -> integration.scm.domain.team.membership.TeamMembership$Id | GitLab uses the shared TeamMembership contract while the mirror is open.
-integration.scm.gitlab.organization.GitLabMemberMessageHandler -> integration.scm.domain.team.membership.TeamMembership$Role | GitLab uses the shared TeamMembership contract while the mirror is open.
-integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> integration.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.scm.domain.pullrequest.PullRequestDiffBase$ObservedDiffBase | GitLab uses the shared PullRequestDiffBase contract while the mirror is open.
-integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.scm.domain.pullrequestreview.PullRequestReview$State | GitLab uses the shared PullRequestReview contract while the mirror is open.
-integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | GitLab uses the shared RequestedReviewer contract while the mirror is open.
-integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler -> integration.scm.domain.pullrequestreview.PullRequestReview$State | GitLab uses the shared PullRequestReview contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> integration.scm.domain.capture.ScmDiscussionSource$Outcome | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> integration.scm.domain.capture.ScmDiscussionSource$Target | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> integration.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> integration.scm.domain.capture.ScmDiscussionSource$Outcome | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> integration.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitLab passes the side from deriveSide to the ThreadData constructor.
-integration.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitLab uses the shared PullRequestReviewComment contract while the mirror is open.
-integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitLab uses the shared PullRequestReviewThread contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabProjectProcessor -> integration.scm.domain.repository.Repository$Visibility | GitLab uses the shared Repository contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabProjectProcessor -> integration.scm.domain.repository.RepositoryObservationStore$Observation | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabProjectProcessor -> integration.scm.domain.repository.RepositoryObservationStore$Result | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabProjectSyncService -> integration.scm.domain.repository.RepositoryObservationStore$Result | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabPushCommits -> integration.scm.domain.commit.CommitDetailsPersister$Origin | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabPushCommits -> integration.scm.domain.commit.CommitDetailsPersister$Outcome | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
-integration.scm.gitlab.repository.GitLabPushCommits -> integration.scm.domain.commit.CommitFileChange$ChangeType | GitLab uses the shared CommitFileChange contract while the mirror is open.
-integration.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService -> integration.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitLab uses the shared RepositoryCollaborator contract while the mirror is open.
-integration.scm.gitlab.team.GitLabTeamProcessor -> integration.scm.domain.team.Team$Privacy | GitLab uses the shared Team contract while the mirror is open.
-integration.scm.gitlab.team.GitLabTeamSyncService -> integration.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitLab uses the shared RepositoryCollaborator contract while the mirror is open.
-integration.scm.gitlab.team.GitLabTeamSyncService -> integration.scm.domain.team.membership.TeamMembership$Role | GitLab uses the shared TeamMembership contract while the mirror is open.
-integration.scm.gitlab.team.GitLabTeamSyncService -> integration.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitLab uses the shared TeamRepositoryPermission contract while the mirror is open.
-integration.scm.gitlab.user.GitLabUserClassifier -> integration.scm.domain.user.User$Type | GitLab uses the shared User contract while the mirror is open.
+work.activity.ActivityEventListener -> work.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
+work.activity.overview.ActivityPeopleService -> work.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
+work.activity.overview.OpenWorkService -> work.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity projection uses the shared RequestedReviewer contract while the mirror is open.
+work.activity.overview.OpenWorkService -> work.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
+work.activity.overview.WorkItemQueryRepository -> work.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
+work.activity.overview.dto.PublicActivityWorkDTO -> work.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
+work.activity.overview.dto.WorkItemDTO -> work.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
+work.scm.github.check.GitHubCommitCheckRuns -> work.scm.domain.pullrequest.HeadCheckRuns$Run | GitHub uses the shared HeadCheckRuns contract while the mirror is open.
+work.scm.github.check.GitHubHeadCheckRunsReread -> work.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
+work.scm.github.commit.CommitAuthorEnrichmentService -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
+work.scm.github.commit.CommitMetadataEnrichmentService -> work.scm.domain.commit.CommitContributor$Role | GitHub uses the shared CommitContributor contract while the mirror is open.
+work.scm.github.commit.GitHubCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Origin | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.github.commit.GitHubCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Outcome | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Account | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$NoAccount | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Batch | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$CredentialGeneration | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Pause | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Question | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Stop | The identity batch carries the reason to stop the lookup.
+work.scm.github.commit.GitHubPushMessageHandler -> work.scm.domain.commit.CommitDetailsPersister$Origin | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.github.commit.GitHubPushMessageHandler -> work.scm.domain.commit.CommitDetailsPersister$Outcome | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.github.common.BaseGitHubProcessor -> work.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
+work.scm.github.common.BaseGitHubProcessor -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
+work.scm.github.issue.GitHubIssueProcessor -> work.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
+work.scm.github.issue.GitHubIssueProcessor -> work.scm.domain.issue.Issue$StateReason | GitHub uses the shared Issue contract while the mirror is open.
+mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
+work.scm.github.issuecomment.GitHubIssueCommentProcessor -> work.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
+work.scm.github.issuetype.GitHubIssueTypeSyncService -> work.scm.domain.issuetype.IssueType$Color | GitHub uses the shared IssueType contract while the mirror is open.
+work.scm.github.lifecycle.GitHubInstallationLifecycle -> work.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.github.lifecycle.GitHubInstallationLifecycle -> work.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.github.lifecycle.GitHubInstallationProvisioning -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
+work.scm.github.milestone.GitHubMilestoneProcessor -> work.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
+work.scm.github.pullrequest.GitHubDiscussionReader -> work.scm.domain.capture.ScmDiscussionSource$Outcome | GitHub uses the shared ScmDiscussionSource contract while the mirror is open.
+work.scm.github.pullrequest.GitHubDiscussionReader -> work.scm.domain.capture.ScmDiscussionSource$Target | GitHub uses the shared ScmDiscussionSource contract while the mirror is open.
+work.scm.github.pullrequest.GitHubPullRequestProcessor -> work.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
+work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor -> work.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
+work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor -> work.scm.domain.pullrequestreview.PullRequestReview$State | GitHub uses the shared PullRequestReview contract while the mirror is open.
+work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> work.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
+work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitHub uses the shared PullRequestReviewComment contract while the mirror is open.
+work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> work.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitHub uses the shared PullRequestReviewThread contract while the mirror is open.
+work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitHub uses the shared PullRequestReviewComment contract while the mirror is open.
+work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> work.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitHub uses the shared PullRequestReviewThread contract while the mirror is open.
+work.scm.github.pullrequestreviewthread.GitHubPullRequestReviewThreadProcessor -> work.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitHub uses the shared PullRequestReviewThread contract while the mirror is open.
+work.scm.github.repository.GitHubMemberMessageHandler -> work.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitHub uses the shared RepositoryCollaborator contract while the mirror is open.
+work.scm.github.repository.GitHubRepositoryMessageHandler -> work.scm.domain.repository.Repository$Visibility | GitHub uses the shared Repository contract while the mirror is open.
+work.scm.github.repository.GitHubRepositoryMessageHandler -> work.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.github.repository.GitHubRepositoryMessageHandler -> work.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.github.repository.GitHubRepositorySyncService -> work.scm.domain.repository.Repository$Visibility | GitHub uses the shared Repository contract while the mirror is open.
+work.scm.github.repository.GitHubRepositorySyncService -> work.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.github.repository.GitHubRepositorySyncService -> work.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> work.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitHub uses the shared RepositoryCollaborator contract while the mirror is open.
+work.scm.github.team.GitHubMembershipMessageHandler -> work.scm.domain.team.membership.TeamMembership$Role | GitHub uses the shared TeamMembership contract while the mirror is open.
+work.scm.github.team.GitHubTeamMessageHandler -> work.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitHub uses the shared TeamRepositoryPermission contract while the mirror is open.
+work.scm.github.team.GitHubTeamProcessor -> work.scm.domain.team.Team$Privacy | GitHub uses the shared Team contract while the mirror is open.
+work.scm.github.team.GitHubTeamSyncService -> work.scm.domain.team.membership.TeamMembership$Role | GitHub uses the shared TeamMembership contract while the mirror is open.
+work.scm.github.team.GitHubTeamSyncService -> work.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitHub uses the shared TeamRepositoryPermission contract while the mirror is open.
+work.scm.github.user.GitHubUserProcessor -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
+work.scm.github.user.dto.GitHubUserDTO -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitContributor$Role | GitLab uses the shared CommitContributor contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Enrichment | The GitLab backfill supplies an enrichment callback to the shared write.
+work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Origin | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Outcome | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.workdir.GitRepositoryManager$GitOperationException | GitLab uses the shared GitRepositoryManager contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer | The batch maps each question to an identity answer.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Account | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$NoAccount | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Batch | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$CredentialGeneration | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$CredentialLost | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Pause | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Question | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
+work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Stop | The identity batch carries the reason to stop the lookup.
+work.scm.gitlab.commit.GitLabCommitSyncService -> work.scm.domain.commit.CommitContributor$Role | GitLab uses the shared CommitContributor contract while the mirror is open.
+delivery.scm.gitlab.feedback.GitLabDiffVersionReader -> work.scm.domain.capture.ScmDiffVersionSource$Version | GitLab uses the shared ScmDiffVersionSource contract while the mirror is open.
+work.scm.gitlab.issue.GitLabIssueProcessor -> work.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor -> work.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor -> work.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.issuecomment.GitLabNoteSyncService -> work.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.issuetype.GitLabIssueTypeSyncService -> work.scm.domain.issuetype.IssueType$Color | GitLab uses the shared IssueType contract while the mirror is open.
+work.scm.gitlab.milestone.GitLabMilestoneProcessor -> work.scm.domain.milestone.Milestone$State | GitLab uses the shared Milestone contract while the mirror is open.
+work.scm.gitlab.organization.GitLabGroupSyncService -> work.scm.domain.repository.RepositoryObservationStore$Result | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.gitlab.organization.GitLabMemberMessageHandler -> work.scm.domain.team.membership.TeamMembership$Id | GitLab uses the shared TeamMembership contract while the mirror is open.
+work.scm.gitlab.organization.GitLabMemberMessageHandler -> work.scm.domain.team.membership.TeamMembership$Role | GitLab uses the shared TeamMembership contract while the mirror is open.
+work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> work.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> work.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> work.scm.domain.pullrequest.PullRequestDiffBase$ObservedDiffBase | GitLab uses the shared PullRequestDiffBase contract while the mirror is open.
+work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> work.scm.domain.pullrequestreview.PullRequestReview$State | GitLab uses the shared PullRequestReview contract while the mirror is open.
+work.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO -> work.scm.domain.pullrequest.RequestedReviewer$ReviewState | GitLab uses the shared RequestedReviewer contract while the mirror is open.
+work.scm.gitlab.pullrequestreview.GitLabReviewReconciler -> work.scm.domain.pullrequestreview.PullRequestReview$State | GitLab uses the shared PullRequestReview contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> work.scm.domain.capture.ScmDiscussionSource$Outcome | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> work.scm.domain.capture.ScmDiscussionSource$Target | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader -> work.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> work.scm.domain.capture.ScmDiscussionSource$Outcome | GitLab uses the shared ScmDiscussionSource contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> work.scm.domain.issue.Issue$UnstoredNotes | GitLab uses the shared Issue contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitLab passes the side from deriveSide to the ThreadData constructor.
+work.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor -> work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | GitLab uses the shared PullRequestReviewComment contract while the mirror is open.
+work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> work.scm.domain.pullrequestreviewthread.PullRequestReviewThread$State | GitLab uses the shared PullRequestReviewThread contract while the mirror is open.
+work.scm.gitlab.repository.GitLabProjectProcessor -> work.scm.domain.repository.Repository$Visibility | GitLab uses the shared Repository contract while the mirror is open.
+work.scm.gitlab.repository.GitLabProjectProcessor -> work.scm.domain.repository.RepositoryObservationStore$Observation | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.gitlab.repository.GitLabProjectProcessor -> work.scm.domain.repository.RepositoryObservationStore$Result | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.gitlab.repository.GitLabProjectSyncService -> work.scm.domain.repository.RepositoryObservationStore$Result | GitLab uses the shared RepositoryObservationStore contract while the mirror is open.
+work.scm.gitlab.repository.GitLabPushCommits -> work.scm.domain.commit.CommitDetailsPersister$Origin | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.gitlab.repository.GitLabPushCommits -> work.scm.domain.commit.CommitDetailsPersister$Outcome | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
+work.scm.gitlab.repository.GitLabPushCommits -> work.scm.domain.commit.CommitFileChange$ChangeType | GitLab uses the shared CommitFileChange contract while the mirror is open.
+work.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService -> work.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitLab uses the shared RepositoryCollaborator contract while the mirror is open.
+work.scm.gitlab.team.GitLabTeamProcessor -> work.scm.domain.team.Team$Privacy | GitLab uses the shared Team contract while the mirror is open.
+work.scm.gitlab.team.GitLabTeamSyncService -> work.scm.domain.repository.collaborator.RepositoryCollaborator$Permission | GitLab uses the shared RepositoryCollaborator contract while the mirror is open.
+work.scm.gitlab.team.GitLabTeamSyncService -> work.scm.domain.team.membership.TeamMembership$Role | GitLab uses the shared TeamMembership contract while the mirror is open.
+work.scm.gitlab.team.GitLabTeamSyncService -> work.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitLab uses the shared TeamRepositoryPermission contract while the mirror is open.
+work.scm.gitlab.user.GitLabUserClassifier -> work.scm.domain.user.User$Type | GitLab uses the shared User contract while the mirror is open.

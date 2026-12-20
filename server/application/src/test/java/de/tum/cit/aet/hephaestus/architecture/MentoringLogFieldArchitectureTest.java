@@ -19,7 +19,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal;
 import de.tum.cit.aet.hephaestus.mentor.metrics.GuardrailCounts;
@@ -83,8 +83,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".mentor.conversation.spi",
                     BASE_PACKAGE + ".[accounts.core.auth.spi|core.auth.spi]",
                     BASE_PACKAGE + ".core.authority.spi",
-                    BASE_PACKAGE + ".core.privacy.spi",
-                    BASE_PACKAGE + ".core.egress",
+                    BASE_PACKAGE + ".accounts.privacy.spi",
+                    BASE_PACKAGE + ".connections.egress",
                     BASE_PACKAGE
                             + ".[agentruns.practices.spi|delivery.practices.spi|mentor.practices.spi|practices.spi|reviews.practices.spi|workspaces.practices.spi]",
                     BASE_PACKAGE + ".workspaces.project.spi",
@@ -148,31 +148,31 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "tools.jackson.databind.ObjectMapper",
             // Shared contracts outside SPI packages. MentorCoreArchTest still checks who may dispatch.
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage",
-            "de.tum.cit.aet.hephaestus.core.Lifecycle",
-            "de.tum.cit.aet.hephaestus.core.SlackMessageTime",
-            "de.tum.cit.aet.hephaestus.core.StorableText",
-            "de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic",
-            "de.tum.cit.aet.hephaestus.core.action.ActionKind",
-            "de.tum.cit.aet.hephaestus.core.action.ActionRequest",
-            "de.tum.cit.aet.hephaestus.core.action.ActionRequest$Options",
-            "de.tum.cit.aet.hephaestus.core.action.ActionState",
-            "de.tum.cit.aet.hephaestus.core.action.ActionStopReason",
-            "de.tum.cit.aet.hephaestus.core.action.AgentActions",
-            "de.tum.cit.aet.hephaestus.core.action.DeliveryKeys",
-            "de.tum.cit.aet.hephaestus.core.action.DeliveryKeys$Kind",
-            "de.tum.cit.aet.hephaestus.core.action.LaneAction",
-            "de.tum.cit.aet.hephaestus.core.action.RestoreScope$SourceTime",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account$Status",
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice",
-            "de.tum.cit.aet.hephaestus.core.exception.ProblemType",
+            "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
+            "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
+            "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
+            "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionKind",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionRequest",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionRequest$Options",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionState",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason",
+            "de.tum.cit.aet.hephaestus.delivery.action.AgentActions",
+            "de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys",
+            "de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys$Kind",
+            "de.tum.cit.aet.hephaestus.delivery.action.LaneAction",
+            "de.tum.cit.aet.hephaestus.delivery.action.RestoreScope$SourceTime",
+            "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",
+            "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
+            "de.tum.cit.aet.hephaestus.platform.errors.ProblemType",
             // The shared redaction lock accepts only a closed Taker label.
-            "de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock",
-            "de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock$Taker",
-            "de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime",
-            "de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole",
-            "de.tum.cit.aet.hephaestus.core.security.SystemSecrets",
-            "de.tum.cit.aet.hephaestus.core.web.LabelDTO",
-            "de.tum.cit.aet.hephaestus.core.web.MentoringCopy",
+            "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock",
+            "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock$Taker",
+            "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime",
+            "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
+            "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
+            "de.tum.cit.aet.hephaestus.platform.web.LabelDTO",
+            "de.tum.cit.aet.hephaestus.platform.web.MentoringCopy",
             // The copy guardrails parse and render text that nobody has sent yet.
             "java.net.URI",
             "java.net.URISyntaxException",

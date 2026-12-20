@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
-import de.tum.cit.aet.hephaestus.core.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;

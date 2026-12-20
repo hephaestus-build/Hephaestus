@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;

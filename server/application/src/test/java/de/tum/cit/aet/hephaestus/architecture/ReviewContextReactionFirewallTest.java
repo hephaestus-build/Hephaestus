@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class ReviewContextReactionFirewallTest extends HephaestusArchitectureTest {
 
     private static final String CONTEXT_PROVIDERS = "..agent.context.providers..";
-    private static final String CONVERSATION_PROVIDERS = "..mentor.agent.context.providers.conversation..";
+    private static final String CONVERSATION_PROVIDERS = "..mentor.context.providers.conversation..";
     private static final String REACTION_PACKAGE = "..practices.result.reaction..";
 
     @Test

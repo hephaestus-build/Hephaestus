@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  *       sync drivers live under {@code integration/<kind>/sync/}. New code in the legacy
  *       package would re-grow the coupling this boundary exists to prevent.</li>
  *   <li>The {@code agent/} runtime role never imports {@code integration.consumer..}.
- *       Consumer beans are server-role-only ({@link de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole#SERVER_PROPERTY});
+ *       Consumer beans are server-role-only ({@link de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole#SERVER_PROPERTY});
  *       letting the agent role link against them would re-introduce the bean-cluster
  *       leak that ADR 0008 separates by role.</li>
  * </ol>
@@ -31,7 +31,7 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void scmSyncIsEmptyOfNonBackfillCode() {
         List<String> violations = classes.stream()
-                .filter(c -> c.getPackageName().equals("de.tum.cit.aet.hephaestus.integration.scm.sync"))
+                .filter(c -> c.getPackageName().equals("de.tum.cit.aet.hephaestus.work.scm.sync"))
                 .map(JavaClass::getFullName)
                 .collect(Collectors.toList());
 
@@ -50,7 +50,7 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
                         "de.tum.cit.aet.hephaestus.[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.integration.core.consumer..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.connections.consumer..")
                 .because("the agent run queue is PostgreSQL-backed; depending on "
                         + "integration.consumer would mix bean clusters across roles and break the "
                         + "runtime-role isolation locked by RuntimeRoleBoundaryTest")

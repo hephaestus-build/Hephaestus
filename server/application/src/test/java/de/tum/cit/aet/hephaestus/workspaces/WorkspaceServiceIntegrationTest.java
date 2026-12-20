@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccountRefusedException;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubInstallationAccountKind;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import java.util.Objects;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -19,34 +19,34 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
-import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
-import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionPlans;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind;
-import de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController;
-import de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionToolTrace;
-import de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim;
-import de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
+import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
-import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ProviderOutages;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxReviewClaims;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
+import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim;
+import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
+import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
+import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ProviderOutages;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -181,7 +181,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 Tracer.NOOP);
         var application = new SpringApplication(
                 GatewayApplication.class,
-                classNamed("de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxySecurityConfig"),
+                classNamed("de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig"),
                 classNamed("de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrors"));
         var drain = AgentReviewDrainFixtures.started(context);
         application.addInitializers(gatewayContext -> {

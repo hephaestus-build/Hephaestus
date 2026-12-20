@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.SealedReview;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff.SealedWorkPlaceReview;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff.SealedTeamReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff.SealedReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff.SealedWorkPlaceReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff.SealedTeamReview;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import jakarta.annotation.PostConstruct;
 import java.util.Collections;

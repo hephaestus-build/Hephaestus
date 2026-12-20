@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.ReadableName;
+import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;

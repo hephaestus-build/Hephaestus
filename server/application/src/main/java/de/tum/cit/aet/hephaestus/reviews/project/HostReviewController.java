@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.project;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewStartedDTO;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedSnapshots;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedSnapshots.ElementRef;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamReviewObservations;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.reviews.spi.TeamReviewRequests;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots.ElementRef;
+import de.tum.cit.aet.hephaestus.work.spi.TeamReviewObservations;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;

@@ -1,0 +1,48 @@
+package de.tum.cit.aet.hephaestus.work.framework;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderNames;
+import de.tum.cit.aet.hephaestus.platform.web.UnknownVocabulary;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+/**
+ * Per-kind manifest registry. Built from constructor-injected
+ * {@link IntegrationManifest} beans; duplicate-kind declarations fail-fast.
+ */
+@Component
+public class IntegrationManifestRegistry implements ProviderNames {
+
+    private final Map<IntegrationKind, IntegrationManifest> byKind;
+
+    public IntegrationManifestRegistry(List<IntegrationManifest> manifests) {
+        this.byKind = manifests.stream()
+                .collect(Collectors.toUnmodifiableMap(IntegrationManifest::kind, m -> m, (a, b) -> {
+                    throw new IllegalStateException("Duplicate IntegrationManifest for kind=" + a.kind()
+                            + ": "
+                            + a.getClass()
+                            + " vs "
+                            + b.getClass());
+                }));
+    }
+
+    public Set<IntegrationKind> registeredKinds() {
+        return byKind.keySet();
+    }
+
+    public Optional<IntegrationManifest> manifestFor(IntegrationKind kind) {
+        return Optional.ofNullable(byKind.get(kind));
+    }
+
+    @Override
+    public String displayName(IntegrationKind kind) {
+        return manifestFor(kind)
+                .map(IntegrationManifest::displayName)
+                .orElseGet(() -> UnknownVocabulary.label("integration", kind.name(), "another integration"));
+    }
+}

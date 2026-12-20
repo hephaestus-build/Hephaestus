@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import java.io.Serial;
 import org.springframework.http.HttpStatus;
 import org.springframework.modulith.NamedInterface;

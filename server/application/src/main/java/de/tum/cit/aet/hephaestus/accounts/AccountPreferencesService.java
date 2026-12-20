@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

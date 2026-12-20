@@ -10,8 +10,8 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamQuestionWithdrawals;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import jakarta.persistence.criteria.CriteriaQuery;
 import java.io.IOException;
 import java.io.InputStream;
@@ -164,7 +164,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
         assertThat(callers)
                 .containsExactlyInAnyOrder(
                         // The adapter is package-private to its module.
-                        "de.tum.cit.aet.hephaestus.reviews.practices.adapter.ContentAudienceGuardAdapter",
+                        "de.tum.cit.aet.hephaestus.reviews.adapter.ContentAudienceGuardAdapter",
                         TeamQuestionWithdrawals.class.getName());
     }
 

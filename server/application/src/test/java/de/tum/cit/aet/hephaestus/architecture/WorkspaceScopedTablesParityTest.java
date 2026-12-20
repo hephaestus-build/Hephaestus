@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.tenancy.WorkspaceScopedTables;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.util.Locale;

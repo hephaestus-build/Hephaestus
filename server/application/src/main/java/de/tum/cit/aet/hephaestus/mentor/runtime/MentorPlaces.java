@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
-import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

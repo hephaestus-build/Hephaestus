@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;

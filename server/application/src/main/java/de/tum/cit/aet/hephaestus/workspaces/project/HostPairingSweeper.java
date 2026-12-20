@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.function.IntSupplier;

@@ -1,0 +1,24 @@
+package de.tum.cit.aet.hephaestus.accounts.auth.web;
+
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import java.util.List;
+import java.util.stream.Stream;
+import org.springframework.http.HttpMethod;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+
+/** Exact public reads share anonymous authorization, cookie-free CSRF handling and rate limiting. */
+@NamedInterface("public-activity-reads")
+public final class PublicActivityReadRequestMatcher {
+    public static final RequestMatcher MATCHER = new OrRequestMatcher(List.of(
+                    "/public/workspaces/*/activity",
+                    "/public/workspaces/*/activity/people/*",
+                    "/public/workspaces/*/activity/people/*/work")
+            .stream()
+            .flatMap(path -> Stream.of(HttpMethod.GET, HttpMethod.HEAD)
+                    .<RequestMatcher>map(method -> ApiPath.matchers().matcher(method, path)))
+            .toList());
+
+    private PublicActivityReadRequestMatcher() {}
+}

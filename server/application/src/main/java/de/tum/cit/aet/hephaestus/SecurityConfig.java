@@ -1,21 +1,21 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientRegistry;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitFilter;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicUsageReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.config.CorsProperties;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
-import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
-import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
-import de.tum.cit.aet.hephaestus.core.security.StaleAuthCookieFilter;
-import de.tum.cit.aet.hephaestus.core.web.ApiPath;
-import de.tum.cit.aet.hephaestus.core.web.ConversationScopeEpoch;
-import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
-import de.tum.cit.aet.hephaestus.core.web.RequestReference;
-import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicActivityReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
+import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
+import de.tum.cit.aet.hephaestus.platform.security.StaleAuthCookieFilter;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
+import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.platform.web.WebAppRequests;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -441,7 +441,7 @@ public class SecurityConfig {
      * user config). {@code @ConditionalOnBean(JwtDecoder)} can't be used here: it evaluates before
      * the autoconfig decoder is registered and would drop the server role into deny-all.
      *
-     * <p>Decoder present (the native-auth {@link de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder},
+     * <p>Decoder present (the native-auth {@link de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder},
      * ADR 0017) → wire the OAuth2 resource server with the full native-auth rules (security headers,
      * auth rate limiting, the public auth-discovery permit list). Absent (the {@code specs} profile
      * that boots without a decoder) → deny everything.

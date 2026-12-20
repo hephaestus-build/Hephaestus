@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAiChoiceExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;

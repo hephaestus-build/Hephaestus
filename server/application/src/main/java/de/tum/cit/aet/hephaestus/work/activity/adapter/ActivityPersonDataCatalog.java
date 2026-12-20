@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.activity.adapter;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityFact;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

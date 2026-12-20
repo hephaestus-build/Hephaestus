@@ -60,11 +60,11 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     void shouldFindAnEntryPointAndAScheduleButNotAnAdapterOrAWorker() {
         var fixtures = new ClassFileImporter().importClasses(ReviewIntake.class, Worker.class, Sweeps.class);
         assertThat(entryPoints(fixtures)).containsExactly(ReviewIntake.class.getName());
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".integration.slack.webhook").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentor.slack.webhook").matches())
                 .isTrue();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".integration.core.consumer").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.consumer").matches())
                 .isFalse();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.integration.identity")
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.identity")
                         .matches())
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");

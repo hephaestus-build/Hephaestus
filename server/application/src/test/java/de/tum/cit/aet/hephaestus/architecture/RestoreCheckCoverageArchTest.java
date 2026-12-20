@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.action.ActionKind;
-import de.tum.cit.aet.hephaestus.core.action.RestoreScopeRule;
-import de.tum.cit.aet.hephaestus.core.action.RestoreTreatment;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreTreatment;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 

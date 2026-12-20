@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.connection;
 
-import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.sql.SQLException;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;

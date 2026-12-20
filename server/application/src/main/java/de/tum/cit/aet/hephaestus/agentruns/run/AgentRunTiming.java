@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
-import de.tum.cit.aet.hephaestus.core.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

@@ -8,7 +8,7 @@ public interface RepositoryMonitorCommands {
      * Adds a monitor and writes it at once, so a path or id that another monitor of the workspace holds fails here.
      * Joins the caller's transaction.
      *
-     * @throws de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException if the workspace does not exist
+     * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace does not exist
      */
     RepositoryToMonitor add(long workspaceId, String nameWithOwner, long nativeId);
 

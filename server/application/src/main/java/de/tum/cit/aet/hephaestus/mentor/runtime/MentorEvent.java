@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

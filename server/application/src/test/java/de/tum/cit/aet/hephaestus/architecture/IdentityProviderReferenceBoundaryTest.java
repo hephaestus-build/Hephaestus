@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;

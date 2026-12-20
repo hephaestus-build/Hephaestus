@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.core.security.SecretBinding;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Login provider rows that a test writes with SQL, for a row that refers to a provider. */

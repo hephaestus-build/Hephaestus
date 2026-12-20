@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;

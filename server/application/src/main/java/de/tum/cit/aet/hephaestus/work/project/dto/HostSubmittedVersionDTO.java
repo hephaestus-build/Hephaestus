@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.project.dto;
 
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Submitted;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;

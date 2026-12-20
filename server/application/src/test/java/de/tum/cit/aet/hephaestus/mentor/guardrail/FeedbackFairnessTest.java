@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.guardrail;
 import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.VERSION;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;

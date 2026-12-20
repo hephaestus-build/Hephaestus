@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import static de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;

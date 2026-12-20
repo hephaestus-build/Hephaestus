@@ -28,13 +28,13 @@ class PracticeReviewModuleBoundaryTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage(
-                        "..integration.scm..",
-                        "..work.integration.chat..",
-                        "..work.integration.docs..",
-                        "..integration.slack..",
-                        "..integration.outline..",
-                        "..integration.apollon..",
-                        "..integration.figma..",
+                        "[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]",
+                        "[..work.integration.chat..|de.tum.cit.aet.hephaestus.work.chat..]",
+                        "[..work.integration.docs..|de.tum.cit.aet.hephaestus.work.docs..]",
+                        "[..integration.slack..|de.tum.cit.aet.hephaestus.connections.slack..|de.tum.cit.aet.hephaestus.mentor.slack..|de.tum.cit.aet.hephaestus.work.slack..]",
+                        "[..integration.outline..|de.tum.cit.aet.hephaestus.connections.outline..|de.tum.cit.aet.hephaestus.mentor.outline..|de.tum.cit.aet.hephaestus.reviews.outline..|de.tum.cit.aet.hephaestus.work.outline..]",
+                        "[..integration.apollon..|de.tum.cit.aet.hephaestus.work.apollon..]",
+                        "[..integration.figma..|de.tum.cit.aet.hephaestus.connections.figma..|de.tum.cit.aet.hephaestus.work.figma..]",
                         "..integration.submission..")
                 .because("domain adapters resolve provider identity and evidence through neutral ports")
                 .check(classes);
@@ -64,8 +64,8 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".reviews.practices.review.admission..",
-                        BASE_PACKAGE + ".mentor.practices.feedback.text..")
+                        BASE_PACKAGE + ".reviews.review.admission..",
+                        BASE_PACKAGE + ".mentor.feedback.text..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.connections.integration.core.events.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;

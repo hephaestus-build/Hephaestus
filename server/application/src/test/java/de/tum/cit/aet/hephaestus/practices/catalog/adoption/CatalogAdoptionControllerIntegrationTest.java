@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

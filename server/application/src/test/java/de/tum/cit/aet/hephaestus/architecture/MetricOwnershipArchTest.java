@@ -195,7 +195,7 @@ class MetricOwnershipArchTest {
 
     @Test
     void shouldRejectForeignCatalogsEvenWhenTheModuleIsOpen() throws IOException {
-        String catalog = "de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics";
+        String catalog = "de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics";
         for (String reference : List.of(
                 "import " + catalog + ";",
                 "import static " + catalog + ".COUNT;",

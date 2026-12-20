@@ -5,14 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket.Input;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket.Source;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads.PreviousTeamReview;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -25,7 +25,7 @@ class CopyGuardrailsWriteNothingArchTest extends HephaestusArchitectureTest {
                                 "org.springframework.jdbc..",
                                 "org.springframework.transaction..",
                                 BASE_PACKAGE + ".[mentor.practices.feedback|reviews.practices.feedback]..",
-                                BASE_PACKAGE + ".core.action..",
+                                BASE_PACKAGE + ".delivery.action..",
                                 BASE_PACKAGE
                                         + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration].."))
                 .because("a guardrail returns its refusal and writes no copy state")

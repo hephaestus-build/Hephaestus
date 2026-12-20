@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.PersonalGoalController;
 import de.tum.cit.aet.hephaestus.accounts.PersonalGoals;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ErasableExportSources;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.ErasableExportSources;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.io.IOException;
@@ -131,7 +131,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                             ACCOUNT.replace('.', '/') + "PersonalGoal.java",
                             ACCOUNT.replace('.', '/') + "adapter/PersonalGoalErasureAdapter.java",
                             ACCOUNT.replace('.', '/') + "adapter/PersonalGoalRecoveryAdapter.java",
-                            "de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceScopedTables.java");
+                            "de/tum/cit/aet/hephaestus/platform/tenancy/WorkspaceScopedTables.java");
         }
     }
 

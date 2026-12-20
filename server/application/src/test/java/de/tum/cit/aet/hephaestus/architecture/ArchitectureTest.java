@@ -148,7 +148,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
             // into integration.scm — they belong in integration.spi.
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..integration.scm.domain.common..")
+                    .resideInAPackage("..work.scm.domain.common..")
                     .and()
                     .areInterfaces()
                     .should()

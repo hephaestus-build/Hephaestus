@@ -23,7 +23,7 @@ class ExternalVendorImportAllowlistTest extends HephaestusArchitectureTest {
     void noExternalVendorImporter() {
         ArchRule rule = noClasses()
                 .that(not(resideInAPackage(
-                                "[de.tum.cit.aet.hephaestus.integration|de.tum.cit.aet.hephaestus.mentor.integration.submission|de.tum.cit.aet.hephaestus.reviews.integration.submission|de.tum.cit.aet.hephaestus.work.integration.chat|de.tum.cit.aet.hephaestus.work.integration.docs|de.tum.cit.aet.hephaestus.work.integration.submission].."))
+                                "[de.tum.cit.aet.hephaestus.integration|de.tum.cit.aet.hephaestus.mentor.submission|de.tum.cit.aet.hephaestus.reviews.submission|de.tum.cit.aet.hephaestus.work.integration.chat|de.tum.cit.aet.hephaestus.work.integration.docs|de.tum.cit.aet.hephaestus.work.submission].."))
                         .or(resideInAnyPackage(INTEGRATION, INTEGRATION + ".core..", INTEGRATION + ".identity..")))
                 .should()
                 .dependOnClassesThat()

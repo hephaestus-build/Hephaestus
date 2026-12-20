@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.spi.ApplicabilityClauseKind;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.util.List;

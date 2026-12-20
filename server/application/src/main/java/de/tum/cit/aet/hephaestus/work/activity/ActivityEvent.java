@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

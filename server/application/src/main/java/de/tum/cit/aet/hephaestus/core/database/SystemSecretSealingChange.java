@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
-import de.tum.cit.aet.hephaestus.core.security.SecretBinding;
-import de.tum.cit.aet.hephaestus.core.security.SecurityProperties;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.persistence.SystemSecretSealingConfiguration;
+import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
+import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;

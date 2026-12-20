@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import java.time.Instant;

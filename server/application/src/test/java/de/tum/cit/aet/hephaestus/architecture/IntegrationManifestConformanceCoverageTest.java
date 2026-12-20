@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("every integration manifest is held to the conformance contract")
 class IntegrationManifestConformanceCoverageTest extends HephaestusArchitectureTest {
 
-    private static final String MANIFEST = "de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest";
+    private static final String MANIFEST = "de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest";
     private static final String CONTRACT_TEST =
-            "de.tum.cit.aet.hephaestus.integration.core.conformance.IntegrationManifestContractTest";
+            "de.tum.cit.aet.hephaestus.work.conformance.IntegrationManifestContractTest";
 
     @Test
     void everyShippedManifestHasAContractTest() {

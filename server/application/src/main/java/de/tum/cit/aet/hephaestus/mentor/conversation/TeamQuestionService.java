@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.NewMemberMessage;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.AskTeamQuestionRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO;
@@ -14,10 +12,12 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamMember
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers.Opening;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewContentAvailability;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContentAvailability;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
-import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ConversationContextShare;
-import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ConversationSandboxAccess;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationSandboxAccess;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;

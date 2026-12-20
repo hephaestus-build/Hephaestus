@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisEdgeRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;

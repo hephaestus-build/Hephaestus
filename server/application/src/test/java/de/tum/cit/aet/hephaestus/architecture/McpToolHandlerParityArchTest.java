@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.AdminAccess;
-import de.tum.cit.aet.hephaestus.core.AuditExempt;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.ArrayList;

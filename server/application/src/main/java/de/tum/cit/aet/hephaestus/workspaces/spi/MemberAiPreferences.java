@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import org.jspecify.annotations.Nullable;
 
 /** The person's own AI choice, read live by review admission, conversation admission and the model proxy. */

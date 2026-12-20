@@ -38,15 +38,15 @@ class SharedEventRecorderConventionTest extends HephaestusArchitectureTest {
     private static final Map<String, String> KEPT_LISTENERS = Map.of(
             "de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder",
             "the shared recorder itself",
-            "de.tum.cit.aet.hephaestus.core.evaluation.EvaluationIntegrationTest$EvaluationRunListener",
+            "de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationIntegrationTest$EvaluationRunListener",
             "holds durable module work before it queues a run, so settle must still see its incomplete publication",
             "de.tum.cit.aet.hephaestus.delivery.notification.RegistryProbeConfiguration$ProbeListener",
             "throws on demand, so the publication registry records a failed delivery",
-            "de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecoveryStartupIntegrationTest$Ordering",
+            "de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecoveryStartupIntegrationTest$Ordering",
             "observes the recovery's state at the moment each startup event fires",
             "de.tum.cit.aet.hephaestus.testconfig.ClosedTestContextReleaser",
             "a spring.factories listener that releases closed test contexts, not a context bean",
-            "de.tum.cit.aet.hephaestus.observability.PersonalDataLogScan$Reattach",
+            "de.tum.cit.aet.hephaestus.platform.logging.PersonalDataLogScan$Reattach",
             "a spring.factories listener that reattaches the log scan, not a context bean");
 
     @Test

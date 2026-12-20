@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamJoinBlockRepository;

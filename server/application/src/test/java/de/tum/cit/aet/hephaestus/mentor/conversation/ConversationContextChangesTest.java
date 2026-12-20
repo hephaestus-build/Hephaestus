@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
-import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
-import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.LongStream;

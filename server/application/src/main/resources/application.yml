@@ -953,12 +953,12 @@ logging:
             context:
                 include: false
             customizer:
-                - de.tum.cit.aet.hephaestus.observability.LogContextCustomizer
-                - de.tum.cit.aet.hephaestus.observability.CredentialMaskingCustomizer
+                - de.tum.cit.aet.hephaestus.platform.logging.LogContextCustomizer
+                - de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer
             # A throwable is reported by class and frames; its message stays out of every record.
             exclude: error.message
             stacktrace:
-                printer: de.tum.cit.aet.hephaestus.observability.ExceptionClassStackTracePrinter
+                printer: de.tum.cit.aet.hephaestus.platform.logging.ExceptionClassStackTracePrinter
                 # Docker splits a log line at 16 KiB, and the pieces are not JSON. 8192 characters, before JSON
                 # escaping, keeps a whole record below that; the hash still groups repeats of a failure.
                 max-length: 8192
@@ -1027,7 +1027,7 @@ spring:
 logging:
     structured:
         format:
-            console: de.tum.cit.aet.hephaestus.observability.LocalLogFormatter
+            console: de.tum.cit.aet.hephaestus.platform.logging.LocalLogFormatter
 
 hephaestus:
     email:

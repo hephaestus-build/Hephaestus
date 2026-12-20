@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.core.security.StoredSystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Base64;

@@ -1,0 +1,263 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
+
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class FeedbackOwnCopyEditor {
+    private final FeedbackCopyRepository copies;
+    private final FeedbackRepository feedback;
+    private final List<FeedbackCopyReader> readers;
+    private final List<SummaryWriter> summaries;
+    private final List<LineNoteWriter> notes;
+    private final FeedbackSendTransactions transactions;
+    private final FeedbackVisibilityService visibility;
+    private final Clock clock;
+
+    public void edit(
+            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
+        var row = attempt.feedback();
+        long workspace = row.getWorkspaceId();
+        UUID feedbackId = row.getId();
+        var provisional = row.getComposition().path("restoreProvisional");
+        boolean adopted = provisional.isObject();
+        // An adopted copy edits the lost post of its own feedback. It has no predecessor whose lineage can close.
+        UUID previous = adopted
+                ? null
+                : UUID.fromString(row.getComposition().path("editOf").asString());
+        List<FeedbackCopy> owned = List.of();
+        if (previous != null) {
+            var previousFeedback = feedback.findByIdAndWorkspaceId(previous, workspace);
+            // ADR 0184 rule 5: a deleted predecessor closed the lineage. The send's finish withholds the copies it did
+            // not write. A started write needs the predecessor's copies to read it back.
+            if (previousFeedback.isEmpty()
+                    && attempt.copies().stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
+                return;
+            if (previousFeedback
+                    .orElseThrow()
+                    .getComposition()
+                    .path("humanControlled")
+                    .asBoolean()) return;
+            owned = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace, previous);
+        }
+        var matching = readers.stream()
+                .filter(reader -> reader.kind() == target.integration().kind())
+                .toList();
+        if (matching.size() != 1) return;
+        var reader = matching.getFirst();
+        for (var copy : attempt.copies()) {
+            if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
+                continue;
+            var prior = adopted ? provisional(copy, provisional) : previous(copy, owned);
+            if (prior == null) continue;
+            boolean started = copy.getState() == FeedbackCopyState.WRITE_STARTED;
+            if (!started && closedToEdits(workspace, previous)) {
+                // ADR 0184 rule 5: the lineage closed, so no new write is due. Withhold for that reason before a
+                // provider read can withhold the copy as unconfirmed. Each copy checks again: the cutoff can pass
+                // while an earlier copy is written.
+                transactions.withholdCopies(
+                        workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.LINEAGE_CLOSED);
+                continue;
+            }
+            var readAt = clock.instant();
+            var marker = started ? Objects.requireNonNull(copy.getWriteMarker()) : prior.marker();
+            var observed = read(reader, target, copy, prior, marker);
+            if (started) {
+                if (observed.status().confirmed()) confirmed(copy, prior, owner);
+                else if (observed.status() == CopyReadback.Status.GONE)
+                    transactions.absent(workspace, feedbackId, owner, copy.getId(), readAt);
+                // The old marker cannot prove whether an ambiguous edit reached the provider. Never write again.
+                continue;
+            }
+            if (!observed.allowsEdit() || !Objects.equals(observed.anchor(), prior.anchor())) {
+                // The cutoff can pass during the read; then the closed lineage is why no edit follows.
+                var reason = closedToEdits(workspace, previous)
+                        ? FeedbackStopReason.LINEAGE_CLOSED
+                        : FeedbackStopReason.DELIVERY_UNCONFIRMED;
+                transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
+                continue;
+            }
+            if (!writes.begin(() -> transactions.fence(workspace, feedbackId, owner, List.of(copy.getId()), List.of())))
+                continue;
+            var update = update(attempt, target, copy, prior);
+            if (!copy.getId().equals(update.copyId())
+                    || (update.externalRef() != null && !prior.nativeRef().equals(update.externalRef())))
+                throw new IllegalArgumentException("A quiet edit must keep its original provider reference.");
+            if (update.kind() == CopyUpdateKind.GONE) {
+                transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
+                continue;
+            }
+            if (update.kind() == CopyUpdateKind.EDITED && !adopted) {
+                // A mutation can acknowledge the original id without proving that the new revision is visible.
+                var revision = read(reader, target, copy, prior, Objects.requireNonNull(copy.getWriteMarker()));
+                if (revision.status().confirmed()) {
+                    confirmed(copy, prior, owner);
+                    continue;
+                }
+            }
+            transactions.unconfirmed(
+                    workspace,
+                    feedbackId,
+                    owner,
+                    copy.getId(),
+                    update.kind() == CopyUpdateKind.UNSUPPORTED
+                            ? "The provider refused to edit the copy found on the work."
+                            : "The provider did not confirm the corrected copy.");
+        }
+    }
+
+    private static CopyReadback read(
+            FeedbackCopyReader reader, FeedbackTarget target, FeedbackCopy copy, Prior prior, String marker) {
+        var proof = reader.read(
+                target,
+                List.of(new CopyReadRequest(
+                        copy.getId(), prior.nativeRef(), prior.threadRef(), marker, prior.anchor())));
+        return proof.size() == 1 && proof.getFirst().copyId().equals(copy.getId())
+                ? proof.getFirst()
+                : CopyReadback.refused(copy.getId(), CopyReadback.Status.UNAVAILABLE);
+    }
+
+    private boolean closedToEdits(long workspaceId, @Nullable UUID previous) {
+        return previous != null && visibility.closedToEdits(workspaceId, previous);
+    }
+
+    private CopyUpdateReceipt update(
+            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, FeedbackCopy copy, Prior prior) {
+        if (copy.getKind() == FeedbackCopyKind.SUMMARY) {
+            var matching = summaries.stream()
+                    .filter(writer -> writer.kind() == target.integration().kind())
+                    .toList();
+            if (matching.size() != 1)
+                return CopyUpdateReceipt.transientFailure(copy.getId(), "No quiet summary writer is available.");
+            return matching.getFirst()
+                    .updateSummary(
+                            target,
+                            new SummaryHandle(prior.nativeRef(), prior.url()),
+                            new SummaryContent(
+                                    copy.getId(),
+                                    Objects.requireNonNull(attempt.feedback().getBody()),
+                                    Objects.requireNonNull(copy.getWriteKey()),
+                                    copy.getWriteMarker(),
+                                    null,
+                                    attempt.feedback().getProvenance()));
+        }
+        var matching = notes.stream()
+                .filter(writer -> writer.kind() == target.integration().kind())
+                .toList();
+        if (matching.size() != 1)
+            return CopyUpdateReceipt.transientFailure(copy.getId(), "No quiet note writer is available.");
+        return matching
+                .getFirst()
+                .editOwn(
+                        target,
+                        List.of(new LineNoteWriter.OwnedEdit(
+                                new CopyReceipt(
+                                        copy.getId(),
+                                        CopyDisposition.POSTED,
+                                        prior.nativeRef(),
+                                        prior.url(),
+                                        true,
+                                        null,
+                                        prior.threadRef()),
+                                prior.key(),
+                                FeedbackSendService.line(copy))))
+                .stream()
+                .filter(receipt -> receipt.copyId().equals(copy.getId()))
+                .findFirst()
+                .orElseGet(() ->
+                        CopyUpdateReceipt.transientFailure(copy.getId(), "The quiet edit has no confirmed receipt."));
+    }
+
+    private void confirmed(FeedbackCopy copy, Prior prior, ActionAttempt owner) {
+        transactions.receipt(
+                copy.getWorkspaceId(),
+                copy.getFeedbackId(),
+                owner,
+                List.of(new CopyReceipt(
+                        copy.getId(),
+                        CopyDisposition.PRESERVED_EXISTING,
+                        prior.nativeRef(),
+                        prior.url(),
+                        true,
+                        null,
+                        prior.threadRef())));
+    }
+
+    private record Prior(
+            String nativeRef,
+            @Nullable String threadRef,
+            @Nullable String url,
+            String marker,
+            String key,
+            @Nullable FeedbackAnchor anchor) {}
+
+    private static @Nullable Prior previous(FeedbackCopy copy, List<FeedbackCopy> owned) {
+        var old = owned.stream()
+                .filter(part -> part.getPosition() == copy.getPosition() && part.getKind() == copy.getKind())
+                .findFirst()
+                .orElseThrow();
+        String nativeRef = old.getExternalRef();
+        String marker = old.getWriteMarker();
+        if (nativeRef == null || marker == null || old.getWriteKey() == null) return null;
+        return new Prior(
+                nativeRef,
+                old.getThreadRef(),
+                old.getExternalUrl(),
+                marker,
+                FeedbackSendService.providerWriteKey(old),
+                anchor(old));
+    }
+
+    private static @Nullable Prior provisional(FeedbackCopy copy, JsonNode refs) {
+        var ref = refs.path(copy.getId().toString());
+        if (!ref.isObject()) return null;
+        String nativeRef = ref.path("nativeRef").asString("");
+        String marker = ref.path("marker").asString("");
+        String key = ref.path("key").asString("");
+        if (nativeRef.isBlank() || marker.isBlank() || key.isBlank()) return null;
+        var thread = ref.path("threadRef");
+        var url = ref.path("url");
+        return new Prior(
+                nativeRef,
+                thread.isString() ? thread.asString() : null,
+                url.isString() ? url.asString() : null,
+                marker,
+                key,
+                anchor(copy));
+    }
+
+    private static @Nullable FeedbackAnchor anchor(FeedbackCopy copy) {
+        if (copy.getPath() == null) return null;
+        return new FeedbackAnchor(copy.getPath(), copy.getStartLine(), copy.getEndLine(), copy.getSide());
+    }
+}

@@ -11,7 +11,7 @@ import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.textO
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal.Reason;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.Arrays;

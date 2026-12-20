@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;

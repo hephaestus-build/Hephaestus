@@ -6,3 +6,4 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
 import org.jspecify.annotations.NullMarked;
+

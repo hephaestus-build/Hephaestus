@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.model;
 
-import de.tum.cit.aet.hephaestus.core.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**

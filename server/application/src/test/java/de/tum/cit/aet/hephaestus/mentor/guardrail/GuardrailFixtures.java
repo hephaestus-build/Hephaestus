@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

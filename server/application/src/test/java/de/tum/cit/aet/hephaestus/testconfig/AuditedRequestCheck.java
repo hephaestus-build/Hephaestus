@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.core.AuditLedger;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.audit.ConfigAuditEvent;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditAction;
-import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEvent;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -100,7 +100,7 @@ public class AuditedRequestCheck {
     }
 
     @AfterReturning(
-            "execution(void de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort.record(..)) && args(entry)")
+            "execution(void de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort.record(..)) && args(entry)")
     public void countConfigRecord(ConfigAuditEntry entry) {
         @Nullable Window window = WINDOW.get();
         if (window != null && entry.action() == ConfigAuditAction.UPDATED) {

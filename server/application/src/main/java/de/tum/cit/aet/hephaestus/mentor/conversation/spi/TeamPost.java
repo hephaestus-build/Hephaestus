@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.spi;
 
-import de.tum.cit.aet.hephaestus.core.StorableText;
+import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectViewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectViewMemberDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Comparator;
 import java.util.List;

@@ -1,6 +1,6 @@
 # debt: shrink-only
-work.activity.overview.WorkItemQueryRepository -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity query projects the stored review state.
-integration.scm.github.common.BaseGitHubProcessor -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The GitHub reviewer map supplies no state for a new request.
-integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The webhook applies the reviewer map to the shared pull request.
-integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | Readiness sync reconciles review states in the same map.
-integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | The thread processor passes the side of the diff to the shared thread.
+work.activity.overview.WorkItemQueryRepository -> work.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity query projects the stored review state.
+work.scm.github.common.BaseGitHubProcessor -> work.scm.domain.pullrequest.RequestedReviewer$ReviewState | The GitHub reviewer map supplies no state for a new request.
+work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> work.scm.domain.pullrequest.RequestedReviewer$ReviewState | The webhook applies the reviewer map to the shared pull request.
+work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> work.scm.domain.pullrequest.RequestedReviewer$ReviewState | Readiness sync reconciles review states in the same map.
+work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | The thread processor passes the side of the diff to the shared thread.

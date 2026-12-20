@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.spi.InstallationRepositoryEnumerator;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationRepositoryEnumerator;
 import java.util.List;
 import java.util.function.LongFunction;
 import org.springframework.core.Ordered;

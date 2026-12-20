@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestions;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;

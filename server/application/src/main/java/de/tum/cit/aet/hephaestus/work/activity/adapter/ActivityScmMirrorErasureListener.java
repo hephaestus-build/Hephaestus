@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.adapter;
 
-import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
+import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;

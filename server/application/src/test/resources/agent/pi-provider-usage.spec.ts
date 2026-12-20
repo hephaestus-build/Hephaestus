@@ -460,7 +460,7 @@ void test("openai-completions records a server error as its native status, witho
 void test("the native SDK does not retry the proxy's expired-work refusal", async () => {
 	const proxySource = readFileSync(
 		new URL(
-			"../../../main/java/de/tum/cit/aet/hephaestus/aimodels/agent/proxy/LlmProxyService.java",
+			"../../../main/java/de/tum/cit/aet/hephaestus/aimodels/proxy/LlmProxyService.java",
 			import.meta.url,
 		),
 		"utf8",
@@ -510,7 +510,7 @@ assert.equal(isRetryableAssistantError({ ...message, errorMessage: "504: Gateway
 void test("the native SDK retries the proxy's stall errors", () => {
 	const proxySource = readFileSync(
 		new URL(
-			"../../../main/java/de/tum/cit/aet/hephaestus/aimodels/agent/proxy/LlmProxyService.java",
+			"../../../main/java/de/tum/cit/aet/hephaestus/aimodels/proxy/LlmProxyService.java",
 			import.meta.url,
 		),
 		"utf8",

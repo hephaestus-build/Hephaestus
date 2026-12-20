@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository.DispatchTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

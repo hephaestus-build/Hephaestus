@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import java.util.List;
 import java.util.function.Consumer;
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData;
 import io.swagger.v3.oas.annotations.media.Schema;

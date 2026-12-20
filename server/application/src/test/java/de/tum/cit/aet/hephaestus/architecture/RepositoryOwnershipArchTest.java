@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import jakarta.persistence.Entity;
 import java.util.ArrayList;
 import java.util.List;

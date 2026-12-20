@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
-import de.tum.cit.aet.hephaestus.core.time.TimeRange;
-import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
@@ -25,6 +23,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPerson
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO.PublicActivityWorkSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Clock;

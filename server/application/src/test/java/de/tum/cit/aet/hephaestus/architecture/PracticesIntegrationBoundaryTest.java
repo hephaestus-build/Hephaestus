@@ -12,7 +12,7 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
                 .resideInAPackage("..practices..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..work.integration.core.item..", "..work.integration.core.itemevent..")
+                .resideInAnyPackage("..work.item..", "..work.itemevent..")
                 .check(classes);
     }
 }

@@ -28,11 +28,11 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
                 .onlyBeAccessed()
                 .byClassesThat()
                 .resideInAnyPackage(
-                        "..integration.outline.client..",
-                        "..integration.outline.sync..",
-                        "..integration.outline.collection..",
-                        "..integration.outline.lifecycle..",
-                        "..integration.outline.webhook..")
+                        "..connections.outline.client..",
+                        "..work.outline.sync..",
+                        "..work.outline.collection..",
+                        "..work.outline.lifecycle..",
+                        "..work.outline.webhook..")
                 .because(
                         "Outline wire models are an implementation detail of the client and its sync, collection-admin, "
                                 + "lifecycle-registrar, and webhook consumers on the extract seam; they must not leak into the "

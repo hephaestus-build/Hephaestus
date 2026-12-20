@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;

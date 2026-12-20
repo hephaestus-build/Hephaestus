@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 

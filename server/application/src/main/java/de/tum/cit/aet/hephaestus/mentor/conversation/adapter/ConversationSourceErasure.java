@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.core.event.OutlineDocumentsErasedEvent;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

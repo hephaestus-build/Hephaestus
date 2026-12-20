@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

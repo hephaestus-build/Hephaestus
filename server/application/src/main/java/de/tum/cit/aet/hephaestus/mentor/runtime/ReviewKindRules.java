@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

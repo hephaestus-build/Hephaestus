@@ -2,17 +2,17 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.InstallationCredential;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;

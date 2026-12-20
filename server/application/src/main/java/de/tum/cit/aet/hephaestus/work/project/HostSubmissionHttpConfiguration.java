@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.project;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.web.ApiPath;
-import de.tum.cit.aet.hephaestus.core.web.PayloadSizeFilter;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIssuanceHolds;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIssuanceHolds.IssuanceHold;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HostSessions;
-import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds.IssuanceHold;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSessionDTO;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;

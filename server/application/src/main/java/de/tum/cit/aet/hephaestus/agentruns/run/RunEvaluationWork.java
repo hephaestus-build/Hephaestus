@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
-import de.tum.cit.aet.hephaestus.core.ConditionalOnEvaluation;
-import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
-import de.tum.cit.aet.hephaestus.core.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;

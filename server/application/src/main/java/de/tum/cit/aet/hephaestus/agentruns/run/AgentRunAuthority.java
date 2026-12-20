@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
-import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
-import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
-import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
-import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Optional;

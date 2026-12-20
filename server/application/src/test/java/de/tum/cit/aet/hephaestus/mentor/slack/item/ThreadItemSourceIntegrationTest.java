@@ -1,0 +1,765 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Transactional
+@TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
+class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ThreadItemSource source;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @PersistenceContext
+    private @Nullable EntityManager entities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private SlackThreadRepository threads;
+
+    @Autowired
+    private SlackMessageRepository messages;
+
+    @Autowired
+    private SlackMonitoredChannelRepository channels;
+
+    @Autowired
+    private SlackParticipantConsentRepository consent;
+
+    @Autowired
+    private ItemIndexService items;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Test
+    void shouldKeepTheTransactionUsableWhenThePinnedSourceChanged() {
+        var fixture = fixture();
+        var pinned = source.pin(fixture.item(), null);
+        var thread = threads.findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .orElseThrow();
+        thread.setLastTs("1730000001.000001");
+        threads.saveAndFlush(thread);
+
+        var rollbackOnly = new TransactionTemplate(transactions).execute(status -> {
+            assertThatThrownBy(() -> source.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
+            return status.isRollbackOnly();
+        });
+
+        assertThat(rollbackOnly).isFalse();
+        Objects.requireNonNull(entities).clear();
+        assertThat(threads.findById(Objects.requireNonNull(fixture.item().sourceId()))
+                        .orElseThrow()
+                        .getLastTs())
+                .isEqualTo("1730000001.000001");
+    }
+
+    @Test
+    void shouldCaptureOnlyThePinnedTenantAndKeepEveryHumanTurn() {
+        var fixture = fixture();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+        var pinned = source.pin(fixture.item(), null);
+        var capture = source.capture(pinned, request());
+        assertThat(new String(
+                        Objects.requireNonNull(capture.files().get(ThreadCaptureSource.OUTPUT_KEY)),
+                        StandardCharsets.UTF_8))
+                .contains("First turn", "Second turn");
+        assertThat(pinned.roles()).hasSize(2);
+        long foreignWorkspace = workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("thread-foreign-" + UUID.randomUUID()))
+                .getId();
+        assertUnavailable(
+                new ItemRef(
+                        foreignWorkspace,
+                        fixture.item().itemId(),
+                        ThreadEvents.THREAD,
+                        fixture.item().sourceId(),
+                        null,
+                        null),
+                ItemCaptureCode.ITEM_NOT_VISIBLE);
+    }
+
+    @Test
+    void shouldWithholdTheWholeThreadWhenAContextParticipantOptsOutAfterPinning() {
+        var fixture = fixture();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+        var pinned = source.pin(fixture.item(), null);
+        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        var captured = source.capture(pinned, request());
+        assertThat(captured.files()).isEmpty();
+        assertThat(captured.completeness()).isEmpty();
+        assertThat(captured.stateOverrides())
+                .containsEntry(
+                        ThreadCaptureSource.SOURCE,
+                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
+    }
+
+    @Test
+    void shouldRespectAnAccountWideNoAiChoiceForTheOtherAuthorsCapturedContext() {
+        var fixture = fixture();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+        var pinned = source.pin(fixture.item(), null);
+        var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
+        contextualAuthor.setAiChoice(AiChoice.NO_AI);
+        contextualAuthor.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(contextualAuthor);
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isFalse();
+        var capture = source.capture(pinned, request());
+        assertThat(capture.files()).isEmpty();
+        assertThat(capture.stateOverrides())
+                .containsEntry(
+                        ThreadCaptureSource.SOURCE,
+                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
+    }
+
+    @Test
+    void shouldCountAHumanStandingOverANoAiAuthorUntilAVisibilityControlHidesTheThread() {
+        var fixture = fixture();
+        var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
+        var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
+        contextualAuthor.setAiChoice(AiChoice.NO_AI);
+        contextualAuthor.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(contextualAuthor);
+
+        for (var purpose : SourceUsePurpose.values()) {
+            assertThat(source.permits(fixture.item(), purpose)).isFalse();
+            assertThat(source.permits(fixture.item(), purpose, SourceReadAudience.PROCESSING))
+                    .isFalse();
+        }
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isTrue();
+        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
+
+        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseTheHumanStandingWhenANoAiAuthorHasAPermanentErasureFence() {
+        var fixture = fixture();
+        var author = accounts.findById(fixture.secondAccountId()).orElseThrow();
+        author.setAiChoice(AiChoice.NO_AI);
+        author.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(author);
+        var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isTrue();
+
+        var erased = new IdentityRestriction();
+        erased.setProviderId(fixture.providerId());
+        erased.setProviderUserKey("U2");
+        erased.setTeamKey(fixture.teamId());
+        erased.setKind(IdentityRestriction.Kind.ERASED);
+        var entityManager = Objects.requireNonNull(entities);
+        entityManager.persist(erased);
+        entityManager.flush();
+
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseTheHumanStandingWhenTheChannelConsentIsNoLongerActive() {
+        var fixture = fixture();
+        var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isTrue();
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C1'",
+                fixture.item().workspaceId());
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isFalse();
+    }
+
+    @Test
+    void anotherActiveSlackTeamCannotReplaceTheThreadSourceConnection() {
+        var fixture = fixture();
+        var pinned = source.pin(fixture.item(), null);
+        var workspace = workspaces.findById(fixture.item().workspaceId()).orElseThrow();
+        var original = connections
+                .findById(Objects.requireNonNull(
+                        Objects.requireNonNull(pinned.integration()).connectionId()))
+                .orElseThrow();
+        ConnectionFixtures.reachState(original, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(original);
+        String otherTeam = "other-" + UUID.randomUUID();
+        var other = new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                otherTeam,
+                new ConnectionConfig.SlackConfig(otherTeam, null, null, Set.of()));
+        ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
+        connections.saveAndFlush(other);
+
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThat(source.capture(pinned, request()).files()).doesNotContainKey(ThreadCaptureSource.OUTPUT_KEY);
+    }
+
+    @Autowired
+    private SlackThreadEventScheduler scheduler;
+
+    @Autowired
+    private ReviewRepository reviews;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @MockitoBean
+    private ReviewModelBindings models;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAdvanceOnlyTheCompletedThreadVersionAndNeverRewind(boolean newerTurn) {
+        var fixture = fixture();
+        var pinned = source.pin(fixture.item(), null);
+        long workspaceId = fixture.item().workspaceId();
+        long threadId = Objects.requireNonNull(fixture.item().sourceId());
+        Instant at = Instant.now();
+        var review = reviews.saveAndFlush(Review.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspaceId)
+                .itemId(fixture.item().itemId())
+                .kind(ReviewKind.ITEM)
+                .itemVersion(pinned.version().value())
+                .origin(ReviewOrigin.EVENT)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
+                .status(ReviewStatus.COMPLETE)
+                .orderedAt(at)
+                .createdAt(at)
+                .admittedAt(at)
+                .completedAt(at)
+                .build());
+        if (newerTurn) {
+            jdbc.update(
+                    "UPDATE slack_thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND id=?",
+                    workspaceId,
+                    threadId);
+        }
+        SlackThreadEventScheduler listener = AopTestUtils.getUltimateTargetObject(scheduler);
+        listener.onReviewCompleted(new ReviewCompleted(review.getId(), workspaceId));
+        String watermark = jdbc.queryForObject(
+                "SELECT last_reviewed_ts FROM slack_thread WHERE workspace_id=? AND id=?",
+                String.class,
+                workspaceId,
+                threadId);
+        if (newerTurn) assertThat(watermark).isNull();
+        else {
+            assertThat(watermark).isEqualTo("1700000001.000000");
+            assertThat(threads.advanceReviewWatermark(workspaceId, threadId, "1700000000.000000"))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT last_reviewed_ts FROM slack_thread WHERE workspace_id=? AND id=?",
+                            String.class,
+                            workspaceId,
+                            threadId))
+                    .isEqualTo("1700000001.000000");
+        }
+    }
+
+    @Nested
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    class SettledOccasions {
+        @Autowired
+        private Clock clock;
+
+        @Autowired
+        private ItemEventRepository occasions;
+
+        @Autowired
+        private SlackChannelConsentService channelConsent;
+
+        @Autowired
+        private PracticeVersionService practices;
+
+        @Autowired
+        private ApplicationEventPublisher publisher;
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldReviewTheResumedThreadAtTheGapVersionInOneSweep(boolean retryFirst) {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread(fixture(true).item());
+                assertThat(source.capture(source.pin(item, null), request()).completeness())
+                        .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.COMPLETE);
+                return recordAndPause(item);
+            }));
+            var item = recording.item();
+            var held = occasion(item, recording.eventId());
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            assertNoReviewOrResult(recording);
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            var resumed = source.pin(item, null);
+            assertThat(resumed.version().value()).isNotEqualTo(held.getItemVersion());
+            assertThat(source.capture(resumed, request()).completeness())
+                    .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
+            if (retryFirst) offer(recording);
+
+            scheduler.sweepNow();
+
+            assertThat(jdbc.queryForList(
+                            "SELECT item_version FROM review WHERE workspace_id=? AND item_id=?",
+                            String.class,
+                            item.workspaceId(),
+                            item.itemId()))
+                    .containsExactly(resumed.version().value());
+            var original = occasion(item, recording.eventId());
+            assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(original.getReason())
+                    .isEqualTo(
+                            retryFirst
+                                    ? ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE
+                                    : ReviewRequestReason.COALESCED);
+        }
+
+        @Test
+        void shouldWithholdTheOriginalVersionWhenResumeAddsAHistoryGap() {
+            var recording = recordBeforePause();
+            var item = recording.item();
+            var held = occasion(item, recording.eventId());
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            assertThat(source.pin(item, null).version().value()).isNotEqualTo(held.getItemVersion());
+            offer(recording);
+
+            var withheld = occasion(item, recording.eventId());
+            assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
+            assertNoReviewOrResult(recording);
+        }
+
+        @Test
+        void shouldStartTheOnlyConsentHeldOccasionWhenTheChannelResumes() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                // An earlier pause already marked the thread incomplete. Resuming again preserves this version.
+                channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
+                channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+                return recordAndPause(item);
+            }));
+            var item = recording.item();
+            var held = occasion(item, recording.eventId());
+            assertThat(held.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            assertThat(held.getRetryAt()).isAfter(clock.instant());
+            assertNoReviewOrResult(recording);
+            assertThat(incompletePublication(recording)).isEmpty();
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            assertThat(source.pin(item, null).version().value()).isEqualTo(held.getItemVersion());
+            offer(recording);
+
+            var started = occasion(item, recording.eventId());
+            assertThat(started.getState()).isEqualTo(ItemEventState.STARTED);
+            assertThat(started.getReason()).isNull();
+            assertThat(reviews.findByWorkspaceIdAndEventId(item.workspaceId(), recording.eventId()))
+                    .hasValueSatisfying(review -> {
+                        assertThat(review.getItemId()).isEqualTo(item.itemId());
+                        assertThat(review.getItemVersion()).isEqualTo(held.getItemVersion());
+                        assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
+                    });
+        }
+
+        @Test
+        void shouldCoalesceTheOlderConsentHeldOccasionIntoTheNewerReviewWhenTheChannelResumes() {
+            var older = recordBeforePause();
+            var item = older.item();
+            var held = occasion(item, older.eventId());
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            var newer = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+                jdbc.update(
+                        "UPDATE slack_message SET text='A revised second turn'"
+                                + " WHERE workspace_id=? AND slack_channel_id='C1' AND slack_ts='1700000001.000000'",
+                        item.workspaceId());
+                var recorded = record(item, held.getOccurredAt().plusSeconds(1));
+                channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
+                return recorded;
+            }));
+
+            var stillHeld = occasion(item, older.eventId());
+            assertThat(stillHeld.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(stillHeld.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            assertThat(stillHeld.getDecidedAt()).isEqualTo(held.getDecidedAt());
+            assertThat(stillHeld.getRetryAt()).isEqualTo(held.getRetryAt());
+            var latest = occasion(item, newer.eventId());
+            assertThat(latest.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(latest.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            assertNoReviewOrResult(newer);
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            offer(older);
+            offer(newer);
+
+            var coalesced = occasion(item, older.eventId());
+            assertThat(coalesced.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(coalesced.getReason()).isEqualTo(ReviewRequestReason.COALESCED);
+            assertThat(occasion(item, newer.eventId()).getState()).isEqualTo(ItemEventState.STARTED);
+            assertThat(jdbc.queryForList(
+                            "SELECT event_id FROM review WHERE workspace_id=? AND item_id=?",
+                            UUID.class,
+                            item.workspaceId(),
+                            item.itemId()))
+                    .containsExactly(newer.eventId());
+        }
+
+        @Test
+        void shouldRetryASettledOccasionWhenSlackHasYetToStoreItsWordsAgain() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                var recorded = record(item, clock.instant());
+                jdbc.update(
+                        "UPDATE slack_message SET text=NULL WHERE workspace_id=? AND slack_channel_id='C1'"
+                                + " AND slack_ts='1700000001.000000'",
+                        item.workspaceId());
+                return recorded;
+            }));
+
+            var waiting = occasion(recording.item(), recording.eventId());
+            assertThat(waiting.getState()).isEqualTo(ItemEventState.RECORDED);
+            assertThat(waiting.getReason()).isNull();
+            assertNoReviewOrResult(recording);
+            assertThat(incompletePublication(recording)).hasSize(1);
+
+            jdbc.update(
+                    "UPDATE slack_message SET text='Second turn' WHERE workspace_id=? AND"
+                            + " slack_channel_id='C1' AND slack_ts='1700000001.000000'",
+                    recording.item().workspaceId());
+            offer(recording);
+
+            assertThat(occasion(recording.item(), recording.eventId()).getState())
+                    .isEqualTo(ItemEventState.STARTED);
+            assertThat(reviews.findByWorkspaceIdAndEventId(recording.item().workspaceId(), recording.eventId()))
+                    .isPresent();
+        }
+
+        @Test
+        void shouldWithholdASettledOccasionWhenSlackReportsTheThreadRemoved() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                var recorded = record(item, clock.instant());
+                jdbc.update(
+                        "UPDATE slack_message SET deleted_at=now(), text=NULL"
+                                + " WHERE workspace_id=? AND slack_channel_id='C1'",
+                        item.workspaceId());
+                return recorded;
+            }));
+
+            var withheld = occasion(recording.item(), recording.eventId());
+            assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.ITEM_GONE);
+            assertNoReviewOrResult(recording);
+            assertThat(incompletePublication(recording)).isEmpty();
+        }
+
+        private ItemRef reviewableThread() {
+            return reviewableThread(fixture().item());
+        }
+
+        private ItemRef reviewableThread(ItemRef item) {
+            var workspace = workspaces.findById(item.workspaceId()).orElseThrow();
+            workspace.getFeatures().setPracticesEnabled(true);
+            workspaces.saveAndFlush(workspace);
+            var definition = DefinitionTestFixtures.definition(
+                    ThreadEvents.THREAD, "State the decision", "State the decision from the discussion.", null);
+            // A practice about the discussion needs no single author from its two participants.
+            practices.create(new PracticeVersionService.NewPractice(
+                    item.workspaceId(),
+                    "state-the-decision",
+                    item.kind(),
+                    new PracticeDefinition(
+                            definition.name(),
+                            definition.reviewOn(),
+                            definition.appliesWhen(),
+                            null,
+                            definition.reads(),
+                            definition.reviewedBy(),
+                            definition.criteria(),
+                            definition.script(),
+                            definition.scan(),
+                            definition.lineNotes(),
+                            definition.guidance(),
+                            null),
+                    null,
+                    0,
+                    null));
+            when(models.models(eq(item.workspaceId()), anyList()))
+                    .thenReturn(List.of(new BoundModelSlot(
+                            "review",
+                            ModelKind.CHAT,
+                            new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
+            return item;
+        }
+
+        private Recording recordBeforePause() {
+            return Objects.requireNonNull(
+                    new TransactionTemplate(transactions).execute(status -> recordAndPause(reviewableThread())));
+        }
+
+        private Recording recordAndPause(ItemRef item) {
+            var recorded = record(item, clock.instant());
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
+            return recorded;
+        }
+
+        private Recording record(ItemRef item, Instant at) {
+            var version = source.pin(item, null).version().value();
+            return new Recording(
+                    item,
+                    items.record(new ItemEventInput(
+                            item.workspaceId(),
+                            item.itemId(),
+                            ThreadEvents.SETTLED,
+                            version,
+                            at,
+                            FoundBy.SYNC,
+                            null,
+                            null)));
+        }
+
+        private ItemEvent occasion(ItemRef item, UUID eventId) {
+            return occasions.findByIdAndWorkspaceId(eventId, item.workspaceId()).orElseThrow();
+        }
+
+        private void offer(Recording recording) {
+            var item = recording.item();
+            new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> publisher.publishEvent(
+                            new ItemEventOffered(item.workspaceId(), recording.eventId(), item.itemId())));
+        }
+
+        private List<@Nullable UUID> incompletePublication(Recording recording) {
+            return jdbc.queryForList(
+                    "SELECT id FROM event_publication WHERE event_type=?"
+                            + " AND serialized_event::jsonb->>'eventId'=? AND completion_date IS NULL",
+                    UUID.class,
+                    ItemEventRecorded.class.getName(),
+                    recording.eventId().toString());
+        }
+
+        private void assertNoReviewOrResult(Recording recording) {
+            var item = recording.item();
+            assertThat(jdbc.queryForList(
+                            "SELECT id FROM review WHERE workspace_id=? AND item_id=?",
+                            UUID.class,
+                            item.workspaceId(),
+                            item.itemId()))
+                    .isEmpty();
+            assertThat(jdbc.queryForList(
+                            "SELECT id FROM result WHERE workspace_id=? AND item_id=?",
+                            UUID.class,
+                            item.workspaceId(),
+                            item.itemId()))
+                    .isEmpty();
+        }
+    }
+
+    private record Recording(ItemRef item, UUID eventId) {}
+
+    private Fixture fixture() {
+        return fixture(false);
+    }
+
+    private Fixture fixture(boolean eligibleForSweep) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
+        long workspaceId = workspace.getId();
+        String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        var connection = new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                teamId,
+                new ConnectionConfig.SlackConfig(teamId, null, null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        var channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspaceId);
+        channel.setSlackTeamId(teamId);
+        channel.setSlackChannelId("C1");
+        channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
+        channels.save(channel);
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        long first = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U1");
+        long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
+        var thread = new SlackThread();
+        thread.setWorkspaceId(workspaceId);
+        thread.setSlackChannelId("C1");
+        thread.setSlackThreadTs("1700000000.000000");
+        thread.setLastTs(eligibleForSweep ? "1700000003.000000" : "1700000001.000000");
+        thread.setMessageCount(eligibleForSweep ? 4 : 2);
+        thread.setParticipantAccountIds(new long[] {first, second});
+        threads.saveAndFlush(thread);
+        message(workspaceId, teamId, first, "U1", "1700000000.000000", "First turn");
+        message(workspaceId, teamId, second, "U2", "1700000001.000000", "Second turn");
+        if (eligibleForSweep) {
+            message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
+            message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
+        }
+        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null));
+        return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
+    }
+
+    private long human(Workspace workspace, long providerId, String teamId, String subject) {
+        var account = accounts.save(new Account("Human " + subject + " " + UUID.randomUUID()));
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(providerId);
+        identity.setProviderUserKey(subject);
+        identity.setTeamKey(teamId);
+        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(identity);
+        long accountId = Objects.requireNonNull(account.getId());
+        memberships.createMembership(workspace, accountId, Membership.WorkspaceRole.MEMBER);
+        return accountId;
+    }
+
+    private void message(long workspaceId, String teamId, long authorId, String subject, String ts, String text) {
+        var message = new SlackMessage();
+        message.setWorkspaceId(workspaceId);
+        message.setSlackTeamId(teamId);
+        message.setSlackChannelId("C1");
+        message.setSlackTs(ts);
+        message.setSlackThreadTs("1700000000.000000");
+        message.setAuthorSlackUserId(subject);
+        message.setAuthorAccountId(authorId);
+        message.setText(text);
+        messages.saveAndFlush(message);
+    }
+
+    private static CaptureRequest request() {
+        return new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+    }
+
+    private record Fixture(ItemRef item, long secondAccountId, long providerId, String teamId) {}
+
+    private void assertUnavailable(ItemRef item, ItemCaptureCode code) {
+        assertThatThrownBy(() -> source.pin(item, null))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(code));
+    }
+}

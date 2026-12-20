@@ -64,7 +64,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                         type -> (within(type, MENTOR)
                                 && !within(type, BASE_PACKAGE + ".mentor.agent")
                                 && !within(type, BASE_PACKAGE + ".mentor.conversation")
-                                && !within(type, BASE_PACKAGE + ".mentor.integration")
+                                && !within(type, BASE_PACKAGE + ".mentor")
                                 && !within(type, BASE_PACKAGE + ".mentor.practices")
                                 && !within(type, BASE_PACKAGE + ".mentor.relationship")))),
                 classes,
@@ -138,7 +138,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
         return (within(type, MENTOR)
                         && !within(type, BASE_PACKAGE + ".mentor.agent")
                         && !within(type, BASE_PACKAGE + ".mentor.conversation")
-                        && !within(type, BASE_PACKAGE + ".mentor.integration")
+                        && !within(type, BASE_PACKAGE + ".mentor")
                         && !within(type, BASE_PACKAGE + ".mentor.practices")
                         && !within(type, BASE_PACKAGE + ".mentor.relationship"))
                 || within(type, CONVERSATION)
@@ -157,7 +157,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                         type -> !topLevel(type).getName().equals(EFFECT_LEDGER)))
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".core.action..")
+                .resideInAPackage(BASE_PACKAGE + ".delivery.action..")
                 .orShould()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("org.springframework.web.reactive.function.client.WebClient")

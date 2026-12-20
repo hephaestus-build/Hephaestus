@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.core.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,7 +51,7 @@ class ModuleDeclarationTest {
                 .getModuleByName("core")
                 .orElseThrow();
         var provenance = core.getNamedInterfaces().getByName("provenance").orElseThrow();
-        String keys = "de.tum.cit.aet.hephaestus.core.provenance.";
+        String keys = "de.tum.cit.aet.hephaestus.mentor.provenance.";
         assertThat(provenance)
                 .extracting(JavaClass::getName)
                 .doesNotContain(

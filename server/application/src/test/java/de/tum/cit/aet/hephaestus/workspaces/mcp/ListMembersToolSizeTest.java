@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.mcp.McpResultSize;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;

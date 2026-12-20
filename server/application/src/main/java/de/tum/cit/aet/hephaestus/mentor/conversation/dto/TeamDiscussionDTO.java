@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.context;
 
-import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;

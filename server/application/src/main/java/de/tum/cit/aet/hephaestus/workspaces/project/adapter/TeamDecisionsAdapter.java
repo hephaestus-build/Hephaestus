@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.adapter;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.TeamDecisions;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecisionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecisionRepository.Current;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecisionState;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.CitedTeamVersions;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DecisionState;
+import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisions;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

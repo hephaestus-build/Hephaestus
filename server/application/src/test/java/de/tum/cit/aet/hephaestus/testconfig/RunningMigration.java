@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import java.sql.Connection;
 import java.sql.SQLException;
 import javax.sql.DataSource;

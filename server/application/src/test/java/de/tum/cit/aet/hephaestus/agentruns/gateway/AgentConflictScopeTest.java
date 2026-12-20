@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelControllerAdvice;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalAiController;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationConcurrentWriteAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.web.ConversationController;
-import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewControllerAdvice;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelControllerAdvice;
+import de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiController;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationConcurrentWriteAdvice;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationControllerAdvice;
+import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

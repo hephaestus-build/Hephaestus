@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.RetractState;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorErasureRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome.Code;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

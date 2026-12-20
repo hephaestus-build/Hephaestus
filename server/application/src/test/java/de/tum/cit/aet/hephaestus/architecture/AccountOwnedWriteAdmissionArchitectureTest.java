@@ -7,15 +7,15 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportWriter;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportWriter;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.Table;
 import jakarta.persistence.criteria.CriteriaDelete;
@@ -100,7 +100,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final String MENTOR_BASIS_RECORDER =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
     private static final String ERASURE_REPOSITORY =
-            "de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository";
+            "de.tum.cit.aet.hephaestus.accounts.auth.AccountErasureRepository";
 
     @Test
     void shouldEnforceAdmissionForEveryEnrolledAccountOwnedStore() {

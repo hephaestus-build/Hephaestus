@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.context;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;

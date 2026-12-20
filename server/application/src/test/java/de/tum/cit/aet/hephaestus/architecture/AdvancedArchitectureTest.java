@@ -63,7 +63,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         ArchRule rule = noConstructors()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".integration.scm.gitlab..")
+                .resideInAPackage(BASE_PACKAGE + ".[connections.scm.gitlab..|delivery.scm.gitlab..|mentor.scm.gitlab..|work.scm.gitlab..|workspaces.scm..]")
                 .should()
                 .haveRawParameterTypes(DescribedPredicate.describe(
                         "a WebClient.Builder parameter",
@@ -377,7 +377,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         void integrationTestsExtendBaseClasses() {
             Set<String> validBaseClasses = Set.of(
                     "de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest",
-                    "de.tum.cit.aet.hephaestus.integration.scm.github.AbstractGitHubLiveSyncIntegrationTest",
+                    "de.tum.cit.aet.hephaestus.work.scm.github.AbstractGitHubLiveSyncIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest");
 

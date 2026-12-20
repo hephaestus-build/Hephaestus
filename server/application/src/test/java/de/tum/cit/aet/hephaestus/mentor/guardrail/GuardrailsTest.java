@@ -10,13 +10,13 @@ import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.stati
 import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.unreadable;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal.Reason;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

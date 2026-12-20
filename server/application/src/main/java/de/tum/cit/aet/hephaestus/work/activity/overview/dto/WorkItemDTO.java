@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryInfoDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

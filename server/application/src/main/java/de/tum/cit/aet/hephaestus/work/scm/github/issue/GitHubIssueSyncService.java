@@ -1,0 +1,590 @@
+package de.tum.cit.aet.hephaestus.work.scm.github.issue;
+
+import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.ISSUE_SYNC_PAGE_SIZE;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
+
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.EmbeddedCommentsDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.IssueWithComments;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
+
+/**
+ * Service for synchronizing GitHub issues via GraphQL API.
+ * <p>
+ * Uses typed GraphQL models for type-safe deserialization and delegates
+ * persistence to GitHubIssueProcessor.
+ * <p>
+ * Comments are fetched inline with issues (first 10 per issue) to avoid N+1 queries.
+ * Only issues with more than 10 comments require additional API calls for pagination.
+ * <p>
+ * Supports checkpoint/cursor persistence for resumable sync operations.
+ * When a sync target ID is provided, the pagination cursor is persisted after
+ * each page, allowing sync to resume from where it left off if interrupted.
+ */
+@Service
+public class GitHubIssueSyncService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubIssueSyncService.class);
+    private static final String QUERY_DOCUMENT = "GetRepositoryIssues";
+
+    private final RepositoryRepository repositoryRepository;
+    private final GitHubGraphQlClientProvider graphQlClientProvider;
+    private final GitHubIssueProcessor issueProcessor;
+    private final GitHubIssueCommentProcessor commentProcessor;
+    private final GitHubIssueCommentSyncService commentSyncService;
+    private final TransactionTemplate transactionTemplate;
+    private final GitHubSyncProperties syncProperties;
+    private final SyncSchedulerProperties syncSchedulerProperties;
+    private final GitHubExceptionClassifier exceptionClassifier;
+    private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
+
+    /** Maximum number of retry attempts for transient failures. */
+    private static final int MAX_RETRY_ATTEMPTS = 3;
+
+    /**
+     * Container for issues that need additional comment pagination.
+     */
+    private record IssueWithCommentCursor(Issue issue, String commentCursor) {}
+
+    public GitHubIssueSyncService(
+            RepositoryRepository repositoryRepository,
+            GitHubGraphQlClientProvider graphQlClientProvider,
+            GitHubIssueProcessor issueProcessor,
+            GitHubIssueCommentProcessor commentProcessor,
+            GitHubIssueCommentSyncService commentSyncService,
+            TransactionTemplate transactionTemplate,
+            GitHubSyncProperties syncProperties,
+            SyncSchedulerProperties syncSchedulerProperties,
+            GitHubExceptionClassifier exceptionClassifier,
+            GitHubGraphQlSyncCoordinator graphQlSyncHelper) {
+        this.repositoryRepository = repositoryRepository;
+        this.graphQlClientProvider = graphQlClientProvider;
+        this.issueProcessor = issueProcessor;
+        this.commentProcessor = commentProcessor;
+        this.commentSyncService = commentSyncService;
+        this.transactionTemplate = transactionTemplate;
+        this.syncProperties = syncProperties;
+        this.syncSchedulerProperties = syncSchedulerProperties;
+        this.exceptionClassifier = exceptionClassifier;
+        this.graphQlSyncHelper = graphQlSyncHelper;
+    }
+
+    /**
+     * Synchronizes issues for a repository with incremental sync support.
+     * <p>
+     * When {@code lastSyncTimestamp} is provided,
+     * only issues updated after that timestamp are fetched using GitHub's filterBy.since parameter.
+     * <p>
+     * A window with more changed issues than one run may read stops at the page cap. The result then carries the
+     * cursor where the next run resumes the window, so that each run reads further into it.
+     * <p>
+     * Note: This method intentionally does NOT use @Transactional to avoid long-running
+     * transactions. Each page of issues is processed in its own transaction to keep
+     * individual transactions short (seconds, not minutes) while maintaining data
+     * consistency within each page.
+     *
+     * @param scopeId           the scope ID for authentication
+     * @param repositoryId      the repository ID to sync issues for
+     * @param resumeCursor      where an open window resumes (null to start at the newest issue)
+     * @param lastSyncTimestamp the timestamp of the last sync for incremental sync (null for the initial sync timeframe)
+     * @return the pass's outcome, and where the next run resumes a capped window
+     */
+    public RecentSyncResult syncForRepository(
+            Long scopeId, Long repositoryId, @Nullable String resumeCursor, @Nullable Instant lastSyncTimestamp) {
+        // Fetch repository outside of transaction to avoid holding locks during API calls
+        Optional<Repository> repositoryResult =
+                transactionTemplate.execute(status -> repositoryRepository.findById(repositoryId));
+        @Nullable Repository repository = repositoryResult == null ? null : repositoryResult.orElse(null);
+        if (repository == null) {
+            log.debug("Skipped issue sync: reason=repositoryNotFound, repoId={}", repositoryId);
+            return new RecentSyncResult(SyncResult.completed(0), null);
+        }
+
+        String nameWithOwner = repository.getNameWithOwner();
+        String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "");
+        Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
+        if (parsedName.isEmpty()) {
+            log.warn("Skipped issue sync: reason=invalidRepoNameFormat, repoName={}", safeNameWithOwner);
+            return new RecentSyncResult(SyncResult.completed(0), null);
+        }
+        RepositoryOwnerAndName ownerAndName = parsedName.get();
+
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        Duration timeout = syncProperties.graphqlTimeout();
+
+        OffsetDateTime sinceDateTime;
+        if (lastSyncTimestamp != null) {
+            // The overlap includes updates whose provider clock is behind the recorded watermark.
+            sinceDateTime = lastSyncTimestamp
+                    .minus(syncProperties.incrementalSyncBuffer())
+                    .atOffset(ZoneOffset.UTC);
+            log.info(
+                    "Starting incremental issue sync: repoName={}, since={}, buffer={}",
+                    safeNameWithOwner,
+                    sinceDateTime,
+                    syncProperties.incrementalSyncBuffer());
+        } else {
+            sinceDateTime = OffsetDateTime.now(ZoneOffset.UTC).minusDays(syncSchedulerProperties.timeframeDays());
+            log.info(
+                    "Starting first issue sync with timeframe fallback: repoName={}, timeframeDays={}, since={}",
+                    safeNameWithOwner,
+                    syncSchedulerProperties.timeframeDays(),
+                    sinceDateTime);
+        }
+
+        // P0 optimization: probe totalCount before running the expensive full query.
+        // The full GetRepositoryIssues query costs ~59 rate limit points due to deeply nested
+        // embedded data (comments, assignees, labels). In our audit, 119 of 122
+        // incremental issue syncs returned 0 issues — wasting ~7,000 points per run.
+        // This lightweight probe costs ~1 point and lets us skip the expensive query entirely.
+        if (resumeCursor == null) {
+            int updatedCount = probeIssueCount(client, ownerAndName, sinceDateTime, timeout, safeNameWithOwner);
+            if (updatedCount == 0) {
+                log.info(
+                        "Skipped issue sync: reason=noUpdatedIssues, repoName={}, since={}",
+                        safeNameWithOwner,
+                        sinceDateTime);
+                return new RecentSyncResult(SyncResult.completed(0), null);
+            }
+            log.info(
+                    "Issue count probe found {} updated issues, reading issue pages: repoName={}",
+                    updatedCount,
+                    safeNameWithOwner);
+        }
+
+        int totalIssuesSynced = 0;
+        int totalCommentsSynced = 0;
+        List<IssueWithCommentCursor> issuesNeedingCommentPagination = new ArrayList<>();
+        String cursor = resumeCursor;
+        boolean hasMore = true;
+        int pageCount = 0;
+        int retryAttempt = 0;
+        boolean resuming = resumeCursor != null;
+        SyncResult.Status abortReason = null; // null means completed successfully
+        boolean capped = false;
+
+        if (resumeCursor != null) {
+            log.info(
+                    "Resuming issue sync from checkpoint: repoName={}, cursor={}",
+                    safeNameWithOwner,
+                    resumeCursor.substring(0, Math.min(20, resumeCursor.length())) + "...");
+        }
+
+        while (hasMore) {
+            pageCount++;
+            if (pageCount > MAX_PAGINATION_PAGES) {
+                log.warn(
+                        "Reached maximum pagination limit for issue sync: repoName={}, limit={}",
+                        safeNameWithOwner,
+                        MAX_PAGINATION_PAGES);
+                abortReason = SyncResult.Status.ABORTED_ERROR;
+                capped = true;
+                break;
+            }
+
+            try {
+                // Every page keeps the same time bound, including a resumed cursor.
+                // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
+                // This is CRITICAL: WebClient ExchangeFilterFunction retries only cover the HTTP exchange,
+                // not body consumption. PrematureCloseException occurs DURING body streaming.
+                final String currentCursor = cursor;
+                final int currentPage = pageCount;
+
+                Instant observedAt = Instant.now();
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> {
+                                    var requestBuilder = client.documentName(QUERY_DOCUMENT)
+                                            .variable("owner", ownerAndName.owner())
+                                            .variable("name", ownerAndName.name())
+                                            .variable(
+                                                    "first",
+                                                    adaptPageSize(
+                                                            ISSUE_SYNC_PAGE_SIZE,
+                                                            graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                            .variable("after", currentCursor)
+                                            .variable("since", sinceDateTime.toString());
+                                    return requestBuilder.execute();
+                                })
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying issue sync after transport error: repoName={}, page={}, attempt={}, error={}",
+                                                safeNameWithOwner,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        timeout);
+
+                if (response == null || !response.isValid()) {
+                    ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
+                    if (classification != null) {
+                        if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                                classification,
+                                retryAttempt,
+                                MAX_RETRY_ATTEMPTS,
+                                "issue sync",
+                                "repoName",
+                                safeNameWithOwner,
+                                log))) {
+                            retryAttempt++;
+                            continue;
+                        }
+                        abortReason = classification.category() == Category.RATE_LIMITED
+                                ? SyncResult.Status.ABORTED_RATE_LIMIT
+                                : SyncResult.Status.ABORTED_ERROR;
+                        break;
+                    }
+                    log.warn(
+                            "Received invalid GraphQL response: repoName={}, errors={}",
+                            safeNameWithOwner,
+                            response != null ? response.getErrors() : "null");
+                    abortReason = SyncResult.Status.ABORTED_ERROR;
+                    break;
+                }
+
+                // Track rate limit from response (per-scope tracking)
+                graphQlClientProvider.trackRateLimit(scopeId, response);
+
+                // Check if we should pause due to rate limiting
+                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
+                    if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
+                            scopeId, "issue sync", "repoName", safeNameWithOwner, log)) {
+                        abortReason = SyncResult.Status.ABORTED_RATE_LIMIT;
+                        break;
+                    }
+                }
+
+                GHIssueConnection connection =
+                        response.field("repository.issues").toEntity(GHIssueConnection.class);
+
+                if (connection == null
+                        || connection.getNodes() == null
+                        || connection.getNodes().isEmpty()) {
+                    break;
+                }
+
+                // Process the page within its own transaction to keep transactions short
+                final Long repoId = repositoryId;
+                PageResult pageResult = transactionTemplate.execute(status -> {
+                    Repository repo = repositoryRepository
+                            .findByIdWithOrganization(repoId)
+                            .orElse(null);
+                    if (repo == null) {
+                        return new PageResult(0, 0);
+                    }
+                    ProcessingContext context =
+                            ProcessingContext.forSync(scopeId, repo).withObservedAt(observedAt);
+                    return processIssuePage(connection, context, issuesNeedingCommentPagination);
+                });
+
+                if (pageResult != null) {
+                    totalIssuesSynced += pageResult.issueCount;
+                    totalCommentsSynced += pageResult.commentCount;
+                }
+
+                GHPageInfo pageInfo = connection.getPageInfo();
+                hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+
+                // Reset retry counter after successful page
+                retryAttempt = 0;
+            } catch (InstallationNotFoundException e) {
+                // Re-throw to abort the entire sync operation
+                throw e;
+            } catch (Exception e) {
+                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+                Category category = classification.category();
+
+                switch (category) {
+                    case RETRYABLE -> {
+                        // Transient error - retry with exponential backoff
+                        if (retryAttempt < MAX_RETRY_ATTEMPTS) {
+                            retryAttempt++;
+                            log.warn(
+                                    "Retrying issue sync after transient error: repoName={}, attempt={}, error={}",
+                                    safeNameWithOwner,
+                                    retryAttempt,
+                                    classification.message());
+                            try {
+                                ExponentialBackoff.sleep(retryAttempt);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                log.warn("Issue sync interrupted during backoff: repoName={}", safeNameWithOwner);
+                                abortReason = SyncResult.Status.ABORTED_ERROR;
+                                break;
+                            }
+                            continue; // Retry the same page
+                        }
+                        log.error(
+                                "Failed to sync issues after {} retries: repoName={}, error={}",
+                                MAX_RETRY_ATTEMPTS,
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
+                    }
+                    case RATE_LIMITED -> {
+                        // Rate limited - wait for reset time if available, then retry
+                        if (retryAttempt < MAX_RETRY_ATTEMPTS
+                                && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)) {
+                            retryAttempt++;
+                            long waitMs = Objects.requireNonNull(classification.suggestedWait())
+                                    .toMillis();
+                            log.warn(
+                                    "Rate limited during issue sync, waiting: repoName={}, waitMs={}, attempt={}",
+                                    safeNameWithOwner,
+                                    waitMs,
+                                    retryAttempt);
+                            try {
+                                Thread.sleep(waitMs);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                log.warn(
+                                        "Issue sync interrupted during rate limit wait: repoName={}",
+                                        safeNameWithOwner);
+                                abortReason = SyncResult.Status.ABORTED_RATE_LIMIT;
+                                break;
+                            }
+                            continue; // Retry the same page
+                        }
+                        log.error(
+                                "Aborting issue sync due to rate limiting: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_RATE_LIMIT;
+                    }
+                    case NOT_FOUND -> {
+                        // Resource not found - skip and continue
+                        log.warn(
+                                "Resource not found during issue sync, skipping: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
+                    }
+                    case AUTH_ERROR -> {
+                        // Authentication error - abort sync
+                        log.error(
+                                "Aborting issue sync due to auth error: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
+                    }
+                    case CLIENT_ERROR -> {
+                        // Client error - abort sync
+                        log.error(
+                                "Aborting issue sync due to client error: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
+                    }
+                    default -> {
+                        // Unknown error - log and abort
+                        log.error(
+                                "Aborting issue sync due to unknown error: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message(),
+                                e);
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
+                    }
+                }
+                break;
+            }
+        }
+
+        SyncResult.Status commentReads = SyncResult.Status.COMPLETED;
+        // Fetch remaining comments for issues with >10 comments (using cursor for efficient continuation)
+        // Each call to syncRemainingComments handles its own transactions
+        if (!issuesNeedingCommentPagination.isEmpty()) {
+            log.debug(
+                    "Starting additional comment fetch for issues with pagination: repoName={}, issueCount={}",
+                    safeNameWithOwner,
+                    issuesNeedingCommentPagination.size());
+            for (IssueWithCommentCursor issueWithCursor : issuesNeedingCommentPagination) {
+                if (commentReads == SyncResult.Status.ABORTED_RATE_LIMIT) break;
+                SyncResult read = commentSyncService.syncRemainingComments(
+                        scopeId, issueWithCursor.issue(), issueWithCursor.commentCursor());
+                totalCommentsSynced += read.count();
+                if (read.status().isWorseThan(commentReads)) commentReads = read.status();
+            }
+        }
+
+        // Determine the final result status
+        SyncResult.Status finalStatus = abortReason != null ? abortReason : commentReads;
+
+        log.info(
+                "Completed issue sync: repoName={}, issueCount={}, commentCount={}, issuesWithCommentPagination={}, scopeId={}, resumed={}, status={}",
+                safeNameWithOwner,
+                totalIssuesSynced,
+                totalCommentsSynced,
+                issuesNeedingCommentPagination.size(),
+                scopeId,
+                resuming,
+                finalStatus);
+        // An issue whose comments stopped short is read again only from the watermark, which a resumed window
+        // would move past it, so such a pass does not resume. The rule is the one that moves the watermark.
+        String resumeAt =
+                capped && !commentReads.isWorseThan(SyncResult.Status.COMPLETED_WITH_WARNINGS) ? cursor : null;
+        return new RecentSyncResult(new SyncResult(finalStatus, totalIssuesSynced), resumeAt);
+    }
+
+    /**
+     * Result container for page processing.
+     */
+    private record PageResult(int issueCount, int commentCount) {}
+
+    /**
+     * Processes a page of issues with embedded comments.
+     * <p>
+     * Also populates lists of issues that need additional pagination for:
+     * - Comments (when issue has more than 10 embedded comments)
+     */
+    private PageResult processIssuePage(
+            GHIssueConnection connection,
+            ProcessingContext context,
+            List<IssueWithCommentCursor> issuesNeedingCommentPagination) {
+        int issuesSynced = 0;
+        int commentsSynced = 0;
+
+        for (var graphQlIssue : connection.getNodes()) {
+            IssueWithComments issueWithComments = IssueWithComments.fromIssue(graphQlIssue);
+            if (issueWithComments == null || issueWithComments.issue() == null) {
+                continue;
+            }
+
+            // Process the issue
+            Issue entity = issueProcessor.process(issueWithComments.issue(), context);
+            if (entity == null) {
+                continue;
+            }
+            issuesSynced++;
+
+            // Process embedded comments
+            EmbeddedCommentsDTO embeddedComments = issueWithComments.embeddedComments();
+            for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
+                if (commentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                    commentsSynced++;
+                }
+            }
+
+            // Track issues that need additional comment pagination (with cursor for efficient continuation)
+            if (embeddedComments.needsPagination()) {
+                issuesNeedingCommentPagination.add(
+                        new IssueWithCommentCursor(entity, Objects.requireNonNull(embeddedComments.endCursor())));
+            }
+        }
+
+        return new PageResult(issuesSynced, commentsSynced);
+    }
+
+    /**
+     * Lightweight probe to check if a repository has any issues updated since a given timestamp.
+     * <p>
+     * Uses the GetRepositoryIssueCount query which costs ~1 rate limit point (vs ~59 for the
+     * full GetRepositoryIssues query). Returns the totalCount of issues matching the filter.
+     * <p>
+     * If the probe fails, returns -1 so the caller reads pages with the same update bound instead of skipping data.
+     *
+     * @param client           the GraphQL client
+     * @param ownerAndName     the parsed repository owner and name
+     * @param sinceDateTime    the timestamp to filter issues by (updatedAt >= since)
+     * @param timeout          the GraphQL request timeout
+     * @param safeNameWithOwner sanitized repository name for logging
+     * @return totalCount of matching issues, or -1 if the probe failed
+     */
+    private int probeIssueCount(
+            HttpGraphQlClient client,
+            RepositoryOwnerAndName ownerAndName,
+            OffsetDateTime sinceDateTime,
+            Duration timeout,
+            String safeNameWithOwner) {
+        try {
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName("GetRepositoryIssueCount")
+                                    .variable("owner", ownerAndName.owner())
+                                    .variable("name", ownerAndName.name())
+                                    .variable("since", sinceDateTime.toString())
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying after transport error: context=issueCountProbe, repoName={}, attempt={}, error={}",
+                                            safeNameWithOwner,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    timeout);
+
+            if (response == null || !response.isValid()) {
+                log.warn(
+                        "Issue count probe returned invalid response, continuing with the issue page query: repoName={}",
+                        safeNameWithOwner);
+                return -1;
+            }
+
+            Integer totalCount = response.field("repository.issues.totalCount").toEntity(Integer.class);
+            if (totalCount == null) {
+                log.warn(
+                        "Issue count probe returned null totalCount, continuing with the issue page query: repoName={}",
+                        safeNameWithOwner);
+                return -1;
+            }
+
+            return totalCount;
+        } catch (Exception e) {
+            // Fail-open: if the probe itself fails, read the issue pages with the same time bound
+            log.warn(
+                    "Issue count probe failed, continuing with the issue page query: repoName={}, error={}",
+                    safeNameWithOwner,
+                    e.getClass().getSimpleName());
+            return -1;
+        }
+    }
+}

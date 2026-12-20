@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage.Source;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

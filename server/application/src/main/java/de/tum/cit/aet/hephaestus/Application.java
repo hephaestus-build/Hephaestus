@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.core.database.DatabaseMigration;
+import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -13,8 +13,8 @@ import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
  *
  * <p>{@link org.springframework.scheduling.annotation.EnableScheduling @EnableScheduling} is
  * intentionally NOT declared here — it lives in
- * {@link de.tum.cit.aet.hephaestus.core.runtime.ServerSchedulingConfig} which is gated by
- * {@link de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole#SERVER_PROPERTY}, so a context that switches the server
+ * {@link de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig} which is gated by
+ * {@link de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole#SERVER_PROPERTY}, so a context that switches the server
  * role off fires no {@code @Scheduled} method.
  *
  * <p>With the {@value DatabaseMigration#PROFILE} profile active, the process migrates the database and exits

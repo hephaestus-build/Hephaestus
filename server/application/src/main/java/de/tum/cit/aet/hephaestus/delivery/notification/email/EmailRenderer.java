@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
+import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
+import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;

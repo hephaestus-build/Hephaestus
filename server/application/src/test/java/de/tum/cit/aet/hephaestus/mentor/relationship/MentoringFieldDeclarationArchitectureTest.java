@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.relationship;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,0 +1,67 @@
+package de.tum.cit.aet.hephaestus.reviews.review.teamwork;
+
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * What the team review journey does to the product, one method for each call. A person is the account that the call is
+ * made as.
+ */
+interface TeamReviewDriver {
+
+    /** The one observation that a team member reads of a version's review, in the app or in the editor. */
+    record Read(UUID observation, String outcome, String summary, List<Anchor> anchors) {}
+
+    /** An element of the version that the observation cites, by the label that the version's index gave it. */
+    record Anchor(UUID version, String element, @Nullable String label) {}
+
+    /**
+     * Everything that any read of one version gives a person: the snapshot, its normalized form, a preview, elements,
+     * quotes, anchor labels and observation texts, with the state of its evidence.
+     */
+    record Served(
+            int status, @Nullable String evidence, @Nullable String unavailableBecause, List<String> content) {}
+
+    /** Staff create a team project and answer its id. */
+    UUID createTeamProject(String name);
+
+    /** Staff add two people of the workspace to the team and answer their account ids. */
+    List<Long> twoMembers(UUID team);
+
+    /** Staff offer the practice to the team as a review setup. */
+    UUID offer(UUID team, long practice);
+
+    /**
+     * Submits a snapshot from the member's editor, with the link to its live source. The first submission starts the
+     * team's item; each later one is a version of that item.
+     */
+    UUID submit(long member, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey);
+
+    UUID requestReview(long member, UUID version);
+
+    /** Runs the existing review for this request, with a candidate that cites these lines. */
+    void runReview(UUID review, List<Captures.Cited> cited);
+
+    Read readInApp(long member, UUID review);
+
+    Read readInEditor(long member, UUID review);
+
+    void leave(UUID team, long member);
+
+    /** A member of another workspace. */
+    long outsider();
+
+    int statusFor(long person, UUID review);
+
+    /** The captured snapshot of the version, as the member downloads it. */
+    String capturedSnapshot(long member, UUID version);
+
+    void withdraw(long member, UUID version);
+
+    Served served(long person, UUID version);
+
+    /** The reviews that the staff result list names. */
+    List<UUID> staffList();
+}

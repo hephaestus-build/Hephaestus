@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountTeamMessageExport;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.nio.charset.StandardCharsets;

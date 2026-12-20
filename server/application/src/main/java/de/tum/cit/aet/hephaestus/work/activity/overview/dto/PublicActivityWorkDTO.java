@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO.PublicActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

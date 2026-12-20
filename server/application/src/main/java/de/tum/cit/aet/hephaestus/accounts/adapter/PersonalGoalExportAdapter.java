@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.PersonalGoals;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalGoalExport;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;

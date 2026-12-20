@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.JwtSigningKeyService;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HostSessions;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository;
-import de.tum.cit.aet.hephaestus.core.web.ApiPath;
-import de.tum.cit.aet.hephaestus.core.web.RequestReference;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.PersonalEcho;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.WorkspaceContextSnapshot;

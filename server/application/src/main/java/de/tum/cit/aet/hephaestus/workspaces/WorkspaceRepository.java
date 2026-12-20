@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -82,7 +82,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     boolean isActive(@Param("workspaceId") long workspaceId);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery$WorkspaceView(
+        SELECT new de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery$WorkspaceView(
             w.workspaceSlug, w.displayName)
         FROM Workspace w
         WHERE w.id = :id
@@ -171,10 +171,10 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("""
         SELECT c.workspace.id
         FROM Connection c
-        WHERE c.kind = de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.GITHUB
+        WHERE c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
           AND c.instanceKey = :instanceKey
         ORDER BY CASE
-                   WHEN c.state = de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.UNINSTALLED THEN 1
+                   WHEN c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.UNINSTALLED THEN 1
                    ELSE 0
                  END,
                  c.id DESC

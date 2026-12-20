@@ -1,0 +1,313 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
+import tools.jackson.databind.ObjectMapper;
+
+/** Runs the outbox in a test. */
+public final class ActionTestSupport {
+    private ActionTestSupport() {}
+
+    static RestoreScope fixtureScope(ActionKind kind) {
+        return switch (kind.restoreScopeRule()) {
+            case SOURCE_TIME -> new RestoreScope.SourceTime(Instant.EPOCH);
+            case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH);
+            case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
+        };
+    }
+
+    /** Uses the real executor and store with one test-owned provider adapter, including its end callback. */
+    public static ActionExecutor withAdapter(ApplicationContext context, ActionAdapter replacement) {
+        return new ActionExecutor(
+                context.getBean(ActionStore.class),
+                context.getBean(ObjectMapper.class),
+                adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */
+    public static RestoreChecks restoreChecksWith(ApplicationContext context, ActionAdapter replacement) {
+        return new RestoreChecks(
+                context.getBean(RestoreCheckStore.class),
+                context.getBean(ObjectMapper.class),
+                adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** Raises the restore barrier as a restore does, admitting the actions that the test-owned adapter decodes. */
+    public static Instant raiseBarrier(ApplicationContext context, ActionAdapter replacement) {
+        return context.getBean(RestoreBarrier.class).raise(ActionAdmission.of(adapters(context, replacement)));
+    }
+
+    private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {
+        return Stream.concat(
+                        context.getBeansOfType(ActionAdapter.class).values().stream()
+                                .filter(adapter -> adapter.kind() != replacement.kind()),
+                        Stream.of(replacement))
+                .toList();
+    }
+
+    /** Applies the real terminal-outcome retention policy. */
+    public static void pruneEnded(ApplicationContext context, Duration age) {
+        context.getBean(ActionStore.class).deleteEnded(age);
+    }
+
+    /**
+     * Joins a scheduled run, then runs due actions and waits for their attempts, while holding the same test-only
+     * barrier. An EXECUTING row can
+     * be an ended attempt waiting for readback, so database state does not say whether a Java call still runs.
+     */
+    public static void drain(ActionExecutor executor, JdbcTemplate jdbc) {
+        Object target = AopTestUtils.getUltimateTargetObject(executor);
+        synchronized (target) {
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE state = 'ADMITTED'");
+            for (int run = 0; run < 100; run++) {
+                executor.runDue();
+                executor.awaitIdle(ActionExecutor.LEASE);
+                Long due = jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE state = 'ADMITTED' AND next_attempt_at <= now()",
+                        Long.class);
+                if (due == null || due == 0) return;
+            }
+        }
+    }
+
+    /** The lane of the newest action in the workspace whose key starts with {@code keyPrefix}. */
+    public static Optional<String> laneOf(JdbcTemplate jdbc, long workspaceId, String keyPrefix) {
+        return jdbc
+                .query("""
+                        SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                        ORDER BY created_at DESC, id DESC LIMIT 1
+                        """, (row, index) -> Objects.requireNonNull(row.getString("lane_key")), workspaceId, keyPrefix)
+                .stream()
+                .findFirst();
+    }
+
+    /**
+     * Makes a lane's head due now: an admitted action as if its backoff had passed, and an action that waits to read
+     * back as if its wait had ended. A running attempt keeps its lease.
+     */
+    public static void due(JdbcTemplate jdbc, String laneKey) {
+        jdbc.update(
+                "UPDATE agent_action SET next_attempt_at = now() - interval '1 second'"
+                        + " WHERE lane_key = ? AND state = 'ADMITTED'",
+                laneKey);
+        jdbc.update(
+                "UPDATE agent_action SET leased_until = now() - interval '1 second'"
+                        + " WHERE lane_key = ? AND state = 'EXECUTING' AND next_attempt_at > updated_at",
+                laneKey);
+    }
+
+    /** Runs a due lane head, including lease recovery, with the executor's registered adapter. */
+    public static Optional<ActionResult> runLane(ActionExecutor executor, JdbcTemplate jdbc, String laneKey) {
+        return claim(jdbc, laneKey).map(executor::run);
+    }
+
+    /**
+     * Claims the due head of one lane as the executor would, and carries it out with {@code adapter} in place of the
+     * kind's own; the kind's own adapter still learns of an end. Empty when the lane has no due head.
+     */
+    public static Optional<ActionResult> runLane(
+            ActionExecutor executor, JdbcTemplate jdbc, String laneKey, ActionAdapter adapter) {
+        return claim(jdbc, laneKey).map(claim -> executor.run(claim, adapter));
+    }
+
+    /**
+     * Claims the due head of one lane as the executor would, and returns the attempt without carrying it out, as if
+     * the process that holds it stopped at any point. Its fence uses the store's write transaction.
+     */
+    public static Optional<ActionAttempt> claimLane(
+            JdbcTemplate jdbc, ObjectMapper mapper, String laneKey, ApplicationContext context) {
+        var store = context.getBean(ActionStore.class);
+        return claim(jdbc, laneKey)
+                .map(claim -> new ActionAttempt(
+                        claim.id(),
+                        claim.workspaceId(),
+                        claim.kind(),
+                        claim.idempotencyKey(),
+                        claim.deliveryKey(),
+                        mapper.readTree(claim.payload()),
+                        claim.attempts(),
+                        claim.epoch(),
+                        claim.writeStarted(),
+                        claim.readbackRef(),
+                        proof -> store.beginWrite(claim, ActionExecutor.WRITE_MARGIN, () -> true, proof),
+                        claim.nativeRecipient() == null
+                                ? null
+                                : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class)));
+    }
+
+    /**
+     * Records an attempt's result as the executor would, for a test that drove the attempt itself. Each adapter of the
+     * kind learns of an end.
+     */
+    public static void record(ApplicationContext context, ActionAttempt attempt, ActionResult result) {
+        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+        context.getBean(ActionStore.class).settle(attempt.id(), attempt.epoch(), result, ended -> {
+            for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
+        });
+    }
+
+    /** Settles the test's claimed row through the real check token and transaction. */
+    public static Runnable restoreCheck(
+            ApplicationContext context, ActionAdapter adapter, ActionCheck check, UUID token, Runnable beforeFollowUp) {
+        var store = context.getBean(RestoreCheckStore.class);
+        var claim = new RestoreCheckStore.CheckClaim(
+                check.id(),
+                check.workspaceId(),
+                check.kind(),
+                check.idempotencyKey(),
+                check.deliveryKey(),
+                check.payload().toString(),
+                check.readbackRef(),
+                null,
+                check.barrierHeldSince(),
+                token,
+                1);
+        var result = adapter.check(check);
+        return () -> {
+            switch (result) {
+                case CheckResult.WithFollowUp followed ->
+                    store.settle(
+                            claim,
+                            followed.decision(),
+                            () -> {
+                                beforeFollowUp.run();
+                                ((RestoreFollowUp) adapter).apply(check, followed.data());
+                            },
+                            adapter::ended);
+                case CheckResult.Decision decision -> store.settle(claim, decision, () -> {}, adapter::ended);
+            }
+        };
+    }
+
+    /** Records proof for a restore check whose token the test installed on this action. */
+    public static boolean recordRestoreFound(
+            ApplicationContext context, ActionAttempt attempt, UUID token, String readbackRef) {
+        return recordRestoreFound(context, attempt, token, new CheckResult.Found(readbackRef));
+    }
+
+    /** Settles a restore check of the attempt with this finding, as a restore check worker would. */
+    public static boolean recordRestoreFound(
+            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Found found) {
+        var claim = new RestoreCheckStore.CheckClaim(
+                attempt.id(),
+                attempt.workspaceId(),
+                attempt.kind(),
+                attempt.idempotencyKey(),
+                attempt.deliveryKey(),
+                attempt.payload().toString(),
+                null,
+                null,
+                Instant.now(),
+                token,
+                1);
+        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+        return context.getBean(RestoreCheckStore.class)
+                .settle(claim, found, () -> {}, ended -> {
+                    for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
+                })
+                .isPresent();
+    }
+
+    /** A payload that names no variant. */
+    public record Untyped() {}
+
+    /** An adapter that carries out one kind with {@code execute} and decodes any payload. */
+    public static ActionAdapter adapter(ActionKind kind, Function<ActionAttempt, ActionResult> execute) {
+        return new ActionAdapter() {
+            @Override
+            public ActionKind kind() {
+                return kind;
+            }
+
+            @Override
+            public ActionVariants variants() {
+                return ActionVariants.one(Untyped.class);
+            }
+
+            @Override
+            public ActionResult execute(ActionAttempt attempt) {
+                return execute.apply(attempt);
+            }
+        };
+    }
+
+    /** One adapter for every kind, as the server has. */
+    public static List<ActionAdapter> adapters(Function<ActionAttempt, ActionResult> execute) {
+        return Arrays.stream(ActionKind.values())
+                .map(kind -> adapter(kind, execute))
+                .toList();
+    }
+
+    /** Admits every kind with any payload, for a test of the outbox's own lifecycle. */
+    static ActionAdmission untyped() {
+        return ActionAdmission.of(adapters(attempt -> new ActionResult.Done(null)));
+    }
+
+    /** What the adapters of the context decode. */
+    static ActionAdmission admission(ApplicationContext context) {
+        return ActionAdmission.of(context.getBeansOfType(ActionAdapter.class).values());
+    }
+
+    /** Ends one action that can no longer run, as the executor's reaper would; its kind's adapters learn of the end. */
+    public static void endStale(ApplicationContext context, UUID id) {
+        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+        context.getBean(ActionStore.class).endStale(id, admission(context), ended -> {
+            for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
+        });
+    }
+
+    /** Ends the lease of a lane's running attempt, as if its process stopped. */
+    public static void expireLease(JdbcTemplate jdbc, String laneKey) {
+        jdbc.update(
+                "UPDATE agent_action SET leased_until = now() - interval '1 second'"
+                        + " WHERE lane_key = ? AND state = 'EXECUTING'",
+                laneKey);
+    }
+
+    private static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
+        var claims = jdbc.query(
+                """
+                UPDATE agent_action c
+                   SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
+                       leased_until = clock_timestamp() + interval '2 minutes', updated_at = clock_timestamp()
+                 WHERE c.id = (
+                   SELECT candidate.id FROM agent_action candidate
+                    WHERE candidate.lane_key = ?
+                      AND ((candidate.state = 'ADMITTED' AND candidate.next_attempt_at <= clock_timestamp())
+                        OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
+                            AND candidate.attempts < candidate.max_attempts))
+                      AND\s""" + AgentActionRepository.LANE_AVAILABLE + """
+                    ORDER BY candidate.id LIMIT 1)
+                RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.delivery_key, c.payload::text AS payload, c.attempts,
+                          c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.readback_ref, c.native_recipient::text AS native_recipient
+                """,
+                (rs, row) -> new ActionStore.Claim(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("workspace_id", Long.class),
+                        ActionKind.valueOf(rs.getString("kind")),
+                        rs.getString("idempotency_key"),
+                        rs.getString("delivery_key"),
+                        rs.getString("payload"),
+                        rs.getInt("attempts"),
+                        rs.getLong("lease_epoch"),
+                        rs.getBoolean("write_started"),
+                        rs.getString("readback_ref"),
+                        rs.getString("native_recipient")),
+                laneKey);
+        return claims.stream().findFirst();
+    }
+}

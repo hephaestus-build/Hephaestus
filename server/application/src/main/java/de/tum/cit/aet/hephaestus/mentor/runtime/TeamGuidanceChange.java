@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceWrites;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 

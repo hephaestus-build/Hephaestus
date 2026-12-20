@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncType;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope.ErrorPass;

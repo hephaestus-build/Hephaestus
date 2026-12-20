@@ -29,7 +29,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.agent.handler.spi..")
+                    .resideInAPackage("..reviews.handler.spi..")
                     .should()
                     .dependOnClassesThat(resideInAPackage("org.springframework..")
                             // The annotation of a module's interface is the only way to publish a type to another
@@ -43,7 +43,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnHandlerImpl() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.agent.handler.spi..")
+                    .resideInAPackage("..reviews.handler.spi..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..agent.handler")

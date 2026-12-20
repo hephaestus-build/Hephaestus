@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemLabel;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder;

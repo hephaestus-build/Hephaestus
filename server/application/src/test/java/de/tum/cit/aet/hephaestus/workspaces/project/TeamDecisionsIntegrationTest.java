@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamStorageData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.TeamDecisions;
-import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.TeamDecisions.Head;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DecisionState;
+import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisions;
+import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisions.Head;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

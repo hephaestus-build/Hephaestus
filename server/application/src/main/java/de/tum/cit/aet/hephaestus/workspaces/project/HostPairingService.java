@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties.Limit;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIssuanceHolds;
-import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties.Limit;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingRequestDTO;
 import io.github.bucket4j.Bucket;

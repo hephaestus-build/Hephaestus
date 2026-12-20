@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.CaptureRoute;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

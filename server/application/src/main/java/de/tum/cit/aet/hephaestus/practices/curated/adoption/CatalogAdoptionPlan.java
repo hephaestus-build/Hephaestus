@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.curated.adoption;
 
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackModeSource;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import org.jspecify.annotations.Nullable;
 
 public record CatalogAdoptionPlan(

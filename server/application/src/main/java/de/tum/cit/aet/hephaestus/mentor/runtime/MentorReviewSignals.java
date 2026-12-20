@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogKey;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

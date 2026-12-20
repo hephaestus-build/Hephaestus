@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.RetractState;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.validation;
 
-import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import lombok.RequiredArgsConstructor;

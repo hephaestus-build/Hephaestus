@@ -1062,11 +1062,11 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 	];
 
 	const loads = javaCapacityConstant(
-		"mentor/agent/conversation/sandbox/TurnContextLoads.java",
+		"mentor/conversation/sandbox/TurnContextLoads.java",
 		"LOADS_AT_ONCE",
 	);
 	const permits = javaCapacityConstant(
-		"aimodels/agent/proxy/LlmCallPermits.java",
+		"aimodels/proxy/LlmCallPermits.java",
 		"MAINTENANCE_THREADS",
 	);
 	const monitorSql = readFileSync(path.join(chart, "files/database-monitor.sql"), "utf8");

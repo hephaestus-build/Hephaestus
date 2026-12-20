@@ -9,12 +9,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.SessionRevocation;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.Pkce;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.accounts.auth.SessionRevocation;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.Pkce;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingRequestDTO;

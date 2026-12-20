@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.http.server.LocalTestWebServer;
 import org.springframework.boot.webtestclient.autoconfigure.WebTestClientBuilderCustomizer;

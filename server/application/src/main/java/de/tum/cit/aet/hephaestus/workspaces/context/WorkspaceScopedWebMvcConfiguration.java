@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.context;
 
-import de.tum.cit.aet.hephaestus.core.exception.ThrownTypeFirstExceptionResolver;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalHttpReply;
-import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalHttpReply;
+import de.tum.cit.aet.hephaestus.platform.errors.ThrownTypeFirstExceptionResolver;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.List;

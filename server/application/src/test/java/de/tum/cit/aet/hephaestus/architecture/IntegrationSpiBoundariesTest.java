@@ -39,9 +39,9 @@ import org.junit.jupiter.api.Test;
  */
 class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
 
-    private static final String INTEGRATION_KIND_FQN = "de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind";
+    private static final String INTEGRATION_KIND_FQN = "de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind";
     private static final String GIT_PROVIDER_TYPE_FQN =
-            "de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType";
+            "de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType";
 
     @Test
     void spiHasNoVendorSdkDependencies() {
@@ -59,10 +59,10 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
     @Test
     void kindModulesDoNotImportEachOther() {
         List<String> adapters = List.of(
-                "..integration.scm.github..",
-                "..integration.scm.gitlab..",
-                "..integration.slack..",
-                "..integration.outline..");
+                "[..integration.scm.github..|de.tum.cit.aet.hephaestus.connections.scm.github..|de.tum.cit.aet.hephaestus.delivery.scm.github..|de.tum.cit.aet.hephaestus.mentor.scm.github..|de.tum.cit.aet.hephaestus.work.scm.github..]",
+                "[..integration.scm.gitlab..|de.tum.cit.aet.hephaestus.connections.scm.gitlab..|de.tum.cit.aet.hephaestus.delivery.scm.gitlab..|de.tum.cit.aet.hephaestus.mentor.scm.gitlab..|de.tum.cit.aet.hephaestus.work.scm.gitlab..|de.tum.cit.aet.hephaestus.workspaces.scm..]",
+                "[..integration.slack..|de.tum.cit.aet.hephaestus.connections.slack..|de.tum.cit.aet.hephaestus.mentor.slack..|de.tum.cit.aet.hephaestus.work.slack..]",
+                "[..integration.outline..|de.tum.cit.aet.hephaestus.connections.outline..|de.tum.cit.aet.hephaestus.mentor.outline..|de.tum.cit.aet.hephaestus.reviews.outline..|de.tum.cit.aet.hephaestus.work.outline..]");
         for (String adapter : adapters) {
             check(noClasses()
                     .that()

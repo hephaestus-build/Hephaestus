@@ -24,19 +24,19 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /** Each opens one {@code LISTEN} session of its own, outside the pool. */
     private static final Set<String> LISTENERS = Set.of(
-            "de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolNotifications",
+            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
             "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncPushService");
+            "de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService");
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(
-            "de.tum.cit.aet.hephaestus.core.lock.ClusterLock",
-            "de.tum.cit.aet.hephaestus.core.privacy.PostgresPersonDataCopyFence");
+            "de.tum.cit.aet.hephaestus.platform.locks.ClusterLock",
+            "de.tum.cit.aet.hephaestus.accounts.privacy.PostgresPersonDataCopyFence");
 
     /** The migration, which takes its own connections outside the pool while the schema changes. */
-    private static final Set<String> MIGRATION = Set.of("de.tum.cit.aet.hephaestus.core.database.MigrationLock");
+    private static final Set<String> MIGRATION = Set.of("de.tum.cit.aet.hephaestus.platform.persistence.MigrationLock");
 
     /**
      * SQL that changes the session: a session advisory lock, {@code LISTEN}, or a setting that outlives its transaction.

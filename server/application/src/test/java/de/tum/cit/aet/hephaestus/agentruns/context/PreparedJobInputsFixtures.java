@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.agentruns.context;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedJobInputs;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import java.io.IOException;
 import java.io.UncheckedIOException;

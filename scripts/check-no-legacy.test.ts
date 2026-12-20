@@ -39,7 +39,7 @@ await describe("owned source and configuration", async () => {
 		["server/application/src/test/java/example/Test.java", "@Deprecated class Fixture {}"],
 		["webapp/src/api/types.gen.ts", "/** @deprecated */ type Generated = string;"],
 		[
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/scm/github/jackson/GitHubIssueMixin.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/work/scm/github/jackson/GitHubIssueMixin.java",
 			'@JsonAlias("issueState")',
 		],
 		[

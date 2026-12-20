@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.settings;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 

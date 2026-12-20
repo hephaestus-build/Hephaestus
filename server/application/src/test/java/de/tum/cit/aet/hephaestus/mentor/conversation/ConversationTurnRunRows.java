@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import java.util.UUID;
 
 /**

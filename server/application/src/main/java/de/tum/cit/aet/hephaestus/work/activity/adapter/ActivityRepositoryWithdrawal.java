@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.adapter;
 
-import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryHoldings;
 import java.util.Collection;
 import java.util.List;

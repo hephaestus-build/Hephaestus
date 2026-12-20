@@ -1,22 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.project;
 
-import static de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
-import static de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
-import static de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.MAX_DOCUMENT_BYTES;
+import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
+import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
+import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.MAX_DOCUMENT_BYTES;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.CaptureRoute;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.Draft;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.Note;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmissionDraftDTO;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmissionPreviewDTO;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmitRequestDTO;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmittedVersionDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Note;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;

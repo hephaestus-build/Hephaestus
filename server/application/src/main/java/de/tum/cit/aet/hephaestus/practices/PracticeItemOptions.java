@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
-import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.OccasionKind;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

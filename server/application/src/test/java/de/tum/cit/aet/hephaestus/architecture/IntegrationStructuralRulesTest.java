@@ -37,10 +37,10 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void scmDomainDoesNotDependOnVendorAdapters() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage("..integration.scm.domain..")
+                .resideInAPackage("[..integration.scm.domain..|de.tum.cit.aet.hephaestus.reviews.scm.domain..|de.tum.cit.aet.hephaestus.work.scm.domain..]")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..integration.scm.github..", "..integration.scm.gitlab..")
+                .resideInAnyPackage("[..integration.scm.github..|de.tum.cit.aet.hephaestus.connections.scm.github..|de.tum.cit.aet.hephaestus.delivery.scm.github..|de.tum.cit.aet.hephaestus.mentor.scm.github..|de.tum.cit.aet.hephaestus.work.scm.github..]", "[..integration.scm.gitlab..|de.tum.cit.aet.hephaestus.connections.scm.gitlab..|de.tum.cit.aet.hephaestus.delivery.scm.gitlab..|de.tum.cit.aet.hephaestus.mentor.scm.gitlab..|de.tum.cit.aet.hephaestus.work.scm.gitlab..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
                 .because("SCM shared kernel must remain vendor-neutral.");
         rule.check(classes);
     }
@@ -59,18 +59,18 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void coreConsumerHasNoVendorLiteralIdentifiers() {
         ArchRule classRule = classes()
                 .that()
-                .resideInAPackage("..integration.core.consumer..")
+                .resideInAPackage("..connections.consumer..")
                 .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
                 .because("Consumer wiring must be vendor-neutral.");
         ArchRule fieldRule = fields().that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..integration.core.consumer..")
+                .resideInAPackage("..connections.consumer..")
                 .should(hasNoVendorLiteralIn("field name", JavaField::getName))
                 .because("Vendor-literal field names re-pin the consumer to a specific provider.");
         ArchRule methodRule = methods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..integration.core.consumer..")
+                .resideInAPackage("..connections.consumer..")
                 .should(hasNoVendorLiteralIn("method name", JavaMethod::getName))
                 .because("Vendor-literal method names re-pin the consumer to a specific provider.");
         classRule.check(classes);

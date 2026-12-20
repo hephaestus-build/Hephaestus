@@ -1,0 +1,33 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** Resolves uncertain writes and reports the lanes they still hold. */
+@Component
+@RequiredArgsConstructor
+class ActionUncertainty {
+    private final AgentActionRepository actions;
+
+    Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix) {
+        return actions.unresolvedWithKeyPrefix(workspaceId, prefix);
+    }
+
+    Optional<String> deliveryKey(long workspaceId, UUID id) {
+        return actions.deliveryKey(workspaceId, id);
+    }
+
+    boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
+        return actions.resolveUncertainty(workspaceId, id, resolution.name()) == 1;
+    }
+
+    record BlockedWorkLanes(long lanes, long oldestSeconds) {}
+
+    BlockedWorkLanes blockedWorkLanes() {
+        return actions.blockedWorkLanes()
+                .map(row -> new BlockedWorkLanes(row.getLanes(), row.getOldestBlockedSeconds()))
+                .orElse(new BlockedWorkLanes(0, 0));
+    }
+}

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.practices.spi.TeamReviewSetups;
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectMemberDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectReviewSetupDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetups;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewReads.Place;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.Place;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

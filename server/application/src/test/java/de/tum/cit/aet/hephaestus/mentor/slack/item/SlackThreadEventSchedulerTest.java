@@ -1,0 +1,168 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class SlackThreadEventSchedulerTest extends BaseUnitTest {
+    private static final Instant NOW = Instant.parse("2026-10-14T12:00:00Z");
+    private final SlackThreadCandidateSource candidates = mock(SlackThreadCandidateSource.class);
+    private final ThreadItemSource source = mock(ThreadItemSource.class);
+    private final ItemIndexService items = mock(ItemIndexService.class);
+    private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
+    private final ReviewService reviews = mock(ReviewService.class);
+    private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
+    private final ItemVersion version = new ItemVersion("frozen-version", null);
+
+    private SlackThreadEventScheduler scheduler() {
+        return new SlackThreadEventScheduler(
+                candidates,
+                source,
+                items,
+                threads,
+                reviews,
+                new TransactionTemplate(manager),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private ItemSnapshot snapshot(ItemVersion frozen) {
+        return ItemFixtures.snapshot(item, Map.of())
+                .version(frozen)
+                .integration(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 21L))
+                .label(ItemFixtures.label()
+                        .itemId(41L)
+                        .title("Thread")
+                        .noun("thread")
+                        .container("Channel")
+                        .integration(IntegrationKind.SLACK)
+                        .build())
+                .build();
+    }
+
+    @Test
+    void settledThreadRecordsOneFrozenEventWithoutMovingItsWatermarkOrCloningParticipantReviews() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var candidate =
+                new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(candidates.liveTurnCount(7L, "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "C1", candidate.threadTs(), null))
+                .thenReturn(4L);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(items.upsert(any())).thenReturn(item);
+        when(source.pin(item, null)).thenReturn(snapshot(version));
+        assertThat(scheduler().sweepNow()).isEqualTo(1);
+        var captured = ArgumentCaptor.forClass(ItemEventInput.class);
+        verify(items).record(captured.capture());
+        assertThat(captured.getValue().occurredAt()).isEqualTo(NOW);
+        assertThat(captured.getValue().workspaceId()).isEqualTo(7L);
+        assertThat(captured.getValue().itemId()).isEqualTo(41L);
+        assertThat(captured.getValue().itemVersion()).isEqualTo("frozen-version");
+        assertThat(captured.getValue().name()).isEqualTo(ThreadEvents.SETTLED);
+        assertThat(captured.getValue().foundBy()).isEqualTo(FoundBy.SYNC);
+        assertThat(captured.getValue().requestedById()).isNull();
+    }
+
+    @Test
+    void shouldRecordTheOtherThreadsWhenOneThreadCannotBeRead() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var poisoned = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
+        var healthy = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(poisoned, healthy));
+        when(candidates.liveTurnCount(8L, "C2", poisoned.threadTs()))
+                .thenThrow(new IllegalStateException("unreadable thread"));
+        when(candidates.liveTurnCount(7L, "C1", healthy.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "C1", healthy.threadTs(), null)).thenReturn(4L);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(items.upsert(any())).thenReturn(item);
+        when(source.pin(item, null)).thenReturn(snapshot(version));
+
+        assertThat(scheduler().sweepNow()).isEqualTo(1);
+
+        var captured = ArgumentCaptor.forClass(ItemEventInput.class);
+        verify(items).record(captured.capture());
+        assertThat(captured.getValue().workspaceId()).isEqualTo(7L);
+        assertThat(captured.getValue().itemId()).isEqualTo(41L);
+    }
+
+    @Test
+    void shouldStopThePassWhenTheDatabaseIsUnavailable() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var first = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
+        var second = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(first, second));
+        when(candidates.liveTurnCount(8L, "C2", first.threadTs()))
+                .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+
+        assertThatThrownBy(() -> scheduler().sweepNow()).isInstanceOf(DataAccessResourceFailureException.class);
+
+        verify(candidates, never()).liveTurnCount(7L, "C1", second.threadTs());
+    }
+
+    @Test
+    void aThreadWhoseConsentEndedRecordsNoEvent() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var candidate =
+                new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(candidates.liveTurnCount(7L, "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "C1", candidate.threadTs(), null))
+                .thenReturn(4L);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(items.upsert(any())).thenReturn(item);
+        when(source.pin(item, null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Consent ended"));
+        assertThat(scheduler().sweepNow()).isZero();
+        verify(items, never()).record(any());
+    }
+
+    @Test
+    void shouldNotCreateASchedulerWhenConversationIngestIsDisabled() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(SlackThreadEventScheduler.class)
+                .withPropertyValues(
+                        RuntimeRole.SERVER_PROPERTY + "=true",
+                        "hephaestus.integration.slack.enabled=true",
+                        "hephaestus.integration.slack.conversation-ingest.enabled=false")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(SlackThreadEventScheduler.class);
+                });
+    }
+}

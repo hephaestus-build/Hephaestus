@@ -10,12 +10,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.integration.core.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SourceControlContract;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmPullRequestItems;
-import de.tum.cit.aet.hephaestus.work.integration.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.integration.core.item.Item;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
+import de.tum.cit.aet.hephaestus.connections.spi.SourceControlContract;
+import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.item.Item;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import org.junit.jupiter.api.Test;
 
 /**

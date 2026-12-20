@@ -1,0 +1,180 @@
+package de.tum.cit.aet.hephaestus.mentor.adapter;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallScope;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources.Source;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/**
+ * The model calls of a mentor attempt, whose number is its lease epoch. An attempt has no run: its live lease holds it.
+ * It answers one sealed review in that review's workspace, a person's own, a team's or a work place's.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, AttemptCallFence, AttemptCallLimits {
+    /** How many times what its runner asks an epoch's calls may take before the proxy refuses them. */
+    static final int WORK_MARGIN = 2;
+
+    /**
+     * How many model calls a person's mentor attempt makes in one lease epoch: its runner asks once, and once more with a
+     * lean call when the output limit cut the first answer.
+     */
+    static final int CALLS_PER_EPOCH = 2;
+
+    /** A team's runner asks once, and once more when a reply fails its check. */
+    static final int TEAM_CALLS_PER_EPOCH = 2;
+
+    private final MentorCallSources sources;
+    private final MentorDispatchFence fence;
+    private final MentorReviewRoutes teamRoutes;
+    private final RunModelRoutes routes;
+    private final TeamAiReviewCheck teamAi;
+    private final ReviewSnapshotQuery reviews;
+    private final RunModelUsage usage;
+
+    @Override
+    public CallSource source() {
+        return CallSource.MENTOR;
+    }
+
+    @Override
+    public Optional<AgentRunBand> band(CallAttempt attempt) {
+        return Optional.of(AgentRunBand.BACKGROUND);
+    }
+
+    @Override
+    public boolean holds(CallAttempt attempt) {
+        return sourceOf(attempt) != null;
+    }
+
+    /**
+     * Team work that no team AI rule permits is refused as a review's is, whatever else holds. A person's review call is
+     * sent on the workspace that the review belongs to, on a model that the person's own AI choice permits there. A work
+     * place's call is sent on the review's workspace, on a model with a declared data-handling tier and no member's
+     * choice. A team's call is sent on the review's workspace, on the model that its review routes to. The attempt's
+     * dispatch fence decides again around the send.
+     */
+    @Override
+    public @Nullable Refusal refusal(CallAttempt attempt, ModelTarget model) {
+        long workspace = attempt.workspaceId();
+        return switch (sourceOf(attempt)) {
+            case null -> Refusal.AI_CHOICE;
+            case Source.Team team -> {
+                if (workspace != team.workspaceId()) yield Refusal.AI_CHOICE;
+                if (!teamAi.permits(workspace, team.reviewId())) yield Refusal.TEAM_AI_NOT_PERMITTED;
+                yield MentorReviewRoutes.frozen(workspace, model)
+                                .filter(route ->
+                                        teamRoutes.routesTeam(new ReviewScope.Team(workspace, team.teamId()), route))
+                                .isPresent()
+                        ? null
+                        : Refusal.AI_CHOICE;
+            }
+            // A work place has no member to ask: only the workspace's own review models serve it.
+            case Source.WorkPlace place -> {
+                if (workspace != place.workspaceId()) yield Refusal.AI_CHOICE;
+                if (!teamAi.permits(workspace, place.reviewId())) yield Refusal.TEAM_AI_NOT_PERMITTED;
+                yield routes.allows(workspace, null, model) ? null : Refusal.AI_CHOICE;
+            }
+            case Source.Personal personal -> {
+                UUID review = personal.reviewId();
+                if (review == null || !Objects.equals(personal.workspaceId(), workspace)) yield Refusal.AI_CHOICE;
+                if (!teamAi.permits(workspace, review)) yield Refusal.TEAM_AI_NOT_PERMITTED;
+                yield routes.allows(workspace, personal.accountId(), model) ? null : Refusal.AI_CHOICE;
+            }
+        };
+    }
+
+    /**
+     * Bills only under the copy fence and the owner's write fence ({@link MentorCallSources#holdForCall}): an erasure
+     * that admitted first refuses the call, and one that admits later selects its row through the review.
+     */
+    @Override
+    public Optional<Bill> bill(CallAttempt attempt, @Nullable Long practiceId) {
+        if (!sources.holdForCall(attempt.id(), attempt.number())) return Optional.empty();
+        return Optional.ofNullable(sourceOf(attempt)).map(source -> new Bill(reviewOf(source), null, null));
+    }
+
+    @Override
+    public Sent send(CallAttempt attempt, ModelTarget model, Runnable send) {
+        var route = MentorReviewRoutes.frozen(attempt.workspaceId(), model).orElse(null);
+        if (route == null) return Sent.ENDED;
+        return switch (fence.send(
+                attempt.id(), attempt.number(), route.catalog(), route.modelId(), route.connectionId(), send)) {
+            case SENT -> Sent.SENT;
+            case BUSY -> Sent.BUSY;
+            case ENDED -> Sent.ENDED;
+        };
+    }
+
+    /**
+     * Admits the call only for an item review of its own workspace. The workspace's budget and usage rules hold it as
+     * they hold the review's own calls. This bound holds the runner: the lease epoch's calls take at most
+     * {@link #WORK_MARGIN} times what the runner asks.
+     */
+    @Override
+    public Hold hold(CallAttempt attempt, Call call) {
+        int perEpoch;
+        @Nullable Long owning;
+        Source source = sourceOf(attempt);
+        // A lapsed lease: the ownership check refuses it with its own reason.
+        if (source == null) return Hold.NONE;
+        switch (source) {
+            case Source.Personal personal -> {
+                owning = personal.workspaceId();
+                perEpoch = CALLS_PER_EPOCH;
+            }
+            case Source.Team team -> {
+                owning = team.workspaceId();
+                perEpoch = TEAM_CALLS_PER_EPOCH;
+            }
+            // A work place's calls are not counted: the refusal and the dispatch fence decide them.
+            case Source.WorkPlace _ -> {
+                return Hold.NONE;
+            }
+        }
+        long workspace = attempt.workspaceId();
+        UUID review = reviewOf(source);
+        if (review == null
+                || !Objects.equals(owning, workspace)
+                || reviews.find(workspace, review)
+                        .filter(found -> found.kind() != ReviewKind.SCAN)
+                        .isEmpty()) throw new Refused(Reason.BUDGET);
+        if (usage.mentorAttemptCalls(workspace, attempt.id(), attempt.number()) >= (long) WORK_MARGIN * perEpoch)
+            throw new Refused(Reason.WORK_SPENT);
+        return Hold.NONE;
+    }
+
+    /** The owner of the attempt while its lease holds at the call's epoch; null after that. */
+    private @Nullable Source sourceOf(CallAttempt attempt) {
+        return sources.source(attempt.id(), attempt.number()).orElse(null);
+    }
+
+    private static @Nullable UUID reviewOf(Source source) {
+        return switch (source) {
+            case Source.Personal personal -> personal.reviewId();
+            case Source.Team team -> team.reviewId();
+            case Source.WorkPlace place -> place.reviewId();
+        };
+    }
+}

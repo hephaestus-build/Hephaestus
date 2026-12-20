@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.core.security.SecurityProperties;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import org.jspecify.annotations.Nullable;
 
 public final class TestSystemSecrets {

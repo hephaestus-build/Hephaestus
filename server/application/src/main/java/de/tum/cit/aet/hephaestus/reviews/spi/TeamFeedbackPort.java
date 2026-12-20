@@ -1,0 +1,21 @@
+package de.tum.cit.aet.hephaestus.reviews.spi;
+
+import java.util.UUID;
+
+/**
+ * Records how the team feedback of a team review ended (ADR 0165), once, in the caller's transaction. The record never
+ * changes: the same call again changes nothing, and another outcome is refused.
+ *
+ * <p>The database admits only a review for a team that the {@code TEAM} producer took, and a withheld record of one that
+ * the {@code OBSERVATIONS} producer took. A refusal throws, and the caller's transaction cannot commit: call this only
+ * for a review that it admits. A refusal is a defect, never an outcome.
+ *
+ * <p>The write locks the review row for its key. A caller that orders its locks takes it first, through
+ * {@link ReviewKeyLock}.
+ */
+public interface TeamFeedbackPort {
+    void delivered(long workspaceId, UUID reviewId);
+
+    /** @param reason why the team got no feedback; its name is stored, and no member sees it */
+    void withheld(long workspaceId, UUID reviewId, Enum<?> reason);
+}

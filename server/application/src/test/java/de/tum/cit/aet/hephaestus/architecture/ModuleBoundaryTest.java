@@ -138,7 +138,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnWorkspace() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.integration.scm.domain..")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.[reviews.scm.domain..|work.scm.domain..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage(
@@ -165,9 +165,9 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..integration.scm..")
+                    .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
                     .and()
-                    .resideOutsideOfPackages("..integration.scm.github..", "..integration.scm.gitlab..")
+                    .resideOutsideOfPackages("[..integration.scm.github..|de.tum.cit.aet.hephaestus.connections.scm.github..|de.tum.cit.aet.hephaestus.delivery.scm.github..|de.tum.cit.aet.hephaestus.mentor.scm.github..|de.tum.cit.aet.hephaestus.work.scm.github..]", "[..integration.scm.gitlab..|de.tum.cit.aet.hephaestus.connections.scm.gitlab..|de.tum.cit.aet.hephaestus.delivery.scm.gitlab..|de.tum.cit.aet.hephaestus.mentor.scm.gitlab..|de.tum.cit.aet.hephaestus.work.scm.gitlab..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -195,7 +195,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .haveSimpleNameStartingWith(provider)
                     .and()
-                    .resideInAPackage("..integration.scm..")
+                    .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
                     .and()
                     .resideOutsideOfPackage("..sync..") // Sync orchestrators can dispatch to providers
                     .should()
@@ -222,7 +222,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .haveSimpleNameEndingWith("Event")
                     .and()
-                    .resideInAPackage("..integration.scm..")
+                    .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
                     .and()
                     .resideOutsideOfPackage("..graphql..") // Exclude generated GraphQL model
                     .and()
@@ -349,7 +349,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage(BASE_PACKAGE + ".work.activity..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..integration.scm.sync..")
+                    .resideInAPackage("..work.scm.sync..")
                     .because("The activity ledger records through its SPI; it does not drive or read the sync engine");
             rule.check(classes);
         }

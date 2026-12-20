@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.project.dto;
 
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;

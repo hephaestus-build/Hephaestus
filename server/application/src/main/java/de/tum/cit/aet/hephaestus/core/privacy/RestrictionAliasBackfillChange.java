@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

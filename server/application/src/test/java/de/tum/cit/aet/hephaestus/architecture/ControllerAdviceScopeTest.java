@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
-import de.tum.cit.aet.hephaestus.work.integration.core.sync.api.SyncController;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.catalog;
 
 import com.fasterxml.jackson.annotation.JsonValue;
-import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import java.util.Arrays;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

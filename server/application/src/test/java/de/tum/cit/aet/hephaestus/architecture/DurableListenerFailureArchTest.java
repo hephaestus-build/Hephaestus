@@ -12,8 +12,8 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.TryCatchBlock;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.core.TransientFailures;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -72,8 +72,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "integration.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(connections.integration.core.events.ConnectionLifecycleEvent$Deactivated)",
                     new Escape(
                             Set.of(
-                                    "connections.integration.core.connection.CredentialUnreadableException",
-                                    "core.security.EncryptionException"),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "platform.security.EncryptionException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The token read is"
                                     + " ProviderResourceRepairs.retainedCredential, which catches"
                                     + " CredentialUnreadableException and MissingCredentialKeyException and goes on"
@@ -84,12 +84,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.practices.review.ItemEventReviewListener.on(work.integration.core.api.ItemEventRecorded)",
                     new Escape(
                             Set.of(
-                                    "core.exception.EntityNotFoundException",
-                                    "integration.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "core.exception.InvalidInputException",
-                                    "work.integration.core.spi.ItemCaptureException",
-                                    "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
-                                    "reviews.practices.review.ReviewRequestRefused"),
+                                    "platform.errors.EntityNotFoundException",
+                                    "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
+                                    "platform.errors.InvalidInputException",
+                                    "work.spi.ItemCaptureException",
+                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
+                                    "reviews.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
                                     + " missing occasion evidence, a record that Hephaestus cannot read"
                                     + " (UNREADABLE_FILE_KIND, STORED_RECORD_INVALID), evidence that is too large"
@@ -107,8 +107,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.practices.review.ItemEventReviewListener.on(work.integration.core.api.ItemSourceObserved)",
                     new Escape(
                             Set.of(
-                                    "work.integration.core.spi.ItemCaptureException",
-                                    "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException"),
+                                    "work.spi.ItemCaptureException",
+                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException"),
                             "#5196: kept on purpose. The freshness read already turns a capture failure into an"
                                     + " unverifiable source, but the walk sees only catches in this class. A Git fetch"
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
@@ -117,9 +117,9 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.integration.core.connection.repair.ProviderResourceRepairDispatcher.on(connections.integration.core.events.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.integration.core.connection.CredentialUnreadableException",
-                                    "core.security.EncryptionException",
-                                    "core.exception.InvalidInputException"),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "platform.security.EncryptionException",
+                                    "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
                                     + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
                                     + " credential as a repair without a token, and the adapter stops it as"
@@ -130,9 +130,9 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.integration.core.connection.repair.ProviderResourceRepairDispatcher.on(connections.integration.core.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.integration.core.connection.CredentialUnreadableException",
-                                    "core.security.EncryptionException",
-                                    "core.exception.InvalidInputException"),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "platform.security.EncryptionException",
+                                    "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
                                     + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
                                     + " credential as a repair without a token, and the adapter stops it as"
@@ -143,41 +143,41 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.integration.core.connection.ProviderTeardown.on(connections.integration.core.connection.ProviderTeardownRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.integration.core.connection.CredentialUnreadableException",
-                                    "core.security.EncryptionException",
-                                    "integration.scm.domain.common.exception.InstallationNotFoundException",
-                                    "core.exception.InvalidInputException",
-                                    "integration.outline.client.OutlineApiException",
-                                    "integration.outline.client.OutlineRateLimitedException",
-                                    "integration.slack.connect.SlackOAuthException"),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "platform.security.EncryptionException",
+                                    "work.scm.domain.common.exception.InstallationNotFoundException",
+                                    "platform.errors.InvalidInputException",
+                                    "connections.outline.client.OutlineApiException",
+                                    "connections.outline.client.OutlineRateLimitedException",
+                                    "mentor.slack.connect.SlackOAuthException"),
                             "#5196: provider failures outside the recorded removal")),
             Map.entry(
                     "reviews.practices.review.ReviewCommandListener.on(integration.core.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.integration.core.connection.CredentialUnreadableException",
-                                    "delivery.integration.core.spi.FeedbackDeliveryException",
-                                    "integration.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "integration.scm.domain.common.exception.InstallationNotFoundException",
-                                    "integration.scm.domain.common.exception.InstallationSuspendedException",
-                                    "integration.core.egress.OutboundEgressSuppressedException",
-                                    "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
-                                    "reviews.practices.review.ReviewRequestRefused"),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "connections.spi.FeedbackDeliveryException",
+                                    "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
+                                    "work.scm.domain.common.exception.InstallationNotFoundException",
+                                    "work.scm.domain.common.exception.InstallationSuspendedException",
+                                    "connections.egress.OutboundEgressSuppressedException",
+                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
+                                    "reviews.review.ReviewRequestRefused"),
                             "#5196: the reply or the requested review cannot proceed")),
             Map.entry(
                     "reviews.practices.review.ReviewCommandListener.on(reviews.practices.review.CommentRequestedReviewEnded)",
                     new Escape(
                             Set.of(
-                                    "connections.integration.core.connection.CredentialUnreadableException",
-                                    "delivery.integration.core.spi.FeedbackDeliveryException",
-                                    "integration.scm.domain.common.exception.InstallationNotFoundException",
-                                    "integration.scm.domain.common.exception.InstallationSuspendedException",
-                                    "integration.core.egress.OutboundEgressSuppressedException"),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "connections.spi.FeedbackDeliveryException",
+                                    "work.scm.domain.common.exception.InstallationNotFoundException",
+                                    "work.scm.domain.common.exception.InstallationSuspendedException",
+                                    "connections.egress.OutboundEgressSuppressedException"),
                             "#5196: the reply cannot be sent")),
             Map.entry(
                     "integration.slack.events.SlackPersonErasureService.onOptOutResultErasure(integration.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
-                            Set.of("core.privacy.spi.PersonDataCopyUnresolved"),
+                            Set.of("accounts.privacy.spi.PersonDataCopyUnresolved"),
                             "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
                                     + " write or an answer that nothing settled yet. The erasure must not delete the"
                                     + " feedback past it, and a later attempt finds the copy settled")),
@@ -185,11 +185,11 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "integration.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(integration.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
-                                    "mentor.agent.conversation.turn.exception.ConversationRefusedException",
-                                    "core.exception.EntityNotFoundException",
-                                    "core.exception.JournalPendingException",
-                                    "integration.core.egress.OutboundEgressSuppressedException",
-                                    "delivery.integration.core.spi.FeedbackDeliveryException"),
+                                    "mentor.conversation.turn.exception.ConversationRefusedException",
+                                    "platform.errors.EntityNotFoundException",
+                                    "platform.errors.JournalPendingException",
+                                    "connections.egress.OutboundEgressSuppressedException",
+                                    "connections.spi.FeedbackDeliveryException"),
                             "#5196: the privacy journal is not ready, or the confirmation cannot be sent; the"
                                     + " try-with-resources of the copy fence passes these on")));
 

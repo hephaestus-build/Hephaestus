@@ -1,0 +1,24 @@
+package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What erasures restrict and what an unfinished erasure request froze, for work that repairs the data a provider sync
+ * stored again and must leave the frozen rows to their request (#6185).
+ */
+public interface ErasureRequestRows {
+    /** Every exact identity that an erasure restricts with no team, once per provider row and subject. */
+    List<PersonIdentity> erasedWithoutTeam();
+
+    /**
+     * The frozen row keys, by store, of the ERASING or FAILED request that owns the restriction of this exact identity,
+     * for each store whose step has not recorded its receipt in that request yet: a completed step of these stores does
+     * not run again, so a row restored after it is no longer the request's to erase. Empty when no unfinished request
+     * owns it. Each equivalent provider row carries the restriction and its request,
+     * so the exact identity also finds a request that named an alias. Call it inside the transaction that acts on the
+     * rows: it holds those requests' rows until that transaction ends, so a Resume cannot freeze another row meanwhile.
+     */
+    Map<String, Set<PersonDataSelection.RowKey>> frozenRows(PersonIdentity identity);
+}

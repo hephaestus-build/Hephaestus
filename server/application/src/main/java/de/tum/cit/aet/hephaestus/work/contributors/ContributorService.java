@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.contributors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;

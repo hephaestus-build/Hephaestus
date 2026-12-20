@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import java.time.Clock;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;

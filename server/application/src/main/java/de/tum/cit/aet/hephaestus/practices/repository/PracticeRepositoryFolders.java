@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.repository;
 
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeFolderInvalidException;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckoutException;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;

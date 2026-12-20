@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.ReadableName;
+import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;

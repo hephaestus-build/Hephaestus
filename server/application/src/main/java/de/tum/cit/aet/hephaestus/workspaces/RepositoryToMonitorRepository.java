@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.core.framework.MonitoredRepositoryScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.framework.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +26,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
                 m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason, COUNT(m),
                 MIN(CASE WHEN w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
                          THEN (CASE WHEN m.readers.proofState
-                                         = de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofState.PROVEN
+                                         = de.tum.cit.aet.hephaestus.workspaces.spi.ProofState.PROVEN
                                     THEN m.readers.readersSyncedAt ELSE m.proofChangedAt END) END))
             FROM RepositoryToMonitor m JOIN m.workspace w
             GROUP BY m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason

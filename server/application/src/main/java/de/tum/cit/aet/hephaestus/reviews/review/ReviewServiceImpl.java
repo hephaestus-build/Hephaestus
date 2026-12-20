@@ -1,0 +1,301 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.api.OccasionSettlement;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ReviewServiceImpl implements ReviewService {
+    private final ReviewStart starts;
+    private final ReviewSnapshotQueryService snapshots;
+    private final WorkspaceQueries workspaces;
+    private final ProductItemQuery items;
+    private final ReviewRequestTransactions transactions;
+    private final ReviewPlanner planner;
+    private final ReviewReadinessEdge readinessEdge;
+    private final ReviewSourceReads sourceReads;
+    private final ReviewRequestAdmission requestAdmission;
+    private final ReviewRecorder recorder;
+    private final ReviewTermination termination;
+    private final ItemEventService events;
+
+    /**
+     * Admits the request without a lock. Then it pins the item, judges the item's results and reads the sources that
+     * the plan queues with no transaction, since each can fetch from the provider. It records the review under the
+     * workspace lock, which admits and plans the request again. A replay returns its review without a pin.
+     */
+    @Override
+    public UUID request(ReviewRequest request) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("A review request runs only outside a database transaction");
+        validate(request);
+        return switch (transactions.read(() -> requestAdmission.admit(request, workspace(request)))) {
+            case ReviewRequestAdmission.Admission.Replay replay -> replayed(request, replay.reviewId());
+            case ReviewRequestAdmission.Admission.Admitted admitted -> {
+                var pinned = pin(request, admitted.item());
+                var unlocked = unlockedRead(request, admitted.item(), pinned);
+                yield transactions.write(() -> {
+                    var workspace =
+                            workspaces.findByIdForUpdate(request.workspaceId()).orElseThrow();
+                    return switch (requestAdmission.admit(request, workspace)) {
+                        case ReviewRequestAdmission.Admission.Replay replay -> {
+                            settleReplayed(request);
+                            yield replay.reviewId();
+                        }
+                        case ReviewRequestAdmission.Admission.Admitted locked -> {
+                            requirePinnedVersion(request, pinned);
+                            var reviewId = recorder.record(
+                                    request,
+                                    workspace,
+                                    pinned,
+                                    planner.plan(request, workspace, locked.item(), pinned, unlocked.currentness()),
+                                    unlocked);
+                            settleRecorded(request);
+                            yield reviewId;
+                        }
+                    };
+                });
+            }
+        };
+    }
+
+    /**
+     * The review's own transaction decides its window ({@link OccasionSettlement.Outcome#RECORDED}), so no other
+     * offer, replay or expiry comes between the review and its occasions. The reaper expires only an open occasion,
+     * and this update requires the newest one still open, so whichever of the two commits first wins.
+     */
+    private void settleRecorded(ReviewRequest request) {
+        var eventId = request.eventId();
+        if (eventId == null) return;
+        var window = new HashSet<>(request.coalesced());
+        window.add(eventId);
+        var open = events.lockOpen(request.workspaceId(), request.itemId(), window);
+        var ids = open.stream().map(ItemEventService.Open::id).collect(Collectors.toSet());
+        if (!ids.contains(eventId))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
+        // An older occasion that the reaper or another offer decided since the window was read no longer selects. The
+        // selection is stale, so nothing is recorded and the occasion is offered again.
+        if (!ids.containsAll(request.coalesced()))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.PRACTICES_CHANGED,
+                    "An occasion of the window was decided while its review was recorded.");
+        for (var waiting : open) {
+            boolean newest = waiting.id().equals(eventId);
+            settle(request, waiting, newest, OccasionSettlement.Outcome.RECORDED);
+        }
+    }
+
+    private UUID replayed(ReviewRequest request, UUID reviewId) {
+        if (request.eventId() == null) return reviewId;
+        return transactions.write(() -> {
+            if (workspaces.findByIdForUpdate(request.workspaceId()).isEmpty())
+                throw new IllegalStateException("The review's workspace no longer exists");
+            settleReplayed(request);
+            return reviewId;
+        });
+    }
+
+    /**
+     * A replayed review's own occasion starts from the review's stored link, such as one whose settlement an earlier
+     * release did not commit. An older occasion stays eligible.
+     */
+    private void settleReplayed(ReviewRequest request) {
+        var eventId = request.eventId();
+        if (eventId == null) return;
+        for (var waiting : events.open(request.workspaceId(), request.itemId()))
+            if (waiting.id().equals(eventId)) settle(request, waiting, true, OccasionSettlement.Outcome.REPLAYED);
+    }
+
+    private void settle(
+            ReviewRequest request, ItemEventService.Open waiting, boolean newest, OccasionSettlement.Outcome outcome) {
+        var role = newest ? OccasionSettlement.Role.NEWEST : OccasionSettlement.Role.OLDER;
+        if (OccasionSettlement.next(waiting.state(), role, outcome, null).orElse(null)
+                        instanceof OccasionSettlement.Next.Decide decide
+                && !events.decide(
+                        request.workspaceId(), waiting.id(), waiting.state(), decide.state(), decide.reason()))
+            throw new ReviewRequestRejected(
+                    newest
+                            ? ReviewRequestRejected.Reason.REQUEST_CONFLICT
+                            : ReviewRequestRejected.Reason.PRACTICES_CHANGED,
+                    "The occasion was decided while its review was recorded.");
+    }
+
+    /**
+     * The pin ran before the lock, so a newer version of the work may have arrived since, and its event review may
+     * already measure it. Under the lock the stored version must still be the pinned one. An event review pins its
+     * occasion's version, which {@link ReviewPlanner#plan} checks against the occasion.
+     */
+    private void requirePinnedVersion(ReviewRequest request, ItemSnapshot pinned) {
+        if (request.kind() != ReviewKind.ITEM || occasion(request) != null) return;
+        if (items.currentWorkVersion(request.workspaceId(), request.itemId())
+                        instanceof ProductItemQuery.CurrentWorkVersion.Known current
+                && !current.value().equals(pinned.version().value()))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.VERSION_CHANGED,
+                    "The work changed while the review was requested. Ask for the review again.");
+    }
+
+    private ReviewWorkspace workspace(ReviewRequest request) {
+        return workspaces.findById(request.workspaceId()).orElseThrow();
+    }
+
+    private ItemSnapshot pin(ReviewRequest request, ItemRef ref) {
+        // An event review keeps the occasion's own version, state and roles once its source retained them. Every
+        // decision after the pin still reads the workspace, its members and their choices as they are now.
+        var occasion = occasion(request);
+        var requestedVersion = request.version();
+        try {
+            return occasion != null && requestedVersion != null
+                    ? items.pinOccasion(ref, requestedVersion, occasion)
+                    : items.pin(ref, requestedVersion);
+        } catch (ItemCaptureException unavailable) {
+            // A request refused for missing occasion evidence. The listener settles the other capture codes
+            // (ItemEventReviewListener.settleCapture).
+            if (unavailable.code() != ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE) throw unavailable;
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.OCCASION_EVIDENCE_UNAVAILABLE,
+                    ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE,
+                    unavailable);
+        }
+    }
+
+    private ReviewSourceReads.UnlockedRead unlockedRead(ReviewRequest request, ItemRef ref, ItemSnapshot pinned) {
+        if (request.kind() != ReviewKind.ITEM) return ReviewSourceReads.UnlockedRead.NONE;
+        var currentness = readinessEdge.currentness(request, pinned);
+        var kinds = transactions.read(() -> sourceReads.readKinds(
+                pinned,
+                planner.plan(request, workspace(request), ref, pinned, currentness).gated().stream()
+                        .map(practice -> planner.version(request, practice))
+                        .toList()));
+        var submittedVersion = pinned.item().kind().isTeamWork() ? pinned.version() : null;
+        return new ReviewSourceReads.UnlockedRead(
+                currentness,
+                kinds,
+                items.read(pinned.item(), kinds, occasion(request), submittedVersion)
+                        .fingerprints());
+    }
+
+    static @Nullable UUID occasion(ReviewRequest request) {
+        return request.origin() == ReviewOrigin.EVENT ? request.eventId() : null;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ReviewSnapshot> find(long workspaceId, UUID reviewId) {
+        return snapshots.find(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
+        return snapshots.findPinned(workspaceId, reviewIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean requestedByComment(long workspaceId, UUID reviewId, long itemId) {
+        return snapshots.requestedByComment(workspaceId, reviewId, itemId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId) {
+        return snapshots.audienceTeamId(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
+        return snapshots.audienceFacts(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> publicReviewedAt(long workspaceId, UUID reviewId) {
+        return snapshots.publicReviewedAt(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> budgetUsd(long workspaceId, UUID reviewId) {
+        return snapshots.budgetUsd(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional
+    public boolean start(long workspaceId, UUID reviewId) {
+        return starts.start(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional
+    public void complete(long workspaceId, UUID reviewId, ReviewCompletion completion) {
+        termination.complete(workspaceId, reviewId, completion);
+    }
+
+    @Override
+    @Transactional
+    public boolean cancel(long workspaceId, UUID reviewId) {
+        return termination.cancel(workspaceId, reviewId);
+    }
+
+    private static void validate(ReviewRequest r) {
+        if (r.workspaceId() <= 0
+                || r.itemId() <= 0
+                || r.practiceIds().stream().distinct().count()
+                        != r.practiceIds().size())
+            throw new InvalidInputException("Use positive item ids and distinct practices.");
+        if ((r.origin() == ReviewOrigin.EVENT && r.eventId() == null)
+                || ((r.origin() == ReviewOrigin.REQUEST || r.origin() == ReviewOrigin.TRIAL)
+                        && r.requestedById() == null)
+                || (r.origin() == ReviewOrigin.TRIAL
+                        && (r.kind() != ReviewKind.ITEM
+                                || r.practiceIds().size() != 1
+                                || r.requestKey() != null
+                                || r.commentAnswer() != null))
+                || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
+                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
+                        && r.batchId() == null
+                        // A setup's scheduled review is linked by its setup and its key (ADR 0167 decision 9).
+                        && (r.origin() != ReviewOrigin.SCHEDULE || r.setupId() == null || r.requestKey() == null)))
+            throw new IllegalArgumentException("The review origin requires its recorded link.");
+        if (r.kind() == ReviewKind.SCAN
+                && r.origin() == ReviewOrigin.REQUEST
+                && (r.requestKey() == null || r.requestDigest() == null))
+            throw new IllegalArgumentException("A scan requires its request key and digest.");
+    }
+}

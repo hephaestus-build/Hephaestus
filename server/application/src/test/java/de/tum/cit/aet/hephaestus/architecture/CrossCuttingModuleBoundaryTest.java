@@ -93,7 +93,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                             "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..integration.scm.sync..")
+                    .resideInAPackage("..work.scm.sync..")
                     .because("Account handles user management, not data sync");
             rule.check(classes);
         }
@@ -163,7 +163,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..workspaces.validation..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..conversation..", "..integration.scm.sync..")
+                    .resideInAnyPackage("..activity..", "..conversation..", "..work.scm.sync..")
                     .because("Validation should be pure logic without external service dependencies");
             rule.check(classes);
         }

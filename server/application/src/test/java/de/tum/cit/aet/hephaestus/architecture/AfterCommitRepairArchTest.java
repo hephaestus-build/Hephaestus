@@ -40,28 +40,28 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, Repair> REPAIRS = Map.ofEntries(
             Map.entry(
-                    "integration.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
+                    "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,
                             "The saved destination is republished by the scheduled repair; each workspace rechecks the current exclusion under its own lock.",
                             "operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
                             true)),
             Map.entry(
-                    "accounts.core.auth.webauthn.PasskeySecurityEvents.success",
+                    "accounts.auth.webauthn.PasskeySecurityEvents.success",
                     new Repair(
                             RepairKind.ATOMIC,
                             "AuthEventWriter.writeInCurrentTransaction writes the success audit before commit; audit failure rolls back the passkey change.",
-                            "core.auth.audit.AuthEventWriter.writeInCurrentTransaction",
+                            "accounts.auth.audit.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
-                    "mentor.agent.job.CompositionInputsRelease.ended",
+                    "mentor.job.CompositionInputsRelease.ended",
                     new Repair(
                             RepairKind.DURABLE,
                             "The publication registry and NotificationRedeliveryJob redeliver the release; ReviewCompositionContinuation.forget stops, resumes or removes only what is still there.",
                             "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
                             true)),
             Map.entry(
-                    "mentor.agent.job.FeedbackRepairWake.observed",
+                    "mentor.job.FeedbackRepairWake.observed",
                     new Repair(
                             RepairKind.DURABLE,
                             "The publication registry and NotificationRedeliveryJob redeliver the wake; ReviewCompositionResume.resumeComposition locks and changes only a COMPLETED job.",
@@ -75,111 +75,111 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.conversation.ConversationTimeline.conversation",
                             false)),
             Map.entry(
-                    "reviews.agent.handler.ReviewProducerSignals.on",
+                    "reviews.handler.ReviewProducerSignals.on",
                     new Repair(
                             RepairKind.RECONCILE,
                             "A lost count or record hides no work: the choice is on the committed review and job rows. The mentor review waiting gauge reads the mentor event and attempt tables each 30 seconds, so a stalled review shows there.",
                             "mentor.runtime.MentorReviewWaiting.sample",
                             true)),
             Map.entry(
-                    "reviews.practices.review.ItemEventReviewListener.onOffered",
+                    "reviews.review.ItemEventReviewListener.onOffered",
                     new Repair(
                             RepairKind.POLL,
                             "The item event ledger keeps the next retry time. The pending event sweep offers due occasions again.",
-                            "work.integration.core.itemevent.PendingItemEventReaper.sweep",
+                            "work.itemevent.PendingItemEventReaper.sweep",
                             true)),
             Map.entry(
-                    "work.integration.core.sync.push.SyncPushService.onSyncStateChanged",
+                    "work.sync.push.SyncPushService.onSyncStateChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
-                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.integration.core.sync.push.SyncPushService.onConnectionResourcesChanged",
+                    "work.sync.push.SyncPushService.onConnectionResourcesChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
-                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.integration.core.sync.push.SyncPushService.onConnectionActivated",
+                    "work.sync.push.SyncPushService.onConnectionActivated",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
-                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.integration.core.sync.push.SyncPushService.onConnectionDeactivated",
+                    "work.sync.push.SyncPushService.onConnectionDeactivated",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
-                            "work.integration.core.sync.api.SyncController.getConnectionSyncStatus",
+                            "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.integration.core.sync.activity.ConnectionActivityRecorder.onActivated",
+                    "work.sync.activity.ConnectionActivityRecorder.onActivated",
                     new Repair(
                             RepairKind.RECONCILE,
                             "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "work.integration.core.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
+                            "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
                             false)),
             Map.entry(
-                    "work.integration.core.sync.activity.ConnectionActivityRecorder.onDeactivated",
+                    "work.sync.activity.ConnectionActivityRecorder.onDeactivated",
                     new Repair(
                             RepairKind.RECONCILE,
                             "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "work.integration.core.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
+                            "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
                             false)),
             Map.entry(
-                    "integration.slack.sync.SlackDataSyncScheduler.onChannelConsentActivated",
+                    "mentor.slack.sync.SlackDataSyncScheduler.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
                             "SlackDataSyncScheduler.syncDataCron scans all ACTIVE monitored channels and synchronizes their history again.",
-                            "integration.slack.sync.SlackDataSyncScheduler.syncDataCron",
+                            "mentor.slack.sync.SlackDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
-                    "integration.outline.lifecycle.OutlineConnectionStateListener.onActivated",
+                    "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
                             "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls ensureSubscription on a full reconcile.",
-                            "integration.outline.sync.OutlineDocumentSyncScheduler.syncAll",
+                            "work.outline.sync.OutlineDocumentSyncScheduler.syncAll",
                             true)),
             Map.entry(
-                    "integration.outline.collection.OutlineCollectionAdminService.onCollectionResumed",
+                    "work.outline.collection.OutlineCollectionAdminService.onCollectionResumed",
                     new Repair(
                             RepairKind.POLL,
                             "OutlineDocumentSyncScheduler.catchUp polls enabled PENDING collections and syncAll also revisits them.",
-                            "integration.outline.sync.OutlineDocumentSyncScheduler.catchUp",
+                            "work.outline.sync.OutlineDocumentSyncScheduler.catchUp",
                             true)),
             Map.entry(
-                    "integration.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
+                    "work.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
                             "GitHubDataSyncScheduler runs each scope's GitHubScopeSync, whose GitHubDataSyncService enrichment selects commits"
                                     + " still missing contributor rows.",
-                            "integration.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
+                            "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
-                    "integration.scm.github.workspace.GitHubConnectionStateListener.onActivated",
+                    "work.scm.github.workspace.GitHubConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
                             "GitHubDataSyncScheduler.syncDataCron revisits active PAT connections and their monitored repositories.",
-                            "integration.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
+                            "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
-                    "integration.scm.gitlab.workspace.GitLabConnectionStateListener.onActivated",
+                    "work.scm.gitlab.workspace.GitLabConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
                             "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which invokes"
                                     + " initializeIfWebhookMissing before synchronizing repositories.",
-                            "integration.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron",
+                            "work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
-                    "integration.scm.gitlab.credentials.GitLabTokenLifecycleService.onReplaced",
+                    "work.scm.gitlab.credentials.GitLabTokenLifecycleService.onReplaced",
                     new Repair(
                             RepairKind.RECONCILE,
                             "GitLabTokenService expires its validation cache after tokenValidationCacheDuration; a process restart also empties it.",
-                            "integration.scm.gitlab.common.GitLabTokenService.validateToken",
+                            "work.scm.gitlab.common.GitLabTokenService.validateToken",
                             false)));
 
     @Test

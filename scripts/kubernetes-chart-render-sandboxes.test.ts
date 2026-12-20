@@ -505,7 +505,7 @@ await test("practice reviews run exactly when the sandboxes run, with the instal
 		const loads =
 			Number(envValue(server, "HEPHAESTUS_CONVERSATION_TURN_CAPACITY") ?? 0) > 0
 				? javaCapacityConstant(
-						"mentor/agent/conversation/sandbox/TurnContextLoads.java",
+						"mentor/conversation/sandbox/TurnContextLoads.java",
 						"LOADS_AT_ONCE",
 					)
 				: 0;
