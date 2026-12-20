@@ -1,9 +1,9 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { StandingBadge, TrendNote } from "@/areas/reviews/vocabulary/StandingBadge";
+import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
-import { StandingBadge, TrendNote } from "@/components/practice-vocabulary/StandingBadge";
-import { StandingSummaryBox } from "@/components/practice-vocabulary/StandingSummaryBox";
 import { DrawerBody } from "@/components/ui/drawer";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

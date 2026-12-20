@@ -8,12 +8,15 @@ import {
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { definitionOf, mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
+import {
+	definitionOf,
+	mockDefinitionOptions,
+} from "@/areas/practices/admin/practice-editor/fixtures";
 
 import type {
 	AdoptablePractice,
 	PracticeAdoptionPreview,
-} from "@/components/admin/practices/catalog-adoption";
+} from "@/areas/practices/admin/practices/catalog-adoption";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { commandList } from "@/lib/commands/command-list";
 import type { Wire } from "@/lib/dates";

@@ -20,7 +20,7 @@ import {
 	TeamProjectJoinPage,
 	type TeamProjectJoinProblem,
 	type TeamProjectJoinState,
-} from "@/components/team-projects/TeamProjectJoinPage";
+} from "@/areas/workspaces/team-projects/TeamProjectJoinPage";
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";

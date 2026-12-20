@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
-import { definitionOf } from "@/components/admin/practice-editor/fixtures";
+import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
 import { server } from "@/mocks/server";

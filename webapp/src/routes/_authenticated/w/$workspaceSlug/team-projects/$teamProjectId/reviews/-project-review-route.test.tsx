@@ -24,8 +24,8 @@ import type {
 	TeamProjectView,
 	Workspace,
 } from "@/api/types.gen";
-import { loadAskTeamQuestionForm } from "@/components/team-place/LazyAskTeamQuestionForm";
-import { loadRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
+import { loadAskTeamQuestionForm } from "@/areas/workspaces/team-place/LazyAskTeamQuestionForm";
+import { loadRecordTeamDecisionForm } from "@/areas/workspaces/team-place/LazyRecordTeamDecisionForm";
 import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

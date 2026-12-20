@@ -21,11 +21,11 @@ import type {
 	WithdrawTeamQuestionError,
 	WithdrawTeamQuestionResponse,
 } from "@/api/types.gen";
-import type { AskQuestionError } from "@/components/team-place/AskTeamQuestionForm";
-import { LazyAskTeamQuestionForm } from "@/components/team-place/LazyAskTeamQuestionForm";
-import { DISCUSSION_HEADING_ID } from "@/components/team-place/ProjectReviewPage";
-import { TakeBackTeamQuestion } from "@/components/team-place/TakeBackTeamQuestion";
-import type { TeamMemberWords } from "@/components/team-place/team-place-entries";
+import type { AskQuestionError } from "@/areas/workspaces/team-place/AskTeamQuestionForm";
+import { LazyAskTeamQuestionForm } from "@/areas/workspaces/team-place/LazyAskTeamQuestionForm";
+import { DISCUSSION_HEADING_ID } from "@/areas/workspaces/team-place/ProjectReviewPage";
+import { TakeBackTeamQuestion } from "@/areas/workspaces/team-place/TakeBackTeamQuestion";
+import type { TeamMemberWords } from "@/areas/workspaces/team-place/team-place-entries";
 import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 import {

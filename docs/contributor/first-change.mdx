@@ -61,7 +61,7 @@ You see the web app with your GitHub account.
 
    Replace `<branch>` with a short name for the change.
 
-2. Find a component under `webapp/src/components/` that has a test file, such as `PasskeySection.test.tsx`.
+2. Find a component under `webapp/src/areas/` that has a test file, such as `accounts/settings/PasskeySection.test.tsx`.
 3. Change one text or one behavior of the component.
 4. Change its test so that the test asserts the new behavior.
 
@@ -73,7 +73,7 @@ The web app in the browser shows the change.
 
    ```bash
    cd webapp
-   vp test --run --project app src/components/<area>/<Component>.test.tsx
+   vp test --run --project app src/areas/<area>/<folder>/<Component>.test.tsx
    ```
 
    Replace the path with the path of the test file that you changed.

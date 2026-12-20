@@ -1,19 +1,19 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
+import { PRACTICE_EDITED_IN_DEFS } from "@/areas/practices/vocabulary/practice-edited-in-defs";
+import { PROFILE_VISIBILITY_DEFS } from "@/areas/practices/vocabulary/profile-visibility-defs";
+import { REVIEW_BATCH_STATUS_DEFS } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { STANDING_BASIS_DEFS } from "@/areas/reviews/vocabulary/standing-basis-defs";
+import { WITHHOLDING_FAMILY_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { PRACTICE_EDITED_IN_DEFS } from "@/components/practice-vocabulary/practice-edited-in-defs";
-import { PROFILE_VISIBILITY_DEFS } from "@/components/practice-vocabulary/profile-visibility-defs";
-import { REVIEW_BATCH_STATUS_DEFS } from "@/components/practice-vocabulary/review-batch-status-defs";
 import {
 	REVIEW_STATUS_DEFS,
 	REVIEW_JOB_PROCESSING_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { STANDING_BASIS_DEFS } from "@/components/practice-vocabulary/standing-basis-defs";
-import { WITHHOLDING_FAMILY_DEFS } from "@/components/practice-vocabulary/withholding-defs";
 import { definitionFor, type StatusDef, type StatusDefs, statusValues } from "./status-def";
 import { StatusBadge } from "./StatusBadge";
 

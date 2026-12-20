@@ -19,7 +19,7 @@ import type {
 	UpdateWorkspacePublicActivityRequest,
 	WorkspaceListItem,
 } from "@/api/types.gen";
-import { SETUP_SYNC_POLL_MS } from "@/hooks/use-workspace-setup";
+import { SETUP_SYNC_POLL_MS } from "@/areas/workspaces/hooks/use-workspace-setup";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

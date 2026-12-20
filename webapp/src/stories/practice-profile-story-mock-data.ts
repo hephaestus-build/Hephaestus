@@ -9,7 +9,7 @@ import type {
 	ProfileReviewRef,
 	TrendSupport,
 } from "@/api/types.gen";
-import { isSettledStanding } from "@/components/practice-vocabulary/practice-group-standing-defs";
+import { isSettledStanding } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { ITEM_KIND } from "@/lib/item-kinds";
 
 import { inStoryYear } from "./story-clock";

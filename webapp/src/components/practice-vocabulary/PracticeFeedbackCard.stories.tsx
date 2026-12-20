@@ -11,9 +11,9 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import type { CopyCommands } from "./copy-commands";
+import type { CopyCommands } from "@/areas/reviews/vocabulary/copy-commands";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/reviews/vocabulary/CopyOnTheWork";
 import type { CopyOnTheWork as CopyOnTheWorkData, CopySummary } from "./copy-on-the-work";
-import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
 	type CopyOnlyFeedbackCardEntry,

@@ -4,15 +4,18 @@ import { MessageSquarePlus } from "lucide-react";
 import { readRetry } from "@/components/common/panel-state";
 
 import { listMyProductFeedbackOptions } from "@/api/@tanstack/react-query.gen";
-import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { useMyProductFeedbackActions } from "@/areas/operations/hooks/use-my-product-feedback";
 import {
 	MyProductFeedbackList,
 	type MyProductFeedbackListState,
-} from "@/components/product-feedback/MyProductFeedbackList";
-import { isSettling, type ProductFeedbackAction } from "@/components/product-feedback/sharing-copy";
-import { useMyProductFeedbackActions } from "@/hooks/use-my-product-feedback";
+} from "@/areas/operations/product-feedback/MyProductFeedbackList";
+import {
+	isSettling,
+	type ProductFeedbackAction,
+} from "@/areas/operations/product-feedback/sharing-copy";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageLayout } from "@/components/layout/PageLayout";
 import { pageHead } from "@/lib/page-title";
 import type { Route as RootRoute } from "@/routes/__root";
 

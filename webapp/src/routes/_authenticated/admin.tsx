@@ -11,7 +11,7 @@ import { readRetry } from "@/components/common/panel-state";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import { adminGetInstanceSettingsOptions } from "@/api/@tanstack/react-query.gen";
-import { SilentModeBanner } from "@/components/admin/instance/SilentModeBanner";
+import { SilentModeBanner } from "@/areas/operations/admin/instance/SilentModeBanner";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

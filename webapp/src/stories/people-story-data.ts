@@ -1,5 +1,5 @@
 import type { Contributor } from "@/api/types.gen";
-import type { ProjectManager } from "@/components/site/about/ProjectManagerCard";
+import type { ProjectManager } from "@/areas/site/about/ProjectManagerCard";
 
 const AVATAR_FILLS = ["#2563eb", "#0d9488", "#9333ea", "#ea580c", "#db2777", "#4d7c0f"] as const;
 

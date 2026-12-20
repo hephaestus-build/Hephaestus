@@ -10,7 +10,7 @@ function wordingVersion(path: string): string {
 
 await test("server and webapp name the same consent wording version", () => {
 	assert.equal(
-		wordingVersion("webapp/src/components/auth/consent-wording.tsx"),
+		wordingVersion("webapp/src/areas/accounts/auth/consent-wording.tsx"),
 		wordingVersion(
 			"server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/auth/consent/ConsentService.java",
 		),

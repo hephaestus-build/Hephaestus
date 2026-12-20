@@ -1,10 +1,10 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 
+import { TeamThreadList } from "@/areas/workspaces/team-place/TeamThreadList";
 import { PageError } from "@/components/common/PageError";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
-import { TeamThreadList } from "@/components/team-place/TeamThreadList";
 import { pageHead } from "@/lib/page-title";
 
 import {

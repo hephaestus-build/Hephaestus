@@ -8,7 +8,7 @@ import type {
 	IdentityView,
 	SlackUserWorkspacePreferences,
 } from "@/api/types.gen";
-import { SLACK_PERSONAL_CONTEXT_TERMS_VERSION } from "@/components/settings/SlackPersonalContextField";
+import { SLACK_PERSONAL_CONTEXT_TERMS_VERSION } from "@/areas/accounts/settings/SlackPersonalContextField";
 import type { Wire } from "@/lib/dates";
 import { identityProviders, linkedIdentities } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";

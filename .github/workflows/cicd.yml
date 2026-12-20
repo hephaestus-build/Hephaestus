@@ -408,6 +408,8 @@ jobs:
               - 'scripts/check-webapp-areas.ts'
               - 'scripts/check-webapp-areas.test.ts'
               - 'scripts/webapp-areas.json'
+              - 'scripts/webapp-areas-move.json'
+              - 'scripts/lib/webapp-area-paths.ts'
               - 'scripts/baselines/webapp-areas.json'
               - 'scripts/check-story-prose.ts'
               - 'scripts/check-story-states.ts'

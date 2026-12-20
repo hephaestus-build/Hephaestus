@@ -55,7 +55,7 @@ beforeAll(
 );
 
 // This route test owns credential HTTP requests; the SSE transport has its own hook suite.
-vi.mock("@/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
+vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
 
 function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const listed = workspaceListItem("acme", { providerType: kind });

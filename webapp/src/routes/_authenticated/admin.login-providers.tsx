@@ -16,9 +16,9 @@ import type {
 	LoginProviderView,
 	UpdateLoginProviderRequest,
 } from "@/api/types.gen";
-import { LoginProviderFormDialog } from "@/components/admin/login-providers/LoginProviderFormDialog";
-import { LoginProvidersTable } from "@/components/admin/login-providers/LoginProvidersTable";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { LoginProviderFormDialog } from "@/areas/accounts/admin/login-providers/LoginProviderFormDialog";
+import { LoginProvidersTable } from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

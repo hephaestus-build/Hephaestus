@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { SigningInPage } from "@/components/auth/SigningInPage";
+import { SigningInPage } from "@/areas/accounts/auth/SigningInPage";
 import { pageHead } from "@/lib/page-title";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 import { useAuth } from "@/runtime/auth/AuthContext";

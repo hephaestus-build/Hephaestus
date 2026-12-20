@@ -6,20 +6,20 @@ import {
 	listPracticesOptions,
 	listReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { PracticeResultsSummary } from "@/components/admin/practice-reviews/PracticeResultsSummary";
-import { ResultsListPage } from "@/components/admin/practice-reviews/ResultsListPage";
-import { practiceReviewsHead } from "@/components/admin/practice-reviews/review-levels";
+import { PracticeResultsSummary } from "@/areas/reviews/admin/practice-reviews/PracticeResultsSummary";
+import { ResultsListPage } from "@/areas/reviews/admin/practice-reviews/ResultsListPage";
+import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	type ResultsSearch,
 	resultsQuery,
 	resultsSearchSchema,
 	onePracticeQuery,
 	REVIEW_PAGE_SIZE,
-} from "@/components/admin/practice-reviews/review-search";
+} from "@/areas/reviews/admin/practice-reviews/review-search";
+import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
+import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { dateRangeLabel } from "@/components/common/DateRangeFacet";
 import { panelState } from "@/components/common/panel-state";
-import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
-import { useScopeRecordFilter } from "@/hooks/use-scope-record-filter";
 import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

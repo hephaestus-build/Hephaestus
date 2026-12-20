@@ -64,7 +64,7 @@ Colocation does not change the rule.
 
 ## Which admin console a component belongs to
 
-`src/components/admin/**` holds two consoles. Six directories hold components that both render: `audit`, `integrations`, `llm`, `practices`, `practice-editor`, `usage`.
+The `admin/` folders of the areas hold two consoles. Six directories in them hold components that both render: `audit`, `integrations`, `llm`, `practices`, `practice-editor`, `usage`.
 Directly in those, the **component name** carries the scope:
 
 - `Admin*` or `Instance*` — instance-wide. Configures the deployment for every workspace.
@@ -87,12 +87,13 @@ The prefix identifies the scope in imports and in the Storybook sidebar.
 ## Container/presentation split
 
 - **Routes** (`src/routes/**`): data fetching, loaders, auth guards, side effects.
-- **Hooks** (`src/hooks/use-*.ts`): a route's data fetching.
+- **Hooks** (`hooks/use-*.ts`): a route's data fetching.
   Extract it when more than one route needs it, or when the fetching code has outgrown the route.
-- **Components** (`src/components/**`): presentational, with no exception for a "cohesive section".
+- **Components**: presentational, with no exception for a "cohesive section".
   They take their data as props and never import the query layer.
 
-`scripts/check-webapp-areas.ts` limits imports between the areas in `scripts/webapp-areas.json`.
+The code of one area is in `src/areas/<area>/`. An area imports only itself and the shared base (ADR 0191).
+`scripts/check-webapp-areas.ts` checks it.
 
 `scripts/check-presentational-components.ts` enforces two rules in `vp run check`:
 

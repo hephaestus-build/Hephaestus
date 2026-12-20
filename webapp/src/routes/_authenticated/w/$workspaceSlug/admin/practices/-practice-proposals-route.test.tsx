@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
 import type { PracticeProposal } from "@/api/types.gen";
-import { definitionOf } from "@/components/admin/practice-editor/fixtures";
+import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 

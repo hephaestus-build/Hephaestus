@@ -1,12 +1,12 @@
 import { createFileRoute, useCanGoBack, useLocation, useRouter } from "@tanstack/react-router";
 import { useRef } from "react";
 
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	PasskeyChallengePage,
 	type PasskeyChallengeState,
-} from "@/components/auth/PasskeyChallengePage";
-import { usePasskeySettings } from "@/hooks/use-passkey-settings";
+} from "@/areas/accounts/auth/PasskeyChallengePage";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { pageHead } from "@/lib/page-title";
 import { passkeyLeaveTo, passkeyReturnTo } from "@/runtime/auth/passkey-challenge";
 

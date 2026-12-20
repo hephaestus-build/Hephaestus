@@ -6,8 +6,8 @@ import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
 import {
 	type WorkspaceProvider,
 	WorkspaceProviderChoice,
-} from "@/components/create-workspace/WorkspaceProviderChoice";
-import { workspaceCreationOf } from "@/hooks/use-workspace-creation";
+} from "@/areas/workspaces/create-workspace/WorkspaceProviderChoice";
+import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
 import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";

@@ -26,8 +26,8 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { buildFeedbackModeFixture } from "@/components/admin/practices/practice-feedback-mode/fixtures";
-import { entry } from "@/components/conversation/fixtures";
+import { entry } from "@/areas/mentor/conversation/fixtures";
+import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

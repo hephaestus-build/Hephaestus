@@ -1,9 +1,9 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ConversationPanel } from "@/areas/mentor/conversation/ConversationPanel";
+import { ProductFeedbackButton } from "@/areas/operations/product-feedback/ProductFeedbackButton";
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
-import { ConversationPanel } from "@/components/conversation/ConversationPanel";
-import { ProductFeedbackButton } from "@/components/product-feedback/ProductFeedbackButton";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";

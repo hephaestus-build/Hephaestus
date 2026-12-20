@@ -10,15 +10,18 @@ import {
 	getIntegrationCatalogOptions,
 	triggerSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { returnedJobMessage, syncPollInterval } from "@/components/admin/integrations/sync-format";
-import { WorkspaceIntegrationOverviewCard } from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
+import {
+	returnedJobMessage,
+	syncPollInterval,
+} from "@/areas/connections/admin/integrations/sync-format";
+import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
+import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useLivePushUnavailable } from "@/hooks/use-sync-liveness";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 

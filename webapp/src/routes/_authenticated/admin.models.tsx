@@ -2,9 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { BrainCircuit, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import {
+	toolChoiceTestState,
+	warnUntestedToolChoice,
+} from "@/areas/ai-models/lib/llm-tool-choice-test";
 import { DocLink } from "@/components/common/DocLink";
 import { readRetry } from "@/components/common/panel-state";
-import { toolChoiceTestState, warnUntestedToolChoice } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 
 import {
@@ -39,28 +42,28 @@ import type {
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
-import { AdminLlmConnectionFormDialog } from "@/components/admin/instance-llm/AdminLlmConnectionFormDialog";
-import { AdminLlmConnectionsTable } from "@/components/admin/instance-llm/AdminLlmConnectionsTable";
-import { AdminLlmModelAccessDialog } from "@/components/admin/instance-llm/AdminLlmModelAccessDialog";
-import { AdminLlmModelFormDialog } from "@/components/admin/instance-llm/AdminLlmModelFormDialog";
-import { AdminLlmModelsSection } from "@/components/admin/instance-llm/AdminLlmModelsSection";
-import { InstanceLlmSettingsCard } from "@/components/admin/instance-llm/InstanceLlmSettingsCard";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { AdminLlmConnectionFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionFormDialog";
+import { AdminLlmConnectionsTable } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable";
+import { AdminLlmModelAccessDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelAccessDialog";
+import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
+import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
+import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
 import {
 	PersonalAiSettingsCard,
 	type PersonalAiSettingsState,
-} from "@/components/admin/instance-llm/PersonalAiSettingsCard";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/ai-models/admin/instance-llm/PersonalAiSettingsCard";
+import {
+	type AdminLlmModelSaveBody,
+	AdminLlmModelSaveError,
+	saveAdminLlmModelSafely,
+} from "@/areas/ai-models/lib/admin-llm-model-save";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import {
-	type AdminLlmModelSaveBody,
-	AdminLlmModelSaveError,
-	saveAdminLlmModelSafely,
-} from "@/lib/admin-llm-model-save";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
 	problemDetailOf,

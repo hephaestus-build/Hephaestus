@@ -8,12 +8,15 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { activatePracticeDraft, dismissPracticeProposal, updatePractice } from "@/api/sdk.gen";
 import type { PracticeProposal } from "@/api/types.gen";
-import { WorkspacePracticeProposals } from "@/components/admin/practices/WorkspacePracticeProposals";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
+import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
+import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
+import {
+	usePracticeRepositoryRefresh,
+	useRecentSignIn,
+} from "@/areas/practices/hooks/use-practice-repository";
 import { panelState } from "@/components/common/panel-state";
-import { practiceCatalogStructureScope } from "@/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";
-import { usePracticeRepositoryRefresh, useRecentSignIn } from "@/hooks/use-practice-repository";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

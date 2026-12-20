@@ -1,8 +1,12 @@
 import { Link, useLocation } from "@tanstack/react-router";
 
-import { writeGetStartedRecord } from "@/components/onboarding/get-started-record";
-import { GetStarted, getStartedDone, GetStartedEntry } from "@/components/onboarding/GetStarted";
-import { useGetStartedState } from "@/hooks/use-get-started-state";
+import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
+import { writeGetStartedRecord } from "@/areas/workspaces/onboarding/get-started-record";
+import {
+	GetStarted,
+	getStartedDone,
+	GetStartedEntry,
+} from "@/areas/workspaces/onboarding/GetStarted";
 import { toast } from "@/lib/toast";
 
 export interface GetStartedOfferContainerProps {

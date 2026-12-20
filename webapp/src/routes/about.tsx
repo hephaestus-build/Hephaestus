@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
+import { AboutPage } from "@/areas/site/about/AboutPage";
+import { PROJECT_LEAD } from "@/areas/site/about/project-lead";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
-import { AboutPage } from "@/components/site/about/AboutPage";
-import { PROJECT_LEAD } from "@/components/site/about/project-lead";
 import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/about")({

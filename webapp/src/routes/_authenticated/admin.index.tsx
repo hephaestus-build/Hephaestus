@@ -15,14 +15,14 @@ import {
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
-} from "@/components/admin/instance/InstanceConfigurationReadinessCard";
+} from "@/areas/operations/admin/instance/InstanceConfigurationReadinessCard";
 import {
 	InstanceReleaseCard,
 	type InstanceReleaseCardState,
-} from "@/components/admin/instance/InstanceReleaseCard";
-import { OverviewStatCard } from "@/components/admin/instance/OverviewStatCard";
-import { RecentAuthActivityCard } from "@/components/admin/instance/RecentAuthActivityCard";
-import { SilentModeStatusCard } from "@/components/admin/instance/SilentModeStatusCard";
+} from "@/areas/operations/admin/instance/InstanceReleaseCard";
+import { OverviewStatCard } from "@/areas/operations/admin/instance/OverviewStatCard";
+import { RecentAuthActivityCard } from "@/areas/operations/admin/instance/RecentAuthActivityCard";
+import { SilentModeStatusCard } from "@/areas/operations/admin/instance/SilentModeStatusCard";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

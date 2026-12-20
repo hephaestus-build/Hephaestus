@@ -3,8 +3,9 @@ import { createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/
 
 import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { PublicActivity } from "@/api/types.gen";
-import { publicPeopleRows } from "@/components/activity/activity-people-rows";
-import { periodFromSearch, periodQuery, periodSearch } from "@/components/activity/activity-period";
+import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
+import { publicPeopleRows } from "@/areas/work/activity/activity-people-rows";
+import { periodFromSearch, periodQuery, periodSearch } from "@/areas/work/activity/activity-period";
 import {
 	parsePublicActivityStack,
 	PUBLIC_ACTIVITY_SEARCH_DEFAULTS,
@@ -14,18 +15,20 @@ import {
 	peopleOrder,
 	publicActivitySearchSchema,
 	PERIOD_SEARCH_KEYS,
-} from "@/components/activity/activity-search";
-import type { PeopleOrder } from "@/components/activity/ActivityPeopleTable";
+} from "@/areas/work/activity/activity-search";
+import type { PeopleOrder } from "@/areas/work/activity/ActivityPeopleTable";
 import {
 	publicCategoryKinds,
 	type PublicPersonActivityState,
-} from "@/components/activity/public-person-activity";
-import { PublicActivityPage } from "@/components/activity/PublicActivityPage";
-import { PublicActivityPageSkeleton } from "@/components/activity/PublicActivityPageSkeleton";
+} from "@/areas/work/activity/public-person-activity";
+import { PublicActivityPage } from "@/areas/work/activity/PublicActivityPage";
+import { PublicActivityPageSkeleton } from "@/areas/work/activity/PublicActivityPageSkeleton";
+import {
+	usePublicPersonActivity,
+	usePublicPersonWork,
+} from "@/areas/work/hooks/use-public-person-activity";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { useLoginNavigation } from "@/hooks/use-login-navigation";
-import { usePublicPersonActivity, usePublicPersonWork } from "@/hooks/use-public-person-activity";
 import { pageTitle } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";

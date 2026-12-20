@@ -8,8 +8,8 @@ import {
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { GitHubInstallationRequest } from "@/api/types.gen";
-import { AdminGitHubInstallationsTable } from "@/components/admin/github-installations/AdminGitHubInstallationsTable";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { AdminGitHubInstallationsTable } from "@/areas/connections/admin/github-installations/AdminGitHubInstallationsTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { GitHubIcon } from "@/components/icons/brand";
 import { PageHeader } from "@/components/layout/PageHeader";

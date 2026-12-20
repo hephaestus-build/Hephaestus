@@ -13,13 +13,13 @@ import {
 	adminDeliverPersonDataMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ErasureRequest } from "@/api/types.gen";
-import type { ExternalCopiesResolution } from "@/components/admin/privacy/InstancePersonDataEraseDialog";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import type { ExternalCopiesResolution } from "@/areas/operations/admin/privacy/InstancePersonDataEraseDialog";
 import {
 	InstancePersonDataPage,
 	type InstancePersonDataPageState,
 	type PersonSelectionInput,
-} from "@/components/admin/privacy/InstancePersonDataPage";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/operations/admin/privacy/InstancePersonDataPage";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";

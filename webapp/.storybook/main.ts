@@ -11,8 +11,8 @@ function getAbsolutePath(value: string): string {
 	return path.dirname(require.resolve(path.join(value, "package.json")));
 }
 export default defineMain({
-	// A title starts at the segment that says something: `admin/workspace-llm/ModelPicker`, not
-	// `components/admin/workspace-llm/ModelPicker`; the runtime's few stories keep their `runtime` root.
+	// A title starts at the segment that says something: `ai-models/admin/workspace-llm/ModelPicker`, not
+	// `areas/ai-models/admin/workspace-llm/ModelPicker`; the runtime's few stories keep their `runtime` root.
 	stories: [
 		{ directory: "../src/components", files: "**/*.stories.@(ts|tsx)" },
 		{ directory: "../src/areas", files: "**/*.stories.@(ts|tsx)" },

@@ -17,7 +17,7 @@ import {
 } from "@/components/common/status-def";
 
 import type { LlmModel, WorkspaceOnboarding } from "@/api/types.gen";
-import type { Fact } from "@/components/auth/FactList";
+import type { Fact } from "@/areas/accounts/auth/FactList";
 
 export type DataHandlingTier = LlmModel["dataHandlingTier"];
 export type OperatedBy = NonNullable<LlmModel["operatedBy"]>;

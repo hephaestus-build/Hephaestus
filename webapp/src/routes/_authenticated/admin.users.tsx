@@ -23,12 +23,12 @@ import {
 	accountStatusLabel,
 	APP_ROLE_LABELS,
 	type AppRole,
-} from "@/components/admin/users/account-labels";
-import { AccountStatusDialog } from "@/components/admin/users/AccountStatusDialog";
-import { AdminUsersTable } from "@/components/admin/users/AdminUsersTable";
-import { ChangeRoleDialog } from "@/components/admin/users/ChangeRoleDialog";
-import { ForceSignOutDialog } from "@/components/admin/users/ForceSignOutDialog";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/accounts/admin/users/account-labels";
+import { AccountStatusDialog } from "@/areas/accounts/admin/users/AccountStatusDialog";
+import { AdminUsersTable } from "@/areas/accounts/admin/users/AdminUsersTable";
+import { ChangeRoleDialog } from "@/areas/accounts/admin/users/ChangeRoleDialog";
+import { ForceSignOutDialog } from "@/areas/accounts/admin/users/ForceSignOutDialog";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

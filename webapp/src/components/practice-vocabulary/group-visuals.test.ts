@@ -1,7 +1,7 @@
 import { Folder, Rocket } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
-import { iconLabel, pickedGroupIcon } from "./group-icons";
+import { iconLabel, pickedGroupIcon } from "@/areas/practices/vocabulary/group-icons";
 import { getGroupVisual, groupInk, PILL, UNASSIGNED_GROUP_VISUAL } from "./group-visuals";
 import { PracticeGroupIcon } from "./level-icons";
 

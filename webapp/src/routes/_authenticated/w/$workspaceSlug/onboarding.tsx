@@ -10,26 +10,26 @@ import {
 	updateAiChoiceMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
+import { practiceProfileOverviewQueryScope } from "@/areas/reviews/hooks/practice-profile-overview-scope";
+import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
+import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
+import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
+import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
 import {
 	useGetStartedRecord,
 	writeGetStartedRecord,
-} from "@/components/onboarding/get-started-record";
-import type { GetStartedState } from "@/components/onboarding/GetStarted";
-import { GetStartedPageSection } from "@/components/onboarding/GetStartedPageSection";
+} from "@/areas/workspaces/onboarding/get-started-record";
+import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
+import { GetStartedPageSection } from "@/areas/workspaces/onboarding/GetStartedPageSection";
 import {
 	type OnboardingAction,
 	type OnboardingSubmission,
 	type WorkspaceOnboardingPageProps,
 	WorkspaceOnboardingPage,
-} from "@/components/onboarding/WorkspaceOnboardingPage";
+} from "@/areas/workspaces/onboarding/WorkspaceOnboardingPage";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
-import { practiceProfileOverviewQueryScope } from "@/hooks/practice-profile-overview-scope";
-import { useGetStartedState } from "@/hooks/use-get-started-state";
-import { memberOnboardingQueryScope } from "@/hooks/use-member-onboarding";
-import { openRequiredLinks } from "@/lib/onboarding-links";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { workspaceReturnTo } from "@/lib/workspace-return-to";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 

@@ -13,7 +13,7 @@ import {
 	type SettingsSubmission,
 	type WorkspaceOnboardingSettingsPageProps,
 	WorkspaceOnboardingSettingsPage,
-} from "@/components/admin/onboarding/WorkspaceOnboardingSettingsPage";
+} from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";

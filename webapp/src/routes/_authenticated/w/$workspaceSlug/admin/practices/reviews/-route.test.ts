@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resultDetail } from "@/components/admin/practice-reviews/fixtures";
+import { resultDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { parseSearch } from "@/lib/router-search";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";

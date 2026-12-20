@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { ACTIVITY_PRESET_OPTIONS } from "@/components/activity/activity-period";
+import { ACTIVITY_PRESET_OPTIONS } from "@/areas/work/activity/activity-period";
 
 import { RangeControls } from "./RangeControls";
 

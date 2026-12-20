@@ -12,9 +12,9 @@ import {
 	updateCatalogGroupMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CatalogGroup } from "@/api/types.gen";
-import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
-import { CatalogGroupForm } from "@/components/admin/catalog/CatalogGroupForm";
-import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";
+import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
+import { CatalogGroupForm } from "@/areas/practices/admin/catalog/CatalogGroupForm";
+import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";

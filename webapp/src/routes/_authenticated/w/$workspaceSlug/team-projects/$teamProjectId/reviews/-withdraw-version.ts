@@ -18,7 +18,7 @@ import type {
 	WithdrawTeamVersionError,
 	WithdrawTeamVersionResponse,
 } from "@/api/types.gen";
-import type { WithdrawVersionError } from "@/components/team-place/WithdrawTeamVersion";
+import type { WithdrawVersionError } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
 import { problemStatusOf } from "@/lib/problem-detail";
 import {
 	removeWorkspaceReads,

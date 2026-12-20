@@ -1,0 +1,118 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+
+import {
+	getMemberOnboardingOptions,
+	getOwnPracticeProfileOverviewOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
+import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
+import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
+import { useExampleFollowed } from "@/areas/workspaces/onboarding/get-started-record";
+import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
+import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
+import { queryLoadState } from "@/components/common/panel-state";
+import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useWorkProvider } from "@/lib/work-provider-context";
+import { useAuth } from "@/runtime/auth/AuthContext";
+
+/**
+ * Get started for the reader in one workspace, from the member onboarding read and, where practices
+ * are on, the Practice profile's overview: the one model that the sidebar button, the narrow entry and the
+ * Get started page show. `here` is the address the reader is on, which the AI choice page and the
+ * example lead back to. It never reads the feedback cards, because reading them delivers them.
+ */
+export function useGetStartedState(workspaceSlug: string, here: string): GetStartedState {
+	const workspace = useActiveWorkspaceSlug().workspaces.find(
+		(each) => each.workspaceSlug === workspaceSlug,
+	);
+	const practicesEnabled = workspace?.practicesEnabled === true;
+	const workspaceName = workspace?.displayName ?? workspaceSlug;
+	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
+	const { isAdmin } = useWorkspaceAccess();
+	const provider = useWorkProvider();
+	// The workspace layout holds this read already.
+	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
+	// No poll of its own: the Practice profile polls the same read, and the list follows it there.
+	const overview = useQuery({
+		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
+		enabled: practicesEnabled,
+	});
+	const exampleFollowed = useExampleFollowed(useAuth().getUserId());
+	const readiness = overview.data?.reviewReadiness ?? null;
+	const facts = overview.data === undefined ? undefined : reviewFromOverview(overview.data);
+	// The overview leaves out of `activeReview` a review that already recorded a result about the
+	// reader; while that review still runs, it is the one under way.
+	const underWay =
+		overview.data?.activeReview ??
+		(facts?.latest === "running" ? (overview.data?.latestReview ?? undefined) : undefined);
+	return getStartedState({
+		workspaceName,
+		exampleFollowed,
+		isAdmin,
+		workspaceProvider: workspace?.providerType,
+		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
+		review: practicesEnabled
+			? {
+					state: queryLoadState(overview),
+					facts,
+					content:
+						readiness === null
+							? undefined
+							: firstRunContent(
+									{
+										workspaceName,
+										readiness,
+										activeReview: underWay,
+										finishedWithoutObservations:
+											overview.data?.finishedWithoutObservations ?? undefined,
+										reviewed: false,
+										...firstRunLinks({ workspaceSlug, isAdmin, returnTo: here }),
+									},
+									provider,
+								),
+				}
+			: undefined,
+		links: {
+			setup: (
+				<Link
+					to="/w/$workspaceSlug/onboarding"
+					params={{ workspaceSlug }}
+					search={{ returnTo: here }}
+				/>
+			),
+			requestReview: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />,
+			example: practicesEnabled ? (
+				<Link
+					to="/w/$workspaceSlug/example"
+					params={{ workspaceSlug }}
+					search={{ returnTo: here }}
+				/>
+			) : undefined,
+			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
+			...(isAdmin
+				? {
+						adminSetup: <Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />,
+						adminIntegration: (providerType: string) =>
+							adminIntegrationLink(workspaceSlug, providerType),
+					}
+				: {}),
+		},
+	});
+}
+
+/** Where an admin repairs a required integration: its own page, or member onboarding for one that is gone. */
+function adminIntegrationLink(workspaceSlug: string, providerType: string) {
+	switch (providerType) {
+		case "SLACK": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={{ workspaceSlug }} />;
+		}
+		case "OUTLINE": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={{ workspaceSlug }} />;
+		}
+		default: {
+			return <Link to="/w/$workspaceSlug/admin/onboarding" params={{ workspaceSlug }} />;
+		}
+	}
+}

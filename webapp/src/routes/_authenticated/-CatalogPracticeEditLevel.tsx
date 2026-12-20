@@ -16,13 +16,13 @@ import {
 	updateCatalogPracticeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
-import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
-import { CatalogPracticeForm } from "@/components/admin/catalog/CatalogPracticeForm";
-import { PracticeReleaseReview } from "@/components/admin/practices/PracticeReleaseReview";
+import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
+import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
+import { PracticeReleaseReview } from "@/areas/practices/admin/practices/PracticeReleaseReview";
 import {
 	PracticeDefinitionSkeleton,
 	PracticeReleaseSkeleton,
-} from "@/components/admin/practices/PracticeSkeletons";
+} from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useRetryView } from "@/components/common/use-retry-view";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";

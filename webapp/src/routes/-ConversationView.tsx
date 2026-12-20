@@ -1,34 +1,38 @@
 import { lazy, type ReactNode, Suspense, useState } from "react";
 
-import { ConversationComposer } from "@/components/conversation/ConversationComposer";
+import { ConversationComposer } from "@/areas/mentor/conversation/ConversationComposer";
 import {
 	ConversationMessage,
 	type MessageAuthor,
-} from "@/components/conversation/ConversationMessage";
+} from "@/areas/mentor/conversation/ConversationMessage";
 import {
 	ConversationTimeline,
 	type ConversationTimelineState,
 	type TimelineThreads,
-} from "@/components/conversation/ConversationTimeline";
-import { ConversationTimelineSkeleton } from "@/components/conversation/ConversationTimelineSkeleton";
-import { Greeting } from "@/components/conversation/Greeting";
-import { ThreadGone } from "@/components/conversation/ThreadPanel";
-import { liveTurnOf } from "@/components/conversation/timeline-rows";
-import { WeeklyDigestCard } from "@/components/conversation/WeeklyDigestCard";
-import type { SupportShareDialogProps } from "@/components/support-share/SupportShareDialog";
-import { Marker, MarkerContent } from "@/components/ui/marker";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+} from "@/areas/mentor/conversation/ConversationTimeline";
+import { ConversationTimelineSkeleton } from "@/areas/mentor/conversation/ConversationTimelineSkeleton";
+import { Greeting } from "@/areas/mentor/conversation/Greeting";
+import { ThreadGone } from "@/areas/mentor/conversation/ThreadPanel";
+import { liveTurnOf } from "@/areas/mentor/conversation/timeline-rows";
+import { WeeklyDigestCard } from "@/areas/mentor/conversation/WeeklyDigestCard";
 import {
 	type ConversationActions,
 	useConversationActions,
 	useConversationThread,
 	useConversationTimeline,
 	useMarkConversationRead,
-} from "@/hooks/use-conversation";
-import { useSupportShare } from "@/hooks/use-support-share";
-import { rememberCarriedPage, useCarriedPages } from "@/lib/carried-pages";
+} from "@/areas/mentor/hooks/use-conversation";
+import { useSupportShare } from "@/areas/mentor/hooks/use-support-share";
+import { rememberCarriedPage, useCarriedPages } from "@/areas/mentor/lib/carried-pages";
+import {
+	mainConversationDraftKey,
+	useHasDraft,
+	writeDraft,
+} from "@/areas/mentor/lib/composer-drafts";
+import type { SupportShareDialogProps } from "@/areas/mentor/support-share/SupportShareDialog";
+import { Marker, MarkerContent } from "@/components/ui/marker";
+import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { copyToClipboard } from "@/lib/clipboard";
-import { mainConversationDraftKey, useHasDraft, writeDraft } from "@/lib/composer-drafts";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -43,14 +47,14 @@ const copy = (text: string) => copyToClipboard(text, "Message copied");
 // conversation.
 const SupportShareDialog = lazy(async () => {
 	const { SupportShareDialog: dialog } =
-		await import("@/components/support-share/SupportShareDialog");
+		await import("@/areas/mentor/support-share/SupportShareDialog");
 	return { default: dialog };
 });
 
 // **Attach this page** shows only while `PAGE_TOOLS` is on, so its toggle's code loads with the first
 // page that offers it, not with every conversation.
 const AttachPageToggle = lazy(async () => {
-	const { AttachPageToggle: toggle } = await import("@/components/conversation/AttachPageToggle");
+	const { AttachPageToggle: toggle } = await import("@/areas/mentor/conversation/AttachPageToggle");
 	return { default: toggle };
 });
 

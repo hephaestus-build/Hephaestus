@@ -24,7 +24,16 @@ import {
 } from "react";
 
 import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
-import { LoginDialog } from "@/components/auth/LoginDialog";
+import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
+import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
+import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
+import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
+import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
+import { ProductFeedbackButton } from "@/areas/operations/product-feedback/ProductFeedbackButton";
+import type { ProductFeedbackComposerView } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
+import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
+import { useGetStartedRecord } from "@/areas/workspaces/onboarding/get-started-record";
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { PageError } from "@/components/common/PageError";
 import Footer from "@/components/layout/Footer";
@@ -33,9 +42,6 @@ import { RouteAnnouncer } from "@/components/layout/RouteAnnouncer";
 import { AppSidebar, type SidebarContext } from "@/components/layout/sidebar/AppSidebar";
 import { SkipToContent } from "@/components/layout/SkipToContent";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
-import { useGetStartedRecord } from "@/components/onboarding/get-started-record";
-import { ProductFeedbackButton } from "@/components/product-feedback/ProductFeedbackButton";
-import type { ProductFeedbackComposerView } from "@/components/product-feedback/ProductFeedbackDialog";
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ToastHost } from "@/components/ui/ToastHost";
@@ -43,15 +49,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
-import { useLoginNavigation } from "@/hooks/use-login-navigation";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { usePublicUsagePublished } from "@/hooks/use-public-usage-published";
-import { useSignInProviders } from "@/hooks/use-sign-in-providers";
-import { useWaitingProductFeedback } from "@/hooks/use-waiting-product-feedback";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { useWorkspaceCreation } from "@/hooks/use-workspace-creation";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
-import { prefillConversationDraft } from "@/lib/composer-drafts";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,

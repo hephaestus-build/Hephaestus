@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { scansSearchSchema } from "@/components/admin/practice-scans/scans-search";
-import { ScansPage } from "@/components/admin/practice-scans/ScansPage";
-import { useScanList } from "@/hooks/use-scans";
+import { scansSearchSchema } from "@/areas/reviews/admin/practice-scans/scans-search";
+import { ScansPage } from "@/areas/reviews/admin/practice-scans/ScansPage";
+import { useScanList } from "@/areas/reviews/hooks/use-scans";
 import { pageParam, useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/scans/")({

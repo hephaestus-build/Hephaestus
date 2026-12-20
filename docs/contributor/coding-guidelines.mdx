@@ -29,7 +29,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 ### Building features
 
 - Create routes with `createFileRoute`. Route modules handle auth gating (see `src/routes/_authenticated.tsx`), loader logic, and orchestration.
-- Keep presentational components in `src/components/**`. They should take props, stay pure, and avoid side effects.
+- Keep the presentational components of an area in `src/areas/<area>/`, and the shared ones in `src/components/`. They should take props, stay pure, and avoid side effects.
 - Fetch data by spreading generated `...Options()` helpers into `useQuery` or `useMutation`. The helpers provide typing, query keys, and retry defaults. A hand-written query key is a lint error (`hephaestus/no-manual-query-key`), because it stops matching the generated one silently.
 - Invalidate caches with the generated `...QueryKey()` helpers or the same keys passed to `useQuery`. Use optimistic updates only when the UI must respond instantly, such as a streamed answer in Ask Hephaestus.
 - The React Compiler rules and the clock rules are `webapp/AGENTS.md` § React Compiler and § The time of day. Lint enforces both.

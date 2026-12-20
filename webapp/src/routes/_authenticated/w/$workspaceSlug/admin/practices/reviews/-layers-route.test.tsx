@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { resultSummary } from "@/components/admin/practice-reviews/result-words";
+import { resultSummary } from "@/areas/reviews/admin/practice-reviews/result-words";
 
 import {
 	feedbackDetail,
@@ -16,13 +16,13 @@ import {
 	reviewPracticeScripts,
 	reviewResults,
 	reviews,
-} from "@/components/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
 	LINEAGE_RESULT,
 	LINEAGE_REVIEW_ID,
 	wholeReview,
-} from "@/components/admin/practice-reviews/lineage-fixtures";
-import { forgetTraceDisplay } from "@/components/admin/practice-reviews/trace-display";
+} from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
+import { forgetTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

@@ -1,14 +1,17 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
+import {
+	useProductFeedbackSharing,
+	useSubmitProductFeedback,
+} from "@/areas/operations/hooks/use-product-feedback";
 import {
 	PAGE_PATH_MAX_LENGTH,
 	type ProductFeedbackComposerView,
 	ProductFeedbackDialog,
-} from "@/components/product-feedback/ProductFeedbackDialog";
-import { receiptLine } from "@/components/product-feedback/sharing-copy";
-import { useProductFeedbackSharing, useSubmitProductFeedback } from "@/hooks/use-product-feedback";
+} from "@/areas/operations/product-feedback/ProductFeedbackDialog";
+import { receiptLine } from "@/areas/operations/product-feedback/sharing-copy";
+import { InlineLink } from "@/components/common/InlineLink";
 import { toast } from "@/lib/toast";
 
 interface ProductFeedbackComposerProps {
