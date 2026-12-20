@@ -177,13 +177,17 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /**
      * The results that {@code reviewId} recorded for {@code accountId}, when the person's mentor produces that review. A
-     * scan, a trial and a team review never qualify: a person's practice page never shows a team's content.
+     * scan, a trial and a team review never qualify: a person's practice page never shows a team's content. Nor does a
+     * practice whose feedback the seal withheld, such as one about who merged, also when that person is the author.
      */
     @Query(value = """
         SELECT r.* FROM result r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.person_account_id = :accountId
           AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND v.origin <> 'TRIAL' AND\s""" + TeamAudience.RESULT + """
+          AND NOT EXISTS (SELECT 1 FROM review_practice p
+            WHERE p.workspace_id = r.workspace_id AND p.review_id = r.review_id AND p.practice_id = r.practice_id
+              AND p.feedback_withheld_reason IS NOT NULL)
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfOwnerReview(

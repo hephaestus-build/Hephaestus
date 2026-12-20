@@ -29,8 +29,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
@@ -39,15 +37,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Chooses the producer of a sealed item review once, and pins it on the review (ADR 0160). Every later seal of the
- * review takes the pin. The mentor produces for the one person whom all practices of the review concern, when that
- * person qualifies: the author of a pull or merge request or of an issue, or the reviewer of a pull request review. For
- * an issue and a pull request review it writes only that person's private feedback. Any other review of a pull or merge
- * request goes to its work place, whose mentor inbox gets the review's one reference (ADR 0160, amendment of
- * 2026-12-08). Any other review of an issue or a pull request review gets only its observations. A scan, a backfill,
- * and a review of a file, a repository, a chat thread or a document get only their observations (ADR 0160, amendment of
- * 2026-12-14). Every other review of a person's work stays LEGACY until its route ships. That person qualifies with a
- * linked, active account that made an explicit AI choice, a current, visible membership, and a write fence that admits
- * them. Comments on the work do not count: the feedback gate applies them to the mentor's copy on the work.
+ * review takes the pin. The mentor produces for the one person whom the review concerns, when that person qualifies: the
+ * author of a pull or merge request or of an issue, or the reviewer of a pull request review. For an issue and a pull
+ * request review it writes only that person's private feedback. Any other review of a pull or merge request goes to its
+ * work place, whose mentor inbox gets the review's one reference (ADR 0160, amendment of 2026-12-08). Any other review of
+ * an issue or a pull request review gets only its observations. A practice about another role, such as who merged,
+ * records its observations, and the seal withholds its feedback with {@code ABOUT_ANOTHER_ROLE} on the practice: until
+ * selection starts an own review for that role, no composition reads its result. The result stays an observation about
+ * the person in that role, as every result about a person (ADR 0160, amendment of 2026-12-14, item 2). A scan, a
+ * backfill, and a review of a file, a repository, a chat thread or a document get only their observations (ADR 0160,
+ * amendment of 2026-12-14). That person qualifies with a linked, active account that made an explicit AI choice, a
+ * current, visible membership, and a write fence that admits them. Comments on the work do not count: the feedback gate
+ * applies them to the mentor's copy on the work.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
  * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
@@ -58,7 +59,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @NamedInterface(name = "admission", propagate = false)
 public class FeedbackProducerSelection {
-    private static final Logger log = LoggerFactory.getLogger(FeedbackProducerSelection.class);
     /** The one item kind with a work place in 1.0: a GitHub pull request or a GitLab merge request. */
     public static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
 
@@ -85,7 +85,6 @@ public class FeedbackProducerSelection {
         record Locked(UUID teamId, List<Long> members) implements TeamHold {}
     }
 
-    private final FeedbackProducerProperties properties;
     private final ReviewProducerPin pins;
     private final ReviewJobAssignments assignments;
     private final SealedReviewHandoff intake;
@@ -99,7 +98,6 @@ public class FeedbackProducerSelection {
     private final TeamResults teamResults;
 
     FeedbackProducerSelection(
-            FeedbackProducerProperties properties,
             ReviewProducerPin pins,
             ReviewJobAssignments assignments,
             SealedReviewHandoff intake,
@@ -111,7 +109,6 @@ public class FeedbackProducerSelection {
             TeamFeedbackPort teamFeedback,
             TeamAiPermission teamAi,
             TeamResults teamResults) {
-        this.properties = properties;
         this.pins = pins;
         this.assignments = assignments;
         this.intake = intake;
@@ -123,9 +120,6 @@ public class FeedbackProducerSelection {
         this.teamFeedback = teamFeedback;
         this.teamAi = teamAi;
         this.teamResults = teamResults;
-        if (properties.isAllowMentorBeforeAdviceErasure())
-            log.warn("A seal may choose the mentor before the release that opens it: for a synthetic proof environment"
-                    + " only");
     }
 
     /**
@@ -294,22 +288,29 @@ public class FeedbackProducerSelection {
     }
 
     private Choice decide(ReviewJob job, ReviewSnapshot review, String admissionDigest) {
-        if (!properties.isAllowMentorBeforeAdviceErasure()) return legacy(FeedbackProducerReason.GATE_CLOSED);
-        if (!properties.getMentorWorkspaceIds().contains(job.getWorkspaceId()))
-            return legacy(FeedbackProducerReason.NOT_SELECTED);
-        var assigned = assignments.load(job);
         var kind = review.item().kind();
         boolean onWork = PULL_REQUEST.equals(kind);
         // The review of a pull request review concerns the reviewer, who wrote it. Any other review concerns the
         // author.
         var subject = PULL_REQUEST_REVIEW.equals(kind) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
-        // A practice about another role has a private destination with no cutover yet.
-        if (assigned.stream()
-                .map(assignment -> assignment.practice().definition().about())
-                .anyMatch(about -> about != null && about != subject))
-            return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
-        var people = assigned.stream()
+        // A practice about another role, such as who merged, has no review of its own yet. The seal withholds its
+        // feedback, so no composition reads its result (ADR 0160, amendment of 2026-12-14, item 2).
+        var assigned = assignments.load(job);
+        var aboutSubject = assigned.stream()
                 .filter(assignment -> assignment.practice().definition().about() == subject)
+                .toList();
+        var aboutAnotherRole = assigned.stream()
+                .filter(assignment -> {
+                    var about = assignment.practice().definition().about();
+                    return about != null && about != subject;
+                })
+                .map(assignment -> assignment.practice().practiceId())
+                .distinct()
+                .toList();
+        pins.withholdAboutAnotherRole(job.getWorkspaceId(), job.getReviewId(), aboutAnotherRole);
+        if (aboutSubject.isEmpty() && !aboutAnotherRole.isEmpty())
+            return observations(FeedbackProducerReason.ABOUT_ANOTHER_ROLE);
+        var people = aboutSubject.stream()
                 .map(assignment -> assignment.developerId())
                 .filter(Objects::nonNull)
                 .distinct()
@@ -381,10 +382,6 @@ public class FeedbackProducerSelection {
             case AUTHOR_NOT_CONSENTING -> FeedbackProducerReason.AUTHOR_NOT_CONSENTING;
             case EVENT_MISMATCH -> FeedbackProducerReason.EVENT_MISMATCH;
         };
-    }
-
-    private static Choice legacy(FeedbackProducerReason reason) {
-        return new Choice(FeedbackProducer.LEGACY, reason);
     }
 
     private static Choice observations(FeedbackProducerReason reason) {

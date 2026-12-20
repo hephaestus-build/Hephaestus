@@ -263,18 +263,19 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A person's issue skips the team rule: LEGACY composes its private feedback, so its seal pins LEGACY. */
+    /**
+     * A person's issue skips the team rule: the seal holds no team, so it records nothing for a team. The issue's own
+     * route is {@code FeedbackProducerSelectionTest}'s.
+     */
     @Test
-    void shouldSealAPersonsIssueReviewOnLegacy() {
+    void shouldHoldNoTeamForAPersonsIssueReview() {
         var issue = data.onOtherWork(course, new ItemKind("scm.issue"), 43L);
         var pending = admissions.pending(issue, Instant.now(), null);
-        var sealing = new Sealing(pending.review().getId(), pending.jobId());
 
-        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+        FeedbackProducerSelection.TeamHold hold = transactions.execute(
+                status -> selection.holdTeam(workspaceId, pending.review().getId()));
 
-        assertThat(pin(sealing)).isEqualTo("LEGACY");
-        assertThat(teamFeedback(sealing)).isEmpty();
-        assertThat(events(sealing)).isZero();
+        assertThat(hold).isInstanceOf(FeedbackProducerSelection.TeamHold.None.class);
     }
 
     @Test

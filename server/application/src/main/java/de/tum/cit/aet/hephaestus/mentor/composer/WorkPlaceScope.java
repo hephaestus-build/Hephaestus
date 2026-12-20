@@ -57,7 +57,7 @@ public final class WorkPlaceScope {
      * @param basis the sealed composition inputs, as the legacy composition restores them
      * @param results the admitted results as the server projects them, in its order
      * @param capturedSources the source kinds of the sealing job's own capture
-     * @param assignedPractices the practices the review assigned, by slug
+     * @param assignedPractices the practices about the author that the review assigned, by slug
      * @param onWorkCopyForms the copy forms the work takes
      * @param root the receipt of the captured work record
      * @param stagedCopies the receipts of each practice's staged evidence, by practice slug

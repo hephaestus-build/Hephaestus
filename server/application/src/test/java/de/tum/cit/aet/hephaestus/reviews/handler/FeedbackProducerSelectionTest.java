@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -46,7 +47,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +69,6 @@ class FeedbackProducerSelectionTest {
     private static final long TEAM_SOURCE = 30L;
     private static final UUID TEAM = UUID.randomUUID();
 
-    private final FeedbackProducerProperties properties = new FeedbackProducerProperties();
     private final ReviewProducerPin pins = mock(ReviewProducerPin.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final SealedReviewHandoff intake = mock(SealedReviewHandoff.class);
@@ -85,8 +84,6 @@ class FeedbackProducerSelectionTest {
 
     @BeforeEach
     void open() {
-        properties.setAllowMentorBeforeAdviceErasure(true);
-        properties.setMentorWorkspaceIds(Set.of(job.getWorkspaceId()));
         when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
         when(intake.admit(any())).thenReturn(new SealedReviewHandoff.Outcome.Admitted(UUID.randomUUID()));
         when(intake.admitWorkPlace(any()))
@@ -95,12 +92,11 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
-    void shouldSealOnlyTheObservationsOfAnItemKindThatLegacyNeverComposesForEvenWithTheGateClosed() {
-        var closed = new FeedbackProducerProperties();
+    void shouldSealOnlyTheObservationsOfAnUnknownItemKind() {
         var teamItem = new ItemRef(1, 2, new ItemKind("submission.figma_frame"), 20L, null, null);
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
 
-        var choice = selection(closed).choose(job, review(teamItem, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
+        var choice = selection().choose(job, review(teamItem, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
 
         assertThat(choice).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF));
         verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
@@ -147,42 +143,25 @@ class FeedbackProducerSelectionTest {
         verify(intake, never()).admitWorkPlace(any());
     }
 
-    /**
-     * ADR 0160, amendment of 2026-12-14: such work gets only its observations, whatever the producer settings say: with
-     * the gate closed, and with the gate open and the workspace selected, where the mentor's intake would be reached.
-     */
+    /** ADR 0160, amendment of 2026-12-14: such work gets only its observations, and the mentor's intake is not reached. */
     @Test
-    void shouldSealOnlyTheObservationsOfWorkThatTakesNoFeedbackWhateverTheGateSays() {
+    void shouldSealOnlyTheObservationsOfWorkThatTakesNoFeedback() {
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-        for (var selection : List.of(selection(new FeedbackProducerProperties()), selection(properties))) {
-            for (var kind : List.of("scm.file", "scm.repository", "docs.document", "chat.thread")) {
-                var item = new ItemRef(1, 2, new ItemKind(kind), 20L, null, null);
-                assertThat(selection.choose(job, review(item, ReviewOrigin.REQUEST), "d", TeamHold.NONE))
-                        .as(kind)
-                        .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE));
-            }
-            for (var item : List.of(PULL_REQUEST, ISSUE, DOCUMENT))
-                assertThat(selection.choose(job, review(item, ReviewOrigin.BACKFILL), "d", TeamHold.NONE))
-                        .as("a backfill of %s", item.kind())
-                        .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BACKFILL));
+        for (var kind : List.of("scm.file", "scm.repository", "docs.document", "chat.thread")) {
+            var item = new ItemRef(1, 2, new ItemKind(kind), 20L, null, null);
+            assertThat(choose(review(item, ReviewOrigin.REQUEST)))
+                    .as(kind)
+                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE));
         }
+        for (var item : List.of(PULL_REQUEST, ISSUE, DOCUMENT))
+            assertThat(choose(review(item, ReviewOrigin.BACKFILL)))
+                    .as("a backfill of %s", item.kind())
+                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BACKFILL));
 
-        verify(pins, times(14)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
+        verify(pins, times(7)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
         verify(intake, never()).admit(any());
         verify(intake, never()).admitWorkPlace(any());
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());
-    }
-
-    @Test
-    void shouldStayLegacyForAnIssueWhenTheGateIsClosedByDefault() {
-        var closed = new FeedbackProducerProperties();
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-
-        var choice = selection(closed).choose(job, review(ISSUE, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
-
-        assertThat(choice).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
-        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
-        verify(intake, never()).admit(any());
     }
 
     @Test
@@ -196,31 +175,8 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
-    void shouldStayLegacyWhenTheGateIsClosedByDefault() {
-        var closed = new FeedbackProducerProperties();
-        closed.setMentorWorkspaceIds(Set.of(job.getWorkspaceId()));
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-
-        var choice = selection(closed).choose(job, review(PULL_REQUEST, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
-
-        assertThat(choice).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
-        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
-        verify(intake, never()).admit(any());
-    }
-
-    @Test
-    void shouldStayLegacyForAWorkspaceThatDoesNotSelectTheMentor() {
-        properties.setMentorWorkspaceIds(Set.of(job.getWorkspaceId() + 1));
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-
-        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
-                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.NOT_SELECTED));
-    }
-
-    @Test
     void shouldTakeThePinOfAnEarlierSealAndChooseNothing() {
         when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.MENTOR));
-        properties.setAllowMentorBeforeAdviceErasure(false);
 
         assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
                 .isEqualTo(choice(FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
@@ -228,17 +184,58 @@ class FeedbackProducerSelectionTest {
         verify(intake, never()).admit(any());
     }
 
+    /**
+     * ADR 0160, amendment of 2026-12-14, item 2: until selection splits a review by person, a practice about another role
+     * moves neither the review's person nor its route, and that role's person is never the mentor's owner. The seal
+     * withholds that practice's feedback with its own reason.
+     */
     @Test
-    void shouldKeepEveryRouteWithoutACutoverOnLegacy() {
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, AboutRole.ASSIGNEE));
-        assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
-                .as("a practice about an assignee keeps its private page")
-                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, AboutRole.MERGER));
-        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
-                .as("a practice about who merged keeps its private page")
-                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
+    void shouldChooseByThePracticesAboutTheReviewsPersonWhenAnotherRoleHasOneToo() {
+        for (var other : List.of(AboutRole.MERGER, AboutRole.ASSIGNEE)) {
+            assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, other));
+            assertThat(choose(review(PULL_REQUEST, ReviewOrigin.EVENT)))
+                    .as("beside a practice about the %s", other)
+                    .isEqualTo(choice(FeedbackProducer.MENTOR, FeedbackProducerReason.OWNER_BOUND));
+            verify(pins)
+                    .withholdAboutAnotherRole(job.getWorkspaceId(), job.getReviewId(), List.of(practiceAbout(other)));
+        }
+
+        verify(intake, times(2)).admit(argThat(review -> review.accountId() == AUTHOR));
+        verify(intake, never()).admitWorkPlace(any());
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-14, item 2: a review whose every practice is about another role records its
+     * observations, and the seal withholds their feedback with {@code ABOUT_ANOTHER_ROLE}, on the job and on each
+     * practice. No mentor and no work place gets it.
+     */
+    @Test
+    void shouldKeepOnlyTheObservationsWhenEveryPracticeIsAboutAnotherRole() {
+        assigned(assignment(7L, AboutRole.MERGER), assignment(null, AboutRole.ASSIGNEE));
+        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.EVENT)))
+                .as("nothing to write on the work, and no own review yet")
+                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.ABOUT_ANOTHER_ROLE));
+        verify(pins)
+                .withholdAboutAnotherRole(
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        List.of(practiceAbout(AboutRole.MERGER), practiceAbout(AboutRole.ASSIGNEE)));
+        assigned(assignment(7L, AboutRole.ASSIGNEE));
+        assertThat(choose(review(ISSUE, ReviewOrigin.EVENT)))
+                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.ABOUT_ANOTHER_ROLE));
+
+        verify(pins, times(2)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
         verify(intake, never()).admit(any());
+        verify(intake, never()).admitWorkPlace(any());
+    }
+
+    /** A practice that is about no person speaks to nobody, so it withholds nothing and moves no route. */
+    @Test
+    void shouldWithholdNothingForAPracticeAboutNobody() {
+        assigned(assignment(null, null));
+        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.EVENT)))
+                .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.NO_LINKED_AUTHOR));
+        verify(pins).withholdAboutAnotherRole(job.getWorkspaceId(), job.getReviewId(), List.of());
     }
 
     @Test
@@ -313,7 +310,7 @@ class FeedbackProducerSelectionTest {
         when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.MENTOR));
 
         choose(review(PULL_REQUEST, ReviewOrigin.REQUEST));
-        selection(properties).observationsOnly(job, TeamHold.NONE);
+        selection().observationsOnly(job, TeamHold.NONE);
 
         assertThat(announced())
                 .extracting(ReviewProducerChosen::producer, ReviewProducerChosen::reason)
@@ -322,7 +319,7 @@ class FeedbackProducerSelectionTest {
                         tuple(FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
 
         when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.empty());
-        selection(properties).observationsOnly(job, TeamHold.NONE);
+        selection().observationsOnly(job, TeamHold.NONE);
 
         assertThat(announced())
                 .last()
@@ -462,11 +459,10 @@ class FeedbackProducerSelectionTest {
 
     @Test
     void shouldRecordNothingForTheTeamWhenTheSubmittedVersionEnded() {
-        assertThat(selection(properties).observationsOnly(job, locked(2)))
+        assertThat(selection().observationsOnly(job, locked(2)))
                 .as("T15")
                 .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_TEAM));
-        assertThat(selection(properties)
-                        .observationsOnly(job, new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true)))
+        assertThat(selection().observationsOnly(job, new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true)))
                 .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NOT_REQUESTED));
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());
     }
@@ -492,11 +488,11 @@ class FeedbackProducerSelectionTest {
     }
 
     private FeedbackProducerSelection.Choice chooseTeam(TeamHold hold) {
-        return selection(properties).choose(job, review(TEAM_ITEM, ReviewOrigin.REQUEST), "d", hold);
+        return selection().choose(job, review(TEAM_ITEM, ReviewOrigin.REQUEST), "d", hold);
     }
 
     private TeamHold hold() {
-        return selection(properties).holdTeam(job.getWorkspaceId(), job.getReviewId());
+        return selection().holdTeam(job.getWorkspaceId(), job.getReviewId());
     }
 
     private static TeamHold locked(int members) {
@@ -515,7 +511,7 @@ class FeedbackProducerSelectionTest {
         var result = UUID.randomUUID();
         workOf(TEAM, Optional.of(TEAM));
 
-        selection(properties)
+        selection()
                 .linkTeamResults(
                         job, new AdmissionReceipt(List.of(result), List.of()), new TeamHold.Locked(TEAM, List.of()));
 
@@ -527,7 +523,7 @@ class FeedbackProducerSelectionTest {
         var result = UUID.randomUUID();
         workOf(TEAM, Optional.of(TEAM));
 
-        selection(properties).linkTeamResults(job, new AdmissionReceipt(List.of(result), List.of()), TeamHold.NONE);
+        selection().linkTeamResults(job, new AdmissionReceipt(List.of(result), List.of()), TeamHold.NONE);
 
         verify(teamResults).link(job.getWorkspaceId(), TEAM, List.of(result));
     }
@@ -536,8 +532,7 @@ class FeedbackProducerSelectionTest {
     void shouldLinkNothingForAReviewWithoutATeamAudience() {
         when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.empty());
 
-        selection(properties)
-                .linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
+        selection().linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
 
         verifyNoInteractions(teamResults);
     }
@@ -545,11 +540,9 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldLinkNothingWhenTheWorkNowBelongsToAnotherTeamOrToNone() {
         workOf(TEAM, Optional.of(UUID.randomUUID()));
-        selection(properties)
-                .linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
+        selection().linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
         workOf(TEAM, Optional.empty());
-        selection(properties)
-                .linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
+        selection().linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
 
         verifyNoInteractions(teamResults);
     }
@@ -558,7 +551,7 @@ class FeedbackProducerSelectionTest {
     void shouldFailTheSealThatHoldsAnotherTeamThanTheReviewsAudience() {
         workOf(TEAM, Optional.of(TEAM));
 
-        assertThatThrownBy(() -> selection(properties)
+        assertThatThrownBy(() -> selection()
                         .linkTeamResults(
                                 job,
                                 new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()),
@@ -590,12 +583,11 @@ class FeedbackProducerSelectionTest {
     }
 
     private FeedbackProducerSelection.Choice choose(ReviewSnapshot review) {
-        return selection(properties).choose(job, review, "d", TeamHold.NONE);
+        return selection().choose(job, review, "d", TeamHold.NONE);
     }
 
-    private FeedbackProducerSelection selection(FeedbackProducerProperties settings) {
+    private FeedbackProducerSelection selection() {
         return new FeedbackProducerSelection(
-                settings,
                 pins,
                 assignments,
                 intake,
@@ -617,22 +609,35 @@ class FeedbackProducerSelectionTest {
         return new FeedbackProducerSelection.Choice(producer, reason);
     }
 
+    /** Each role's practice is a practice of its own. */
     private static ReviewAssignmentSnapshot assignment(@Nullable Long developer, @Nullable AboutRole about) {
         var base = RuntimeReviewTestData.assignment(1L, null);
         var practice = base.practice();
+        long practiceId = practiceAbout(about);
         return new ReviewAssignmentSnapshot(
-                base.id(),
+                new ReviewAssignmentId(
+                        base.id().reviewId(), practiceId, base.id().itemId()),
                 PULL_REQUEST,
                 base.version(),
                 developer,
                 base.practiceSlug(),
                 new PinnedPractice(
-                        practice.practiceId(),
+                        practiceId,
                         practice.practiceVersionId(),
                         DefinitionTestFixtures.withAbout(practice.definition(), about),
                         practice.reviewDigest(),
                         practice.method(),
                         PracticeLevel.ITEM));
+    }
+
+    private static long practiceAbout(@Nullable AboutRole about) {
+        if (about == null) return 31;
+        return switch (about) {
+            case AUTHOR -> 40;
+            case REVIEWER -> 41;
+            case ASSIGNEE -> 42;
+            case MERGER -> 43;
+        };
     }
 
     private static ReviewSnapshot review(ItemRef item, ReviewOrigin origin) {

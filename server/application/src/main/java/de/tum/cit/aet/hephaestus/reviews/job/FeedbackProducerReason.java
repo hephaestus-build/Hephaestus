@@ -4,12 +4,18 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 public enum FeedbackProducerReason {
     /** An earlier seal of the review pinned it, or a server before the pin wrote the review. */
     INHERITED,
-    /** Selecting the mentor is off on this server. */
+    /** Selecting the mentor was off on the server that sealed. No seal records it since the mentor is the default. */
     GATE_CLOSED,
-    /** The workspace does not select the mentor. */
+    /** The workspace did not select the mentor. No seal records it now that every workspace takes the mentor. */
     NOT_SELECTED,
-    /** A practice about someone other than the review's one person, such as who merged: its route ships later. */
+    /** A route without a cutover on the server that sealed. No seal records it now: each such review has its own reason. */
     UNSUPPORTED_ROUTE,
+    /**
+     * No practice is about the review's person, and a practice is about another role that gets no own review yet, such
+     * as who merged. The review keeps only its observations, and each such practice records the same reason for its
+     * withheld feedback.
+     */
+    ABOUT_ANOTHER_ROLE,
     /** No practice about the author, or about the reviewer of a pull request review, names a linked person. */
     NO_LINKED_AUTHOR,
     /** Those practices name more than one person. */

@@ -19,7 +19,7 @@ These chart values change how practice review runs.
 | `sandbox.reviewMemory` | The memory that the sandbox nodes give review Pods. The number of reviews that run at once is this value divided by the request of one review sandbox. [Sandbox sizes](./sandboxes#sandbox-sizes) gives the calculation. |
 | `sandbox.templates.review.resources` | The requests and limits of each review sandbox Pod. |
 | `sandbox.gateway.maxConnections` | The connections that the server's sandbox gateway holds open. A review holds about 54, and 170 at most. |
-| `config.mentorReviewEnabled` | Turns on the mentor's feedback in the review discussions of project teams, in each workspace that has the team mentor on. It is off by default. It also needs `sandbox.enabled`. It changes nothing for reviews of individual work. [Feedback for project teams](#feedback-for-project-teams) tells what happens while it is off. |
+| `config.mentorReviewEnabled` | Whether the mentor takes up sealed reviews, of people and of project teams. It is on by default and needs `sandbox.enabled`. A project team's review also needs the team mentor in its workspace. [Pause the mentor](#pause-the-mentor) tells what happens while it is off. |
 | `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and attempt folders on each server. |
 | `server.drainTimeoutSeconds` | How long a stopping server finishes its running reviews. A review that still runs at the end stops and runs again. |
 
@@ -28,19 +28,24 @@ The chart's NetworkPolicies let a sandbox reach only the gateway port of the ser
 Model calls and source reads go through that gateway.
 [Sandboxes](./sandboxes) gives the prerequisites and the templates.
 
-### Feedback for project teams
+### Pause the mentor
 
-Turn the mentor on for project teams before the first team submits its work:
+The mentor writes the feedback of every review.
+To pause it, turn the value off:
 
 ```yaml title="values.yaml"
 config:
-  mentorReviewEnabled: true
+  mentorReviewEnabled: false
 ```
 
-While the value is `false`, a team's review still runs, but the mentor does not answer it.
+While the value is `false`, reviews still run and record their observations, but nobody gets new feedback.
+No other producer writes instead.
+
 The finished results wait for the mentor for at most two hours.
-If you turn the value on within that time, the mentor answers the review.
+If you turn the value on within that time, the mentor takes the review up.
 After two hours, the review gets no feedback from the mentor, also when you turn the value on later.
+That holds for the work, the practice page and the team's discussion.
+Thus, pause the mentor only for a short stop.
 
 ## Fixed settings
 

@@ -342,6 +342,7 @@ The reason of the first update of 2026-11-27 still holds.
 **Status of this amendment:** Accepted (coordinator decisions of 2026-12-14).
 **Basis:** On 2026-12-14, Felix stated that a review through the old architecture is no proof.
 Every practice review and every private conversation must go through the mentor, with the legacy path removed.
+On 2026-12-19, a coordinator decision let the split of item 2 come after `LEGACY` is removed.
 
 The basis decides that the mentor is the only producer and that `LEGACY` is removed.
 How to get there is our own decision:
@@ -376,6 +377,7 @@ It also replaces these statements:
      - **Disagree** or **Does not fit my work**, given as an answer to feedback on the work, withholds a later fix for the same problem. An answer to private feedback never does.
 
      This list is closed. Another exception needs its own amendment.
+
    - If the person stops qualifying after the seal, the attempt ends without a fix, and the review does not move to `WORK_PLACE`.
    - **`WORK_PLACE`** means the work place's inbox only, with no personal input.
    - **`OBSERVATIONS`** means no composition and no reference to an inbox.
@@ -386,27 +388,29 @@ It also replaces these statements:
    - A separate review starts only if a selected practice is about that role. A reviewer, a merger or an assignee that no practice concerns gets no review.
    - A person with several roles on one item gets one review. If one of the roles is the author, the rows for the author apply.
    - The qualification rule of decision 1, with its updates of 2026-11-27 and 2026-12-10, applies to the person that each review concerns.
-   - This split is in place before `LEGACY` is removed. The split itself takes no feedback away from a reviewer, a merger or an assignee.
+   - The split can come after `LEGACY` is removed. Until the split of a role ships, its practices stay in the review of the author. For a pull request review, they stay in the review of its reviewer. The route follows the practices about the person of that review alone.
+   - Until then, a practice about the person who merged, or about an assignee, records its observation. The seal withholds its feedback with the reason `ABOUT_ANOTHER_ROLE`, which it records on that practice of the review. No composition reads its result: not on the work, not on the practice page, not in a conversation note. The result stays an observation about the person in that role. That person reads it through their own reads, as every result about a person. This holds also when that person is the author. In a conversation, the mentor can talk about it when that person asks. The result about a different person who merged, or about a different assignee, is never in the author's reads. A review can have a practice about such a role and no practice about its own person. That review is pinned `OBSERVATIONS` with the reason `ABOUT_ANOTHER_ROLE`.
 3. **Each review has one route.** The first row that matches applies.
 
-   | Review | Pin |
-   | --- | --- |
-   | Origin `BACKFILL` | `OBSERVATIONS` with the reason `BACKFILL`. A backfill never delivers, and no `REVIEW_COMPOSE` run starts for it. |
-   | `scm.file`, `scm.repository`, and every scan | `OBSERVATIONS`: such a review looks at the state of the project, not at one person's work, so it composes nothing. No `REVIEW_COMPOSE` run starts for it. |
-   | A pull or merge request, about the person who merged or an assignee, who is not an author and who qualifies | `MENTOR`, private only, as for a reviewer |
-   | A pull or merge request, about the person who merged or an assignee, who is not an author and who does not qualify | `OBSERVATIONS` |
-   | A pull or merge request, about its one author, who qualifies | `MENTOR` |
-   | Any other pull or merge request: several authors, unknown authorship, or an author who does not qualify | `WORK_PLACE` with the reason. Such work supports only statements about the work. |
-   | `scm.issue`, about its author, who qualifies | `MENTOR`, private only: no work place and no comment on the issue ([ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 6, ADR 0121 decision 3) |
-   | `scm.issue`, about an assignee, who is not the author and who qualifies | `MENTOR`, private only |
-   | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify | `OBSERVATIONS` |
-   | `scm.pull_request_review` whose reviewer qualifies | `MENTOR`, private only. A reviewer gets no public feedback in 1.0. |
-   | `scm.pull_request_review` whose reviewer does not qualify | `OBSERVATIONS` |
-   | `chat.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
-   | Team work | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)) |
+   | Review                                                                                                             | Pin                                                                                                                                                                                                       |
+   | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Origin `BACKFILL`                                                                                                  | `OBSERVATIONS` with the reason `BACKFILL`. A backfill never delivers, and no `REVIEW_COMPOSE` run starts for it.                                                                                          |
+   | `scm.file`, `scm.repository`, and every scan                                                                       | `OBSERVATIONS`: such a review looks at the state of the project, not at one person's work, so it composes nothing. No `REVIEW_COMPOSE` run starts for it.                                                 |
+   | A pull or merge request, about the person who merged or an assignee, who is not an author and who qualifies        | `MENTOR`, private only, as for a reviewer                                                                                                                                                                 |
+   | A pull or merge request, about the person who merged or an assignee, who is not an author and who does not qualify | `OBSERVATIONS`                                                                                                                                                                                            |
+   | A pull or merge request, about its one author, who qualifies                                                       | `MENTOR`                                                                                                                                                                                                  |
+   | Any other pull or merge request: several authors, unknown authorship, or an author who does not qualify            | `WORK_PLACE` with the reason. Such work supports only statements about the work.                                                                                                                          |
+   | `scm.issue`, about its author, who qualifies                                                                       | `MENTOR`, private only: no work place and no comment on the issue ([ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 6, ADR 0121 decision 3) |
+   | `scm.issue`, about an assignee, who is not the author and who qualifies                                            | `MENTOR`, private only                                                                                                                                                                                    |
+   | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify                          | `OBSERVATIONS`                                                                                                                                                                                            |
+   | `scm.pull_request_review` whose reviewer qualifies                                                                 | `MENTOR`, private only. A reviewer gets no public feedback in 1.0.                                                                                                                                        |
+   | `scm.pull_request_review` whose reviewer does not qualify                                                          | `OBSERVATIONS`                                                                                                                                                                                            |
+   | `chat.thread`, `docs.document`                                                                                     | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6)                                                                                                                         |
+   | Team work                                                                                                          | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md))                                                                                                          |
 
    - A review with the origin `TRIAL` has no route: it never seals, so it pins nothing.
-   - Until its route ships, a kind keeps `LEGACY`. Each route ships before step 5.
+   - No kind keeps `LEGACY` after step 4. Until the split ships, item 2 withholds the feedback of a practice about the person who merged or an assignee.
+
 4. **A private conversation goes to the mentor.** [ADR 0158, amendment of 2026-12-14](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor) owns this rule.
 5. **The mentor is the default.** This changes only who composes. It does not widen who can post.
    - The feedback controls (Off, On request, Automatic) and the separate permission to post on the work stay as they are.

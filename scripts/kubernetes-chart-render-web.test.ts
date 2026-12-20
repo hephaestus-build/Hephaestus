@@ -270,13 +270,16 @@ await test("one value turns the workspace MCP endpoint on for the server, off by
 	assert.equal(envValue(workload(resources, "server"), "HEPHAESTUS_MCP_ENABLED"), "true");
 });
 
-await test("one value turns the mentor's review pass on for the server, off by default", () => {
+await test("one value pauses the mentor's review pass on the server, on by default", () => {
 	assert.equal(
 		envValue(workload(rendered(layersFor("small")), "server"), "HEPHAESTUS_MENTOR_REVIEW_ENABLED"),
+		"true",
+	);
+	const resources = rendered([...layersFor("small"), { config: { mentorReviewEnabled: false } }]);
+	assert.equal(
+		envValue(workload(resources, "server"), "HEPHAESTUS_MENTOR_REVIEW_ENABLED"),
 		"false",
 	);
-	const resources = rendered([...layersFor("small"), { config: { mentorReviewEnabled: true } }]);
-	assert.equal(envValue(workload(resources, "server"), "HEPHAESTUS_MENTOR_REVIEW_ENABLED"), "true");
 });
 
 const routeOf = (resources: Resource[]) =>

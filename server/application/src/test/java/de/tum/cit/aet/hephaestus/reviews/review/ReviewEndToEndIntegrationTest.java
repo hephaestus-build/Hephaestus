@@ -1107,7 +1107,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(this::expireLease);
+        sandbox.crashAfterNextStage(runId -> {
+            pinLegacy(runId);
+            expireLease(runId);
+        });
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, practice);
@@ -1134,6 +1137,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "UPDATE issue SET head_ref_oid = ? WHERE id = ?",
                     "c".repeat(40),
                     work.pull().getId());
+            pinLegacy(runId);
             expireLease(runId);
         });
 
@@ -1246,6 +1250,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.prepare(() -> {});
         sandbox.crashAfterNextStage(runId -> {
             discussionReadWhole(work, false);
+            pinLegacy(runId);
             expireLease(runId);
         });
         int providerRequests = runtime.modelRequests();
@@ -1365,6 +1370,17 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "UPDATE issue SET discussion_read_whole = ? WHERE id = ?",
                 whole,
                 work.pull().getId());
+    }
+
+    /**
+     * The legacy composition that these recovery cases check reaches a pull request only through a review that an
+     * earlier release pinned LEGACY (ADR 0160), so the crashed attempt's review is pinned before its next seal.
+     */
+    private void pinLegacy(String runId) {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'LEGACY' WHERE feedback_producer IS NULL"
+                        + " AND id = (SELECT review_id FROM review_job WHERE run_id = ?::uuid)",
+                runId);
     }
 
     /** The crashed attempt's lease expires, and the reaper queues its run again, due at once. */

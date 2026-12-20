@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797776593303-1" author="hephaestus">
+        <comment>A practice about another role than the review's person, such as who merged, has no review of its own yet. The seal records ABOUT_ANOTHER_ROLE on each such practice of a review, and on the job of a review that has no practice about its own person. The new column is empty, and the previous release writes only values from the old list. NOT VALID adds each check without a table scan, and the next change set validates them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED',
+        'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'ABOUT_ANOTHER_ROLE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS',
+        'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH',
+        'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED',
+        'NO_CURRENT_TEAM', 'TEAM_BOUND', 'SCAN', 'BACKFILL', 'NO_FEEDBACK_ROUTE')) NOT VALID;
+ALTER TABLE public.review_practice ADD COLUMN feedback_withheld_reason VARCHAR(32),
+    ADD CONSTRAINT ck_review_practice_feedback_withheld_reason
+    CHECK (feedback_withheld_reason IS NULL OR feedback_withheld_reason IN ('ABOUT_ANOTHER_ROLE')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.review_job WHERE feedback_producer_reason = 'ABOUT_ANOTHER_ROLE')
+            OR EXISTS (SELECT 1 FROM public.review_practice WHERE feedback_withheld_reason IS NOT NULL) THEN
+        RAISE EXCEPTION 'Cannot remove a reason used by existing reviews. Restore a verified backup instead.';
+    END IF;
+END $$;
+-- NOT VALID: the guard above proved that every row passes the narrower check, and a validating ADD would scan the
+-- table while it holds the exclusive lock. The check still applies to every later write.
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_practice DROP COLUMN feedback_withheld_reason;
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED',
+        'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE',
+        'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND',
+        'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM',
+        'TEAM_BOUND', 'SCAN', 'BACKFILL', 'NO_FEEDBACK_ROUTE')) NOT VALID;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797776593303-2" author="hephaestus">
+        <comment>Validation reads every row of review_job and review_practice without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.review_job VALIDATE CONSTRAINT ck_review_job_feedback_producer_reason;
+            ALTER TABLE public.review_practice VALIDATE CONSTRAINT ck_review_practice_feedback_withheld_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -69,7 +71,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -77,10 +78,16 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -92,6 +99,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -105,6 +113,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -124,6 +133,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
@@ -135,6 +145,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -207,6 +218,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService versions;
 
     @Autowired
+    private ResultQueryService results;
+
+    @Autowired
+    private ResultHistoryQuery resultHistory;
+
+    @Autowired
     private ResultAdmissionService admission;
 
     @Autowired
@@ -259,9 +276,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private InstanceSettingsService settings;
-
-    @Autowired
-    private FeedbackProducerProperties producers;
 
     @Autowired
     private MentorReviewIntakePass intake;
@@ -437,8 +451,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void restore() {
-        producers.setAllowMentorBeforeAdviceErasure(false);
-        producers.setMentorWorkspaceIds(Set.of());
         silence(silencedBefore);
     }
 
@@ -451,7 +463,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     void shouldSendNothingForAnObviousPassAndRecordTheMentorsOutcome() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             stage(review, request(review, metCandidate()));
-            sealForTheMentor(review);
+            seal(review);
             close(review);
 
             assertThat(resultOutcomes(review)).containsExactly("MET");
@@ -486,7 +498,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             List.of(),
                             List.of(new RuntimeNonResultDTO(review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED)),
                             null));
-            sealForTheMentor(review);
+            seal(review);
             close(review, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_INCOMPLETE);
 
             assertThat(reviewItems(review)).containsExactly("WITHHELD EXECUTION_FAILED");
@@ -908,8 +920,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseACardThatIsTooLongAsOneTextAndKeepTheWorkFeedback() {
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
-            // The earlier piece of work makes the pattern that the page's support admits.
+            // The earlier piece of work makes the pattern that the page's support admits. An earlier release pinned
+            // it, so it has no request of its own.
             stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            pinLegacy(earlier);
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
@@ -940,6 +954,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             // The earlier piece of work: sealed before the mentor took the workspace, so it has no request of its own.
             stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            pinLegacy(earlier);
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
@@ -987,6 +1002,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             // The earlier piece of work: sealed before the mentor took the workspace, so it has no request of its own.
             stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            pinLegacy(earlier);
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
@@ -1047,15 +1063,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(resealing).as("the attempt after the lost one").isOne();
             var identity = new ResultAdmissionService.AdmissionIdentity(
                     job.getId(), review.workspaceId(), resealing, job.getRunId());
-            openTheGate(review);
-            boolean tookStaged;
-            try {
-                tookStaged = admission.sealUnmeasured(
-                        identity, SealResultsRequestDTO.ofServer(review.reviewId(), job.getId(), resealing));
-            } finally {
-                producers.setAllowMentorBeforeAdviceErasure(false);
-                producers.setMentorWorkspaceIds(Set.of());
-            }
+            boolean tookStaged = admission.sealUnmeasured(
+                    identity, SealResultsRequestDTO.ofServer(review.reviewId(), job.getId(), resealing));
             close(review);
             var sealed = jobs.findById(job.getId()).orElseThrow();
             assertThat(tookStaged)
@@ -1229,7 +1238,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     void shouldGiveAnAdminTrialNoMentorEventAndNoFeedback() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.TRIAL)) {
             stage(review, request(review, notMetCandidate(SUMMARY)));
-            sealForTheMentor(review);
+            seal(review);
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
@@ -1248,12 +1257,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The switch of the review pass alone moves no individual's review: with the pass on and the producer gate closed,
-     * the review stays LEGACY, its own run's feedback reaches the work once, and the Mentor gets no event, opens no
-     * request and calls no model.
+     * A review that an earlier release pinned LEGACY keeps its own composition after the upgrade: its feedback reaches the
+     * work once, and the Mentor gets no event, opens no request and calls no model.
      */
     @Test
-    void shouldKeepAnIndividualsReviewOnLegacyWhileTheReviewPassIsOnAndTheGateIsClosed() {
+    void shouldLeaveAReviewThatAnEarlierReleasePinnedToItsOwnComposition() {
         var on = new MentorReviewPass(
                 new MentorReviewProperties(true), intake, attempts, teamAttempts, places, new SimpleMeterRegistry());
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
@@ -1266,7 +1274,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             on.run();
             drain();
 
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+            assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
             assertThat(posts(review))
                     .singleElement()
                     .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
@@ -1280,11 +1288,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A LEGACY piece of feedback: sealed while the gate is closed, then composed by its own run. */
+    /** A LEGACY piece of feedback: pinned before its seal, then composed by its own run. */
     private UUID legacyDraft(ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
+        pinLegacy(review);
         var admitted = seal(review);
-        assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+        assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
         var context =
                 compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
         return compositionAdmissions
@@ -1347,7 +1356,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.identity().jobId()))
                     .isOne();
-            var admitted = sealForTheMentor(review);
+            var admitted = seal(review);
             assertThat(admitted.withheld())
                     .singleElement()
                     .satisfies(withheld -> assertThat(withheld.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
@@ -1371,6 +1380,247 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(comment -> assertThat(comment.body()).doesNotContain(withheldText, privateText));
         }
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-14, item 2: a practice about who merged has no review of its own yet. Here the
+     * author merged the work, so its result is the author's too. The seal withholds that practice's feedback with
+     * {@code ABOUT_ANOTHER_ROLE}, and the author's mentor takes the review for the author's own practice. Neither the
+     * call on the work nor the call on the page reads the practice about who merged, and no feedback, post or
+     * conversation rests on its result.
+     */
+    @Test
+    void shouldWithholdThePracticeAboutWhoMergedFromTheAuthorsMentor() {
+        String mergedText = "WHO-MERGED-CANARY";
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            var merger = aboutWhoMerged(review);
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            stage(review, request(review, merger.slug(), notMetCandidate(mergedText)));
+            seal(review);
+            close(review);
+
+            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            assertThat(withheldPractices(review)).containsExactly(merger.slug() + " ABOUT_ANOTHER_ROLE");
+            assertThat(resultOutcomes(review)).containsExactly("NOT_MET", "NOT_MET");
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+            model = prompt -> raise(prompt, WORK_NOTE);
+            pageModel = this::withholdThePage;
+            assertThat(runner.run(review.developerId())).isOne();
+            drain();
+
+            assertThat(asked)
+                    .hasSize(2)
+                    .allSatisfy(call ->
+                            assertThat(String.valueOf(call.prompt())).doesNotContain(mergedText, merger.slug()));
+            assertThat(basisOn(review, merger)).as("feedback on its result").isZero();
+            assertThat(feedback(review))
+                    .isNotEmpty()
+                    .noneMatch(row -> row.destination().equals("CONVERSATION"))
+                    .allSatisfy(row -> assertThat(String.valueOf(row.body())).doesNotContain(mergedText));
+            assertThat(posts(review))
+                    .isNotEmpty()
+                    .allSatisfy(comment -> assertThat(comment.body()).doesNotContain(mergedText));
+        }
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-14, item 2: a review whose only practice is about who merged has no practice about
+     * its own person. The seal pins {@code OBSERVATIONS} with {@code ABOUT_ANOTHER_ROLE}, on the job and on the
+     * practice, and hands the review to nobody: no mentor event, no model call, no feedback and no post.
+     */
+    @Test
+    void shouldKeepOnlyTheObservationsOfAReviewWhosePracticeIsAboutWhoMerged() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            var merger = aboutWhoMerged(review);
+            onlyAssigned(review, merger);
+            stage(review, request(review, merger.slug(), notMetCandidate(SUMMARY)));
+            seal(review);
+            close(review);
+
+            assertThat(producer(review)).containsExactly("OBSERVATIONS", "ABOUT_ANOTHER_ROLE", "OBSERVATIONS");
+            assertThat(withheldPractices(review)).containsExactly(merger.slug() + " ABOUT_ANOTHER_ROLE");
+            assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
+            assertThat(events(review)).isEmpty();
+            assertThat(intake.admit(review.developerId(), 20)).isZero();
+            runner.run(review.developerId());
+            drain();
+
+            assertThat(asked).isEmpty();
+            assertThat(requests(review)).isEmpty();
+            assertThat(feedback(review)).isEmpty();
+            assertThat(posts(review)).isEmpty();
+        }
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-14, item 2: the seal withholds only the feedback of the practice about who merged.
+     * Here another member merged the work. Its result stays that member's observation: the member's own results and
+     * conversation history show it, and none of the author's reads do.
+     */
+    @Test
+    void shouldKeepTheResultAboutAnotherPersonWhoMergedOutOfTheAuthorsReads() {
+        String mergedText = "OTHER-MERGER-CANARY";
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            long mergedBy = linkedMember(review);
+            var merger = aboutWhoMerged(review, mergedBy);
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            stage(review, request(review, merger.slug(), notMetCandidate(mergedText)));
+            seal(review);
+            close(review);
+
+            assertThat(withheldPractices(review)).containsExactly(merger.slug() + " ABOUT_ANOTHER_ROLE");
+            UUID mergerResult = Objects.requireNonNull(owner.queryForObject(
+                    "SELECT id FROM result WHERE workspace_id = ? AND review_id = ? AND practice_id = ?"
+                            + " AND person_account_id = ?",
+                    UUID.class,
+                    review.workspaceId(),
+                    review.reviewId(),
+                    merger.id(),
+                    mergedBy));
+            long author = review.developerId();
+
+            assertThat(signedIn(author, () -> ownResults(review)))
+                    .extracting(ResultListDTO::summary)
+                    .contains(SUMMARY)
+                    .doesNotContain(mergedText);
+            assertThatThrownBy(() -> signedIn(author, () -> results.ownResult(review.workspaceId(), mergerResult)))
+                    .isInstanceOf(EntityNotFoundException.class);
+            assertThat(resultHistory.forDeveloper(review.workspaceId(), author, Instant.EPOCH, 20))
+                    .extracting(ResultHistoryEntry::summary)
+                    .contains(SUMMARY)
+                    .doesNotContain(mergedText);
+            assertThat(resultHistory.find(
+                            review.workspaceId(), mergerResult, author, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                    .isEmpty();
+
+            assertThat(signedIn(mergedBy, () -> ownResults(review)))
+                    .extracting(ResultListDTO::summary)
+                    .containsExactly(mergedText);
+            assertThat(signedIn(mergedBy, () -> results.ownResult(review.workspaceId(), mergerResult))
+                            .summary())
+                    .isEqualTo(mergedText);
+            assertThat(resultHistory.forDeveloper(review.workspaceId(), mergedBy, Instant.EPOCH, 20))
+                    .extracting(ResultHistoryEntry::summary)
+                    .containsExactly(mergedText);
+            assertThat(resultHistory.find(
+                            review.workspaceId(), mergerResult, mergedBy, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                    .map(ResultHistoryEntry::summary)
+                    .contains(mergedText);
+        }
+    }
+
+    /** A practice of the review that another role than its person is about. */
+    private record OtherRolePractice(long id, String slug) {}
+
+    /** Another active, visible member of the review's workspace who chose AI and links the work's provider. */
+    private long linkedMember(ClaimedReview review) {
+        var account = data.member(review.workspaceId());
+        long accountId = Objects.requireNonNull(account.getId());
+        var link = new Identity();
+        link.setAccount(account);
+        link.setProviderId(Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow()
+                .getId()));
+        link.setProviderUserKey(Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE)));
+        identities.saveAndFlush(link);
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                accountId);
+        jdbc.update(
+                "UPDATE membership SET hidden = false, left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                review.workspaceId(),
+                accountId);
+        return accountId;
+    }
+
+    /** The signed-in person's own results in the review's workspace, newest first. */
+    private List<ResultListDTO> ownResults(ClaimedReview review) {
+        return results.listOwnResults(
+                        review.workspaceId(),
+                        new ResultFeedQuery(null, null, null, null, null, null, false, ResultSort.NEWEST),
+                        PageRequest.of(0, 20))
+                .getContent();
+    }
+
+    /**
+     * Adds a practice about who merged to the review and its job. Its result names the review's developer: the author
+     * merged the work.
+     */
+    private OtherRolePractice aboutWhoMerged(ClaimedReview review) {
+        return aboutWhoMerged(review, review.developerId());
+    }
+
+    /** Adds a practice about who merged to the review and its job, whose result names {@code mergedBy}. */
+    private OtherRolePractice aboutWhoMerged(ClaimedReview review, long mergedBy) {
+        var scenario = review.pending().scenario();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                "merge-with-care",
+                scenario.item().getKind(),
+                DefinitionTestFixtures.withAbout(
+                        DefinitionTestFixtures.definition("Merge with care", "Merge only a reviewed change."),
+                        AboutRole.MERGER),
+                null,
+                1,
+                review.developerId()));
+        admissions.assigned(review.pending(), practice, mergedBy);
+        return new OtherRolePractice(practice.getId(), practice.getSlug());
+    }
+
+    /** Leaves {@code practice} the review's only practice, in the review and in its job. */
+    private void onlyAssigned(ClaimedReview review, OtherRolePractice practice) {
+        jdbc.update(
+                "UPDATE review_job SET input = jsonb_set(input, '{assignments}', (SELECT jsonb_agg(a)"
+                        + " FROM jsonb_array_elements(input->'assignments') a WHERE (a->>'practiceId')::bigint = ?))"
+                        + " WHERE workspace_id = ? AND id = ?",
+                practice.id(),
+                review.workspaceId(),
+                review.identity().jobId());
+        for (String table : List.of("review_item", "review_practice"))
+            owner.update(
+                    "DELETE FROM " + table + " WHERE workspace_id = ? AND review_id = ? AND practice_id <> ?",
+                    review.workspaceId(),
+                    review.reviewId(),
+                    practice.id());
+    }
+
+    private AdmissionRequestDTO request(ClaimedReview review, String practiceSlug, JsonNode candidate) {
+        var own = request(review, candidate);
+        var result = own.results().getFirst();
+        return new AdmissionRequestDTO(
+                own.contractVersion(),
+                own.reviewId(),
+                own.jobId(),
+                own.attempt(),
+                List.of(new SubmittedResultDTO(
+                        practiceSlug, result.itemId(), result.itemVersion(), candidate, List.of())),
+                List.of(),
+                null);
+    }
+
+    /** Each practice of the review whose feedback the seal withheld, with its reason. */
+    private List<@Nullable String> withheldPractices(ClaimedReview review) {
+        return owner.queryForList(
+                "SELECT p.slug || ' ' || r.feedback_withheld_reason FROM review_practice r"
+                        + " JOIN practice p ON p.id = r.practice_id AND p.workspace_id = r.workspace_id"
+                        + " WHERE r.workspace_id = ? AND r.review_id = ? AND r.feedback_withheld_reason IS NOT NULL",
+                String.class,
+                review.workspaceId(),
+                review.reviewId());
+    }
+
+    /** How many feedback rows of the review rest on a result of {@code practice}. */
+    private int basisOn(ClaimedReview review, OtherRolePractice practice) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM feedback_basis b JOIN result r ON r.id = b.result_id"
+                        + " AND r.workspace_id = b.workspace_id"
+                        + " WHERE r.workspace_id = ? AND r.review_id = ? AND r.practice_id = ?",
+                Integer.class,
+                review.workspaceId(),
+                review.reviewId(),
+                practice.id()));
     }
 
     /** One feedback row of the review, as its delivery recorded it. */
@@ -1589,8 +1839,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     private void reviewedBy(Reader reader, ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
-        if (reader == Reader.LEGACY_COMPOSITION) seal(review);
-        else sealForTheMentor(review);
+        if (reader == Reader.LEGACY_COMPOSITION) pinLegacy(review);
+        seal(review);
         close(review);
         if (reader != Reader.MENTOR_WORK_CALL) return;
         assertThat(intake.admit(review.developerId(), 20)).isOne();
@@ -1957,20 +2207,14 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         admission.stage(review.identity(), request);
     }
 
-    /** The seal, with the gate open for the author's workspace, as the release that opens it configures it. */
-    private AdmissionResponseDTO sealForTheMentor(ClaimedReview review) {
-        openTheGate(review);
-        try {
-            return seal(review);
-        } finally {
-            producers.setAllowMentorBeforeAdviceErasure(false);
-            producers.setMentorWorkspaceIds(Set.of());
-        }
-    }
-
-    private void openTheGate(ClaimedReview review) {
-        producers.setAllowMentorBeforeAdviceErasure(true);
-        producers.setMentorWorkspaceIds(Set.of(review.workspaceId()));
+    /**
+     * A review that a release before the mentor became the default pinned to LEGACY: every later seal of it inherits
+     * the pin, as the drain of ADR 0160 step 5 does.
+     */
+    private void pinLegacy(ClaimedReview review) {
+        owner.update(
+                "UPDATE review SET feedback_producer = 'LEGACY' WHERE id = ? AND feedback_producer IS NULL",
+                review.reviewId());
     }
 
     private AdmissionResponseDTO seal(ClaimedReview review) {
@@ -1987,7 +2231,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /** A review whose one NOT_MET result the Mentor may answer: sealed for the Mentor, then closed. */
     private AdmissionResponseDTO sealedWithAFinding(ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
-        var admitted = sealForTheMentor(review);
+        var admitted = seal(review);
         close(review);
         return admitted;
     }
@@ -2254,13 +2498,18 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /** The author's practice page as the author reads it: the endpoint's read, as the signed-in author. */
     private List<PracticePageCardDTO> ownPracticePage(ClaimedReview review) {
+        return signedIn(review.developerId(), () -> practicePage.getOwnPracticePageFeedback(review.workspaceId()));
+    }
+
+    /** What {@code read} returns while {@code accountId} is signed in. */
+    private static <T> T signedIn(long accountId, Supplier<T> read) {
         var jwt = Jwt.withTokenValue("journey")
                 .header("alg", "none")
-                .subject(Long.toString(review.developerId()))
+                .subject(Long.toString(accountId))
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         try {
-            return practicePage.getOwnPracticePageFeedback(review.workspaceId());
+            return read.get();
         } finally {
             SecurityContextHolder.clearContext();
         }

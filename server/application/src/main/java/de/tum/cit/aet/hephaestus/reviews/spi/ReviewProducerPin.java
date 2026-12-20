@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,4 +14,10 @@ public interface ReviewProducerPin {
 
     /** Pins the first choice of a review that has none. */
     void pin(long workspaceId, UUID reviewId, FeedbackProducer producer);
+
+    /**
+     * Withholds the feedback of these practices of the review with {@link FeedbackWithheldReason#ABOUT_ANOTHER_ROLE},
+     * whatever producer the review has. No composition then reads their results.
+     */
+    void withholdAboutAnotherRole(long workspaceId, UUID reviewId, Collection<Long> practiceIds);
 }

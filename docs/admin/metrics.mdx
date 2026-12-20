@@ -90,7 +90,9 @@ A seal whose submitted version ended counts too, even for a scan or a trial: as 
 `producer` is `legacy`, `mentor`, `work_place`, `team` or `observations`.
 `reason` says why the seal chose it:
 
-- `gate_closed` and `not_selected`: the review never went to the mentor.
+- `gate_closed` and `not_selected`: with `legacy`, the review never went to the mentor. No seal records them now. Older series keep them.
+- `unsupported_route`: with `legacy`, a route that an earlier release did not give to the mentor. No seal records it now.
+- `about_another_role`: with `observations`, no practice of the review is about its person. A practice is about another role, such as the person who merged. The review records only its observations.
 - `owner_bound`: the mentor took the review.
 - `inherited`: an earlier seal of the same review chose the producer.
 - `backfill`: the review fills in earlier work, so it records only its observations.

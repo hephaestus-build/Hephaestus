@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,6 +31,19 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
             + " :reviewIds AND p.sealedFeedbackMode IS NOT NULL")
     List<SealedFeedbackMode> findSealedFeedbackModes(
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
+    /** Records why the seal withheld the feedback of these practices. A reason, once written, stays. */
+    @Modifying
+    @Query(value = """
+        UPDATE review_practice SET feedback_withheld_reason = :reason
+        WHERE workspace_id = :workspaceId AND review_id = :reviewId AND practice_id IN (:practiceIds)
+          AND feedback_withheld_reason IS NULL
+        """, nativeQuery = true)
+    int withholdFeedback(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("practiceIds") Collection<Long> practiceIds,
+            @Param("reason") String reason);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM ReviewPractice p WHERE p.workspaceId = :workspaceId AND p.reviewId = :reviewId ORDER BY"

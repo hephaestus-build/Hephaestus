@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -224,10 +225,14 @@ public class WorkPlaceHandoffEnrolment {
                     .path("sources")
                     .forEach(source -> captured.add(source.path("kind").asString()));
         var slugs = new LinkedHashMap<List<Long>, String>();
-        assignments
-                .load(job)
-                .forEach(assignment -> slugs.put(
-                        List.of(assignment.id().practiceId(), assignment.id().itemId()), assignment.practiceSlug()));
+        // The work place speaks only about the author. A practice about another role, such as who merged, is not
+        // one of its unsettled practices: the seal withheld its feedback (ADR 0160, item 2).
+        var aboutTheAuthor = new LinkedHashSet<String>();
+        for (var assignment : assignments.load(job)) {
+            slugs.put(List.of(assignment.id().practiceId(), assignment.id().itemId()), assignment.practiceSlug());
+            AboutRole about = assignment.practice().definition().about();
+            if (about == null || about == AboutRole.AUTHOR) aboutTheAuthor.add(assignment.practiceSlug());
+        }
         var copies = new HashMap<String, List<WorkPlaceScope.Copy>>();
         var expiries = new HashMap<String, Instant>();
         for (var practice : staging.staged(job.getWorkspaceId(), job.getReviewId(), job.getId())) {
@@ -247,7 +252,7 @@ public class WorkPlaceHandoffEnrolment {
                 inputs,
                 results,
                 captured,
-                List.copyOf(new LinkedHashSet<>(slugs.values())),
+                List.copyOf(aboutTheAuthor),
                 forms,
                 new WorkPlaceScope.Copy(basis.getCopyId(), basis.getAdmissionAttempt()),
                 copies,

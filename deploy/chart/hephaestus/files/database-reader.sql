@@ -274,7 +274,7 @@ DECLARE
             "audience_team_id", "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
             "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at", "public_review_at"],
         "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
-            "items_listed", "listing_complete", "sealed_feedback_mode"],
+            "items_listed", "listing_complete", "sealed_feedback_mode", "feedback_withheld_reason"],
         "review_item": ["review_id", "practice_id", "item_id", "workspace_id", "item_version", "state", "reason",
             "result_id", "job_id", "attempted_at", "staged_attempt"],
         "review_batch": ["id", "workspace_id", "kind", "origin", "schedule_id", "status", "pause_reason", "from_at",

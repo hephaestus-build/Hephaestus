@@ -260,6 +260,12 @@ public class ReviewAdmissionData {
     /** Adds {@code practice} at its current version to the pending review and to its job, still listed. */
     @Transactional
     public void assigned(Pending pending, Practice practice) {
+        assigned(pending, practice, pending.developerId());
+    }
+
+    /** As {@link #assigned(Pending, Practice)}, about {@code developerId}, such as another person who merged. */
+    @Transactional
+    public void assigned(Pending pending, Practice practice, @Nullable Long developerId) {
         var scenario = pending.scenario();
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
@@ -291,8 +297,8 @@ public class ReviewAdmissionData {
                 .param("job", pending.jobId())
                 .update();
         var detail = json.createObjectNode();
-        if (pending.developerId() == null) detail.putNull("developerId");
-        else detail.put("developerId", pending.developerId());
+        if (developerId == null) detail.putNull("developerId");
+        else detail.put("developerId", developerId);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())

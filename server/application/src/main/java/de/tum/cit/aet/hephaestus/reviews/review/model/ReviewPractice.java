@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
@@ -98,6 +99,15 @@ public class ReviewPractice {
     @Enumerated(EnumType.STRING)
     @Column(name = "sealed_feedback_mode", length = 16)
     private @Nullable FeedbackMode sealedFeedbackMode;
+
+    /**
+     * Why the review's first seal withheld this practice's feedback, or null. Only that seal writes it (ADR 0160,
+     * amendment of 2026-12-14, item 2), so the entity never does.
+     */
+    @Setter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback_withheld_reason", length = 32, updatable = false)
+    private @Nullable FeedbackWithheldReason feedbackWithheldReason;
 
     /** Capture decided the practice: Ready to run, or Withheld or Failed with its reason. */
     public void decideCapture(ReviewPracticeStatus decision, @Nullable String decisionReason) {

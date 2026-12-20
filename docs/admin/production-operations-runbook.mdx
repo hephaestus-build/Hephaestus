@@ -183,7 +183,7 @@ The mentor takes a sealed review in three stages. The seal chooses the producer.
 Read the metrics first, then the log, then the rows of one review.
 
 1. Read the stage. In the metrics, read `mentor_review_waiting_seconds` by `stage`.
-   - `event` is high: the intake did not open the sealed review. Check that `hephaestus.mentor.review.enabled` is set on the server role. A review pass that is off leaves each event pending, so this wait can pass two hours. Check `mentor_review_event_total` by `disposition` and `reason`.
+   - `event` is high: the intake did not open the sealed review. Check that `hephaestus.mentor.review.enabled` is not `false` on the server role. A review pass that is off leaves each event pending, so this wait can pass two hours. Check `mentor_review_event_total` by `disposition` and `reason`.
    - `attempt` is high: the request is open and no runner claimed its attempt. Check that the agent runtime runs. Check the model gateway: `llm_proxy_refused_total` by `refusal`.
    - Both are low: go to step 2.
    - A rising `mentor_review_waiting_read_failed_total` means that the gauge shows its last value, not the current one. Read the server log for `Mentor review waiting read failed`. Check the database connection.
@@ -192,7 +192,7 @@ Read the metrics first, then the log, then the rows of one review.
    - `failed` names its cause in `end_reason`.
    - `answered` with `nothing_to_say` is a decision to stay silent. It is not a fault.
    - `work="not_run"` means that no decision about the work was made. With the state `answered`, the review was of an issue or a pull request review, which take no comment.
-3. Count the producers. In the metrics, read `agent_job_feedback_producer_total` by `producer` and `reason`. A high count of `legacy` with `gate_closed` or `not_selected` means that the review never went to the mentor.
+3. Count the producers. In the metrics, read `agent_job_feedback_producer_total` by `producer` and `reason`. `legacy` with `inherited` counts a review that an earlier release pinned. A high count of `observations` means that those reviews never went to the mentor. The reason says why.
 4. Read the log. In the server log, select `event.name` equal to `review.producer.chosen`, `mentoring.review.event.taken`, `mentoring.review.request.ended` or `feedback.copy.settled`, with the `review.id` of the work. These records hold IDs and codes only.
 5. Read the rows of one review. The mentor tables are visible only to the database owner role, `hephaestus_owner`. The application role sees none of their rows. Connect as the owner, replace `<ws>` and `<review>`, and select only these columns:
 

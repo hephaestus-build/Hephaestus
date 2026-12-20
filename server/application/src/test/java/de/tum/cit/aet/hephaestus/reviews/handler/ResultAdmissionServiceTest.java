@@ -1182,13 +1182,15 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     /**
-     * The real hand-off, with every seal on LEGACY as a route without a cutover takes it. The choice is fixed, so these
-     * tests do not depend on the route table that {@link FeedbackProducerSelectionTest} owns.
+     * The real hand-off, with every seal on LEGACY, as a review that an earlier release pinned takes it. The choice is
+     * fixed, so these tests do not depend on the route table that {@link FeedbackProducerSelectionTest} owns. A seal
+     * whose submitted version ended takes no pin and gets only its observations.
      */
     static FeedbackProducerSelection legacyProducer(ApplicationEventPublisher events) {
+        var pins = mock(ReviewProducerPin.class);
+        lenient().when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
         var selection = spy(new FeedbackProducerSelection(
-                new FeedbackProducerProperties(),
-                mock(ReviewProducerPin.class),
+                pins,
                 mock(ReviewJobAssignments.class),
                 mock(SealedReviewHandoff.class),
                 events,
@@ -1200,8 +1202,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mock(TeamAiPermission.class),
                 mock(TeamResults.class)));
         lenient()
-                .doReturn(new FeedbackProducerSelection.Choice(
-                        FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE))
+                .doReturn(
+                        new FeedbackProducerSelection.Choice(FeedbackProducer.LEGACY, FeedbackProducerReason.INHERITED))
                 .when(selection)
                 .choose(any(), any(), any(), any());
         return selection;

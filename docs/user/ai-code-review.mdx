@@ -59,19 +59,19 @@ A workspace admin can also [mark the observation incorrect](#corrections-by-work
 
 - On the work: a summary, line note, or file note about your current change.
 - On your [Practice profile](./practice-profile.mdx): private guidance about a pattern across your work.
-- In conversation: private feedback that Hephaestus can show when it fits your conversation.
+- In conversation: you can ask Hephaestus about any review. A review sends no note there on its own.
 
 Feedback on the work appears only on GitHub and GitLab: on pull requests and merge requests that you wrote.
 Hephaestus posts no feedback on an issue, in a monitored Slack channel, or in an Outline document.
-Feedback about an issue goes only to your Practice profile and your conversation with Hephaestus.
+Feedback about an issue goes only to your Practice profile.
 For a Slack thread or a document, Hephaestus writes no feedback, and your Practice profile shows the observations.
 A comment that Hephaestus posted on an issue earlier stays there.
 
 Feedback on the work waits until your pull request or merge request is ready for review.
-While it is a draft, feedback goes only to your Practice profile and your conversation.
+While it is a draft, feedback stays private.
 When you mark it ready, Hephaestus reviews it again and can comment on it.
 After the work is merged or closed, Hephaestus comments on it only if your workspace turns on **Post feedback after merge**.
-Private feedback on your Practice profile and in conversation can arrive either way.
+Private feedback can arrive either way.
 
 A later review can correct a comment that Hephaestus posted on your pull request or merge request.
 The comment stays in the same thread with all its replies.
@@ -98,7 +98,7 @@ A change that this person makes can then look like Hephaestus's own, so Hephaest
 Mentions, issue references, and links in feedback appear as code.
 Thus, a comment notifies no one and runs no GitLab quick action.
 
-Feedback about your reviewing stays on your own Practice profile or in your conversation.
+Feedback about your reviewing stays on your own Practice profile.
 It does not address the work of another author as yours.
 
 To stop comments on the work that you author, turn off **Comments on your work** in [User settings](./user-settings.mdx).
@@ -116,7 +116,7 @@ The signature alone does not show that the words next to it are the words that H
 The feedback mode of your workspace decides when feedback reaches you:
 
 - **Off** keeps observations and sends no feedback, on the work, on practice pages, or in conversation. An observation recorded with Off never counts toward your standing, even after feedback is turned on.
-- **Automatic** sends feedback to your practice page and your conversation. A copy on the work appears only while an admin keeps **Post on the work** on.
+- **Automatic** sends private feedback to your practice page. A copy on the work appears only while an admin keeps **Post on the work** on.
 
 Approve first has ended. No new feedback waits for approval, and no unsent draft was posted.
 
@@ -150,7 +150,8 @@ Restoring the card reverses the withdrawal if the card can be shown, and keeps y
 A review can record observations without sending a comment.
 Check these causes:
 
-- A workspace admin has not turned on work copies. Feedback then stays on your practice page and in conversation.
+- A workspace admin has not turned on work copies. Feedback then stays private.
+- Hephaestus found nothing in this change that needs a comment.
 - The feedback mode is **Off**.
 - You turned off **Comments on your work**.
 - Hephaestus could not capture the evidence, so it recorded no observation.

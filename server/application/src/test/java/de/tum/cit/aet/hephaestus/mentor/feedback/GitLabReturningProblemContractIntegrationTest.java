@@ -514,6 +514,13 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 version.baseVersion(),
                 work.workspaceId(),
                 pending.review().getId());
+        // The legacy composition that this contract checks reaches a pull request only through a review that an
+        // earlier release pinned LEGACY (ADR 0160).
+        jdbc.update(
+                "UPDATE review SET feedback_producer='LEGACY'"
+                        + " WHERE workspace_id=? AND id=? AND feedback_producer IS NULL",
+                work.workspaceId(),
+                pending.review().getId());
         var job = jobs.findById(pending.jobId()).orElseThrow();
         String text = file("    " + line);
         var staged = new LinkedHashMap<String, byte[]>();

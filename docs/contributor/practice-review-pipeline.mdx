@@ -1136,7 +1136,7 @@ For a Slack thread, it refuses AI processing when the author of a message in the
 [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0061-review-seals-then-feedback-composes.md) records why composition follows the seal, and its update of 2026-11-10 records where it runs.
 
 The review run measures and admits, and never composes.
-A review that admitted results then hands on to a `review_compose` run in the same review sandbox.
+A review that the legacy producer writes (`LEGACY`) and that admitted results then hands on to a `review_compose` run in the same review sandbox.
 That run's composer loop calls the model and every composer tool through the gateway.
 The composition run continues the review's attempt count.
 
@@ -1453,18 +1453,32 @@ The seal chooses in this order:
 
 1. A pinned review keeps its pin.
 2. For team work, the team rule below. For any other kind that is not a person's own work, `OBSERVATIONS`.
-3. `OBSERVATIONS` for work that takes no feedback, whatever the gate and the workspace list say.
+3. `OBSERVATIONS` for work that takes no feedback.
    A backfill records `BACKFILL`, whatever its work is, except a scan, which records `SCAN` because a scan never reaches this rule. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`.
-4. `LEGACY` while the gate is closed or the workspace does not select the mentor.
-5. `LEGACY` for every route without a cutover.
-6. `MENTOR` when the practices name one linked person and that person qualifies.
-   The person is the author of the work. For a pull request review, the person is its reviewer.
-7. For a pull or merge request, `WORK_PLACE` with the reason.
+4. `OBSERVATIONS` with `ABOUT_ANOTHER_ROLE` when a practice is about another role and no practice is about the review's person.
+   Another role is the person who merged or an assignee.
+5. `MENTOR` when the practices about the review's person name one linked person and that person qualifies.
+   The person is the author of a pull or merge request or of an issue. For a pull request review, it is the reviewer.
+6. For a pull or merge request, `WORK_PLACE` with the reason.
    For an issue or a pull request review, `OBSERVATIONS` with the reason. An issue takes no comment. A pull request review's practices are about its reviewer.
    Preparation refuses feedback on the work when its practice is not about the author (`PUBLIC_SUBJECT_INELIGIBLE`).
 
-A route without a cutover is a practice about another role, such as the person who merged or an assignee.
+Every workspace takes this order. No setting selects the mentor.
 [ADR 0160, amendment of 2026-12-14](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) gives the route of each kind.
+
+A practice about another role never changes the route of the author's review.
+Its result stays an observation, and the seal withholds its feedback.
+The seal records `ABOUT_ANOTHER_ROLE` in `review_practice.feedback_withheld_reason` for each such practice.
+It does so for every review of a pull or merge request, an issue or a pull request review that is not a backfill.
+The owner read of the mentor (`SealedReviewReads.forOwner`) skips each practice with that reason, also when the person who merged is the author.
+The work-place handoff does not list such a practice as unsettled, so the copy on the work does not name it.
+
+So no composition reads the result: not on the work, not on the practice page, not in a conversation note.
+The result stays an observation about the person in that role.
+That person reads it through their own reads, as every result about a person.
+These are the Practice profile, the standing, the own trace and the result history of a conversation.
+This holds also when that person is the author.
+The result about a different person who merged, or about a different assignee, is never in the author's reads.
 
 For an issue or a pull request review, the mentor writes only that person's private feedback.
 The seal writes no work-place handoff, so the runner makes no work call and the work outcome is `NOT_RUN`.
@@ -1535,20 +1549,15 @@ The rule reads the feedback settings of today, not those of the seal.
 So a review whose results were private at the seal also records `HANDOFF_EXPIRED` when a setting has made them public since.
 A refused read of the public history records the same outcome.
 
-Two settings select the mentor, and both are off by default:
+The mentor takes up the events while `hephaestus.mentor.review.enabled` is on, which is the default.
+An operator turns it off to pause the mentor. A paused mentor leaves each event in its inbox.
+The next pass takes it up while the review's mentor work lives: two hours after the seal (`MentorReviewIntakePass.LIFETIME`).
+After that, intake records the event `EXPIRED`, and the mentor writes nothing for the review, on the work or on the page.
 
-- `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` opens the gate. It is for a synthetic proof environment only.
-- `hephaestus.practice-review.feedback-producer.mentor-workspace-ids` lists the workspaces.
-
-The gate stays closed in production until a release opens it. That release needs all of these:
-
-- It comes after the release that registers the advice stores in the erasure inventory.
-- Every seal, claim and repair replica runs a release that knows the producer.
-- Both consumers run: the mentor's review handler and the work-place task. After the amendment of 2026-12-08, the handler also decides for a `WORK_PLACE` review.
-- The ADR 0121 step-3 proof passed.
-- The hand-off, reclaim and repair guards below shipped.
-
-Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still start the legacy composition.
+The release that made the mentor the default is a stopped upgrade ([ADR 0160, amendment of 2026-12-14](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md)).
+Every server stops before it starts, so no older server pins `LEGACY` for a route that has a cutover.
+Erasure reaches every advice and mentor store: `AccountErasureIntegrationTest` erases a person from each of them.
+The hand-off, reclaim and repair guards below keep a seal that chose `MENTOR` or `WORK_PLACE` from starting the legacy composition.
 
 ### The mentor's review call
 
