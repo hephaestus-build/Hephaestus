@@ -1,7 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -14,7 +13,10 @@ import {
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import { composeOverview } from "./compose-overview";
-import { ALL_PRACTICE_GROUPS_LEVEL } from "./practice-profile-search";
+import {
+	ALL_PRACTICE_GROUPS_LEVEL,
+	PRACTICE_PROFILE_SEARCH_DEFAULTS,
+} from "./practice-profile-search";
 
 /**
  * Every practice group as a level over the practice profile. The table's own states are drawn
@@ -31,7 +33,7 @@ const meta = preview.meta({
 		standings: groupStandings,
 		practicesByGroup,
 		sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-		sort: DEFAULT_PRACTICE_GROUP_SORT,
+		sort: PRACTICE_PROFILE_SEARCH_DEFAULTS.dir,
 		onSortChange: fn(),
 		onOpenGroup: fn(),
 		onOpenPractice: fn(),
