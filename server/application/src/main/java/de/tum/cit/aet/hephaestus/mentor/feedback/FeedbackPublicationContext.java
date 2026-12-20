@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.Arrays;
 import java.util.Collection;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 public class FeedbackPublicationContext {
     private static final Pattern TOKEN = Pattern.compile("v1:([1-9][0-9]*(?:,[1-9][0-9]*)*):([0-9a-f]{64})");
     private final FeedbackPublicationRepository rows;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
 
     /** The context a history read hands to the composer, bound to the work, the review and the people it covers. */
     public String issue(long workspaceId, long itemId, UUID reviewId, Collection<Long> developerIds) {
@@ -59,11 +59,9 @@ public class FeedbackPublicationContext {
     public Optional<FeedbackStopReason> refusal(Feedback row) {
         Long itemId = row.getItemId();
         if (row.getDestination() != FeedbackDestination.ON_WORK || itemId == null) return Optional.empty();
-        var retained = reviews.findByIdAndWorkspaceId(row.getReviewId(), row.getWorkspaceId())
+        var retained = reviews.trace(row.getWorkspaceId(), row.getReviewId())
                 .orElseThrow()
-                .getChecks()
-                .path("feedbackComposition")
-                .path(row.getId().toString())
+                .composition(row.getId())
                 .path("publicationContext");
         return refusal(
                 row.getWorkspaceId(),

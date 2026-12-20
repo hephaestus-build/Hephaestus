@@ -182,13 +182,9 @@ de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.c
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadbackRepeats -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.NoteCitations -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
 # Reviews owns reviews.review.model.ReviewItem. Pass its id or a value instead of the row.
