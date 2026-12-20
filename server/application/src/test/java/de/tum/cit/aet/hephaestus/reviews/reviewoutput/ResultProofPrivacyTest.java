@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.swagger.v3.core.converter.ModelConverters;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -36,9 +38,9 @@ class ResultProofPrivacyTest extends BaseUnitTest {
     void theCoverageSchemaExcludesTheStoredSelection() {
         var schemas = new ModelConverters().readAll(HostCoverage.class);
         assertThat(schemas).doesNotContainKey("DiffReviewScope");
-        assertThat(schemas.get("HostCoverage").getProperties())
-                .containsKey("receipts")
-                .doesNotContainKeys("scope", "scopeRequired");
+        // Swagger's Schema is a raw type, so its property names are read as plain objects.
+        Set<?> names = schemas.get("HostCoverage").getProperties().keySet();
+        assertThat(new ArrayList<Object>(names)).contains("receipts").doesNotContain("scope", "scopeRequired");
     }
 
     @Test
