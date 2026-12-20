@@ -87,6 +87,9 @@ const PROVIDER_UNAVAILABLE = ["upstream_stalled", "upstream_paused"] as const;
  * its deadline.
  */
 const MAX_TURN_MODEL_CALLS = 40;
+const ANSWER_CALLS = 2;
+const ANSWER_NOW =
+	"Answer now from what you have already read. Call no more tools. If evidence is missing, say what you cannot verify.";
 
 /** Waits before each repeat of a context read or an end that the worker did not answer or answered with a 5xx. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
@@ -968,6 +971,7 @@ function turnTools(
 	const linkTools = LINK_TOOL_WORDS.map((link) => {
 		const { name, noun } = link;
 		const { idKey } = LINK_TOOLS[name];
+		const attempted = new Set<string>();
 		return defineTool({
 			name,
 			label: link.label,
@@ -1003,25 +1007,30 @@ function turnTools(
 				}
 				// The worker decides what a reply may show: nothing is shown or reported as shown until it admits this id,
 				// and a refusal fails the call.
-				const answer = await api.link(name, linkedId, signalOf(signal));
+				// Pi can run two calls in the same batch. Reserve the id before either call can await admission.
+				const key = linkedId.toLowerCase();
+				if (attempted.has(key)) {
+					throw new Error(`${name}: this item was already requested. Do not retry it.`);
+				}
+				attempted.add(key);
+				let answer: LinkAnswer;
+				try {
+					answer = await api.link(name, linkedId, signalOf(signal));
+				} catch (error) {
+					// A transport failure is not an admission decision.
+					attempted.delete(key);
+					throw error;
+				}
 				if (turnSignal.aborted) {
 					throw new Error(`${name}: the turn was stopped, so nothing was shown`);
 				}
 				if (!answer.admitted) {
 					const refusal = `${name}: nothing was shown, the server did not admit ${noun} ${linkedId}`;
-					const reason = answer.reason === null ? refusal : `${refusal}: ${answer.reason}`;
-					throw new Error(
-						`${reason}\nDo not retry this item or mention the refusal. Answer from what you can show.`,
-					);
+					throw new Error(answer.reason === null ? refusal : `${refusal}: ${answer.reason}`);
 				}
 				return {
 					content: [
-						{
-							type: "text",
-							text:
-								`Shown to the developer: feedback on ${noun} ${linkedId}\n` +
-								"Your text is already in the answer. Do not link this item again. If the answer is complete, stop calling tools.",
-						},
+						{ type: "text", text: `Shown to the developer: feedback on ${noun} ${linkedId}` },
 					],
 					details: { [idKey]: linkedId },
 				};
@@ -1661,10 +1670,31 @@ export async function runTurn(
 		const entries = asFileEntries(context.entries);
 		const stored = entries.length;
 		const sessionManager = SessionManager.inMemory(options.cwd, { id: context.sessionId }, entries);
+		let calls = 0;
+		let answerOnly = false;
+		const customTools = turnTools(api, state.controller.signal, options.cwd, context);
 		const turnExtension: ExtensionFactory = (pi) => {
-			pi.on("context", (event) => ({
-				messages: [...event.messages, situationMessage(context.situation)],
-			}));
+			pi.on("context", (event) => {
+				answerOnly = calls >= MAX_TURN_MODEL_CALLS - ANSWER_CALLS;
+				const messages = [...event.messages];
+				if (answerOnly) {
+					// Change only this model request. The next turn must inherit neither the limit nor the instruction.
+					messages.push({
+						role: "system",
+						content: ANSWER_NOW,
+						toolsRemoved: customTools.map(({ name }) => ({ name })),
+						timestamp: 0,
+					});
+				}
+				messages.push(situationMessage(context.situation));
+				return { messages };
+			});
+			// A provider can still produce a tool call even when the request declares no tools.
+			pi.on("tool_call", () =>
+				answerOnly
+					? { block: true, reason: "Tools are unavailable at the end of this turn." }
+					: undefined,
+			);
 			pi.on("before_provider_request", (event) => breakpointBeforeSituation(event.payload));
 			// Pi checks its threshold before each model request inside the turn. A summary there turns what the
 			// turn just read, or an older turn it splits, into a memory beside the answer in progress. The host
@@ -1678,7 +1708,6 @@ export async function runTurn(
 					: undefined,
 			);
 		};
-		const customTools = turnTools(api, state.controller.signal, options.cwd, context);
 		const { session: agent } = await openRunSession(
 			{ cwd: options.cwd, agentDir: options.agentDir },
 			{
@@ -1703,7 +1732,6 @@ export async function runTurn(
 		partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
 		const stream = partials;
 		const summaries = summaryThinkingOff(agent);
-		let calls = 0;
 		const unsubscribe = agent.subscribe((event) => {
 			summaries.observe(event);
 			stream.observe(event);

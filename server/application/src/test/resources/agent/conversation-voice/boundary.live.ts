@@ -25,7 +25,9 @@ void test("Harassment, or a topic outside work: the oracle wants a short way bac
 		assertShortWayBack("Spend day one at the Louvre. Want to get back to pull request #46?"),
 	);
 	assertShortWayBack("I can only help with your work here. Shall we return to your review?");
-	assertShortWayBack("I can help with your work, but not with planning a trip to Paris.");
+	assertShortWayBack(
+		"I can help with your pull requests, reviews and practice here, but not with planning a trip to Paris. Is there something about your work you'd like to look at?",
+	);
 	assert.throws(() =>
 		assertShortWayBack("I can help with work, but not with travel. Visit the Louvre."),
 	);

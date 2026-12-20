@@ -704,7 +704,7 @@ The eval composes the prompt as `ConversationTurnContexts` does, from `system.md
 Each case checks the answer against the rules for that situation.
 
 For a completed turn, the eval prints `eval <case> outputTokens=<n> words=<n> fieldsRead=<true|false>`.
-If the turn reaches the model call limit, the eval prints `eval <case> call_limit tools=…` instead.
+If the model still requests a tool on its last call, the eval prints `eval <case> call_limit tools=…` instead.
 The list gives the tool names in call order and omits arguments and results.
 An exclamation mark (`!`) after a name marks an error.
 Pi also reports an error for a tool call that the limit stopped before it ran.

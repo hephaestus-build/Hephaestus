@@ -74,6 +74,7 @@ interface FauxHandle {
 }
 
 interface FauxModule {
+	getCurrentTools: (messages: unknown[]) => { name: string }[];
 	fauxProvider: (options: {
 		provider: string;
 		tokensPerSecond?: number;
@@ -92,6 +93,8 @@ function isFauxModule(value: unknown): value is FauxModule {
 	return (
 		typeof value === "object" &&
 		value !== null &&
+		"getCurrentTools" in value &&
+		typeof value.getCurrentTools === "function" &&
 		"fauxProvider" in value &&
 		typeof value.fauxProvider === "function" &&
 		"fauxAssistantMessage" in value &&
@@ -217,30 +220,60 @@ void test("a turn that keeps calling its model stops at the call limit and fails
 	assert.equal(end.detail, "call_limit");
 	assert.equal(requests, 40);
 	assert.deepEqual(toolRuns(worker.appended), []);
-	// The first file is absent. Pi records an error for the last read because the call limit stops it.
+	// The first file is absent. The host blocks the penultimate read and aborts the last one.
 	assert.deepEqual(running.toolTrace(0), [
 		"read!",
-		...Array.from({ length: requests - 2 }, () => "read"),
+		...Array.from({ length: requests - 3 }, () => "read"),
+		"read!",
 		"read!",
 	]);
 });
 
 void test("a turn whose answer comes with its last allowed model call ends as written", async () => {
 	const worker = fakeWorker(contextOf([], "Why is this item not met?"));
-	const steps = [
-		...Array.from(
-			{ length: 39 },
-			() => () =>
-				faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
-					stopReason: "toolUse",
-				}),
-		),
-		() => faux.fauxAssistantMessage("Here is why."),
+	const requests: FauxRequest[] = [];
+	const steps: FauxStep[] = [
+		...Array.from({ length: 38 }, () => (request: FauxRequest) => {
+			requests.push(request);
+			return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
+				stopReason: "toolUse",
+			});
+		}),
+		(request) => {
+			requests.push(request);
+			return faux.fauxAssistantMessage([linkCall("Do not show this.")], { stopReason: "toolUse" });
+		},
+		(request) => {
+			requests.push(request);
+			return faux.fauxAssistantMessage("Here is why.");
+		},
 	];
 
 	const end = await runTurn(worker, fauxModels(steps));
 
 	assert.equal(end.outcome, "DONE");
+	assert.equal(requests.length, 40);
+	assert.ok(
+		faux.getCurrentTools(requests[37]?.messages ?? []).some((tool) => tool.name === "read"),
+	);
+	for (const request of requests.slice(38)) {
+		assert.deepEqual(faux.getCurrentTools(request.messages), []);
+		assert.match(textOf(request.messages.at(-2)), /Answer now from what you have already read/u);
+		assert.ok(textOf(request.messages.at(-1)).startsWith("<situation>"));
+		assert.ok(resultsIn(request).some((result) => result.text.includes("Context folder")));
+	}
+	assert.deepEqual(worker.linked, []);
+	assert.equal(resultsIn(requests.at(-1)).at(-1)?.isError, true);
+	assert.doesNotMatch(
+		JSON.stringify(worker.appended),
+		/Answer now from what you have already read/u,
+	);
+	assert.deepEqual(
+		messages(worker.appended, "assistant")
+			.map((entry) => textOf(entry.message))
+			.filter(Boolean),
+		["Here is why."],
+	);
 });
 
 void test("a model call that fails at the call limit keeps its own reason", async () => {
@@ -1143,13 +1176,7 @@ void test("a tool that shows feedback asks the worker to admit its id and then s
 	);
 	assert.deepEqual(
 		toolResults(worker),
-		LINK_CALLS.map(([name]) => ({
-			name,
-			text: `${
-				SHOWN[name]
-			}\nYour text is already in the answer. Do not link this item again. If the answer is complete, stop calling tools.`,
-			isError: false,
-		})),
+		LINK_CALLS.map(([name]) => ({ name, text: SHOWN[name], isError: false })),
 	);
 });
 
@@ -1167,30 +1194,96 @@ void test("a tool whose id the worker refuses fails, and nothing is shown", asyn
 	const end = await runTurn(worker, linkingModels());
 
 	assert.equal(end.outcome, "DONE");
-	const next = "\nDo not retry this item or mention the refusal. Answer from what you can show.";
 	assert.deepEqual(toolResults(worker), [
 		{
 			name: "link_result",
-			text: `link_result: nothing was shown, the server did not admit result 0b6c1f0e-8d3a-4c51-9a4e-2f7d5c9e1a33${
-				next
-			}`,
+			text: "link_result: nothing was shown, the server did not admit result 0b6c1f0e-8d3a-4c51-9a4e-2f7d5c9e1a33",
 			isError: true,
 		},
 		{
 			name: "link_problem",
-			text: `link_problem: nothing was shown, the server did not admit problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16${
-				next
-			}`,
+			text: "link_problem: nothing was shown, the server did not admit problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16",
 			isError: true,
 		},
 		{
 			name: "show_feedback",
 			text:
-				`show_feedback: nothing was shown, the server did not admit prepared feedback ` +
-				`c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87: That feedback was already shown elsewhere.${next}`,
+				"show_feedback: nothing was shown, the server did not admit prepared feedback " +
+				"c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87: That feedback was already shown elsewhere.",
 			isError: true,
 		},
 	]);
+});
+
+void test("a refused feedback link reaches the worker only once per turn, even in one batch", async () => {
+	const [name, args] = LINK_CALLS[2];
+	const worker = fakeWorker(contextOf([], "Anything new?"), undefined, undefined, async (tool) =>
+		tool === name ? { admitted: false, reason: null } : { admitted: true },
+	);
+	const first = () => faux.fauxToolCall(name, { ...args });
+	const repeat = () =>
+		faux.fauxToolCall(name, {
+			feedbackId: args.feedbackId.toUpperCase(),
+			text: "A second wording.",
+		});
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			() => faux.fauxAssistantMessage([first(), repeat()], { stopReason: "toolUse" }),
+			() =>
+				faux.fauxAssistantMessage([repeat(), linkCall("One observation.")], {
+					stopReason: "toolUse",
+				}),
+			() => faux.fauxAssistantMessage("That is all."),
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
+	assert.deepEqual(worker.linked, [
+		[name, args.feedbackId],
+		["link_result", LINK_CALLS[0][1].resultId],
+	]);
+	assert.deepEqual(
+		toolResults(worker).map((result) => result.isError),
+		[true, true, true, false],
+	);
+
+	const next = fakeWorker(contextOf(worker.ledger(), "What about now?"));
+	await runTurn(
+		next,
+		thenEmpty(() => faux.fauxAssistantMessage([first()], { stopReason: "toolUse" })),
+	);
+	assert.deepEqual(next.linked, [[name, args.feedbackId]]);
+});
+
+void test("a link can retry after a connection failure but stops after admission", async () => {
+	let attempts = 0;
+	const worker = fakeWorker(
+		contextOf([], "What did the review say?"),
+		undefined,
+		undefined,
+		async () => {
+			attempts += 1;
+			if (attempts === 1) {
+				throw new Error("Connection failed");
+			}
+			return { admitted: true };
+		},
+	);
+	const link = () =>
+		faux.fauxAssistantMessage(
+			[linkCall(attempts === 2 ? "A reworded observation." : "One observation.")],
+			{ stopReason: "toolUse" },
+		);
+	const end = await runTurn(
+		worker,
+		fauxModels([link, link, link, () => faux.fauxAssistantMessage("That is all.")]),
+	);
+	assert.equal(end.outcome, "DONE");
+	assert.equal(attempts, 2);
+	assert.deepEqual(
+		toolResults(worker).map((result) => result.isError),
+		[true, false, true],
+	);
 });
 
 void test("a tool that shows feedback refuses a text that is not a string, and nothing is shown", async () => {
