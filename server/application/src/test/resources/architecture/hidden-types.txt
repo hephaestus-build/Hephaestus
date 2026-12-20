@@ -804,8 +804,6 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$Resumable x3
 
 # Reviews has no interface with reviews.practices.review.model.Review yet.
-de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x19
-de.tum.cit.aet.hephaestus.calibration.review.TrialTargets -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x6
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
@@ -821,8 +819,4 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver -> de.
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
 # Reviews has no interface with reviews.practices.review.model.ReviewItem yet.
-de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem x4
-
-# Reviews has no interface with reviews.practices.review.model.ReviewPractice yet.
-de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice x2

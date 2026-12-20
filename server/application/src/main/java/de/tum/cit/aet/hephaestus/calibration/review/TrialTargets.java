@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.Trial;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
@@ -83,11 +83,11 @@ class TrialTargets {
     }
 
     /** The review guard excludes private trials. Check membership in their receiving team directly. */
-    boolean mayReadTeamDetail(long workspaceId, Review trial, long accountId) {
-        var team = trial.getAudienceTeamId();
+    boolean mayReadTeamDetail(long workspaceId, Trial trial, long accountId) {
+        var team = trial.audienceTeamId();
         return team != null
                 && audience.mayReadTeam(workspaceId, team, accountId)
-                && teamAi.permits(workspaceId, trial.getId());
+                && teamAi.permits(workspaceId, trial.id());
     }
 
     private static EntityNotFoundException unknownVersion(@Nullable UUID version) {
@@ -99,9 +99,9 @@ class TrialTargets {
      * (ADR 0165), so the trial then shows nothing it found, even before the cleanup clears its report. A version that
      * the workspace does not know reads as ended.
      */
-    boolean readEndedVersion(long workspaceId, Review trial) {
-        if (trial.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION) return false;
-        var version = trial.getItemVersion();
+    boolean readEndedVersion(long workspaceId, Trial trial) {
+        if (trial.versionKind() != ReviewVersionKind.SUBMITTED_VERSION) return false;
+        var version = trial.itemVersion();
         if (version == null) return true;
         UUID id;
         try {

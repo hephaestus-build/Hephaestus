@@ -15,11 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
@@ -69,9 +67,7 @@ public class PracticeTrialService {
     private final PracticeDrafts drafts;
     private final PracticeVersionRepository versions;
     private final ReviewService reviews;
-    private final ReviewRepository reviewRows;
-    private final ReviewPracticeRepository assignments;
-    private final ReviewItemRepository memberships;
+    private final TrialReads trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
     private final MemberAiPreferences preferences;
@@ -119,38 +115,32 @@ public class PracticeTrialService {
 
     @Transactional(readOnly = true)
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
-        var review = reviewRows
-                .findByIdAndWorkspaceId(trialId, workspaceId)
-                .filter(found -> found.getOrigin() == ReviewOrigin.TRIAL)
-                .filter(found -> Objects.equals(found.getRequestedById(), accountId))
+        var review = trials.find(workspaceId, trialId)
+                .filter(found -> found.origin() == ReviewOrigin.TRIAL)
+                .filter(found -> Objects.equals(found.requestedById(), accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
-        var assignment = assignments
-                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, trialId)
-                .getFirst();
+        var assignment = trials.practices(workspaceId, trialId).getFirst();
         var version = versions.findByIdAndWorkspaceId(
-                        Objects.requireNonNull(assignment.getPracticeVersionId()), workspaceId)
+                        Objects.requireNonNull(assignment.practiceVersionId()), workspaceId)
                 .orElseThrow();
         // Person erasure can remove the membership; the trial then reads as one whose report was cleared.
-        var member =
-                memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId).stream()
-                        .findFirst()
-                        .orElse(null);
+        var member = trials.items(workspaceId, trialId).stream().findFirst().orElse(null);
         // A trial of a version that ended shows nothing it found, as the results of a team review of it go.
-        boolean teamWork = review.getAudience() == ReviewAudience.TEAM;
+        boolean teamWork = review.audience() == ReviewAudience.TEAM;
         boolean mayReadTeam = !teamWork || targets.mayReadTeamDetail(workspaceId, review, accountId);
-        boolean removed = review.getReport() == null || targets.readEndedVersion(workspaceId, review);
-        var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.getReason());
-        var report = removed ? null : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
+        var storedReport = review.report();
+        boolean removed = storedReport == null || targets.readEndedVersion(workspaceId, review);
+        var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.reason());
+        var report = removed ? null : json.treeToValue(Objects.requireNonNull(storedReport), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null
                 : report.candidates().getFirst();
-        boolean outcomeRemoved = removed
-                && review.getStatus().isTerminal()
-                && (member == null || member.getState() == ReviewItemState.TRIED);
+        boolean outcomeRemoved =
+                removed && review.status().isTerminal() && (member == null || member.state() == ReviewItemState.TRIED);
         var trial = new TrialDTO(
-                review.getId(),
-                review.getStatus(),
-                review.getStopReason(),
+                review.id(),
+                review.status(),
+                review.stopReason(),
                 version.getPractice().getSlug(),
                 String.valueOf(version.getId()),
                 version.getNumber(),
@@ -158,18 +148,16 @@ public class PracticeTrialService {
                 Objects.equals(
                         version.getId(),
                         version.getPractice().getCurrentVersion().getId()),
-                String.valueOf(review.getItemId()),
-                review.getItemVersion(),
-                review.getCreatedAt(),
-                review.getCompletedAt(),
+                String.valueOf(review.itemId()),
+                review.itemVersion(),
+                review.createdAt(),
+                review.completedAt(),
                 reason,
                 candidate == null ? null : outcome(candidate),
                 outcomeRemoved,
                 report == null
                         ? List.of()
-                        : answers(
-                                report.answersOf(assignment.getPracticeId(), review.getItemId()),
-                                version.getDefinition()));
+                        : answers(report.answersOf(assignment.practiceId(), review.itemId()), version.getDefinition()));
         return withTeamRule(trial, teamWork, mayReadTeam);
     }
 
@@ -182,9 +170,8 @@ public class PracticeTrialService {
      */
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
         boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
-        boolean teamWork = reviewRows
-                .findByIdAndWorkspaceId(loaded.id(), workspaceId)
-                .map(review -> review.getAudience() == ReviewAudience.TEAM)
+        boolean teamWork = trials.find(workspaceId, loaded.id())
+                .map(review -> review.audience() == ReviewAudience.TEAM)
                 // A trial that is gone by now gives nothing it found.
                 .orElse(true);
         return new ClientTrial(withTeamRule(loaded, teamWork, detail), detail);
@@ -263,23 +250,22 @@ public class PracticeTrialService {
      * transaction: a preference read that finds no account must not mark a surrounding one rollback-only.
      */
     public boolean mayReadDetail(long workspaceId, UUID trialId, long accountId) {
-        var review = reviewRows
-                .findByIdAndWorkspaceId(trialId, workspaceId)
-                .filter(found -> found.getOrigin() == ReviewOrigin.TRIAL)
+        var review = trials.find(workspaceId, trialId)
+                .filter(found -> found.origin() == ReviewOrigin.TRIAL)
                 .orElse(null);
-        if (review == null || !Objects.equals(review.getRequestedById(), accountId)) return false;
-        var item = items.find(workspaceId, review.getItemId()).orElse(null);
+        if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
+        var item = items.find(workspaceId, review.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
                         && suppression.isSourceSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
         // A team's submitted work is the team's shared work: the team AI rule governs it, not each member's choice.
-        if (review.getAudience() == ReviewAudience.TEAM || item.kind().isTeamWork())
+        if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);
         var people = new HashSet<Long>();
-        for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId)) {
-            var developer =
-                    member.getDetail() == null ? null : member.getDetail().get("developerId");
+        for (var member : trials.items(workspaceId, trialId)) {
+            var detail = member.detail();
+            var developer = detail == null ? null : detail.get("developerId");
             if (developer == null || !developer.isIntegralNumber()) return false;
             people.add(developer.longValue());
         }

@@ -12,7 +12,6 @@
             "platform::runtime",
             "practices",
             "practices::model",
-            "reviews",
             "reviews::admission",
             "reviews::review",
             "reviews::spi",
