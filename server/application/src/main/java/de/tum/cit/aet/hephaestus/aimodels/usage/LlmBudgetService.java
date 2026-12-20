@@ -12,6 +12,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -67,6 +68,77 @@ public class LlmBudgetService implements RunModelBudgets {
         MonthWindow window = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
         var open = usageRepository.openBounds(workspaceId, window.from(), window.to());
         return headroom.withoutOpenCalls(open.getInstanceUsd(), open.getOwnProviderUsd());
+    }
+
+    /**
+     * Holds a call's upper bound against the cap of the purse that pays for it, in the transaction that then opens the
+     * call's row: the row is the hold. One hold of a workspace runs at a time, from its spend read until its row commits,
+     * so two calls can never both fit into the same headroom. A purse without a cap takes no lock.
+     *
+     * <p>Call it last, after every row lock that the call's path takes, and immediately before the row's insert.
+     *
+     * @param source the call's source; never a person's own call, which its dispatch grant holds on the personal purse
+     * @param purse who pays; {@code null} means unattributable, and such a call is held against both caps
+     * @param boundUsd the most the call can cost; {@code null} when nothing bounds it
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudgetHold hold(
+            long workspaceId,
+            UsageSourceType source,
+            @Nullable UsageFundingSource purse,
+            @Nullable BigDecimal boundUsd) {
+        if (source == UsageSourceType.PERSONAL_CONVERSATION)
+            throw new IllegalArgumentException("A personal call is held by its dispatch grant, never by a workspace");
+        // The caps are read before the lock, so an uncapped purse never waits for it. An administrator edits a cap
+        // without this lock, so a read after the lock would not order the edit with the hold either.
+        var caps = workspaceQueries.llmBudgets(workspaceId).orElse(null);
+        if (caps == null) return LlmBudgetHold.FITS;
+        BigDecimal instanceCap = purse == UsageFundingSource.WORKSPACE ? null : caps.instanceBudgetUsd();
+        BigDecimal ownProviderCap = purse == UsageFundingSource.INSTANCE ? null : caps.ownProviderBudgetUsd();
+        if (instanceCap == null && ownProviderCap == null) return LlmBudgetHold.FITS;
+        if (boundUsd == null) return LlmBudgetHold.UNBOUNDED;
+
+        usageRepository.lockPurse(workspaceId);
+        // The clock after the lock: the transaction's start can lie in the previous month while the lock waited.
+        MonthWindow month =
+                MonthWindow.of(YearMonth.from(usageRepository.databaseClock().atOffset(ZoneOffset.UTC)));
+        // A new statement after the lock. Under READ COMMITTED, the default, each statement reads what committed before
+        // it started, so it sees the row of the hold that released the lock. REPEATABLE READ would read the snapshot
+        // of the transaction's first statement, before the lock, and two holds would both fit into the same headroom.
+        var spend = usageRepository.purseSpend(workspaceId, month.from(), month.to());
+        LlmBudgetHold verdict = LlmBudgetHold.FITS;
+        if (instanceCap != null)
+            verdict = verdict.or(judge(
+                    spend.getInstanceUsd(),
+                    spend.getInstanceOpenUsd(),
+                    spend.getInstanceUnknown(),
+                    instanceCap,
+                    boundUsd));
+        if (ownProviderCap != null)
+            verdict = verdict.or(judge(
+                    spend.getOwnProviderUsd(),
+                    spend.getOwnProviderOpenUsd(),
+                    spend.getOwnProviderUnknown(),
+                    ownProviderCap,
+                    boundUsd));
+        return verdict;
+    }
+
+    /**
+     * One capped purse's verdict. EXHAUSTED outranks UNVERIFIABLE: unknown spend can only keep the purse exhausted. A
+     * purse that only its open calls hold waits for them, unless its spend is unknown.
+     */
+    private static LlmBudgetHold judge(
+            BigDecimal spentUsd, BigDecimal openUsd, boolean unknown, BigDecimal capUsd, BigDecimal boundUsd) {
+        if (refusesBound(spentUsd.subtract(openUsd), capUsd, boundUsd)) return LlmBudgetHold.EXHAUSTED;
+        if (unknown) return LlmBudgetHold.UNVERIFIABLE;
+        if (refusesBound(spentUsd, capUsd, boundUsd)) return LlmBudgetHold.HELD_BY_OPEN_CALLS;
+        return LlmBudgetHold.FITS;
+    }
+
+    /** Whether a call of {@code boundUsd} must not open: the cap is reached, or the bound would pass it. */
+    private static boolean refusesBound(BigDecimal spentUsd, BigDecimal capUsd, BigDecimal boundUsd) {
+        return capReached(spentUsd, capUsd) || spentUsd.add(boundUsd).compareTo(capUsd) > 0;
     }
 
     /**
