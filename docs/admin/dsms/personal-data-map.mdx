@@ -657,12 +657,14 @@ When Hephaestus admits the send of a reply, it records the Slack team and DM on 
 They outlive the question's redaction, a relink to another Slack account and a disconnect.
 
 A reply from before these columns falls back to the conversation's DM of now, and its locator ends with `&dm=unrecorded`. If Slack does not find that message, the reply can
-be in an earlier DM. Thus, the erasure lists it and does not count it as gone.
+be in an earlier DM. The erasure lists it and does not count it as gone.
 
 A person's erasure also waits while the mentor removes the person's own Slack posts (`person_data_external_removal`).
 
 Hephaestus deletes only the Slack replies that an erasure lists. These copies stay in Slack:
 
+- An older reply that repeated words from an erased channel. The channel erasure does not list it, but the person's own erasure does.
+  See [Find older Slack replies after a channel erasure](../remove-feedback-from-a-provider.mdx#find-older-slack-replies-after-a-channel-erasure).
 - A reply that an erasure from before this release did not list.
 - A copy from 0.x.
 - A Slack answer in another person's DM that repeated feedback without a claim.

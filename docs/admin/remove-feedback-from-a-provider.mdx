@@ -1,6 +1,6 @@
 ---
 title: Remove feedback from a provider
-description: Withdraw a posted comment in the web app, or find every copy of a piece of feedback and delete it at the provider before an erasure or a purge.
+description: Withdraw a posted comment, delete each copy of feedback at the provider before an erasure or a purge, or find older Slack replies after a channel erasure.
 page_type: how-to
 ---
 
@@ -178,3 +178,77 @@ If you cannot prove step 1, keep the workspace paused and do not purge.
 
 A deleted provider comment cannot be restored.
 To send feedback again, turn **Send feedback** back on in the workspace, and turn off silent mode, as [Contain an incident](./contain-an-incident#undo) describes.
+
+## Find older Slack replies after a channel erasure
+
+When you select **Remove and erase…** or Slack deletes a channel, Hephaestus erases its copies of the channel messages.
+It also erases the text of answers that could have used those messages.
+The channel erasure does not delete replies that Hephaestus sent in Slack direct messages (DMs).
+
+Only replies from before the first upgrade to 1.0.0-rc.30 or later can repeat a channel message.
+Since that upgrade, a Slack answer reads no channel messages.
+It cannot use answers from before the upgrade.
+It reads only the Slack part of the person's conversation, the workspace's practices and the workspace's name.
+If the instance started with 1.0.0-rc.30 or later, skip this procedure.
+
+Hephaestus did not record which channel an answer used.
+The query lists possible replies across the workspace from the first activation of the channel until the upgrade.
+It changes no data and returns no message text.
+
+1. In `psql`, set `workspace_id` to the workspace ID and `channel_id` to the Slack channel ID.
+   The Hephaestus server uses `Europe/Berlin` for the database session that runs the upgrade.
+   If your upgrade used a different time zone, replace `Europe/Berlin` with that zone.
+2. Run this query.
+
+   ```sql
+   SELECT min(reply.created_at) AS created_at,
+          CASE WHEN NOT dm.recorded AND main.slack_channel_id IS NULL THEN 'slack:conversation/' || main.id
+               ELSE 'slack:' ||
+                    CASE WHEN dm.recorded THEN question.slack_post_team_id || '/' || question.slack_post_channel_id
+                         ELSE main.slack_team_id || '/' || main.slack_channel_id END ||
+                    CASE WHEN reply.slack_ts IS NULL THEN '?after=' || question.slack_ts || '&question='
+                         ELSE '/' || reply.slack_ts || '?question=' END || question.id ||
+                    CASE WHEN dm.recorded THEN '' ELSE '&dm=unrecorded' END
+          END AS locator
+   FROM conversation_entry reply
+   JOIN conversation_entry question ON question.turn_id = reply.turn_id AND question.workspace_id = reply.workspace_id
+        AND question.kind IN ('USER', 'DIGEST')
+   JOIN conversation c ON c.id = reply.conversation_id AND c.workspace_id = reply.workspace_id
+   JOIN conversation main ON main.id = coalesce(c.parent_conversation_id, c.id) AND main.workspace_id = c.workspace_id
+   CROSS JOIN LATERAL (
+     SELECT question.slack_post_team_id IS NOT NULL AND question.slack_post_channel_id IS NOT NULL AS recorded
+   ) dm
+   WHERE reply.workspace_id = :'workspace_id'::bigint
+     AND reply.kind IN ('ANSWER', 'DIGEST')
+     AND (reply.slack_ts IS NOT NULL OR (
+       dm.recorded AND question.kind = 'USER' AND question.slack_ts IS NOT NULL AND reply.kind = 'ANSWER'
+       AND EXISTS (SELECT 1 FROM conversation_turn t
+                   WHERE t.workspace_id = reply.workspace_id AND t.id = reply.turn_id AND t.status = 'DONE')
+       AND NOT EXISTS (SELECT 1 FROM conversation_entry p
+                       WHERE p.workspace_id = reply.workspace_id AND p.turn_id = reply.turn_id
+                         AND p.kind = 'ANSWER' AND p.slack_ts IS NOT NULL)))
+     AND reply.created_at >= (
+       SELECT min(e.created_at) FROM slack_channel_consent_event e
+       WHERE e.workspace_id = reply.workspace_id AND e.slack_channel_id = :'channel_id' AND e.to_state = 'ACTIVE')
+     AND reply.created_at < (
+       SELECT dateexecuted AT TIME ZONE 'Europe/Berlin' FROM databasechangelog WHERE id = '1797447118456-1')
+   GROUP BY question.id, locator
+   ORDER BY created_at;
+   ```
+
+   An empty result does not prove that Slack has no copies.
+   If the result is empty, check for an `ACTIVE` event for this workspace and channel in `slack_channel_consent_event`.
+   Check that `SELECT dateexecuted FROM databasechangelog WHERE id = '1797447118456-1'` returns one row.
+   Without either date, the query returns no rows.
+3. If the locator contains `?after=`, search the DM it names and its threads after the question timestamp.
+   Hephaestus recorded the DM but has no reply timestamp.
+   Slack might never have received the reply.
+   If Hephaestus saved neither the DM nor the reply timestamp, the query cannot list the reply.
+4. For `&dm=unrecorded` or `slack:conversation/`, use the locator rules in steps 10 and 11 of [Find every copy](#find-every-copy).
+   The erasure dialog applies only to a person's erasure.
+   For each reply you find, check the question ID in the metadata as step 9 describes.
+5. Read only enough of each reply to decide whether it repeats a channel message.
+6. If it does, use the Slack API in [Delete each copy](#delete-each-copy) to delete it.
+   Check the result as steps 3 and 4 describe.
+7. Record the locator, decision and result in the restricted incident record.
+   Do not copy the message text.
