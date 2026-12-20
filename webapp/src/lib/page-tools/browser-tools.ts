@@ -69,7 +69,12 @@ function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** UI SDK's own definitions of the three tools, run through `toolsOnPage`. */
+// The page tools remove what left the page, so the SDK's own words for `offPage` no longer hold. The test of
+// the registered description fails when a new SDK version words it differently.
+const LEFT_THE_PAGE = "offPage: true marks what left the page";
+const BEHIND_A_CLOSED_TAB = "offPage: true marks a control behind a closed tab in a query result";
+
+/** UI SDK's three tools, run through `toolsOnPage`. */
 function pageTools({ agent }: Awaited<ReturnType<typeof pageBridge>>): ModelContextTool[] {
 	const { snapshot, query, act } = toolsOnPage(agent);
 	// A call that throws reaches the browser's assistant with no message, so it gets the answer that a
@@ -104,7 +109,7 @@ function pageTools({ agent }: Awaited<ReturnType<typeof pageBridge>>): ModelCont
 			: [
 					{
 						name,
-						description,
+						description: description.replace(LEFT_THE_PAGE, BEHIND_A_CLOSED_TAB),
 						inputSchema,
 						annotations: {
 							readOnlyHint: name === "snapshot",
