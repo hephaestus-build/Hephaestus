@@ -436,7 +436,7 @@ public class GitLabDeletionSweepService {
             // window are left for the next sweep, by which point they are in the listing.
             List<Integer> localBeforeListing = localLiveNumbers(repository.getId(), entity);
 
-            UpstreamListing listing = listUpstreamNumbers(scopeId, fullPath, entity, safeProjectPath, cancellation);
+            UpstreamListing listing = listUpstreamNumbers(read, fullPath, entity, safeProjectPath, cancellation);
             if (!admission.current(read)) return SweepOutcome.NOTHING;
             // The count cross-check inside the listing cannot see this one: an empty listing reconciles
             // with an upstream count of zero perfectly, so "complete" is earned without proving anything.
@@ -555,11 +555,12 @@ public class GitLabDeletionSweepService {
      * new failure mode and forgets about it fails safe by default rather than authorizing a deletion.
      */
     private UpstreamListing listUpstreamNumbers(
-            Long scopeId,
+            GitLabProjectAdmission.ProjectRead read,
             String fullPath,
             SweptEntity entity,
             String safeProjectPath,
             GitLabSyncReports.Cancellation cancellation) {
+        long scopeId = read.connection().workspaceId();
         String context = entity.plural + " numbers for " + safeProjectPath;
 
         Set<Integer> numbers = new LinkedHashSet<>();
@@ -647,6 +648,11 @@ public class GitLabDeletionSweepService {
             List<Integer> pageNumbers;
             GitLabPageInfo pageInfo;
             try {
+                // A different project can take the path between any two pages.
+                if (!("gid://gitlab/Project/" + read.nativeId())
+                        .equals(response.field("project.id").getValue())) {
+                    return UpstreamListing.incomplete("projectIdNotConfirmed");
+                }
                 Object countField = Objects.requireNonNull(response)
                         .field(entity.countPath())
                         .getValue();

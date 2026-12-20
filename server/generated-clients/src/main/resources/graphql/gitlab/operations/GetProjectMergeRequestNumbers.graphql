@@ -6,7 +6,7 @@
 # GitHub pull requests, this sweep is the ONLY mechanism by which a vanished merge request is ever
 # noticed. A missed webhook cannot heal it because there is no event to redeliver.
 #
-# Selects `iid` only, plus the connection `count` that authorizes deletion; `sort: CREATED_ASC` for
+# Selects the project ID, each IID and the connection count. Uses `sort: CREATED_ASC` for
 # the same append-only stability GetProjectIssueNumbers relies on. No `state:` filter, so MERGED and
 # CLOSED merge requests are enumerated too — filtering here would make every filtered-out MR look
 # deleted.
@@ -17,6 +17,7 @@
 # listing when this flag is explicitly false; a null is treated as unknown.
 query GetProjectMergeRequestNumbers($fullPath: ID!, $first: Int!, $after: String) {
     project(fullPath: $fullPath) {
+        id
         mergeRequestsEnabled
         mergeRequests(first: $first, after: $after, sort: CREATED_ASC) {
             count

@@ -326,10 +326,12 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 tokens,
                 properties,
                 transactions,
-                () -> WebClient.builder()
-                        .exchangeFunction(request -> request.url().getPath().matches(".*/notes/[0-9]+")
-                                ? confirmation.exchange(request)
-                                : exchange.exchange(request)),
+                () -> WebClient.builder().exchangeFunction(request -> {
+                    assertThat(request.url().getRawPath()).startsWith("/api/v4/projects/4001/");
+                    return request.url().getPath().matches(".*/notes/[0-9]+")
+                            ? confirmation.exchange(request)
+                            : exchange.exchange(request);
+                }),
                 links,
                 events,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),

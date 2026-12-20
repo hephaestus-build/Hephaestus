@@ -81,6 +81,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
 
     private static final Long SCOPE_ID = 100L;
     private static final Long REPO_ID = 7L;
+    private static final long PROJECT_ID = 4001L;
     private static final String FULL_PATH = "acme/widgets";
     private static final Long PROVIDER_ID = 77L;
 
@@ -175,6 +176,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
     private Repository repository() {
         Repository repository = new Repository();
         repository.setId(REPO_ID);
+        repository.setNativeId(PROJECT_ID);
         repository.setNameWithOwner(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
@@ -187,6 +189,12 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
     private ClientGraphQlResponse mergeRequestPage(List<Integer> iids, boolean hasNextPage, int count) {
         return page(
                 "project.mergeRequests", iids, new GitLabPageInfo(hasNextPage, hasNextPage ? "cursor" : null), count);
+    }
+
+    private static void identifyProject(ClientGraphQlResponse response, long projectId) {
+        ClientResponseField field = mock(ClientResponseField.class);
+        lenient().when(field.getValue()).thenReturn("gid://gitlab/Project/" + projectId);
+        lenient().when(response.field("project.id")).thenReturn(field);
     }
 
     /** A valid response whose connection carries the given IIDs, count and pageInfo, at {@code prefix}. */
@@ -204,6 +212,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
                 .toList();
         String document = LISTING_DOCUMENTS.get(prefix);
         assertNotNull(document);
+        assertVendorCouldReturn(GITLAB, document, "project.id", "gid://gitlab/Project/" + PROJECT_ID);
+        identifyProject(response, PROJECT_ID);
         assertVendorCouldReturn(GITLAB, document, prefix + ".nodes", nodes);
         // doReturn to sidestep the generic signature of toEntityList(Class<T>).
         lenient().doReturn(nodes).when(nodesField).toEntityList(Map.class);
@@ -485,6 +495,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
             // make a live local row look deleted. The whole listing is refused.
             ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
             lenient().when(response.isValid()).thenReturn(true);
+            identifyProject(response, PROJECT_ID);
             ClientResponseField countField = mock(ClientResponseField.class);
             lenient().when(countField.getValue()).thenReturn(1);
             lenient().when(response.field("project.issues.count")).thenReturn(countField);
@@ -768,6 +779,35 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
 
     @Nested
     class WritesOnlyWithAuthority {
+
+        @Test
+        void shouldKeepIssuesWhenAnotherProjectTakesThePathBetweenPages() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), true, 2)));
+            var other = issuePage(List.of(2), false, 2);
+            identifyProject(other, PROJECT_ID + 1);
+            scriptedResponses.add(Mono.just(other));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2, 3), List.of());
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isTrue();
+        }
+
+        @Test
+        void shouldKeepMergeRequestsWhenTheListingDoesNotIdentifyTheProject() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
+            var unidentified = mergeRequestPage(List.of(1), false, 1);
+            lenient().when(unidentified.field("project.id")).thenReturn(mock(ClientResponseField.class));
+            scriptedResponses.add(Mono.just(unidentified));
+            stubLocalNumbers(List.of(), List.of(1, 2));
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isTrue();
+        }
 
         @Test
         void shouldTombstoneNothingWhenTheRepositoryStoppedBeingThisScopesDuringTheListing() {
