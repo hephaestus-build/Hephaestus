@@ -1394,7 +1394,7 @@ The seal chooses in this order:
 1. A pinned review keeps its pin.
 2. For team work, the team rule below. For any other kind that is not a person's own work, `OBSERVATIONS`.
 3. `OBSERVATIONS` for work that takes no feedback, whatever the gate and the workspace list say.
-   A backfill records `BACKFILL`, whatever its work is. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`.
+   A backfill records `BACKFILL`, whatever its work is, except a scan, which records `SCAN` because a scan never reaches this rule. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`.
 4. `LEGACY` while the gate is closed or the workspace does not select the mentor.
 5. `LEGACY` for every route without a cutover.
 6. `WORK_PLACE` when no author practice names one linked person.

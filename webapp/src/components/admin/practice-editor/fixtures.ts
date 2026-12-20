@@ -125,7 +125,7 @@ export const mockIssueItemType = {
 	applicabilityClauses: [],
 	applicabilitySources: [],
 	scanSupported: false,
-	feedbackOnWork: true,
+	feedbackOnWork: false,
 	scanItemKinds: [],
 } satisfies PracticeItemTypeOption;
 

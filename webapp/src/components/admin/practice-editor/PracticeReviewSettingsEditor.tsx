@@ -102,7 +102,7 @@ export function PracticeReviewSettingsEditor({
 					<span>
 						This practice puts no feedback on the work itself.
 						{aboutADeveloper &&
-							" The developer it is about sees its observations on their Practice profile."}
+							" The developer it is about sees the result on their Practice profile."}
 					</span>
 				</p>
 			)}

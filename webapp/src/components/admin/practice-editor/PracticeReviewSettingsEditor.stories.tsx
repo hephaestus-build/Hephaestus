@@ -67,9 +67,11 @@ export const AboutTheWork = meta.story({
 	},
 });
 
+/** An issue takes no feedback on the work, so the note says where its author sees the result instead. */
 export const Issue = meta.story({
 	args: {
 		itemType: mockIssueItemType,
+		feedbackOnWork: false,
 		value: {
 			reviewOn: { events: ["scm.issue.opened", "scm.issue.updated"], state: {} },
 			reads: [{ source: "scm.issue.core", need: "REQUIRED" }],
@@ -80,6 +82,7 @@ export const Issue = meta.story({
 		await expect(strip.getByRole("checkbox", { name: "Details changed every time" })).toBeChecked();
 		// An issue is never a draft, so the question is not asked.
 		await expect(canvas.queryByRole("checkbox", { name: "Draft" })).toBeNull();
+		await expect(canvas.getByText(/sees the result on their Practice profile/u)).toBeVisible();
 	},
 });
 
