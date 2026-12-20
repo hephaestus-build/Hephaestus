@@ -110,7 +110,7 @@ class PracticeV1FeedbackDigestDatabaseTest {
             UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='COMPLETED',ended_at=now()
             WHERE id='00000000-0000-0000-0000-000000978058';
             UPDATE conversation_turn SET status='DONE',finished_at=now() WHERE id='00000000-0000-0000-0000-000000978053';
-            UPDATE feedback_copy SET state='POSTED',posted_at=now(),body='Actual shown words.',
+            UPDATE feedback_copy SET state='POSTED',posted_at=now(),
                 conversation_entry_id='00000000-0000-0000-0000-000000978052'
             WHERE id='00000000-0000-0000-0000-000000978045';
             """);

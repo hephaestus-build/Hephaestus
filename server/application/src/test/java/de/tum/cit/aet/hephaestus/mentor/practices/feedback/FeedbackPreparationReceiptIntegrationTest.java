@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.agent.handler.composition.FeedbackPackag
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.PracticePageFeedbackRouter;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
@@ -46,8 +45,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
@@ -59,12 +56,13 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobInput;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.profile.OverviewWindow;
 import de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
@@ -79,6 +77,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultQuer
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProfileChangeType;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;
@@ -197,7 +197,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     ReviewResultQueryService resultReads;
 
     @Autowired
-    ResultCommunicationRepository resultCommunication;
+    ResultFeedback resultFeedback;
 
     @Autowired
     ReviewSummaryQueryService reviewReads;
@@ -917,9 +917,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             } else {
                 assertThat(shown.orElseThrow().evidence().stream().map(row -> row.resultId()))
                         .containsExactlyInAnyOrderElementsOf(delivered);
-                assertThat(resultCommunication.ownFeedback(ws, developerId, original).stream()
-                                .filter(link -> link.getId().equals(card.id()))
-                                .map(ResultCommunicationRepository.OwnFeedback::getResultId))
+                assertThat(resultFeedback.own(ws, developerId, original).entrySet().stream()
+                                .filter(own -> own.getValue().stream()
+                                        .anyMatch(link -> link.id().equals(card.id())))
+                                .map(Map.Entry::getKey))
                         .containsExactlyInAnyOrderElementsOf(delivered);
                 assertThat(current(card.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
             }

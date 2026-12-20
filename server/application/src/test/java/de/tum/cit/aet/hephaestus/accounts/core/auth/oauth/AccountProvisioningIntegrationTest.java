@@ -51,9 +51,12 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
+    private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
     private static final String EXTENSION_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
     private static final String EXTENSION_CALLBACK = "https://" + EXTENSION_ID + ".chromiumapp.org/callback";
     private static final String EXTENSION_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
@@ -567,7 +570,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         Account viaGitlab = service.resolveOrProvision(
                         "gitlab-noauth-b",
                         "gl-subject-attacker",
-                        principal("gl-subject-attacker", sharedEmail, true, "attacker"),
+                        gitLabUser("gl-subject-attacker", sharedEmail, CONFIRMED),
                         AuthIntentCookie.Intent.login(null, null))
                 .account();
 
@@ -722,17 +725,117 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmailVerifiedAt())
                 .isNull();
 
-        signIn("github-verified-later", "member", "other@contact.example", true);
-        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
-            assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
-        });
-
         signIn("github-verified-later", "member", "later@contact.example", true);
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
             assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
+    }
+
+    @Test
+    void shouldReplaceAnUnverifiedAddressWithTheOneThatTheProviderVerifies() {
+        seedProvider("github-verifies-another", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-verifies-another", "member", "old@contact.example", false);
+
+        signIn("github-verifies-another", "member", "new@contact.example", false);
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isEqualTo("old@contact.example");
+
+        signIn("github-verifies-another", "member", "new@contact.example", true);
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("new@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldReserveOnlyAVerifiedAddress() {
+        seedProvider("github-reserves", LoginProvider.ProviderType.GITHUB);
+        long claimsIt = signIn("github-reserves", "claims-it", "owned@contact.example", false);
+
+        long ownsIt = signIn("github-reserves", "owns-it", "OWNED@contact.example", true);
+        long reportsItLater = signIn("github-reserves", "reports-it-later", "owned@contact.example", false);
+        assertThat(signIn("github-reserves", "claims-it", "owned@contact.example", true))
+                .isEqualTo(claimsIt);
+
+        assertThat(accountRepository.findById(ownsIt).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("OWNED@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+        assertThat(accountRepository.findById(claimsIt).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("owned@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+        });
+        assertThat(accountRepository.findById(reportsItLater).orElseThrow().getPrimaryEmail())
+                .isNull();
+    }
+
+    @Test
+    void shouldGiveASyncedMemberTheVerifiedAddressThatAnotherAccountHasUnverified() {
+        seedProvider("github-held-address", LoginProvider.ProviderType.GITHUB);
+        long holder = signIn("github-held-address", "holder", "held@contact.example", false);
+        long synced = syncMember("github-held-address", "member");
+
+        assertThat(signIn("github-held-address", "member", "Held@contact.example", true))
+                .isEqualTo(synced);
+
+        assertThat(accountRepository.findById(synced).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("Held@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+        assertThat(accountRepository.findById(holder).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("held@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+        });
+    }
+
+    @Test
+    void shouldSaveTheConfirmedAddressOfAGitLabUser() {
+        seedProvider("gitlab-confirmed", LoginProvider.ProviderType.GITLAB);
+        long synced = syncMember("gitlab-confirmed", "synced");
+        long unconfirmed = signInWithGitLab("gitlab-confirmed", "known", "known@contact.example", null);
+        assertThat(accountRepository.findById(unconfirmed).orElseThrow().getPrimaryEmailVerifiedAt())
+                .isNull();
+
+        var signedIn = List.of(
+                signInWithGitLab("gitlab-confirmed", "new", "new@gitlab.example", CONFIRMED),
+                signInWithGitLab("gitlab-confirmed", "synced", "synced@gitlab.example", CONFIRMED),
+                signInWithGitLab("gitlab-confirmed", "known", "known@contact.example", CONFIRMED));
+
+        assertThat(signedIn).element(1).isEqualTo(synced);
+        assertThat(signedIn).element(2).isEqualTo(unconfirmed);
+        assertThat(accountRepository.findAllById(signedIn))
+                .allSatisfy(account ->
+                        assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull())
+                .extracting(Account::getPrimaryEmail)
+                .containsExactlyInAnyOrder("new@gitlab.example", "synced@gitlab.example", "known@contact.example");
+    }
+
+    @Test
+    void shouldKeepAccountsApartWhenGitLabConfirmsTheAddressOfAnotherAccount() {
+        seedProvider("github-owner", LoginProvider.ProviderType.GITHUB);
+        seedProvider("gitlab-same-address", LoginProvider.ProviderType.GITLAB);
+        long owner = signIn("github-owner", "owner", "owner@same.example", true);
+        long synced = syncMember("gitlab-same-address", "synced");
+
+        long created = signInWithGitLab("gitlab-same-address", "new", "Owner@same.example", CONFIRMED);
+        assertThat(signInWithGitLab("gitlab-same-address", "synced", "owner@same.example", CONFIRMED))
+                .isEqualTo(synced);
+
+        assertThat(List.of(owner, synced, created)).doesNotHaveDuplicates();
+        assertThat(accountRepository.findById(owner).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("owner@same.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+        assertThat(identityRepository.findActiveByAccountId(owner))
+                .extracting(Identity::getProviderUserKey)
+                .containsExactly("owner");
+        assertThat(accountRepository.findAllById(List.of(synced, created)))
+                .hasSize(2)
+                .allSatisfy(account -> {
+                    assertThat(account.getPrimaryEmail()).isNull();
+                    assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+                });
     }
 
     @Test
@@ -751,15 +854,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         seedProvider("github-unverified", LoginProvider.ProviderType.GITHUB);
         long onGitHub = syncMember("github-unverified", "member");
         signIn("github-unverified", "member", "unverified@contact.example", false);
-        // GitLab's user endpoint reports an address without an attestation that it is verified.
-        seedProvider("gitlab-unattested", LoginProvider.ProviderType.GITLAB);
-        long onGitLab = syncMember("gitlab-unattested", "member");
-        var gitLabUser = new DefaultOAuth2User(
-                List.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Map.of("id", "member", "username", "member", "email", "unattested@contact.example"),
-                "id");
-        service.resolveOrProvision(
-                "gitlab-unattested", "member", gitLabUser, AuthIntentCookie.Intent.login(null, null));
+        seedProvider("gitlab-unconfirmed", LoginProvider.ProviderType.GITLAB);
+        long onGitLab = syncMember("gitlab-unconfirmed", "member");
+        signInWithGitLab("gitlab-unconfirmed", "member", "unconfirmed@contact.example", null);
 
         assertThat(accountRepository.findAllById(List.of(onGitHub, onGitLab)))
                 .hasSize(2)
@@ -1086,6 +1183,34 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                         AuthIntentCookie.Intent.login(null, null))
                 .account()
                 .getId());
+    }
+
+    private long signInWithGitLab(String registrationId, String subject, String email, @Nullable String confirmedAt) {
+        return persistedId(service.resolveOrProvision(
+                        registrationId,
+                        subject,
+                        gitLabUser(subject, email, confirmedAt),
+                        AuthIntentCookie.Intent.login(null, null))
+                .account()
+                .getId());
+    }
+
+    /**
+     * The fields of GitLab's {@code GET /api/v4/user} that describe the person and the address, read from JSON: the date
+     * of an unconfirmed person is null in it, not absent.
+     */
+    private static OAuth2User gitLabUser(String subject, String email, @Nullable String confirmedAt) {
+        String answer = JsonMapper.shared()
+                .createObjectNode()
+                .put("id", subject)
+                .put("username", "member")
+                .put("email", email)
+                .put("confirmed_at", confirmedAt)
+                .toString();
+        return new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                JsonMapper.shared().readValue(answer, new TypeReference<Map<String, Object>>() {}),
+                "id");
     }
 
     /** Starts the second sign-in while the first is uncommitted, and commits the first once the second waits for it. */

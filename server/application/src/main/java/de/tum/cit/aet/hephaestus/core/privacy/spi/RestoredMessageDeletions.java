@@ -14,4 +14,7 @@ public interface RestoredMessageDeletions {
      * @return whether it erased: false when the restore has no such message in the workspace or it is erased already
      */
     boolean deleteAgain(long workspaceId, UUID entryId);
+
+    /** Erases a Slack question and its copies only when the backup holds words from before the edit. */
+    void eraseBeforeRevision(long workspaceId, UUID entryId, long beforeRevision);
 }

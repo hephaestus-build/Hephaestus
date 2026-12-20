@@ -267,9 +267,13 @@ jobs:
         run: |
           set -euo pipefail
           snapshot=$(jq -er '"\(.repository)@\(.digest)"' security/advisory-database.json)
-          age=$(docker buildx imagetools inspect "$snapshot" --raw |
+          trivy=$(docker buildx imagetools inspect "$snapshot" --raw |
             jq -er '.annotations["org.opencontainers.image.created"] | (now - fromdateiso8601) / 86400 | floor')
-          echo "The advisory snapshot is $age days old."
+          # The name of Grype's archive ends with the time of its build.
+          grype=$(jq -er '.grype | capture("_(?<built>[0-9]+)\\.tar\\.zst") | (now - (.built | tonumber)) / 86400 | floor' \
+            security/advisory-database.json)
+          echo "The advisory snapshot is $trivy days old for Trivy and $grype days old for Grype."
+          age=$((trivy > grype ? trivy : grype))
           if [ "$age" -ge 14 ]; then
             echo "::error file=security/advisory-database.json::Pull requests scan against advisories that are $age days old. Complete Renovate's pull request for security/advisory-database.json."
             exit 1

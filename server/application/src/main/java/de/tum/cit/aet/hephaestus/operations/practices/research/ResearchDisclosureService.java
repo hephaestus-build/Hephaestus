@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.operations.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -37,25 +38,31 @@ public class ResearchDisclosureService {
     /** The bundled catalogue's location in the public source tree, resolvable at the exporting release. */
     static final String CATALOG_RESOURCE = "server/application/src/main/resources/practices/default-catalog.json";
 
+    private final RecoveredResearchPeriods periods;
     private final ResearchDatasetSource source;
     private final ResearchDisclosureRecorder recorder;
     private final BundledStandards bundled;
     private final RunningRelease release;
+    private final ResearchProperties research;
     private final JsonMapper mapper;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public ResearchDisclosureService(
+            RecoveredResearchPeriods periods,
             ResearchDatasetSource source,
             ResearchDisclosureRecorder recorder,
             BundledStandards bundled,
             RunningRelease release,
+            ResearchProperties research,
             JsonMapper mapper,
             Clock clock) {
+        this.periods = periods;
         this.source = source;
         this.recorder = recorder;
         this.bundled = bundled;
         this.release = release;
+        this.research = research;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -88,6 +95,11 @@ public class ResearchDisclosureService {
         Instant now = clock.instant();
         requireWindow(firstDay, lastDay);
         requireFutureUse(useUntil, now);
+        if (periods.blocksExport(workspaceId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Exports stopped because a restore lost a research release record for this workspace.");
+        }
         Instant from = firstDay.atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant to = lastDay.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 
@@ -99,19 +111,14 @@ public class ResearchDisclosureService {
                 from,
                 to,
                 useUntil,
+                research.minPeople(),
                 bundled.bySlug(),
                 standardSource(),
                 ResearchPseudonyms.fresh(random));
         byte[] content = mapper.writeValueAsBytes(assembled.dataset());
         recorder.authorize(
                 new ResearchDisclosureRecorder.Release(
-                        datasetId,
-                        workspaceId,
-                        from,
-                        to,
-                        useUntil,
-                        sha256(content),
-                        assembled.dataset().counts()),
+                        datasetId, workspaceId, from, to, useUntil, sha256(content), assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
                 adminId,

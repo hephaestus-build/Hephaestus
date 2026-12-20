@@ -20,13 +20,19 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.HashSet;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+// A flush writes only the columns this transaction changed, so an ordinary save names no key column and keeps the
+// weaker row lock beside the authored-text trigger (#6208).
+@DynamicUpdate
 @Entity
 @Table(
         name = "pull_request_review_comment",
@@ -45,6 +51,15 @@ import org.jspecify.annotations.Nullable;
 @ToString(callSuper = true)
 public class PullRequestReviewComment extends BaseGitServiceEntity {
 
+    /**
+     * Whether an erasure removed the row's authored text. Only the database writes it: it never clears, and the row
+     * keeps its erased text on every later write (#6208).
+     */
+    @Column(name = "authored_text_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authoredTextErased;
+
     // The diff of the line that the comment refers to.
     // Nullable: GitLab does not expose diff hunks for inline comments.
     @Column(columnDefinition = "TEXT")
@@ -61,8 +76,7 @@ public class PullRequestReviewComment extends BaseGitServiceEntity {
     private @Nullable String originalCommitId;
 
     @Column(columnDefinition = "TEXT")
-    @NonNull
-    private String body;
+    private @Nullable String body;
 
     @NonNull
     private String htmlUrl;
@@ -128,6 +142,11 @@ public class PullRequestReviewComment extends BaseGitServiceEntity {
     @OneToMany(mappedBy = "inReplyTo")
     @ToString.Exclude
     private Set<PullRequestReviewComment> replies = new HashSet<>();
+
+    /** A row whose text an erasure removed takes no text, as the database keeps none (#6208). */
+    public void setBody(@Nullable String body) {
+        this.body = authoredTextErased ? null : body;
+    }
 
     /**
      * The revision the comment was written against, or null when none is recorded. GitHub's original commit is the

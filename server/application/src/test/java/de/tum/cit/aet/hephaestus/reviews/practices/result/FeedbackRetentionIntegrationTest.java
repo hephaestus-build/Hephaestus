@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.practices.result;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -31,7 +31,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     private FeedbackRetentionProperties properties;
 
     @Autowired
-    private FeedbackRepository feedback;
+    private FeedbackErasure erasure;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -75,7 +75,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         UUID unreferencedYoung = result(scenario, days(now, 399));
         UUID unreferencedOld = current(scenario, days(now, 401));
 
-        assertThat(feedback.workspacesWithExpiredFeedback(cutoff)).contains(workspace);
+        assertThat(erasure.workspacesWithExpired(cutoff)).contains(workspace);
         retention.purgeWorkspace(workspace, cutoff);
 
         assertThat(exists("feedback", deliveredRecently)).isTrue();

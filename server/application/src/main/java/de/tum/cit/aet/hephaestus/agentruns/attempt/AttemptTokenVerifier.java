@@ -12,8 +12,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** Checks attempt tokens that any live server's {@link AttemptTokenIssuer} signed. */
+@NamedInterface(name = "gateway", propagate = false)
 public class AttemptTokenVerifier {
 
     private static final String EXPECTED_ALG = "RS256";

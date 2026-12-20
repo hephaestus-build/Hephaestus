@@ -18,10 +18,12 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +65,16 @@ public class PullRequestReview extends BaseGitServiceEntity {
             """;
 
     @Column(columnDefinition = "TEXT")
-    private String body;
+    private @Nullable String body;
+
+    /**
+     * Whether an erasure removed the row's authored text. Only the database writes it: it never clears, and the row
+     * keeps its erased text on every later write (#6208).
+     */
+    @Column(name = "authored_text_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authoredTextErased;
 
     // We handle dismissed in a separate field to keep the original state
     @NonNull
@@ -121,6 +132,11 @@ public class PullRequestReview extends BaseGitServiceEntity {
             this.comments.remove(comment);
             comment.setReview(null);
         }
+    }
+
+    /** A row whose text an erasure removed takes no text, as the database keeps none (#6208). */
+    public void setBody(@Nullable String body) {
+        this.body = authoredTextErased ? null : body;
     }
 
     /**

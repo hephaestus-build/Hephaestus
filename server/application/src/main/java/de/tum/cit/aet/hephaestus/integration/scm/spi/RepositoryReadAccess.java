@@ -9,10 +9,10 @@ import java.util.function.Supplier;
  * Who may read a monitored repository on its provider, as far as the stored copy proves it: the one home of that rule
  * (ADR 0125 decision 11). Activity and the mentor's context both ask here.
  *
- * <p>Access is confirmed when the provider recently confirmed the repository public, or when a recent complete
- * collaborator listing gives the account's link to that provider a role that reads code. Any other repository is
- * unknown. It never counts as lost: an internal repository, a newer grant and an invited group all have readers that the
- * stored listing does not name.
+ * <p>Access is confirmed when the provider recently confirmed the repository public, or when a recent complete listing
+ * names the account's link to that provider: for a private repository the workspace's own listing of its readers, for
+ * any other the list of collaborators with a role that reads code. Any other repository is unknown. It never counts as
+ * lost: an internal repository and a newer grant have readers that no listing names.
  */
 public interface RepositoryReadAccess {
     /**

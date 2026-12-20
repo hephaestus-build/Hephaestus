@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
@@ -22,29 +22,29 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnAgentRuntime
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
 @WorkspaceAgnostic("The claim leases the next review run of every workspace; the run carries its workspace")
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewJobClaimService {
     private static final Logger log = LoggerFactory.getLogger(ReviewJobClaimService.class);
     private static final Duration BUDGET_HOLD_INTERVAL = Duration.ofHours(1);
@@ -62,7 +62,7 @@ public class ReviewJobClaimService {
     private final ObjectMapper objectMapper;
     private final ReviewStart reviewStart;
     private final RunModelBudgets budgets;
-    private final @Nullable LlmAdmissionService llmAdmissionService;
+    private final RunModelAdmission models;
     private final ReviewJobTelemetry jobTelemetry;
     private final ReviewPoolAdmission poolAdmission;
     private final AgentRuns runs;
@@ -76,7 +76,7 @@ public class ReviewJobClaimService {
             ObjectMapper objectMapper,
             ReviewStart reviewStart,
             RunModelBudgets budgets,
-            @Nullable LlmAdmissionService llmAdmissionService,
+            RunModelAdmission models,
             ReviewJobTelemetry jobTelemetry,
             ReviewPoolAdmission poolAdmission,
             AgentRuns runs,
@@ -91,7 +91,7 @@ public class ReviewJobClaimService {
         this.objectMapper = objectMapper;
         this.reviewStart = reviewStart;
         this.budgets = budgets;
-        this.llmAdmissionService = llmAdmissionService;
+        this.models = models;
         this.jobTelemetry = jobTelemetry;
     }
 
@@ -124,15 +124,16 @@ public class ReviewJobClaimService {
      * @param withholdOnly for an admitted review handed on to compose, the cause a claim check met: the attempt makes no
      *     model call and withholds what is still open with it
      */
+    @NamedInterface(name = "jobs", propagate = false)
     public record ClaimResult(
             ReviewJob job,
             AgentRunFence fence,
-            ConfigSnapshot snapshot,
+            FrozenRunModel model,
             String itemKind,
             @Nullable CompositionStop withholdOnly)
             implements ClaimAttempt {
-        ClaimResult(ReviewJob job, AgentRunFence fence, ConfigSnapshot snapshot, String itemKind) {
-            this(job, fence, snapshot, itemKind, null);
+        ClaimResult(ReviewJob job, AgentRunFence fence, FrozenRunModel model, String itemKind) {
+            this(job, fence, model, itemKind, null);
         }
     }
 
@@ -325,8 +326,8 @@ public class ReviewJobClaimService {
         // Live-revalidate the catalog binding immediately before RUNNING. Submit-time behaviour
         // stays frozen; only availability/grants and the price are refreshed, and a changed binding
         // is refused rather than silently switching the queued job to another model.
-        WorkspaceModelAssignment binding = memberAiPolicy.binding(job, assigned).orElse(null);
-        if (binding == null) {
+        ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
+        if (route == null) {
             // A choice that changed after the review was admitted keeps its models from it; that is no outage.
             if (memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned))
                 return composing || retained
@@ -336,18 +337,18 @@ public class ReviewJobClaimService {
                     ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         }
-        ConfigSnapshot snapshot = admitModels(job, binding, assigned);
-        if (snapshot == null)
+        FrozenRunModel model = admitModels(job, route, assigned);
+        if (model == null)
             return composing || retained
                     ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         String itemKind = assigned.getFirst().item().kind().value();
-        ObjectNode config = objectMapper.valueToTree(snapshot);
+        JsonNode config = model.json();
         ReviewPoolAdmission.Claim pool = null;
         if (!composing) {
             // The dispatch already held this review until its pool had room (ReviewPoolAdmission); the pool's lock
             // makes the check exact when two servers dispatched reviews of one pool at once.
-            pool = poolAdmission.claim(snapshot.model().connectionRef(), job, fence);
+            pool = poolAdmission.claim(model.target(), job, fence);
             if (!pool.admitted()) return new PoolWait(fence.runId(), pool.poolId());
         }
 
@@ -356,13 +357,13 @@ public class ReviewJobClaimService {
                 : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
         if (pool != null) {
             admitToPool(job, pool.poolId());
-            config.put(ReviewPoolAdmission.SESSION_LIMIT, pool.sessionLimit());
+            config = models.withSessionLimit(config, pool.sessionLimit());
         }
         job.start(Instant.now());
         job.setConfigSnapshot(config);
         jobRepository.save(job);
 
-        return new ClaimResult(job, fence, snapshot, itemKind);
+        return new ClaimResult(job, fence, model, itemKind);
     }
 
     /** Whether the team AI rule keeps the job's review from every model; null when the rule could not be read. */
@@ -402,38 +403,21 @@ public class ReviewJobClaimService {
         // An attempt that only withholds makes no model call, so it holds no place in its pool.
         job.setCallPoolId(null);
         jobRepository.save(job);
-        return new ClaimResult(
-                job, fence, ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper), itemKind, cause);
+        return new ClaimResult(job, fence, models.read(job.getConfigSnapshot()), itemKind, cause);
     }
 
-    private @Nullable ConfigSnapshot admitModels(
-            ReviewJob job, WorkspaceModelAssignment binding, List<ReviewAssignmentSnapshot> assigned) {
-        ConfigSnapshot snapshot;
+    // Readmission refuses a changed tier slot, an unavailable model and one that no longer resolves to the frozen model
+    // alike: each leaves the job's model unavailable.
+    private @Nullable FrozenRunModel admitModels(
+            ReviewJob job, ModelRoute route, List<ReviewAssignmentSnapshot> assigned) {
         try {
-            ConfigSnapshot submitted = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
-            if (Objects.requireNonNullElse(submitted.model().dataHandlingTier(), DataHandlingTier.UNDECLARED)
-                    != binding.getDataHandlingTier())
-                throw new ReviewJobStateConflictException("The frozen model is unavailable");
-            if (llmAdmissionService != null) {
-                var admitted = llmAdmissionService
-                        .admitIfAvailable(binding)
-                        .orElseThrow(() -> new LlmModelUnavailableException("The frozen model is unavailable"));
-                methods.require(assigned.getFirst().practice().method(), "review", binding);
-                if (!submitted.model().isAdmittedAs(admitted)) {
-                    throw new ReviewJobStateConflictException("The frozen model is unavailable");
-                }
-                snapshot = submitted.withPriceSnapshot(
-                        submitted.model().priceSnapshot() == null
-                                ? admitted.price()
-                                : submitted.model().priceSnapshot());
-            } else {
-                methods.require(assigned.getFirst().practice().method(), "review", binding);
-                snapshot = submitted;
-            }
+            var admitted = models.readmit(route, job.getConfigSnapshot()).orElse(null);
+            if (admitted == null) return null;
+            methods.require(assigned.getFirst().practice().method(), "review", route);
+            return admitted;
         } catch (LlmModelUnavailableException | ReviewJobStateConflictException failure) {
             return null;
         }
-        return snapshot;
     }
 
     // Queued work can outpace budget updates, so claim must recheck the cap.
@@ -516,9 +500,6 @@ public class ReviewJobClaimService {
     }
 
     private @Nullable UsageFundingSource claimedFundingSource(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return memberAiPolicy
-                .binding(job, assigned)
-                .map(WorkspaceModelAssignment::getFundingSource)
-                .orElse(null);
+        return memberAiPolicy.route(job, assigned).map(ModelRoute::funding).orElse(null);
     }
 }

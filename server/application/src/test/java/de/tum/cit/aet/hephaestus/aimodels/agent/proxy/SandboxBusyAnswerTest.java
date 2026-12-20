@@ -10,8 +10,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrors;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultCorrections;
@@ -42,7 +42,7 @@ class SandboxBusyAnswerTest extends BaseUnitTest {
         when(proxy.proxy(any(), any(), any(), any(), any())).thenThrow(LOCK_TIMEOUT);
 
         var response = gateway(new LlmProxyController(
-                        proxy, mock(ComposerTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
+                        proxy, mock(CallTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
                 .perform(post("/internal/llm/responses")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))

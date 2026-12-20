@@ -38,6 +38,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 	component: AdminSettings,
 });
 
+const HEADING_ID = "workspace-settings-heading";
+
 /**
  * An instance operator who administers the workspace without membership returns to the instance list.
  * Every page of a suspended workspace leads its member admins back here, so they get no parent.
@@ -60,6 +62,7 @@ function SettingsHeader({ suspended = false }: { suspended?: boolean }) {
 			back={back}
 			icon={<Settings2 />}
 			title="Workspace settings"
+			headingId={HEADING_ID}
 			description="What this workspace offers its members, and its lifecycle."
 		/>
 	);
@@ -175,7 +178,11 @@ function ActiveSettings() {
 		settings = (
 			<WorkspaceSettingsPage
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
-				supportResources={<WorkspaceSupportResourcesSection {...supportResources} />}
+				supportResources={
+					supportResources === undefined ? undefined : (
+						<WorkspaceSupportResourcesSection {...supportResources} removedFocusId={HEADING_ID} />
+					)
+				}
 				security={<WorkspacePasskeyPolicySection {...passkeys} />}
 				mcpClients={
 					mcpClients === undefined ? undefined : <WorkspaceMcpClientGrantsSection {...mcpClients} />

@@ -129,7 +129,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public boolean suspend(long workspaceId) {
         var workspace = locked(workspaceId);
-        if (!workspace.suspend()) return false;
+        if (!workspace.suspendByProvider()) return false;
         workspaces.save(workspace);
         return true;
     }
@@ -137,7 +137,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public boolean resume(long workspaceId) {
         var workspace = locked(workspaceId);
-        if (!workspace.resume()) return false;
+        if (!workspace.resumeByProvider()) return false;
         workspaces.save(workspace);
         return true;
     }

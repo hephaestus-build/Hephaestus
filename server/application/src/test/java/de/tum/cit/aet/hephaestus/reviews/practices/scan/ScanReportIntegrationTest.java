@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
@@ -234,6 +235,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     ReviewRuntimeRepository runtimeRows;
 
     @Autowired
+    RunModelUsage modelUsage;
+
+    @Autowired
     ReviewJobRepository jobs;
 
     @MockitoSpyBean
@@ -325,7 +329,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         data.result(scenario, scan);
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
@@ -448,7 +452,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
         rows.audience(ofTeam.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans";
@@ -666,7 +670,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var scan = data.scan(scenario, status, Instant.now());
         if (!status.isTerminal())
             invocation(scan.getWorkspaceId(), scan.getId(), ReviewJobStatus.valueOf(status.name()));
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.jobCounts(anyLong(), anyCollection()))
                 .thenAnswer(call -> adapter.jobCounts(call.getArgument(0), call.getArgument(1)));
         when(runtime.usage(scan.getWorkspaceId(), scan.getId()))
@@ -735,7 +739,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("ws", scan.getWorkspaceId())
                 .param("review", scan.getId())
                 .update();
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())))
                 .thenAnswer(call -> adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())));
         when(runtime.usage(scan.getWorkspaceId(), scan.getId()))

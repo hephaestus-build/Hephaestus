@@ -17,6 +17,7 @@ import {
 	privateAllowedFeedback,
 	resolvedBugReport,
 	resolvedFeedback,
+	silentModeFeedback,
 	waitingForModelFeedback,
 } from "./fixtures";
 
@@ -87,6 +88,15 @@ export const WaitingForModel = meta.story({
 				/The AI model is busy with other work, so the draft waits for it\. Started/u,
 			),
 		).toBeVisible();
+		await expect(canvas.queryByText(/becomes? a public issue/u)).not.toBeInTheDocument();
+	},
+});
+
+/** The hold ended, but silent mode keeps the report from GitHub: it names no time to become public. */
+export const WaitingForSilentMode = meta.story({
+	args: { state: ready([silentModeFeedback], "IN_FLIGHT") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Silent mode is on, so nothing goes to GitHub/u)).toBeVisible();
 		await expect(canvas.queryByText(/becomes? a public issue/u)).not.toBeInTheDocument();
 	},
 });

@@ -369,12 +369,13 @@ public class IdentityRestrictionService
     }
 
     /**
-     * The sources among {@code sourceIds} whose attribution names a restricted person: an account that a restriction
-     * holds, checked for all sources in one read, or a restricted native identity.
+     * The sources among {@code sourceIds} that are a restricted person's: an erasure took their author off them, or
+     * their attribution names an account that a restriction holds, checked for all sources in one read, or a restricted
+     * native identity.
      */
     private Set<Long> restricted(
             PersonSourceIdentityContributor owner, long workspaceId, String itemKind, Collection<Long> sourceIds) {
-        Set<Long> suppressed = new HashSet<>();
+        Set<Long> suppressed = new HashSet<>(owner.sourcesOfErasedAuthors(workspaceId, itemKind, sourceIds));
         var accounts = owner.accountsForSources(workspaceId, itemKind, sourceIds);
         var restrictedAccounts = suppressedAccountIds(
                 accounts.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));

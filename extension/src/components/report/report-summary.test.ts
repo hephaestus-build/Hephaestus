@@ -90,7 +90,7 @@ describe("report summary", () => {
 		expect(
 			summarize(feedback(0), { trace: trace({ status: "CANCELLED", completedAt: undefined }) })
 				.text,
-		).toBe("No recorded comments for you");
+		).toBe("No recorded comments for you · review cancelled");
 	});
 
 	it("says the own review is moving and still offers a request", () => {

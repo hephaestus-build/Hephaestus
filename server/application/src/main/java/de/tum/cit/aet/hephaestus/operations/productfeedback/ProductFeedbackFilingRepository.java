@@ -133,12 +133,15 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
 
     List<ProductFeedbackFiling> findAllByStateOrderByUpdatedAtDesc(FilingState state, Pageable pageable);
 
-    @Query(
-            value =
-                    "SELECT * FROM product_feedback_filing WHERE state IN ('DRAFT_QUEUED','DRAFTING','DRAFT_WAITING','ANSWERED','HELD','QUEUED','FILING')"
-                            + " ORDER BY created_at LIMIT 1",
-            nativeQuery = true)
-    Optional<ProductFeedbackFiling> oldestWaiting();
+    /** The oldest report on its way, counting the ones that wait for GitHub only with {@code forGitHub}. */
+    @Query(value = """
+                    SELECT * FROM product_feedback_filing
+                    WHERE state IN ('DRAFT_QUEUED','DRAFTING','DRAFT_WAITING','ANSWERED')
+                       OR (state = 'QUEUED' AND route = 'ADMINS')
+                       OR (:forGitHub AND state IN ('HELD','QUEUED','FILING'))
+                    ORDER BY created_at LIMIT 1
+                    """, nativeQuery = true)
+    Optional<ProductFeedbackFiling> oldestWaiting(@Param("forGitHub") boolean forGitHub);
 
     @WorkspaceAgnostic("A person's own product feedback reports, from every workspace they sent one from")
     @Query(value = """

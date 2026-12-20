@@ -1,5 +1,6 @@
 {
 	"repository": "ghcr.io/aquasecurity/trivy-db",
 	"tag": "2",
-	"digest": "sha256:e9d487ca12706345d8e44239ba7ee750425bedac1c4469f8ec96bbaa22b3f0f7"
+	"digest": "sha256:e9d487ca12706345d8e44239ba7ee750425bedac1c4469f8ec96bbaa22b3f0f7",
+	"grype": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.11_2026-12-18T00:18:29Z_1797574806.tar.zst?checksum=sha256:ff36e34971d94f59e55c7337517390d21f25e04757d4550aa7e572b74ec064e3"
 }

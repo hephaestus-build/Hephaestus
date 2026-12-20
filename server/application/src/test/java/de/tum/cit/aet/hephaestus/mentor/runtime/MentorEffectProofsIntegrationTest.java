@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
+import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -417,7 +419,6 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAnswerDeadlinePassedBeforeAHeldRetract() {
         ask(message());
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
         UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                     owners.ofJob(account);
                     return effects.retractPersonal(account);
@@ -429,6 +430,95 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(check(proofs(Duration.ZERO), retract)).isEqualTo(new Proof.Refused(ProofRefusal.HELD));
         assertThat(check(proofs(Duration.ofDays(8)), retract))
                 .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
+    }
+
+    /** Slack can report the delete while the answer is being posted: the removal waits, then names that post. */
+    @Test
+    void shouldHoldTheRetractOfADeletedQuestionUntilItsAnswerSettlesAndThenNameThePost() {
+        String message = message();
+        UUID request = ask(message);
+        answered(request);
+        UUID answer = id(answerKey(message));
+        claimAction(answerKey(message));
+
+        delete(message);
+        UUID retract = id(questionRetractKey(answer));
+
+        assertThat(check(proofs(Duration.ZERO), retract)).isEqualTo(new Proof.Refused(ProofRefusal.HELD));
+
+        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
+
+        assertThat(check(proofs(Duration.ZERO), retract)).isInstanceOfSatisfying(Proof.Allowed.class, allowed -> {
+            assertThat(allowed.render())
+                    .isEqualTo(new RenderProjection.Retract(
+                            new EffectRef(answer),
+                            answerKey(message),
+                            "1700000002.000100",
+                            RetractReason.QUESTION_DELETED));
+            assertThat(allowed.intent().kind()).isEqualTo(EffectKind.RETRACT);
+            assertThat(allowed.intent().request()).isEqualTo(new RequestRef(request, 1));
+        });
+    }
+
+    @Test
+    void shouldRetractThePostedAnswerOfADeletedQuestionOnceAndLeaveThePersonsNotice() {
+        String message = message();
+        answered(ask(message));
+        UUID answer = id(answerKey(message));
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
+
+        delete(message);
+        admit(IngressKind.MESSAGE_DELETED, "again" + message, message, "1700000000.000100");
+
+        assertThat(owner.queryForList(
+                        "SELECT retracts_effect_id FROM mentor_effect WHERE account_id = ? AND kind = 'RETRACT'",
+                        UUID.class,
+                        account))
+                .containsExactly(answer);
+        assertThat(effect(questionRetractKey(answer)))
+                .containsEntry("retract_reason", "QUESTION_DELETED")
+                .containsEntry("outcome", null);
+    }
+
+    @Test
+    void shouldWithdrawTheUnsentAnswerOfADeletedQuestionInsteadOfRetractingIt() {
+        String message = message();
+        answered(ask(message));
+        UUID answer = id(answerKey(message));
+
+        delete(message);
+
+        assertThat(effect(answerKey(message)))
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("outcome_reason", "WITHDRAWN");
+        assertThat(retractsOf(answer)).isZero();
+    }
+
+    @Test
+    void shouldKeepThePostedAnswerOfAStoppedQuestion() {
+        String message = message();
+        answered(ask(message));
+        UUID answer = id(answerKey(message));
+        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
+
+        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+
+        assertThat(retractsOf(answer)).isZero();
+    }
+
+    /** The person may be gone when their posts are removed, so the proof needs neither their authority nor readers. */
+    @Test
+    void shouldAllowARetractWithoutReadersAfterTheAskersAuthorityEnded() {
+        String message = message();
+        answered(ask(message));
+        UUID answer = id(answerKey(message));
+        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
+        delete(message);
+        authorized = false;
+
+        assertThat(check(proofs(Duration.ZERO), id(questionRetractKey(answer)), Instant.now(), Set.of()))
+                .isInstanceOf(Proof.Allowed.class);
     }
 
     @Test
@@ -633,13 +723,17 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     /** The adapter's observation: the asker proven in the DM, on the effect's route, at {@code at}. */
     private Proof check(MentorEffectProofs proofs, UUID effect, Instant at) {
+        return check(proofs, effect, at, Set.of("U" + account));
+    }
+
+    private Proof check(MentorEffectProofs proofs, UUID effect, Instant at, Set<String> readers) {
         var row = owner.queryForMap(
                 "SELECT route_fingerprint, scope_reader_epoch FROM mentor_effect WHERE id = ?", effect);
         var observed = new ProviderObservation(
                 new EffectRef(effect),
                 (String) Objects.requireNonNull(row.get("route_fingerprint")),
                 "U" + account,
-                Set.of("U" + account),
+                readers,
                 ((Number) Objects.requireNonNull(row.get("scope_reader_epoch"))).longValue(),
                 at);
         return Objects.requireNonNull(
@@ -656,15 +750,20 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     /** The outbox claims the action, ends it, and only then settles the effect. */
     private void endAction(String key) {
+        claimAction(key);
+        owner.update("""
+                UPDATE agent_action SET state = 'FAILED', stop_reason = 'REJECTED', payload = NULL, leased_until = NULL,
+                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, key);
+    }
+
+    /** The outbox claims the action: from now on its write may have begun. */
+    private void claimAction(String key) {
         owner.update("""
                 UPDATE agent_action
                    SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,
                        leased_until = clock_timestamp() + interval '1 minute', updated_at = clock_timestamp()
-                 WHERE workspace_id = ? AND idempotency_key = ?
-                """, workspace, key);
-        owner.update("""
-                UPDATE agent_action SET state = 'FAILED', stop_reason = 'REJECTED', payload = NULL, leased_until = NULL,
-                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
                  WHERE workspace_id = ? AND idempotency_key = ?
                 """, workspace, key);
     }
@@ -698,6 +797,10 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         var admission = admit(IngressKind.MESSAGE, "e" + message, message, "1700000000.000100");
         return Objects.requireNonNull(((Admission.Admitted) admission).request())
                 .requestId();
+    }
+
+    private void delete(String message) {
+        admit(IngressKind.MESSAGE_DELETED, "d" + message, message, "1700000000.000100");
     }
 
     private Admission admit(IngressKind kind, String event, String message, String revision) {
@@ -757,6 +860,15 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     private String answerKey(String message) {
         return MentorEffectKeys.terminalKey(EffectKind.ANSWER, route(message));
+    }
+
+    private static String questionRetractKey(UUID original) {
+        return MentorEffectKeys.retractKey(original, RetractReason.QUESTION_DELETED);
+    }
+
+    private int retractsOf(UUID original) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM mentor_effect WHERE retracts_effect_id = ?", Integer.class, original));
     }
 
     private UUID notice() {

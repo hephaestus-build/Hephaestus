@@ -90,6 +90,7 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
          WHERE s.workspace_id = :workspaceId AND s.feedback_id IN (
         """ + FEEDBACK + """
         )
+         ORDER BY s.feedback_id, s.created_at, s.id
         """, nativeQuery = true)
     List<ResponseRow> responses(long workspaceId, Long[] accounts, Instant from, Instant to);
 
@@ -101,59 +102,13 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
         """, nativeQuery = true)
     List<ReviewRow> reviews(long workspaceId, Long[] accounts, Instant from, Instant to);
 
-    // Who each whole review is about, from every fact that names a subject, not only the rows in the
-    // window: the review's own results (in or out of the window), the results its assignments judged
-    // or reused, and for an unjudged ITEM assignment the developer the assignment recorded. That is
-    // the same account-id field ReviewAssignmentQueryService.find reads. A SCAN assignment records
-    // none, and an absent, null or non-integral value is not guessed at: it counts as unattributed.
     @Query(value = """
-        WITH reviewed AS (
-            SELECT v.id, v.kind FROM review v WHERE v.workspace_id = :workspaceId AND v.id IN (
-        """ + REVIEWS + """
-        )),
-        assigned AS (
-            SELECT a.review_id, a.result_id,
-                   CASE WHEN x.kind = 'ITEM' AND jsonb_typeof(a.detail -> 'developerId') = 'number'
-                             AND (a.detail ->> 'developerId') ~ '^[1-9][0-9]{0,17}$'
-                        THEN (a.detail ->> 'developerId')::bigint END AS recorded_developer
-              FROM review_item a JOIN reviewed x ON x.id = a.review_id
-             WHERE a.workspace_id = :workspaceId),
-        linked AS (
-            SELECT r.review_id, r.person_account_id FROM result r
-             WHERE r.workspace_id = :workspaceId AND r.review_id IN (SELECT id FROM reviewed)
-            UNION ALL
-            SELECT s.review_id, r.person_account_id FROM assigned s
-              JOIN result r ON r.workspace_id = :workspaceId AND r.id = s.result_id
-            UNION ALL
-            SELECT s.review_id, s.recorded_developer FROM assigned s
-             WHERE s.result_id IS NULL AND s.recorded_developer IS NOT NULL)
-        SELECT x.id AS reviewId,
-               (SELECT count(*) FROM assigned s WHERE s.review_id = x.id) AS assignments,
-               (SELECT count(*) FROM assigned s
-                 WHERE s.review_id = x.id AND s.result_id IS NULL AND s.recorded_developer IS NULL) AS unattributedAssignments,
-               (SELECT count(*) FROM linked l WHERE l.review_id = x.id AND l.person_account_id IS NULL) AS unattributedResults,
-               ARRAY(SELECT DISTINCT l.person_account_id FROM linked l
-                      WHERE l.review_id = x.id AND l.person_account_id IS NOT NULL) AS developers
-          FROM reviewed x
-        """, nativeQuery = true)
-    List<ReviewSubjectRow> reviewSubjects(long workspaceId, Long[] accounts, Instant from, Instant to);
-
-    @Query(value = """
-        SELECT rp.review_id AS reviewId, rp.practice_id AS practiceId, rp.practice_version_id AS practiceVersionId, rp.status, rp.reason,
-               rp.items_listed AS itemsListed, rp.listing_complete AS listingComplete,
-               count(a.item_id) AS assignments,
-               count(a.item_id) FILTER (WHERE a.state = 'LISTED') AS listed,
-               count(a.item_id) FILTER (WHERE a.state = 'JUDGED') AS judged,
-               count(a.item_id) FILTER (WHERE a.state = 'REUSED') AS reused,
-               count(a.item_id) FILTER (WHERE a.state = 'WITHHELD') AS withheld
+        SELECT rp.review_id AS reviewId, rp.practice_id AS practiceId, rp.practice_version_id AS practiceVersionId,
+               rp.status, rp.reason
           FROM review_practice rp
-          LEFT JOIN review_item a ON a.workspace_id = rp.workspace_id AND a.review_id = rp.review_id
-                                 AND a.practice_id = rp.practice_id
          WHERE rp.workspace_id = :workspaceId AND rp.review_id IN (
         """ + REVIEWS + """
         )
-         GROUP BY rp.review_id, rp.practice_id, rp.practice_version_id, rp.status, rp.reason,
-                  rp.items_listed, rp.listing_complete
         """, nativeQuery = true)
     List<ReviewPracticeRow> reviewPractices(long workspaceId, Long[] accounts, Instant from, Instant to);
 
@@ -183,7 +138,7 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
     List<PracticeRow> practices(long workspaceId, Long[] accounts, Instant from, Instant to);
 
     @Query(value = """
-        SELECT v.id, v.practice_id AS practiceId, v.number, v.review_digest AS reviewDigest FROM practice_version v
+        SELECT v.id, v.practice_id AS practiceId, v.review_digest AS reviewDigest FROM practice_version v
          WHERE v.workspace_id = :workspaceId
            AND (v.id IN (SELECT r.practice_version_id FROM result r
                           WHERE r.workspace_id = :workspaceId AND r.id IN (
@@ -315,18 +270,6 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
         Instant getCompletedAt();
     }
 
-    interface ReviewSubjectRow {
-        UUID getReviewId();
-
-        int getAssignments();
-
-        int getUnattributedAssignments();
-
-        int getUnattributedResults();
-
-        long[] getDevelopers();
-    }
-
     interface ReviewPracticeRow {
         UUID getReviewId();
 
@@ -339,22 +282,6 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
 
         @Nullable
         String getReason();
-
-        @Nullable
-        Integer getItemsListed();
-
-        @Nullable
-        Boolean getListingComplete();
-
-        int getAssignments();
-
-        int getListed();
-
-        int getJudged();
-
-        int getReused();
-
-        int getWithheld();
     }
 
     interface ItemRow {
@@ -374,8 +301,6 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
         long getId();
 
         long getPracticeId();
-
-        int getNumber();
 
         String getReviewDigest();
     }

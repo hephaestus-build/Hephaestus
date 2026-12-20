@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Acceptance } from "./bundle-budget";
-import { acceptanceFile, acceptancesIn, recordAcceptances } from "./compare";
+import { acceptanceFile, ownAcceptances, recordAcceptances } from "./compare";
 
 const directories: string[] = [];
 
@@ -27,9 +27,9 @@ function ledger(files: Record<string, readonly Acceptance[]> = {}): string {
 }
 
 const pr = (number: number) => `https://github.com/hephaestus-build/Hephaestus/pull/${number}`;
-const accept = (load: string, gzipBytes: number, by: string): Acceptance => ({
+const accept = (load: string, growthBytes: number, by: string): Acceptance => ({
 	load,
-	gzipBytes,
+	growthBytes,
 	acceptedBy: by,
 	reason: "measured growth",
 });
@@ -42,21 +42,49 @@ describe("acceptanceFile", () => {
 	});
 });
 
-describe("acceptancesIn", () => {
-	it("reads every change's file as one set, and a base without the directory has none", () => {
-		const one = accept("entry", 400_000, pr(1));
-		const two = accept("src/a.tsx", 9000, pr(2));
-		expect(acceptancesIn(ledger({ "pr-2.json": [two], "pr-1.json": [one] }))).toStrictEqual([
-			one,
-			two,
-		]);
-		expect(acceptancesIn(path.join(tmpdir(), "no-such-accepted-growth"))).toStrictEqual([]);
+describe("ownAcceptances", () => {
+	const merged = accept("entry", 4000, pr(1));
+	const own = accept("src/a.tsx", 9000, pr(2));
+
+	it("drops a file that the base holds: its growth is in the base build", () => {
+		const base = ledger({ "pr-1.json": [merged] });
+		expect(
+			ownAcceptances(ledger({ "pr-1.json": [merged], "pr-2.json": [own] }), base),
+		).toStrictEqual([own]);
+		expect(ownAcceptances(base, base)).toStrictEqual([]);
 	});
 
-	it("refuses a file that is not an accepted-growth file, naming it", () => {
+	it("drops a spent acceptance from a file that this change edits or renames", () => {
+		const base = ledger({ "pr-1.json": [merged] });
+		const edited = { ...merged, reason: "a clearer reason" };
+		expect(ownAcceptances(ledger({ "pr-1.json": [edited, own] }), base)).toStrictEqual([own]);
+		expect(ownAcceptances(ledger({ "pr-9.json": [merged] }), base)).toStrictEqual([]);
+	});
+
+	it("does not parse a file that the base holds unchanged, and skips the base's older form", () => {
+		const older = JSON.stringify({ accepted: [{ load: "entry", gzipBytes: 9, acceptedBy: "#1" }] });
+		const base = ledger();
+		const head = ledger({ "pr-2.json": [own] });
+		for (const directory of [base, head]) {
+			writeFileSync(path.join(directory, "older.json"), older);
+		}
+		expect(ownAcceptances(head, base)).toStrictEqual([own]);
+	});
+
+	it("counts every file when the base has no directory", () => {
+		const head = ledger({ "pr-1.json": [merged], "pr-2.json": [own] });
+		expect(ownAcceptances(head, path.join(tmpdir(), "no-such-accepted-growth"))).toStrictEqual([
+			merged,
+			own,
+		]);
+	});
+
+	it("refuses a file of this change that is not an accepted-growth file, naming it", () => {
 		const directory = ledger();
 		writeFileSync(path.join(directory, "pr-3.json"), JSON.stringify({ accepted: [{ load: "" }] }));
-		expect(() => acceptancesIn(directory)).toThrow(/pr-3\.json is not an accepted-growth file/u);
+		expect(() => ownAcceptances(directory, ledger())).toThrow(
+			/pr-3\.json is not an accepted-growth file[\s\S]*Delete it, then run/u,
+		);
 	});
 });
 
@@ -67,7 +95,9 @@ describe("recordAcceptances", () => {
 		const directory = ledger({ "pr-1.json": [spent], "pr-2.json": [parallel] });
 		const own = [accept("src/a.tsx", 9000, pr(3))];
 
-		const { removed } = recordAcceptances(directory, pr(3), own, [spent]);
+		const base = ledger({ "pr-1.json": [spent] });
+
+		const { removed } = recordAcceptances(directory, pr(3), own, base);
 
 		expect(removed).toStrictEqual(["pr-1.json"]);
 		expect(readdirSync(directory).sort()).toStrictEqual(["pr-2.json", "pr-3.json"]);
@@ -78,7 +108,7 @@ describe("recordAcceptances", () => {
 
 	it("leaves no file for a change that accepts nothing", () => {
 		const directory = ledger({ "pr-3.json": [accept("src/a.tsx", 9000, pr(3))] });
-		recordAcceptances(directory, pr(3), [], []);
+		recordAcceptances(directory, pr(3), [], ledger());
 		expect(readdirSync(directory)).toStrictEqual([]);
 	});
 
@@ -88,8 +118,8 @@ describe("recordAcceptances", () => {
 		const first = ledger(base);
 		const second = ledger(base);
 
-		const a = recordAcceptances(first, pr(4), [accept("src/a.tsx", 9000, pr(4))], [spent]);
-		const b = recordAcceptances(second, pr(5), [accept("src/b.tsx", 7000, pr(5))], [spent]);
+		const a = recordAcceptances(first, pr(4), [accept("src/a.tsx", 9000, pr(4))], ledger(base));
+		const b = recordAcceptances(second, pr(5), [accept("src/b.tsx", 7000, pr(5))], ledger(base));
 
 		// Each adds only its own file, and both remove the same base file: Git merges both changes.
 		expect(path.basename(a.file)).not.toBe(path.basename(b.file));

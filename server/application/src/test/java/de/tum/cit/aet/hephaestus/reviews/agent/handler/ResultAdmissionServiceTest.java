@@ -18,6 +18,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -43,15 +47,11 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PrivateFeedbackProgress;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.FeedbackProducerReason;
@@ -75,6 +75,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStartCheck;
@@ -94,6 +95,9 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -114,6 +118,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,10 +126,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -932,6 +940,53 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldLogEachWithheldPracticeByItsIdAndReasonCodeOnlyOnceTheSealCommits() {
+        sealable();
+        when(output.seal(job, List.of()))
+                .thenReturn(new AdmissionReceipt(List.of(), List.of(new WithheldItem(31, 2, "quote_unverified"))));
+        Logger logger = (Logger) LoggerFactory.getLogger(ResultAdmissionService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.seal(identity(), sealRequest());
+            assertThat(appender.list)
+                    .noneMatch(event -> "practice_review.result.withheld"
+                            .equals(keyValues(event).get("event.name")));
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            logger.detachAppender(appender);
+        }
+
+        var withheld = appender.list.stream()
+                .map(event -> Map.entry(event, keyValues(event)))
+                .filter(event -> "practice_review.result.withheld"
+                        .equals(event.getValue().get("event.name")))
+                .toList();
+        assertThat(withheld).singleElement().satisfies(event -> {
+            assertThat(event.getKey().getLevel()).isEqualTo(Level.INFO);
+            assertThat(event.getKey().getFormattedMessage()).isEqualTo("A practice ended without an admitted result");
+            assertThat(event.getValue())
+                    .containsOnly(
+                            Map.entry("event.name", "practice_review.result.withheld"),
+                            Map.entry("review.id", job.getReviewId()),
+                            Map.entry("job.id", job.getId()),
+                            Map.entry("job.attempt", 0),
+                            Map.entry("practice.id", 31L),
+                            Map.entry("review.withheld.reason", "quote_unverified"));
+        });
+    }
+
+    private static Map<String, Object> keyValues(ILoggingEvent event) {
+        var pairs = event.getKeyValuePairs();
+        return pairs == null
+                ? Map.of()
+                : pairs.stream().collect(Collectors.toMap(pair -> pair.key, pair -> pair.value));
+    }
+
+    @Test
     void shouldCarryEachReasonInTheResponseWhenTheAdmittedCaptureWithholdsItems() {
         sealable();
         job.setAdmissionAttempt(0);
@@ -1124,12 +1179,12 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 new FeedbackProducerProperties(),
                 pins,
                 mock(ReviewJobAssignments.class),
-                mock(MentorReviewIntake.class),
+                mock(SealedReviewHandoff.class),
                 events,
                 mock(ReviewSnapshotQuery.class),
                 mock(WorkspaceLocks.class),
                 mock(TeamItems.class),
-                mock(TeamReviewIntake.class),
+                mock(SealedTeamReviewHandoff.class),
                 mock(TeamFeedbackPort.class),
                 mock(TeamAiPermission.class),
                 mock(TeamResults.class));

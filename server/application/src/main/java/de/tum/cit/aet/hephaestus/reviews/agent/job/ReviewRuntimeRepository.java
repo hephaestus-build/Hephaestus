@@ -1,21 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
-import static de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.BOUNDED;
-import static de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository.SPEND;
-
-import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageAttempt;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -47,76 +39,21 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
         """, nativeQuery = true)
     Set<UUID> unsettledJobIds(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    default List<ReviewUsageAttempt> usage(long workspaceId, UUID reviewId) {
-        return usageByReview(workspaceId, Set.of(reviewId)).getOrDefault(reviewId, List.of());
-    }
-
-    default Map<UUID, List<ReviewUsageAttempt>> usageByReview(long workspaceId, Set<UUID> reviewIds) {
-        if (reviewIds.isEmpty()) return Map.of();
-        return Map.copyOf(usageRows(workspaceId, reviewIds.toArray(UUID[]::new)).stream()
-                .collect(Collectors.groupingBy(
-                        UsageRow::reviewId,
-                        Collectors.mapping(ReviewRuntimeRepository::usageAttempt, Collectors.toUnmodifiableList()))));
-    }
-
-    private static ReviewUsageAttempt usageAttempt(UsageRow row) {
-        return new ReviewUsageAttempt(
-                row.sourceId(),
-                row.sourceAttempt(),
-                row.calls(),
-                row.inputTokens(),
-                row.outputTokens(),
-                row.reasoningTokens(),
-                row.cacheReadTokens(),
-                row.cacheWriteTokens(),
-                row.costUsd(),
-                UsagePricingState.valueOf(row.pricingState()),
-                row.includesUpperBound());
-    }
-
     /**
-     * Each attempt's calls. Its cost counts each open or unmeasured call at its upper bound ({@code
-     * LlmUsageEventRepository.SPEND}); it is unknown while one call has neither a price nor a bound.
-     * The current composition run contributes its last claim even when the ledger has no calls for it.
+     * The last claim of each review's current composition run, whether or not it called a model. Its attempt is numbered
+     * as the ledger numbers a job's attempts.
      */
-    @Query(
-            value = """
-                    WITH measured AS (
-                      SELECT e.review_id, e.source_id, e.source_attempt,
-                             SUM(e.total_calls)::bigint AS calls,
-                             SUM(e.input_tokens)::bigint AS input_tokens,
-                             SUM(e.output_tokens)::bigint AS output_tokens,
-                             SUM(e.reasoning_tokens)::bigint AS reasoning_tokens,
-                             SUM(e.cache_read_tokens)::bigint AS cache_read_tokens,
-                             SUM(e.cache_write_tokens)::bigint AS cache_write_tokens,
-                    """
-                    + " CASE WHEN bool_and(" + SPEND + " IS NOT NULL) THEN SUM(" + SPEND + ") END AS cost_usd,"
-                    + " CASE WHEN bool_or(" + SPEND + " IS NULL) THEN 'UNPRICED'"
-                    + " WHEN bool_and(e.pricing_state = 'NO_CHARGE' OR (" + BOUNDED + " AND e.cost_bound_usd = 0))"
-                    + " THEN 'NO_CHARGE' ELSE 'PRICED' END AS pricing_state,"
-                    + " bool_or(" + BOUNDED + ") AS includes_upper_bound"
-                    + """
+    @Query(value = """
+        SELECT j.review_id, j.id, r.lease_epoch - 1
+          FROM review_job j
+          JOIN agent_run r ON r.id = j.run_id AND r.workspace_id = j.workspace_id
+         WHERE j.workspace_id = :workspaceId AND j.review_id = ANY(:reviewIds)
+           AND r.kind = 'REVIEW_COMPOSE' AND r.started_at IS NOT NULL
+        """, nativeQuery = true)
+    List<CompositionClaim> compositionClaims(
+            @Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
-                        FROM llm_usage_event e
-                       WHERE e.workspace_id = :workspaceId AND e.review_id = ANY(:reviewIds)
-                       GROUP BY e.review_id, e.source_id, e.source_attempt
-                    )
-                    SELECT * FROM measured
-                    UNION ALL
-                    SELECT j.review_id, j.id, r.lease_epoch - 1, 0::bigint,
-                           0::bigint, 0::bigint, 0::bigint, 0::bigint, 0::bigint,
-                           0.000000, 'NO_CHARGE', false
-                      FROM review_job j
-                      JOIN agent_run r ON r.id = j.run_id AND r.workspace_id = j.workspace_id
-                     WHERE j.workspace_id = :workspaceId AND j.review_id = ANY(:reviewIds)
-                       AND r.kind = 'REVIEW_COMPOSE' AND r.started_at IS NOT NULL
-                       AND NOT EXISTS (
-                           SELECT 1 FROM measured m WHERE m.review_id = j.review_id
-                             AND m.source_id = j.id AND m.source_attempt = r.lease_epoch - 1)
-                    ORDER BY 1, 2, 3
-                    """,
-            nativeQuery = true)
-    List<UsageRow> usageRows(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+    record CompositionClaim(UUID reviewId, UUID jobId, int attempt) {}
 
     default QueueCounts queueCounts(long workspaceId, Instant asOf) {
         return queueCountsAt(workspaceId, asOf, asOf.minusSeconds(3600), asOf.minusSeconds(86400));
@@ -153,16 +90,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
         """)
     List<TimingJob> timingJobs(@Param("workspaceId") long workspaceId, @Param("reviewIds") List<UUID> reviewIds);
 
-    /**
-     * What a review's calls cost, each open or unmeasured call at its upper bound ({@code
-     * LlmUsageEventRepository.SPEND}); not priced while one call has neither a price nor a bound.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0), COALESCE(bool_and(" + SPEND + " IS NOT NULL), true)"
-                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.review_id = :reviewId",
-            nativeQuery = true)
-    Spend spent(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
     /** Each review's jobs counted by status, for many reviews in one read. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRuntimeRepository$ReviewJobStateCount(
@@ -183,20 +110,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
 
     record JobOfReview(UUID jobId, UUID reviewId) {}
 
-    record UsageRow(
-            UUID reviewId,
-            UUID sourceId,
-            int sourceAttempt,
-            long calls,
-            long inputTokens,
-            long outputTokens,
-            long reasoningTokens,
-            long cacheReadTokens,
-            long cacheWriteTokens,
-            @Nullable BigDecimal costUsd,
-            String pricingState,
-            boolean includesUpperBound) {}
-
     record TimingJob(
             UUID reviewId,
             ReviewJobStatus status,
@@ -208,6 +121,4 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             @Nullable String holdReason) {}
 
     record QueueCounts(long running, long waiting, long held, long hour, long day) {}
-
-    record Spend(BigDecimal cost, boolean priced) {}
 }

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -22,21 +23,27 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -215,6 +222,153 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /**
+     * The item text stores re-apply their redaction after their receipt (#6208). A request fails after its first pass,
+     * and a write before this release's trigger restores each row's text. The Resume redacts and marks each restored
+     * row of the person again, keeps each receipt, and leaves a row that names another author by now.
+     */
+    @Test
+    void shouldRedactRestoredItemTextAgainOnAResumeAndKeepEachReceipt() {
+        long person =
+                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                        .orElseThrow()
+                        .getId());
+        long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
+                .getId());
+        for (String table : ITEM_TEXT.keySet()) seedItemText(table, 1L, person);
+        seedItemText("issue_comment", 2L, person);
+        var items = itemTextErasure();
+        UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
+                .request()
+                .getId();
+        resume(items, id);
+        failLast.set(true);
+        items.run(id);
+        assertFailed(id);
+        var before = receipts(id);
+        assertThat(before.keySet())
+                .as("every item text step ran before the failing step")
+                .containsExactlyInAnyOrderElementsOf(ITEM_TEXT.keySet());
+        for (String table : ITEM_TEXT.keySet()) assertItemText(table, 1L, null, null, true);
+        // A release before the trigger wrote each row back; the second comment now names another author.
+        for (String table : ITEM_TEXT.keySet()) restoreItemText(table, 1L, person);
+        restoreItemText("issue_comment", 2L, other);
+
+        resume(items, id);
+        failLast.set(false);
+        items.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        for (String table : ITEM_TEXT.keySet()) {
+            assertItemText(table, 1L, null, null, true);
+            assertThat(receipts(id).get(table))
+                    .as("the receipt of %s keeps its count and time", table)
+                    .isEqualTo(before.get(table));
+        }
+        assertItemText("issue_comment", 2L, other, "Text 2", false);
+    }
+
+    /**
+     * The first pass of an item text step erases only the frozen rows that still name the person (#6208). A row that a
+     * sync gave another author after the selection keeps that author's text, and the receipt counts what the step
+     * erased.
+     */
+    @Test
+    void shouldKeepTheTextOfAFrozenRowThatASyncGaveAnotherAuthorBeforeTheFirstPass() {
+        long person =
+                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                        .orElseThrow()
+                        .getId());
+        long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
+                .getId());
+        seedItemText("issue_comment", 1L, person);
+        seedItemText("issue_comment", 2L, person);
+        var items = itemTextErasure();
+        UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
+                .request()
+                .getId();
+        resume(items, id);
+        tx.executeWithoutResult(status -> jdbc.update("UPDATE issue_comment SET author_id = ? WHERE id = 2", other));
+
+        items.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertItemText("issue_comment", 1L, null, null, true);
+        assertItemText("issue_comment", 2L, other, "Text 2", false);
+        assertThat(Objects.requireNonNull(receipts(id).get("issue_comment")).count())
+                .isOne();
+    }
+
+    /** The author and text column of each item text table, keyed by its store. */
+    private static final Map<String, String[]> ITEM_TEXT = Map.of(
+            "issue", new String[] {"author_id", "body"},
+            "milestone", new String[] {"creator_id", "description"},
+            "issue_comment", new String[] {"author_id", "body"},
+            "pull_request_review", new String[] {"author_id", "body"},
+            "pull_request_review_comment", new String[] {"author_id", "body"});
+
+    /** One row under the replica role, so foreign keys are not checked. */
+    private void seedItemText(String table, long id, long author) {
+        String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
+        var row = new HashMap<String, Object>(
+                Map.of("id", id, "native_id", id, "provider_id", Objects.requireNonNull(provider.getId())));
+        row.put(columns[0], author);
+        row.put(columns[1], "Text " + id);
+        if (table.equals("issue") || table.equals("milestone")) {
+            row.put("number", (int) id);
+            row.put("title", "Text " + id);
+            row.put("state", "OPEN");
+        }
+        if (table.equals("issue")) row.put("issue_type", "ISSUE");
+        if (table.equals("pull_request_review")) row.put("state", "COMMENTED");
+        tx.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            new SchemaRowSeeder(jdbc).insert(table, row);
+        });
+    }
+
+    /**
+     * Writes the row back as a release before the item text trigger could: author, text and no mark. Only the schema
+     * owner can disable the trigger. One transaction holds all three statements, so the disabled state never commits.
+     */
+    private void restoreItemText(String table, long id, long author) {
+        String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
+        String trigger = "trg_" + table + "_keeps_authored_text_erased";
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var ownerTx =
+                new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
+        ownerTx.executeWithoutResult(status -> {
+            owner.execute("ALTER TABLE public." + table + " DISABLE TRIGGER " + trigger);
+            owner.update(
+                    "UPDATE public." + table + " SET " + columns[0] + " = ?, " + columns[1]
+                            + " = ?, authored_text_erased = false WHERE id = ?",
+                    author,
+                    "Text " + id,
+                    id);
+            owner.execute("ALTER TABLE public." + table + " ENABLE ALWAYS TRIGGER " + trigger);
+        });
+        assertItemText(table, id, author, "Text " + id, false);
+        assertThat(jdbc.queryForObject(
+                        "SELECT tgenabled::text FROM pg_trigger WHERE tgrelid = ?::regclass AND tgname = ?",
+                        String.class,
+                        "public." + table,
+                        trigger))
+                .as("%s fires always again", trigger)
+                .isEqualTo("A");
+    }
+
+    private void assertItemText(String table, long id, @Nullable Long author, @Nullable String text, boolean marked) {
+        String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
+        assertThat(jdbc.queryForMap(
+                        "SELECT " + columns[0] + " AS author, " + columns[1] + " AS text, authored_text_erased FROM "
+                                + table + " WHERE id = ?",
+                        id))
+                .as("%s %s", table, id)
+                .containsEntry("author", author)
+                .containsEntry("text", text)
+                .containsEntry("authored_text_erased", marked);
+    }
+
     private UUID admit() {
         UUID id = Objects.requireNonNull(tx.execute(status -> erasure.preview(adminId, personId, List.of())))
                 .request()
@@ -224,7 +378,20 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     }
 
     private void resume(UUID id) {
-        tx.executeWithoutResult(status -> erasure.requestErasure(id, adminId, true, false));
+        resume(erasure, id);
+    }
+
+    /** Admits or resumes the request. A request is frozen with the stores of the service that previewed it. */
+    private void resume(PersonDataService service, UUID id) {
+        tx.executeWithoutResult(status -> service.requestErasure(id, adminId, true, false));
+    }
+
+    /** The last step runs after the item text stores, whose orders are 200 and 250. */
+    private PersonDataService itemTextErasure() {
+        return service(new ItemTextCatalog(Stream.concat(
+                        registry.stores().stream().filter(store -> ITEM_TEXT.containsKey(store.store())),
+                        Stream.of(failing("last_step", 300, failLast)))
+                .toList()));
     }
 
     private void assertFailed(UUID id) {
@@ -305,7 +472,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         suppression,
                         fence,
-                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc)),
+                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
+                        mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,
@@ -318,4 +486,14 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     @PersonDataStores({"first_step", "grown_step", "slack_thread", "last_step"})
     private record ReceiptCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
+
+    @PersonDataStores({
+        "issue",
+        "milestone",
+        "issue_comment",
+        "pull_request_review",
+        "pull_request_review_comment",
+        "last_step"
+    })
+    private record ItemTextCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 }

@@ -39,6 +39,15 @@ public interface ProductFeedbackIssues {
         }
     }
 
+    /** This instance holds its outgoing writes, as in Silent Mode: nothing of this call reached the tracker. */
+    final class Held extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public Held(String message) {
+            super(message);
+        }
+    }
+
     /** The tracker refused the write for good: a 4xx other than a rate limit. */
     final class Refused extends RuntimeException {
         private static final long serialVersionUID = 1L;

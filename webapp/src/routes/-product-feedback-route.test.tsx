@@ -231,6 +231,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 			canMakePrivate: false,
 			canAllowPublic: false,
 			waitingForModel: false,
+			heldBySilentMode: false,
 			...overrides,
 		} satisfies Wire<MyProductFeedback>;
 	}

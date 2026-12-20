@@ -107,23 +107,34 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     Optional<Receipt> receiptOf(@Param("account") long account, @Param("request") UUID request);
 
-    /**
-     * A person's Slack effects that a retract may remove, under the person's binding: posted, possibly posted, or not
-     * yet ended. A refused or expired effect was never posted, and a retract is not removed in turn. A notice is taken
-     * whatever its outcome. An earlier notice may have posted on the same route under the same delivery key.
-     * A replacement's refusal says nothing about that post.
-     */
-    @Query(value = """
+    /** A retract never removes another retract. Both queries run under the person's binding. */
+    String PERSONAL_POSTS = """
             SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
                    e.outcome AS outcome,
                    e.action_id AS actionId
               FROM mentor_effect e
              WHERE e.account_id = :account AND e.owner_kind = 'PERSONAL' AND e.transport = 'SLACK'
                AND e.kind <> 'RETRACT'
+            """;
+
+    /**
+     * Erasure takes posts that went out, may have gone out or have yet to end. It takes a notice whatever its outcome.
+     * An earlier notice may have posted on the same route under the same delivery key. A replacement's refusal says
+     * nothing about that post.
+     */
+    @Query(value = PERSONAL_POSTS + """
                AND (e.kind = 'RETENTION_NOTICE' OR e.outcome IS NULL OR e.outcome IN ('DELIVERED', 'UNCONFIRMED'))
              ORDER BY e.id
             """, nativeQuery = true)
     List<Candidate> personalCandidates(@Param("account") long account);
+
+    /** The same for one of the person's questions: every post that answers it. A notice belongs to no question. */
+    @Query(value = PERSONAL_POSTS + """
+               AND e.request_id = :request
+               AND (e.outcome IS NULL OR e.outcome IN ('DELIVERED', 'UNCONFIRMED'))
+             ORDER BY e.id
+            """, nativeQuery = true)
+    List<Candidate> questionCandidates(@Param("account") long account, @Param("request") UUID request);
 
     /** The same for the questions that the person asked one team, under that team's binding. */
     @Query(value = """

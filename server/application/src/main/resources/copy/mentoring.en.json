@@ -85,6 +85,7 @@
   "problem.passkey-required": "Verify with your passkey to continue.",
   "problem.request-key-reused": "This request already submitted other work. Start a new submission.",
   "problem.research-too-few-participants": "We could not export this dataset because it has too few participants. Nothing was exported.",
+  "problem.research-window-overlap": "An earlier export of this workspace includes one or more of these days. Choose days that no earlier export includes.",
   "problem.retention-ended": "This workspace no longer keeps new team work.",
   "problem.retention-shortens": "This ends team work earlier than planned, and that cannot be undone. Check the dates, then confirm.",
   "problem.review-batch-conflict": "A review batch is already open. Check its status.",

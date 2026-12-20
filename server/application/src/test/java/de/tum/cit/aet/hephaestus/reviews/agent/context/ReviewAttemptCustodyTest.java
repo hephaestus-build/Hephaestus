@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -17,6 +19,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -165,14 +168,8 @@ class ReviewAttemptCustodyTest extends BaseUnitTest {
         custody.hold(attempt, this::inputs);
         var later = new AdmissionIdentity(UUID.randomUUID(), 7, 0, UUID.randomUUID());
         custody.hold(later, this::inputs);
-        var moved = mock(AgentRun.class);
-        when(moved.getState()).thenReturn(AgentRunState.LEASED);
-        when(moved.getLeaseEpoch()).thenReturn(4);
-        when(runs.find(new AgentRunRef(attempt.runId(), 7))).thenReturn(Optional.of(moved));
-        var current = mock(AgentRun.class);
-        when(current.getState()).thenReturn(AgentRunState.LEASED);
-        when(current.getLeaseEpoch()).thenReturn(1);
-        when(runs.find(new AgentRunRef(later.runId(), 7))).thenReturn(Optional.of(current));
+        when(runs.facts(new AgentRunRef(attempt.runId(), 7))).thenReturn(Optional.of(leased(4)));
+        when(runs.facts(new AgentRunRef(later.runId(), 7))).thenReturn(Optional.of(leased(1)));
 
         custody.releaseEnded();
 
@@ -229,5 +226,17 @@ class ReviewAttemptCustodyTest extends BaseUnitTest {
                     .hasValue(1);
             assertThat(root.resolve("late-input")).doesNotExist();
         }
+    }
+
+    private static AgentRunFacts leased(int epoch) {
+        return new AgentRunFacts(
+                AgentRunKind.REVIEW,
+                AgentRunBand.BACKGROUND,
+                "review:1",
+                AgentRunState.LEASED,
+                epoch,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH);
     }
 }

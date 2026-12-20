@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.review;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewBucketDTO;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewOverviewFeed
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewOverviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewPracticeCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewStatusCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TimeBucketSize;

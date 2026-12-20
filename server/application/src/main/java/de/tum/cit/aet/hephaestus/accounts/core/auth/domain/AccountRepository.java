@@ -129,11 +129,13 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     /**
      * Resolve an account by {@code primary_email} — dev-login only ({@code DevLoginService}, for
      * idempotent repeat logins). The production login path NEVER resolves by email (nOAuth defence
-     * — email is forensic-only).
+     * — email is forensic-only). Accounts can have the same unverified address, so the oldest one answers.
      */
-    Optional<Account> findByPrimaryEmail(String primaryEmail);
+    @Query("SELECT a FROM Account a WHERE a.primaryEmail = :primaryEmail ORDER BY a.id LIMIT 1")
+    Optional<Account> findByPrimaryEmail(@Param("primaryEmail") String primaryEmail);
 
-    boolean existsByPrimaryEmailIgnoreCase(String primaryEmail);
+    /** Only a verified address is reserved, as {@code uq_account_verified_email_active} does. */
+    boolean existsByPrimaryEmailIgnoreCaseAndPrimaryEmailVerifiedAtIsNotNull(String primaryEmail);
 
     /** An unassigned contact email has no row to lock. */
     @Query(
@@ -266,9 +268,12 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         return lockStatusForShare(id).map(Account.Status.ACTIVE.name()::equals).orElse(false);
     }
 
-    /** Locks active administrators so concurrent demotions cannot both pass the last-admin guard. */
+    /**
+     * Locks active administrators so concurrent demotions cannot both pass the last-admin guard. The id order is
+     * the one of {@link #lockStatusesForShare}.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status")
+    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status ORDER BY a.id")
     List<Account> findByAppRoleAndStatusForUpdate(
             @Param("role") Account.AppRole role, @Param("status") Account.Status status);
 

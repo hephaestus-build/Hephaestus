@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -7,7 +9,6 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -30,7 +31,7 @@ public class LlmUsageAdminService {
     private final LlmUsageEventRepository usageRepository;
     private final WorkspaceCommands workspaceCommands;
     private final ConfigAuditPort configAudit;
-    private final ReviewRunKind reviewRuns;
+    private final AgentRuns runs;
 
     /** Display-only; never an input to a cap comparison. */
     private final FxRateLookup fxRateLookup;
@@ -39,12 +40,12 @@ public class LlmUsageAdminService {
             LlmUsageEventRepository usageRepository,
             WorkspaceCommands workspaceCommands,
             ConfigAuditPort configAudit,
-            ReviewRunKind reviewRuns,
+            AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
         this.workspaceCommands = workspaceCommands;
         this.configAudit = configAudit;
-        this.reviewRuns = reviewRuns;
+        this.runs = runs;
         this.fxRateLookup = fxRateLookup;
     }
 
@@ -72,7 +73,9 @@ public class LlmUsageAdminService {
                 change.workspaceId(),
                 new LlmBudgetSnapshot(before),
                 new LlmBudgetSnapshot(monthlyLlmBudgetUsd)));
-        reviewRuns.releaseBudgetHolds(change.workspaceId());
+        // A raised cap takes effect on the next claim rather than up to an hour later. A run released under a lowered
+        // cap is held again at its next claim.
+        runs.releaseHolds(change.workspaceId(), AgentRunHold.BUDGET);
     }
 
     private static AdminWorkspaceLlmUsageDTO toRollup(

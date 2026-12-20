@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.NamedInterface;
 
 /** Architecture tests for the sandbox module boundaries. */
 class SandboxArchitectureTest extends HephaestusArchitectureTest {
@@ -27,8 +31,9 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage("..agentruns.sandbox.spi..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("org.springframework..")
+                    // The package declaration names the module interface that the types belong to.
+                    .dependOnClassesThat(
+                            resideInAPackage("org.springframework..").and(not(type(NamedInterface.class))))
                     .because("SPI types must be framework-agnostic — no Spring annotations or imports")
                     .check(classes);
         }

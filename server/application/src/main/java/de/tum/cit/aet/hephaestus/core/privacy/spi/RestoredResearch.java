@@ -5,14 +5,13 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Reapplies, after a database restore, the research disclosure facts that the journal recorded. A dataset or a subject
- * that the restore lacks changes nothing, and no step writes a new journal fact. The restore never loses a release:
- * a release without a restored disclosure is counted, and the operator takes its dataset to the research steward.
+ * Reapplies the journal's research facts after a restore. Recovery reserves dates for a missing release
+ * without creating a disclosure or a journal fact. The operator takes its dataset ID to the research steward.
  */
 public interface RestoredResearch {
 
-    /** Whether the restore holds the disclosure of the dataset. */
-    boolean holdsDisclosure(UUID datasetId);
+    /** Returns true for an existing receipt. Otherwise reserves the days that the release could have covered. */
+    boolean restoreRelease(UUID datasetId, long workspaceId, Instant releasedAt);
 
     /**
      * Records that the removal of the subject's row is owed, when the row exists and no reason stands yet. An erased

@@ -26,7 +26,7 @@ class GitHubSuspensionResumeGuard implements WorkspaceResumeGuard {
                 .isPresent()) {
             throw new WorkspaceResumeBlockedException(
                     "GitHub has suspended the Hephaestus app for this workspace. Unsuspend the app in the GitHub"
-                            + " settings of the organization or account. The workspace then resumes by itself.");
+                            + " settings of the organization or account. Then resume the workspace if an admin also suspended it.");
         }
     }
 }

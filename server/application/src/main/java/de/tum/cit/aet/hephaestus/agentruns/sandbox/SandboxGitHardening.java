@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The Git settings of every sandbox that runs Git on a checkout it did not make: a repository can carry a hostile
  * {@code .git/config} in with it.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public final class SandboxGitHardening {
 
     /**

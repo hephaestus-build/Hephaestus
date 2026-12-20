@@ -18,8 +18,8 @@ import { environmentForGitFixture } from "./lib/git-environment.ts";
 for (const name of [
 	"private-scm-review-members.txt",
 	"hidden-types.txt",
-	"mentor-callers.txt",
 	"moved-entity-uses.txt",
+	"moved-cycle-modules.txt",
 	"open-modules.txt",
 ]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
@@ -207,6 +207,48 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		const explained = gate();
 		assert.equal(explained.status, 0, explained.stderr);
 		assert.match(explained.stdout, /split-foreign-keys: 12/u);
+
+		const modules = (list: string, ...names: string[]) =>
+			writeFileSync(
+				path.join(root, BASELINE_DIRECTORY, list),
+				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
+			);
+		modules("open-modules.txt", "integration.core", "integration.slack");
+		modules("moved-cycle-modules.txt", "work");
+		modules("hidden-types.txt", "A -> B x2");
+		commit("lists of modules");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		modules("moved-cycle-modules.txt", "integration.slack", "work");
+		assert.match(
+			gate().stderr,
+			/moved-cycle-modules\.txt:3: .*cannot take integration\.slack/u,
+			"still open",
+		);
+		modules("open-modules.txt", "integration.core");
+		const closed = gate();
+		assert.equal(closed.status, 0, closed.stderr);
+		assert.match(closed.stdout, /moved-cycle-modules: 2\nopen-modules: 1/u);
+		modules("hidden-types.txt", "A -> B x2", "A -> integration.slack.B");
+		assert.match(gate().stderr, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
+		modules("hidden-types.txt", "A -> B x3");
+		assert.match(gate().stderr, /hidden-types\.txt:3: .*cannot take A -> B/u);
+		modules("hidden-types.txt", "A -> B x1");
+		assert.equal(gate().status, 0, "a lower count");
+		modules("moved-cycle-modules.txt", "practices", "work");
+		assert.match(
+			gate().stderr,
+			/moved-cycle-modules\.txt:3: .*cannot take practices/u,
+			"a module that closes pays for no other name",
+		);
+		modules("moved-cycle-modules.txt", "integration.slack", "work");
+		commit("close a module");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		modules("open-modules.txt", "integration.core", "integration.slack");
+		assert.match(
+			gate().stderr,
+			/open-modules\.txt:4: .*cannot take integration\.slack/u,
+			"no way back",
+		);
 
 		land(10);
 		listed(10, "new: a -> c | c stores a");

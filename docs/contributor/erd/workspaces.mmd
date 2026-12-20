@@ -227,6 +227,9 @@ erDiagram
         TIMESTAMPTZ namespace_erased_at
         TIMESTAMPTZ namespace_erasure_pending_at
         BOOLEAN work_copy_enabled "NOT NULL"
+        TIMESTAMPTZ paused_by_admin_at
+        TIMESTAMPTZ paused_by_provider_at
+        TEXT recovered_research_periods
     }
 
     WorkspaceOnboardingSetting {

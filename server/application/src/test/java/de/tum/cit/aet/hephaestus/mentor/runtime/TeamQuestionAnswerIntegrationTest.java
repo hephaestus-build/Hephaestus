@@ -19,10 +19,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -770,9 +770,9 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             copies.holdForCapture();
             assertThat(intake.lockMembers(workspace, team.teamId())).containsExactlyInAnyOrder(student, classmate);
-            assertThat(intake.admitTeam(new TeamReviewIntake.SealedTeamReview(
+            assertThat(intake.admitTeam(new SealedTeamReviewHandoff.SealedTeamReview(
                             workspace, review, job, team.teamId(), MentorReviewFixture.DIGEST, Instant.now())))
-                    .isInstanceOf(TeamReviewIntake.TeamAdmission.Admitted.class);
+                    .isInstanceOf(SealedTeamReviewHandoff.TeamAdmission.Admitted.class);
         });
     }
 

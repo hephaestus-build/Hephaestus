@@ -71,6 +71,26 @@ At its next start, the server creates the GitLab login provider if it does not e
 After that, the server ignores the client ID and secret of the chart.
 Change them under **Instance administration → Login providers**, as [Login provider secrets](./secret-custody#login-provider-secrets) describes.
 
+## Email addresses
+
+Hephaestus saves the primary email address of a GitLab user as verified when GitLab reports a confirmation date for the user.
+It sends account emails to that address, such as security notices and role changes.
+It never finds or joins accounts by address.
+
+The date says that GitLab confirmed the user. It does not say that the user proved this address.
+A self-managed GitLab instance also sets the date in these cases:
+
+- The **Email confirmation settings** of the instance are **Off**.
+- An administrator, a directory such as LDAP, or a sign-up through single sign-on (SSO) created the user.
+
+The date also stays when an administrator or a directory changes the address later.
+
+In these cases, the address can belong to another person, who then receives the account emails.
+A verified address belongs to one Hephaestus account, so that person gets no emails for an account of their own.
+
+For users who sign up themselves with a password, set **Email confirmation settings** to **Soft** or **Hard** in GitLab.
+The setting does not cover the other users, so check that the source of their addresses is correct.
+
 ## Token rotation
 
 Hephaestus checks the token of each GitLab workspace daily and rotates it before it expires.
@@ -119,6 +139,7 @@ Their synced work stays.
 ## GitLab instances and workspaces
 
 `config.gitlab.oauthBaseUrl` names the one GitLab instance of the install.
+The GitLab instance must be at the root of its host. The server does not start with a URL that has a path, such as `https://example.com/gitlab`.
 Hephaestus reads every GitLab project, member, and event from that instance, and it refuses a workspace on another instance.
 An instance admin can add a login provider for another GitLab instance under **Instance administration → Login providers**.
 That provider allows sign-in only, not workspaces.
@@ -128,6 +149,29 @@ The installs share no data, so each person has a separate account on each instal
 
 A workspace admin creates a GitLab workspace with their own GitLab account on that instance.
 Thus, they must sign in with GitLab, or link their GitLab account, before they create it.
+
+## Who reads a private project
+
+Hephaestus shows a person other people's work in a private project only if GitLab lists that person as a reader.
+The list also includes the members of a group that was invited to the project.
+Hephaestus reads the list at each sync with the token of the workspace.
+
+- GitLab must be version 16.0 or later. On an older version, each listing stops, and Hephaestus cannot confirm the readers.
+- The token needs the `read_api` scope. The `api` scope includes it.
+- The user of the token must be a member of the project.
+  If not, GitLab can leave out the members of an invited private group, and Hephaestus cannot confirm them.
+  A group access token is a member of each project in its group.
+- A person needs the Reporter role or higher. A Guest cannot read code.
+- A person who only asked to join a group does not count. GitLab must have given the person access to the project.
+- The list does not name the members of a group that is shared with the invited group.
+  GitLab gives these people access, but Hephaestus cannot confirm them.
+
+If a listing fails, for example on a timeout, the last complete list counts for up to 48 hours by default.
+`HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE` sets this time.
+A person who lost access in that time stays confirmed until the next complete list or the end of that time.
+If GitLab refuses the list, or no longer shows the project to the token, the last list ends at once.
+Then, the project does not show in shared activity, and answers do not use other people's work from it.
+The [readers metric](./metrics) shows which projects wait, and `HephaestusRepositoryReadersWaiting` reports a long wait ([alert response](./production-operations-runbook#alert-response)).
 
 ## GitLab without group webhooks
 

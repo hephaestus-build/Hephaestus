@@ -12,8 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
@@ -177,6 +179,11 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackWorkspaceContentEraser.class);
             assertThat(application).hasSingleBean(SlackWorkspacePurgeAdapter.class);
+            // Reviews and AI Models read these in every role, also where no gateway or sandbox runs.
+            assertThat(application).hasSingleBean(GatewayLimits.class);
+            assertThat(application).hasSingleBean(ReviewSandboxDefaults.class);
+            // The name of the health component that the operator's documentation shows.
+            assertThat(application).hasBean("practiceReviewHealthIndicator");
             if (agents) {
                 assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
                 assertThat(application).hasSingleBean(SandboxDispatcher.class);
@@ -200,7 +207,7 @@ class RuntimeRoleContextIntegrationTest {
      */
     private static final List<String> LISTENERS = List.of(
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications",
             "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolNotifications",
             "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
             "de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncPushService");

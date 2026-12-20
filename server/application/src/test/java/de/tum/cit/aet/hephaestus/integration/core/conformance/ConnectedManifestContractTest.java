@@ -40,7 +40,7 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     void shouldRecognizeOnlyTheConfiguredOriginOfTheActiveSource() {
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
-        var query = new ConnectionQuery(rows);
+        var query = new ConnectionQuery(rows, mock());
         var row = new ConnectionRepository.WorkspaceConfigRow(WORKSPACE, kind, config());
         when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
 

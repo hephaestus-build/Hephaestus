@@ -68,8 +68,31 @@ public class CompositionClosing {
     /** The cause a destination stopped with, and the reason its withholding records. */
     private record Stop(CompositionStop cause, FeedbackStopReason reason) {
         static Stop of(CompositionStop cause) {
-            return new Stop(cause, cause.reason());
+            return new Stop(cause, reasonOf(cause));
         }
+    }
+
+    /** The reason that a withholding records for its cause. A new cause does not compile until it has one here. */
+    static FeedbackStopReason reasonOf(CompositionStop cause) {
+        return switch (cause) {
+            case NO_AI -> FeedbackStopReason.NO_AI;
+            case STEP_LIMIT -> FeedbackStopReason.STEP_LIMIT;
+            case INPUTS_ERASED -> FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
+            case BUDGET,
+                    DEADLINE,
+                    MODEL_UNAVAILABLE,
+                    MODEL_REFUSED,
+                    CONTEXT_WINDOW,
+                    PUBLICATION_REFUSED,
+                    NO_DECISION,
+                    INPUTS_GONE,
+                    RETRIES_EXHAUSTED,
+                    PROVIDER,
+                    CAPACITY,
+                    ROUTING_UNAVAILABLE,
+                    UNEXPECTED,
+                    TEAM_AI_NOT_PERMITTED -> FeedbackStopReason.NOT_COMPOSED;
+        };
     }
 
     private record Withholding(

@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.database.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
@@ -24,7 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.adapter.PracticesPersonDataCat
 import de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackResultErasure;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
 import java.math.BigDecimal;
@@ -51,8 +55,9 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        var lifecycle = mock(ReviewJobLifecycleService.class);
-        var noAcknowledgement = new AgentPersonDataCatalog(jdbc, mapper, List.of(), lifecycle, mock(AgentRuns.class));
+        var cancellation = mock(ReviewJobCancellation.class);
+        var noAcknowledgement =
+                new AgentPersonDataCatalog(jdbc, mapper, List.of(), cancellation, mock(AgentRuns.class));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         plain.update("UPDATE review_job SET capture='{}'::jsonb WHERE id=?", job);
@@ -74,8 +79,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 .isEqualTo(job);
 
         var runs = mock(AgentRuns.class);
-        var runtime =
-                new AgentPersonDataCatalog(jdbc, mapper, List.of(mock(PersonEvidenceErasure.class)), lifecycle, runs);
+        var runtime = new AgentPersonDataCatalog(
+                jdbc, mapper, List.of(mock(PersonEvidenceErasure.class)), cancellation, runs);
         var run = plain.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, job);
         var products = new PracticesPersonDataCatalog(
                 jdbc,
@@ -141,7 +146,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var catalog = new AgentPersonDataCatalog(
-                jdbc, mapper, List.of(), mock(ReviewJobLifecycleService.class), mock(AgentRuns.class));
+                jdbc, mapper, List.of(), mock(ReviewJobCancellation.class), mock(AgentRuns.class));
         UUID report = UUID.randomUUID();
         plain.update("""
             INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
@@ -201,7 +206,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 JsonMapper.builder().findAndAddModules().build(),
                 List.of(),
-                mock(ReviewJobLifecycleService.class),
+                mock(ReviewJobCancellation.class),
                 mock(AgentRuns.class));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         UUID review = plain.queryForObject("SELECT review_id FROM review_job WHERE id=?", UUID.class, job);
@@ -233,6 +238,42 @@ class AgentPersonDataCatalogDatabaseTest {
         assertThat(plain.queryForObject(
                         "SELECT cost_bound_usd FROM llm_usage_event WHERE id=?", BigDecimal.class, call))
                 .isEqualByComparingTo("0.25");
+    }
+
+    @Test
+    void shouldCancelAQueuedAndARunningJobBeforeTheErasureAndLeaveAnEndedOne() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var jdbc = new NamedParameterJdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var plain = jdbc.getJdbcTemplate();
+        var cancellation = mock(ReviewJobCancellation.class);
+        var catalog = new AgentPersonDataCatalog(
+                jdbc,
+                JsonMapper.builder().findAndAddModules().build(),
+                List.of(mock(PersonEvidenceErasure.class)),
+                cancellation,
+                mock(AgentRuns.class));
+        var person = new PersonScope(992106L, List.of(), List.of(992103L));
+        var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
+        var jobs = catalog.contributors().stream()
+                .filter(store -> store.store().equals("review_job"))
+                .findFirst()
+                .orElseThrow();
+        var selection = jobs.select(person);
+
+        jobs.prepareErasure(selection, person);
+        verify(cancellation, never()).cancel(992101L, job);
+
+        for (String status : List.of("QUEUED", "RUNNING")) {
+            RuntimeJobTestData.updateJobs(
+                    plain,
+                    "UPDATE review_job SET status=?, processing_status='NONE', completed_at=NULL WHERE id=?",
+                    status,
+                    job);
+            jobs.prepareErasure(selection, person);
+            verify(cancellation, description(status)).cancel(992101L, job);
+            clearInvocations(cancellation);
+        }
     }
 
     private record Selected(PersonDataContributor store, PersonDataSelection selection) {}

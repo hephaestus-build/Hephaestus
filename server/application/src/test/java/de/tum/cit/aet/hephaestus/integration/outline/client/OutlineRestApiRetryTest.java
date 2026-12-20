@@ -84,4 +84,16 @@ class OutlineRestApiRetryTest extends BaseUnitTest {
         assertThatThrownBy(() -> retry.executeSupplier(supplier)).isInstanceOf(OutlineApiException.class);
         assertThat(attempts.get()).isEqualTo(1);
     }
+
+    @Test
+    void doesNotRetryAnOpenCircuitInPlace() {
+        AtomicInteger attempts = new AtomicInteger();
+        Supplier<String> supplier = () -> {
+            attempts.incrementAndGet();
+            throw new OutlineCircuitOpenException(new RuntimeException("refused"));
+        };
+
+        assertThatThrownBy(() -> retry.executeSupplier(supplier)).isInstanceOf(OutlineCircuitOpenException.class);
+        assertThat(attempts.get()).isEqualTo(1);
+    }
 }

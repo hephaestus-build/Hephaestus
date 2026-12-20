@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -36,10 +38,10 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerStreamAnswer;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -169,16 +171,20 @@ class LlmProxyServiceTest extends BaseUnitTest {
         return permits;
     }
 
+    /** Replaces the fence that {@link #setUp} registers. */
+    private void fenceOfEachSend(Consumer<Runnable> fence) {
+        doReturn(fence).when(routingService).sendFence(any());
+    }
+
     @BeforeEach
     void setUp() {
+        // As the owners register it: a turn's request leaves inside its fence, and a review's has none.
         lenient()
-                .doAnswer(invocation -> {
-                    Runnable handoff = invocation.getArgument(1);
-                    handoff.run();
-                    return null;
-                })
-                .when(routingService)
-                .sendConversationRequest(any(), any());
+                .when(routingService.sendFence(any()))
+                .thenAnswer(
+                        invocation -> invocation.<ProxyRouting>getArgument(0).conversationTurn()
+                                ? (Consumer<Runnable>) Runnable::run
+                                : null);
         lenient().when(requestPolicy.refusal(any())).thenReturn(null);
         lenient().when(routingService.ownsAttempt(any())).thenReturn(true);
         lenient().when(callLedger.open(any(), any(), any(), any())).thenReturn(CALL);
@@ -190,7 +196,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 OBJECT_MAPPER,
                 new ProxyAccounting(budgetGate, callLedger, meterRegistry, OBJECT_MAPPER),
                 requestPolicy,
-                mock(ScanCallGuard.class),
+                mock(AttemptCallGuard.class),
                 routingService,
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
@@ -239,8 +245,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody()));
         assertThat(result.getStatusCode().value()).isEqualTo(409);
         assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
-        assertThat(result.getBody()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
-        verify(requestPolicy).endTeamRefusedJob(routing);
+        assertThat(result.getBody()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
+        verify(requestPolicy).teamWorkRefused(routing);
         assertThat(meterRegistry
                         .get(AgentMetrics.LLM_PROXY_REFUSED)
                         .tag("refusal", "team_ai_not_permitted")
@@ -580,7 +586,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     OBJECT_MAPPER,
                     new ProxyAccounting(budgetGate, callLedger, new SimpleMeterRegistry(), OBJECT_MAPPER),
                     requestPolicy,
-                    mock(ScanCallGuard.class),
+                    mock(AttemptCallGuard.class),
                     routingService,
                     new ProxyCallsInFlight(12),
                     new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
@@ -677,7 +683,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     OBJECT_MAPPER,
                     new ProxyAccounting(budgetGate, callLedger, streamingMeterRegistry, OBJECT_MAPPER),
                     requestPolicy,
-                    mock(ScanCallGuard.class),
+                    mock(AttemptCallGuard.class),
                     routingService,
                     streamingCalls,
                     streamingHealth,
@@ -947,9 +953,9 @@ class LlmProxyServiceTest extends BaseUnitTest {
          */
         @Test
         void shouldAnswerABusyContextFenceWithARetryableRefusal() throws Exception {
-            doThrow(new ProxyRoutingService.ModelRequestRefused(true))
-                    .when(routingService)
-                    .sendConversationRequest(any(), any());
+            fenceOfEachSend(handoff -> {
+                throw new ProxyRoutingService.ModelRequestRefused(true);
+            });
 
             ResponseEntity<?> answer =
                     refusedConversationTurn(upstream.url("/v1").toString());
@@ -966,9 +972,9 @@ class LlmProxyServiceTest extends BaseUnitTest {
         /** A change revoked the sandbox: the attempt has ended, so the call is refused for good. */
         @Test
         void shouldAnswerARevokedSandboxAsAnEndedAttempt() throws Exception {
-            doThrow(new ProxyRoutingService.ModelRequestRefused(false))
-                    .when(routingService)
-                    .sendConversationRequest(any(), any());
+            fenceOfEachSend(handoff -> {
+                throw new ProxyRoutingService.ModelRequestRefused(false);
+            });
 
             ResponseEntity<?> answer =
                     refusedConversationTurn(upstream.url("/v1").toString());
@@ -1022,7 +1028,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 any(),
                                 eq(CALL),
                                 any(),
-                                eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                                eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
                 call.start(streamingRouting());
                 provider.emitNext(sse(": scheduled\n\n"), Sinks.EmitFailureHandler.FAIL_FAST);
                 call.relayed();
@@ -1042,7 +1048,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 any(),
                                 eq(CALL),
                                 any(),
-                                eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                                eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
                 assertThat(provider.currentSubscriberCount()).isZero();
             }
         }
@@ -1188,7 +1194,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 response = call.response;
             }
 
-            assertThat(response.getContentAsString()).doesNotContain(LlmProxyService.UPSTREAM_STALLED);
+            assertThat(response.getContentAsString()).doesNotContain(ModelCallFailure.UPSTREAM_STALLED);
             JsonNode message = Objects.requireNonNull(answer.answer())
                     .path("choices")
                     .path(0)
@@ -1272,7 +1278,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.TEAM_AI_NOT_PERMITTED);
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
             assertThat(answer.status()).isEqualTo(409);
-            assertThat(answer.body()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+            assertThat(answer.body()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).open(any(), any(), any(), any());
         }
@@ -1626,7 +1632,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .isEqualTo("upstream_stalled");
             assertThat(String.valueOf(result.getBody())).contains("no first byte within 1 seconds");
             verify(callLedger)
-                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                    .complete(
+                            any(), eq(CALL), any(), eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
         }
 
         @Test
@@ -1662,8 +1669,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger, times(3)).complete(any(), eq(CALL), any(), failures.capture());
             assertThat(failures.getAllValues())
                     .containsExactly(
-                            new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503),
-                            new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503),
+                            new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503),
+                            new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503),
                             new ModelCallFailure("upstream_idle", 200));
         }
 
@@ -1730,7 +1737,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             controllerProxy(new MockHttpServletResponse());
 
             verify(callLedger)
-                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503)));
+                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503)));
         }
 
         @Test
@@ -1815,11 +1822,11 @@ class LlmProxyServiceTest extends BaseUnitTest {
         @MethodSource("owners")
         void shouldTakeTheReasonOfAReviewCallsRefusalFromItsOwnChecks(ReviewScope owner) {
             var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 12L, 11L, 3L);
-            var route = FrozenRoute.workspace(3L, ModelCatalog.WORKSPACE, 11L, 12L);
+            var frozen = FrozenRoute.workspace(3L, ModelCatalog.WORKSPACE, 11L, 12L);
             var review = new SealedReviewRef(3L, UUID.randomUUID(), UUID.randomUUID(), "admission");
-            var routes = mock(MentorReviewRouteAdapter.class);
-            when(routes.current(owner, review, route))
-                    .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+            var routes = mock(RunModelRouteReader.class);
+            when(routes.read(any()))
+                    .thenReturn(Optional.of(new RunModelRouteReader.Routed(
                             ref,
                             new ResolvedLlmModel(
                                     upstream.url("/v1").toString(),
@@ -1843,18 +1850,14 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .addHeader(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.BUDGET.name())
                     .body("{}")
                     .build());
-            doAnswer(invocation -> {
-                        invocation.<Runnable>getArgument(1).run();
-                        return null;
-                    })
-                    .when(routingService)
-                    .sendMentorRequest(any(), any());
+            fenceOfEachSend(Runnable::run);
             var prompt = new WorkPlaceCompositions.Prompt(
                     "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
 
-            var answer = new MentorReviewCallAdapter(streamingController, routes, OBJECT_MAPPER)
+            var answer = MentorCallFixtures.reviewCalls(
+                            new RunModelCallsAdapter(streamingController, routes, OBJECT_MAPPER))
                     .ask(new ReviewModelCalls.Call(
-                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, route, review, prompt, false));
+                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, frozen, review, prompt, false));
 
             assertThat(upstream.getRequestCount()).isOne();
             assertThat(answer).isEqualTo(new ReviewModelCalls.Answer.Refused("STATUS_502", false));
@@ -1957,7 +1960,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     OBJECT_MAPPER,
                     new ProxyAccounting(budgetGate, callLedger, streamingMeterRegistry, OBJECT_MAPPER),
                     requestPolicy,
-                    mock(ScanCallGuard.class),
+                    mock(AttemptCallGuard.class),
                     routingService,
                     calls,
                     new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
@@ -2704,7 +2707,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                         // event.
                         .expectNextMatches(content -> conversation
                                 ? content.startsWith(USAGE_FRAME)
-                                        && content.contains(LlmProxyService.UPSTREAM_STALLED)
+                                        && content.contains(ModelCallFailure.UPSTREAM_STALLED)
                                         && !content.contains("after 600 seconds")
                                 : content.equals(USAGE_FRAME + lateFrame))
                         .expectComplete()

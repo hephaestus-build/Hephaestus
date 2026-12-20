@@ -36,7 +36,6 @@ export function isFrozen(name: string) {
 		isScm(name) ||
 		name.startsWith("moved-") ||
 		name === "hidden-types.txt" ||
-		name === "mentor-callers.txt" ||
 		name === "open-modules.txt"
 	);
 }

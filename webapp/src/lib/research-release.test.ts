@@ -12,19 +12,13 @@ import {
 
 const header = {
 	schema: "hephaestus.research-dataset",
-	schemaVersion: 1,
+	schemaVersion: 3,
 	datasetId: "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b",
 	classification: "PSEUDONYMOUS_PERSONAL_DATA",
 	purpose: "RESEARCH_PARTICIPATION",
 	window: { from: "2026-04-01", to: "2026-10-01" },
 	useUntil: "2027-09-30",
-	counts: {
-		participants: 12,
-		results: 340,
-		problems: 81,
-		feedback: 57,
-		feedbackExcludedIncompleteBasis: 2,
-	},
+	minimumParticipants: 50,
 	participants: [{ key: "p_aaaaaaaaaaaaaaaaaaaaaaaaaa" }],
 };
 
@@ -37,19 +31,19 @@ describe("readReleaseReceipt", () => {
 		const receipt = await readReleaseReceipt(file(header));
 		expect(receipt).toStrictEqual({
 			schema: "hephaestus.research-dataset",
-			schemaVersion: 1,
+			schemaVersion: 3,
 			datasetId: header.datasetId,
 			classification: "PSEUDONYMOUS_PERSONAL_DATA",
 			window: header.window,
 			useUntil: "2027-09-30",
-			counts: header.counts,
+			minimumParticipants: 50,
 		});
 	});
 
 	it.each([
 		["another schema", { ...header, schema: "hephaestus.person-data" }],
 		["a dataset that claims to be anonymous", { ...header, classification: "ANONYMOUS" }],
-		["a missing count", { ...header, counts: { participants: 1 } }],
+		["a missing window", { ...header, window: undefined }],
 	])("gives no receipt for %s", async (_, body) => {
 		await expect(readReleaseReceipt(file(body))).resolves.toBeUndefined();
 	});

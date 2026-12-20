@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Inputs for {@link PiRuntimeFactory#build(PiPlanSpec)}.
@@ -14,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param timeoutSeconds the time the runner has from its start; its work budget is this less
  *     {@link PiRuntimeFactory#TIMEOUT_BUFFER_SECONDS}
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public record PiPlanSpec(
         String apiProtocol,
         String upstreamModelId,

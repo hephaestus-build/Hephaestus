@@ -265,12 +265,14 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * Whether each call of a tool that opens a source ended in an error, for these turns: the turn, the tool call id, the
-     * tool and the error flag. Reads only these fields of the tool results, never their content.
+     * tool, the error flag and whether the result was erased since. An erased result keeps the other fields. Reads only
+     * these fields of the tool results, never their content.
      */
     @Query(value = """
             SELECT r.turn_id AS "turnId", r.payload -> 'message' ->> 'toolCallId' AS "callId",
                    r.payload -> 'message' ->> 'toolName' AS "tool",
-                   COALESCE(r.payload -> 'message' ->> 'isError', 'false') = 'true' AS "error"
+                   COALESCE(r.payload -> 'message' ->> 'isError', 'false') = 'true' AS "error",
+                   r.redacted_at IS NOT NULL AS "erased"
             FROM conversation_entry r
             WHERE r.workspace_id = :workspaceId AND r.conversation_id = :conversationId AND r.turn_id IN (:turnIds)
               AND r.kind = 'TOOL_RESULT'
@@ -331,6 +333,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
         String getTool();
 
         boolean getError();
+
+        boolean getErased();
     }
 
     /** One row of {@link #findShownLinkCalls}. */
@@ -967,9 +971,10 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * The entries that {@link #redactWithCopies} changes, as the CTE {@code targets}: one home for the redaction and for
      * the read of what a pending redaction will reach ({@link #findRedactionTargets}, #5668). Nothing in it reads what the
-     * update writes. The tool results that can copy data are selected in a materialized CTE before the join to the
-     * answers after them. Under statistics that say almost no entry holds words (#5784), the planner would otherwise
-     * scan every target once per answer that holds words; an inlined CTE plans as that join again.
+     * update writes. The tool results that can copy data, and the search results that can quote a message, are selected
+     * in materialized CTEs before the joins that compare them with other entries. Under missing statistics, or
+     * statistics that say almost no entry holds words (#5784), the planner would otherwise scan every target once per
+     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again.
      */
     String REDACTION_TARGETS = """
             WITH RECURSIVE target AS (
@@ -992,17 +997,23 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ), messages AS (
                 SELECT id, conversation_id, seq, kind FROM target
                 UNION SELECT id, conversation_id, seq, kind FROM derived
+            ), trees AS MATERIALIZED (
+                SELECT DISTINCT COALESCE(mc.parent_conversation_id, mc.id) AS id
+                FROM conversation mc WHERE mc.id IN (SELECT conversation_id FROM messages)
+            ), searches AS MATERIALIZED (
+                SELECT r.id, r.conversation_id, r.seq, t.id AS tree_id, CAST(r.payload AS text) AS payload
+                FROM trees t
+                JOIN conversation rc ON rc.id = t.id OR rc.parent_conversation_id = t.id
+                JOIN conversation_entry r ON r.conversation_id = rc.id
+                WHERE r.kind = 'TOOL_RESULT' AND r.redacted_at IS NULL
+                  AND r.payload -> 'message' ->> 'toolName' = 'search_conversation'
             ), quoting AS (
                 SELECT r.id, r.conversation_id, r.seq
-                FROM messages m
-                JOIN conversation mc ON mc.id = m.conversation_id
-                JOIN conversation rc ON rc.id = COALESCE(mc.parent_conversation_id, mc.id)
-                    OR rc.parent_conversation_id = COALESCE(mc.parent_conversation_id, mc.id)
-                JOIN conversation_entry r ON r.conversation_id = rc.id
+                FROM searches r
+                JOIN conversation mc ON COALESCE(mc.parent_conversation_id, mc.id) = r.tree_id
+                JOIN messages m ON m.conversation_id = mc.id
                 WHERE m.kind IN ('USER', 'ANSWER', 'DIGEST')
-                  AND r.kind = 'TOOL_RESULT' AND r.redacted_at IS NULL
-                  AND r.payload -> 'message' ->> 'toolName' = 'search_conversation'
-                  AND strpos(CAST(r.payload AS text), CAST(m.id AS text)) > 0
+                  AND strpos(r.payload, CAST(m.id AS text)) > 0
             ), changed AS (
                 SELECT id, conversation_id, seq FROM target
                 UNION SELECT id, conversation_id, seq FROM quoting
@@ -1055,6 +1066,10 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * that test from the statistics, which say that almost no entry holds words once retention has erased most history,
      * and plan for almost no targets (#5784). A target that an earlier batch of the same erasure redacted stays a target,
      * so its copies are still found. The walk to derived entries starts from all of {@code ids}.
+     *
+     * <p>The account comes from the entry, which the foreign key keeps equal to its conversation's. With a join to the
+     * conversation and no statistics, the planner expects few entries in it, starts from all of them, and scans the
+     * targets once for each.
      */
     @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
     @Query(value = REDACTION_TARGETS + """
@@ -1085,10 +1100,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             RETURNING e.id, e.redacted_at
             )
             SELECT e.id AS "id", e.workspace_id AS "workspaceId", e.conversation_id AS "conversationId",
-                   c.account_id AS "accountId", e.kind AS "kind", e.turn_id AS "turnId",
+                   e.account_id AS "accountId", e.kind AS "kind", e.turn_id AS "turnId",
                    (u.redacted_at IS NULL) AS "redactionPending"
             FROM targets t JOIN conversation_entry e ON e.id=t.id
-            JOIN conversation c ON (c.id,c.workspace_id)=(e.conversation_id,e.workspace_id)
             LEFT JOIN updated u ON u.id=e.id
             WHERE e.kind IN ('USER','ANSWER','DIGEST') OR u.redacted_at IS NULL
             ORDER BY e.workspace_id, e.turn_id, e.id

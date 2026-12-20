@@ -150,9 +150,6 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		...listed,
 		kind,
 		updatedAt: listed.createdAt,
-		gitlabWebhookRegistered: kind === "GITLAB",
-		hasPersonalAccessToken: true,
-		hasSlackToken: false,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -163,6 +160,8 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		displayName: label,
 		connected: true,
 		connectable: true,
+		appInstallation: false,
+		credentialsStored: true,
 		connectionId: 7,
 		connectionState: "ACTIVE",
 	};

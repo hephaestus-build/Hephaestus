@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamReviewRequests;
@@ -55,7 +54,6 @@ class TeamReviewRequestService implements TeamReviewRequests {
                     workspaceId,
                     checked.setupId(),
                     new ReviewedItem.SubmittedVersion(versionId),
-                    ReviewOrigin.REQUEST,
                     checked.key(),
                     accountId));
         } catch (ItemCaptureException unavailable) {

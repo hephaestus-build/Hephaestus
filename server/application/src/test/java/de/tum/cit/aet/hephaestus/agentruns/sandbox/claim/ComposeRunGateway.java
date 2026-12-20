@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.job.ProviderOutages;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -206,7 +207,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 }
             });
             factory.registerSingleton("agentSandboxes", sandboxes);
-            factory.registerSingleton("reviewJobRepository", jobs);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(context));
             factory.registerSingleton("agentRuns", runs);
             factory.registerSingleton("conversationTurnRepository", mock(ConversationTurnRepository.class));
             factory.registerSingleton(
@@ -307,7 +308,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                     long workspace = Objects.requireNonNull(
                             jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, run));
                     if (!(transcript.check(workspace, run, epoch, LlmApiProtocol.OPENAI_COMPLETIONS, body)
-                            instanceof ComposerTranscript.Forward forward))
+                            instanceof CallTranscript.Forward forward))
                         return ServerResponse.status(HttpStatus.FORBIDDEN)
                                 .header("Hephaestus-Proxy-Refusal", "NOT_COMPOSER_REQUEST")
                                 .build();
@@ -340,6 +341,6 @@ public final class ComposeRunGateway implements AutoCloseable {
         ServletWebSecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class
     })
-    @Import(SandboxGatewayConfiguration.class)
+    @Import(SandboxGatewayTestConfiguration.class)
     static class GatewayApplication {}
 }

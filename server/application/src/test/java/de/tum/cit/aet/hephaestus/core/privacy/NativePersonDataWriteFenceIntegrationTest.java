@@ -166,6 +166,10 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         12L,
                         "state",
                         "OPEN"));
+        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM issue WHERE id = 812205"))
+                .as("a stored item names no person whom the alias restricts (#6208)")
+                .containsEntry("author_id", null)
+                .containsEntry("authored_text_erased", true);
         assertThat(suppression.isSourceSuppressed(workspaceId, "scm.issue", 812205L))
                 .isTrue();
         assertThat(suppression.isSourceSuppressed(-1L, "scm.issue", 812205L)).isFalse();

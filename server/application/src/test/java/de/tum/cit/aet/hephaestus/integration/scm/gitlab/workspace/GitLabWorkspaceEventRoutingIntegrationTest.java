@@ -1959,6 +1959,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         project.put("id", projectId);
         project.put("path_with_namespace", pathWithNamespace);
         project.put("web_url", SERVER_URL + "/" + pathWithNamespace);
+        if (payload.get("issue") instanceof ObjectNode issue) {
+            ((ObjectNode) payload).put("project_id", projectId);
+            ((ObjectNode) payload.get("object_attributes")).put("project_id", projectId);
+            issue.put("project_id", projectId);
+        }
         return payload;
     }
 

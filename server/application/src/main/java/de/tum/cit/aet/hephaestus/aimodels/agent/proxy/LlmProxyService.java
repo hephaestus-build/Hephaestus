@@ -1,8 +1,15 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.GATEWAY_ERROR;
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_PAUSED;
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_STALLED;
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_STATUS;
+
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -90,9 +97,6 @@ class LlmProxyService {
     /** Names which of the proxy's own rules refused a call, so an in-process caller need not read the refusal's words. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
-    /** The provider sent no byte for the idle bound of the call. */
-    static final String UPSTREAM_STALLED = "upstream_stalled";
-
     /**
      * The words of a stall. They say "timed out", which the review runner's model client retries
      * ({@code pi-provider-usage.spec.ts} pins it); a conversation host stops the turn on the code instead.
@@ -100,15 +104,6 @@ class LlmProxyService {
     static final String FIRST_BYTE_STALLED = "the model provider timed out: it sent no first byte within %d seconds";
 
     static final String STREAM_STALLED = "the model provider's stream timed out: it sent nothing for %d seconds";
-
-    /** The connection's breaker refuses calls after repeated failures. */
-    static final String UPSTREAM_PAUSED = "upstream_paused";
-
-    /** The provider answered with a status other than 2xx. */
-    static final String UPSTREAM_STATUS = "upstream_status";
-
-    /** The proxy answered the call with an error of its own, before or without the provider. */
-    static final String GATEWAY_ERROR = "gateway_error";
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -122,7 +117,7 @@ class LlmProxyService {
     private final ObjectMapper objectMapper;
     private final ProxyStallErrors errors;
     private final ProxyAccounting accounting;
-    private final ScanCallGuard scanCalls;
+    private final AttemptCallGuard attemptCalls;
     private final ProxyRequestPolicy requestPolicy;
     private final Tracer tracer;
     private final ProxyRoutingService routingService;
@@ -138,7 +133,7 @@ class LlmProxyService {
             ObjectMapper objectMapper,
             ProxyAccounting accounting,
             ProxyRequestPolicy requestPolicy,
-            ScanCallGuard scanCalls,
+            AttemptCallGuard attemptCalls,
             ProxyRoutingService routingService,
             ProxyCallsInFlight callsInFlight,
             LlmConnectionHealth health,
@@ -151,7 +146,7 @@ class LlmProxyService {
         this.errors = new ProxyStallErrors(objectMapper);
         this.accounting = accounting;
         this.requestPolicy = requestPolicy;
-        this.scanCalls = scanCalls;
+        this.attemptCalls = attemptCalls;
         this.routingService = routingService;
         this.callsInFlight = callsInFlight;
         this.health = health;
@@ -421,7 +416,7 @@ class LlmProxyService {
                     .body("This attempt already has its most model calls in flight.");
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
-        var lease = scanCalls.acquire(routing, body);
+        var lease = attemptCalls.acquire(routing, body);
         CallRow row = null;
         try {
             Long outputBound;
@@ -456,7 +451,7 @@ class LlmProxyService {
         } finally {
             // Before the scan lease: the attempt's next scan call reads this call's spend.
             if (row != null) row.end();
-            lease.ifPresent(ScanCallGuard.Lease::close);
+            lease.ifPresent(AttemptCallLimits.Hold::close);
         }
     }
 
@@ -580,11 +575,7 @@ class LlmProxyService {
                     attempt.sourceType() == UsageSourceType.REVIEW_JOB && reviewStream ? protocol : null,
                     poolPermit.revoked(),
                     transports,
-                    routing.conversationTurn()
-                            ? handoff -> routingService.sendConversationRequest(routing, handoff)
-                            : attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT
-                                    ? handoff -> routingService.sendMentorRequest(routing, handoff)
-                                    : null,
+                    routingService.sendFence(routing),
                     headers -> callPermits.learning().served(poolPermit, headers, instanceCredential));
             ProxyStreamUsageTap tap = new ProxyStreamUsageTap(objectMapper, protocol);
             tap.onFirstContent(waited -> callPermits.learning().firstToken(poolPermit, waited, instanceCredential));
@@ -609,13 +600,12 @@ class LlmProxyService {
                 ProxyRefusal narrowed = routingService.dispatchRefusal(routing);
                 if (narrowed != null) {
                     permit.released();
-                    return refusal(HttpStatus.CONFLICT, narrowed, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                    return refusal(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
                 }
                 row.sending(credential.upstreamModelId());
             } catch (ProxyCallLedger.ClaimLost lost) {
                 permit.released();
-                return refusal(
-                        HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
                 if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(routing);
@@ -672,7 +662,7 @@ class LlmProxyService {
                     rechecking = false;
                     if (narrowed != null) {
                         permit.released();
-                        return refusal(HttpStatus.CONFLICT, narrowed, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                        return refusal(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
                     }
                     row.sending(credential.upstreamModelId());
                     upstream = callUpstream(
@@ -697,10 +687,7 @@ class LlmProxyService {
                                 .header(REFUSAL_HEADER, ProxyRefusal.CONTEXT_BUSY.name())
                                 .body("Conversation context is being erased. Ask again.");
                     }
-                    return refusal(
-                            HttpStatus.CONFLICT,
-                            ProxyRefusal.ATTEMPT_ENDED,
-                            JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                    return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
                 }
                 if (rechecking) {
                     // The retry failed before it left, so the provider's health takes no failure from it.
@@ -1162,8 +1149,8 @@ class LlmProxyService {
             log.warn(
                     "Refused a model call of team work that no team AI rule permits: principal={}",
                     routing.principalDescription());
-            requestPolicy.endTeamRefusedJob(routing);
-            return refusal(HttpStatus.CONFLICT, refused, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+            requestPolicy.teamWorkRefused(routing);
+            return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
         }
         return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);
     }

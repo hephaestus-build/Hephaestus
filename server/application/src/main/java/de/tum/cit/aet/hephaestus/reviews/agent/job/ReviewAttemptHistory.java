@@ -9,12 +9,14 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /** Reads the retained metadata of review attempts. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewAttemptHistory {
     private final ReviewJobRepository jobs;
 
@@ -24,6 +26,7 @@ public class ReviewAttemptHistory {
     }
 
     /** A run as its history shows it, without the configuration, capture and output it stored. */
+    @NamedInterface(name = "jobs", propagate = false)
     public record RetainedAttempt(
             UUID id,
             UUID reviewId,

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackExportRepository;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

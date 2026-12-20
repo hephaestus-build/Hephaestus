@@ -21,9 +21,6 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -48,13 +45,11 @@ class InstanceDraftLedgerTest extends BaseUnitTest {
                 drafts,
                 recorder,
                 runs,
-                mock(ReviewJobRepository.class),
-                mock(ConversationTurnAccess.class),
+                CallOwnerFixtures.owners(),
                 mock(ProxyBudgetGate.class),
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
-                transactions,
-                mock(MentorCallSources.class));
+                transactions);
         UUID report = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         UUID run = UUID.randomUUID();

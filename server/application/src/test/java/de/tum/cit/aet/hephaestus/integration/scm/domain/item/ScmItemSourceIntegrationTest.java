@@ -51,15 +51,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
@@ -76,6 +75,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
@@ -125,6 +125,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -135,6 +136,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -184,7 +187,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ScmItemSourceQuery sourceQuery;
 
     @Autowired
-    private WorkspaceContextBuilder contexts;
+    private ItemEvidenceCapture contexts;
 
     @Autowired
     private ScmSourceFingerprints fingerprints;
@@ -2469,17 +2472,128 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /**
+     * The database takes an erased author off the stored work (#6208), so no contributor is left to refuse it. The mark
+     * on the work must refuse it instead, for each read and for a capture. Work of another person stays readable.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldReadAndCaptureNoWorkThatArrivesAfterItsAuthorsErasure(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var colleague = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE),
+                "colleague-" + UUID.randomUUID(),
+                fixture.provider()));
+        databaseTestUtils.erase(
+                Objects.requireNonNull(fixture.provider().getId()),
+                Long.toString(fixture.author().getNativeId()),
+                "");
+
+        var pull = recordedPullRequest(fixture);
+        var issue = writer.upsert(new ItemRegistration(
+                workspaceId,
+                ScmItemEvents.ISSUE,
+                progressIssue(fixture, 42, null).getId(),
+                pull.parentId(),
+                null));
+        var byColleague = new Fixture(fixture.workspace(), fixture.provider(), fixture.repository(), colleague);
+        var colleaguesPull = recordedPullRequest(byColleague, 44);
+        var erased = new LinkedHashMap<ItemRef, SourceKind>();
+        erased.put(issue, IssueContentSource.CORE);
+        erased.put(pull, PullRequestContentSource.CORE);
+        erased.put(recordedReview(byColleague, pull), PullRequestContentSource.CORE);
+        // A GitLab review of an erased reviewer is refused at its insert.
+        if (type == IdentityProviderType.GITHUB)
+            erased.put(recordedReview(fixture, colleaguesPull), PullRequestContentSource.CORE);
+        var readable = Map.of(
+                writer.upsert(new ItemRegistration(
+                        workspaceId,
+                        ScmItemEvents.ISSUE,
+                        progressIssue(byColleague, 43, null).getId(),
+                        pull.parentId(),
+                        null)),
+                IssueContentSource.CORE,
+                colleaguesPull,
+                PullRequestContentSource.CORE);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id IS NULL AND authored_text_erased FROM issue WHERE id IN (?,?)",
+                        Boolean.class,
+                        pull.sourceId(),
+                        issue.sourceId()))
+                .containsExactly(true, true);
+        var refs = Stream.concat(erased.keySet().stream(), readable.keySet().stream())
+                .toList();
+        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        SoftAssertions.assertSoftly(softly -> {
+            for (var audience : SourceReadAudience.values()) {
+                var batch = Objects.requireNonNull(transactions.execute(
+                        status -> sourceAccess.prepareChecks(refs, purpose, audience).entrySet().stream()
+                                .collect(Collectors.toMap(
+                                        Map.Entry::getKey,
+                                        entry -> entry.getValue().getAsBoolean()))));
+                for (var ref : refs) {
+                    softly.assertThat(sourceAccess.permits(ref, purpose, audience))
+                            .as("single read of %s for %s", ref.kind(), audience)
+                            .isEqualTo(readable.containsKey(ref));
+                    softly.assertThat(batch)
+                            .as("batch read of %s for %s", ref.kind(), audience)
+                            .containsEntry(ref, readable.containsKey(ref));
+                }
+            }
+            erased.forEach((ref, source) -> softly.assertThatThrownBy(() -> sources.capture(
+                            sources.pin(ref, null),
+                            new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.1.0", 3)))
+                    .as("capture of %s", ref.kind())
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD)));
+        });
+        readable.forEach((ref, source) -> assertThatCode(() -> sources.capture(
+                        sources.pin(ref, null),
+                        new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.1.0", 3)))
+                .as("capture of the colleague's %s", ref.kind())
+                .doesNotThrowAnyException());
+    }
+
+    private ItemRef recordedReview(Fixture reviewer, ItemRef pull) {
+        var review = new PullRequestReview();
+        review.setProvider(reviewer.provider());
+        review.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        review.setPullRequest(
+                pulls.findById(Objects.requireNonNull(pull.sourceId())).orElseThrow());
+        review.setAuthor(reviewer.author());
+        review.setBody("A remark on the change");
+        review.setState(PullRequestReview.State.COMMENTED);
+        review.setCommitId("e".repeat(40));
+        review.setSubmittedAt(Instant.parse("2026-10-02T10:00:00Z"));
+        review.setHtmlUrl(reviewer.repository().getHtmlUrl() + "/pull/review");
+        return writer.upsert(new ItemRegistration(
+                pull.workspaceId(),
+                ScmItemEvents.PULL_REQUEST_REVIEW,
+                reviews.saveAndFlush(review).getId(),
+                pull.itemId(),
+                null));
+    }
+
     private ItemRef recordedPullRequest(Fixture fixture) {
+        return recordedPullRequest(fixture, 41);
+    }
+
+    private ItemRef recordedPullRequest(Fixture fixture, int number) {
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProvider(fixture.provider());
         pull.setRepository(fixture.repository());
-        pull.setNumber(41);
+        pull.setNumber(number);
         pull.setTitle("A change read for its sources");
         pull.setBody("Its record sources are read for freshness.");
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(fixture.author());
-        pull.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/41");
+        pull.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/" + number);
         pull.setCreatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setUpdatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setHeadRefOid("e".repeat(40));

@@ -1,16 +1,17 @@
 package de.tum.cit.aet.hephaestus.agentruns.practice;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
- * Input for {@link PracticePiAdapter#buildSandboxSpec}. Carries no prompt — that travels in the
+ * Input for the sandbox of one practice review. Carries no prompt — that travels in the
  * {@code task.json} envelope the handler writes.
  *
  * @param jobToken the job's one proxy credential
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public record PracticeAgentRequest(
         String apiProtocol,
         String upstreamModelId,

@@ -5,7 +5,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
-import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -30,11 +29,5 @@ public record SandboxProperties(
      */
     public record DefaultResourceLimits(
             @DefaultValue("1.0") @DecimalMin("0.01") @DecimalMax(ResourceLimits.MAX_CPUS_TEXT)
-            double cpus) {
-
-        /** The limits of one review attempt, which runs until its work deadline. */
-        public ResourceLimits forAttempt(Duration maxRuntime) {
-            return new ResourceLimits(cpus, maxRuntime);
-        }
-    }
+            double cpus) {}
 }

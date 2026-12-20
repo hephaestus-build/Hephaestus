@@ -21,7 +21,8 @@ import {
 	step,
 } from "./ci-contract-support.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
-import { DRAFT_TIER_STEP } from "./report-ci-latency.ts";
+import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
+import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
 
 // docs/contributor/ci-cd.mdx § Draft tier owns the reasons for these tests. They evaluate the
 // workflow's own conditions for one pull request, from its changed paths to the leaf jobs of the
@@ -92,6 +93,8 @@ interface PullRequest {
 	readonly full: "true" | "false";
 	/** The live draft read, when it differs from the payload: a re-run after `ready_for_review`. */
 	readonly liveDraft?: boolean;
+	/** The legs that `scripts/resolve-draft-run.ts` found in the draft run of the same merge commit. */
+	readonly verified?: readonly string[];
 	/** The opt-in step failed before it wrote any output. */
 	readonly readFailed?: boolean;
 	/** The head branch lives in a fork. */
@@ -173,6 +176,10 @@ function detect(
 			opt_in: { outputs: event === "pull_request" ? optIn(pullRequest) : {} },
 			release_candidate: { outputs: { "release-candidate": "false" } },
 			rename_only: { outputs: { "rename-only": "false" } },
+			draft_run: {
+				outputs:
+					pullRequest.verified === undefined ? {} : { legs: JSON.stringify(pullRequest.verified) },
+			},
 			alias_base: { outputs: { commit: "base" } },
 			queue_run: { outputs: {} },
 			version_bump: { outputs: {} },
@@ -216,6 +223,52 @@ function evaluate(
 		steps,
 	});
 	return new Evaluator(parsed, context).evaluate().coerceString();
+}
+
+/** The facts of a ready run that may reuse its draft run. The value `unread` is a label read that failed. */
+const READY_EVENT = {
+	event: "pull_request",
+	action: "ready_for_review",
+	attempt: 1,
+	head: "hephaestus-build/Hephaestus",
+	draft: "false",
+	full: "false",
+	light: "false",
+	candidate: "false",
+	renameOnly: "false",
+};
+
+/** Whether a `Changes` step with this condition runs, for a ready event with `change`. */
+function draftRunStep(condition: unknown, change: Partial<typeof READY_EVENT>): boolean {
+	const facts = { ...READY_EVENT, ...change };
+	const parsed = new Parser(
+		new Lexer(asString(condition, "condition")).lex().tokens,
+		["github", "steps"],
+		[],
+	).parse();
+	const context = dictionary({
+		github: {
+			event_name: facts.event,
+			repository: "hephaestus-build/Hephaestus",
+			run_attempt: facts.attempt,
+			event: {
+				action: facts.action,
+				pull_request: { head: { repo: { full_name: facts.head } } },
+			},
+		},
+		steps: {
+			opt_in: {
+				outputs: Object.fromEntries(
+					Object.entries({ draft: facts.draft, full: facts.full, light: facts.light }).filter(
+						([, value]) => value !== "unread",
+					),
+				),
+			},
+			release_candidate: { outputs: { "release-candidate": facts.candidate } },
+			rename_only: { outputs: { "rename-only": facts.renameOnly } },
+		},
+	});
+	return new Evaluator(parsed, context).evaluate().coerceString() === "true";
 }
 
 /** The jobs of `workflow` in an order where each follows what it needs. */
@@ -616,6 +669,145 @@ void describe("ci-contract: draft tier", () => {
 			}
 		}
 	});
+
+	void test("a ready run skips the legs that its draft run passed, and runs the rest", () => {
+		const draft = simulate({ draft: true, full: "false" });
+		const verified = REUSABLE_LEGS.filter((leg) => draft.legs.includes(leg));
+		const ready = simulate({ draft: false, full: "false", verified });
+		assert.deepEqual(
+			ready.legs,
+			[
+				"Changes",
+				"Quality / Webapp stories",
+				"Release notes",
+				"Security",
+				"Server package",
+				"Visual-review",
+				...READY_ONLY,
+			].toSorted(),
+		);
+	});
+
+	// One leg at a time, with every path filter selected, so each condition names its own leg and no other.
+	void test("each reusable leg runs in a draft and skips only for its own name", () => {
+		const everything = Object.fromEntries(Object.keys(filters).map((name) => [name, "true"]));
+		const draft = simulate({ draft: true, full: "false" }, everything).legs;
+		const ready = simulate({ draft: false, full: "false" }, everything).legs;
+		for (const leg of REUSABLE_LEGS) {
+			assert.ok(draft.includes(leg), `a draft runs ${leg}`);
+			assert.deepEqual(
+				simulate({ draft: false, full: "false", verified: [leg] }, everything).legs,
+				ready.filter((name) => name !== leg),
+				leg,
+			);
+		}
+	});
+
+	// A leg that reads the tier or the event does other work in the ready run, so its draft run proves less.
+	// The merge commit fixes the base commit. The light tier may select a leg: neither a draft run nor a
+	// ready run of a stacked layer is reused.
+	void test("no reusable leg reads the pull request, the event's action or a fuller tier", () => {
+		const jobs = [cicd, ...called.values()].flatMap((workflow) => {
+			const declared = workflow.get("jobs");
+			assert.ok(isMap(declared));
+			const caller = [...called].find(([, document]) => document === workflow)?.[0];
+			const prefix =
+				caller === undefined
+					? ""
+					: `${asString(cicd.getIn(["jobs", caller, "name"]) ?? caller, caller)} / `;
+			return Object.values(asRecord(declared.toJSON(), "jobs")).map((value) => {
+				const job = asRecord(value, "job");
+				return { leg: `${prefix}${String(job.name)}`, job };
+			});
+		});
+		for (const leg of REUSABLE_LEGS) {
+			const found = jobs.filter((entry) => entry.leg === leg);
+			assert.equal(found.length, 1, leg);
+			assert.doesNotMatch(
+				JSON.stringify(found[0]?.job).replaceAll("github.event.pull_request.base.sha", ""),
+				/(?:draft|queue|database)[_-]tier|full[_-]integration|github\.event\b/u,
+				leg,
+			);
+		}
+	});
+
+	void test("only the first attempt of a same-repository ready run looks for a draft run", () => {
+		const find = namedStep(
+			cicd,
+			["jobs", "detect-changes"],
+			"Find the draft run of this merge commit",
+		);
+		assert.equal(find.get("continue-on-error"), true, "a failed lookup repeats every leg");
+		assert.equal(find.get("id"), "draft_run");
+		assert.equal(find.get("run"), "node scripts/resolve-draft-run.ts");
+		assert.equal(find.getIn(["env", "GH_TOKEN"]), `\${{ github.token }}`);
+		assert.equal(find.getIn(["env", "HEAD_SHA"]), `\${{ github.event.pull_request.head.sha }}`);
+		const reused = namedStep(cicd, ["jobs", "detect-changes"], REUSED_DRAFT_STEP).get("if");
+		for (const outputs of [{}, { legs: '["Server tests / Unit"]' }]) {
+			const steps = { draft_run: { outputs } };
+			assert.equal(evaluate(reused, "pull_request", steps), String("legs" in outputs));
+		}
+		const record = namedStep(
+			cicd,
+			["jobs", "detect-changes"],
+			draftRecord(`\${{ github.sha }}`),
+		).get("if");
+		assert.equal(draftRunStep(find.get("if"), {}), true);
+		const doubts: Partial<typeof READY_EVENT>[] = [
+			{ event: "merge_group" },
+			{ action: "synchronize" },
+			{ action: "reopened" },
+			{ attempt: 2 },
+			{ head: "contributor/Hephaestus" },
+			{ draft: "true" },
+			{ draft: "unread" },
+			{ full: "true" },
+			{ full: "unread" },
+			{ light: "true" },
+			{ candidate: "true" },
+		];
+		for (const change of doubts) {
+			assert.equal(draftRunStep(find.get("if"), change), false, JSON.stringify(change));
+		}
+
+		const draft = { action: "synchronize", draft: "true" };
+		assert.equal(draftRunStep(record, draft), true);
+		const unrecorded: Partial<typeof READY_EVENT>[] = [
+			{ event: "merge_group" },
+			{ draft: "false" },
+			{ draft: "unread" },
+			{ full: "true" },
+			{ full: "unread" },
+			{ light: "true" },
+			{ candidate: "true" },
+			{ renameOnly: "true" },
+		];
+		for (const change of unrecorded) {
+			assert.equal(draftRunStep(record, { ...draft, ...change }), false, JSON.stringify(change));
+		}
+	});
+
+	void test(
+		"the CI Status Gate passes a ready run whose legs its draft run passed",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const ready = simulate({ draft: false, full: "false", verified: REUSABLE_LEGS });
+			const results = Object.fromEntries(
+				needsOf(cicd, "all-ci-passed").map((name) => [name, ready.results[name] ?? ""]),
+			);
+			assert.equal(results.Security, "success");
+			const run = await runStep(
+				render(
+					runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results"),
+					results,
+					ready.outputs,
+				),
+				{ NEEDS: JSON.stringify(jobsOf(results)), MERGE_GROUP: "false" },
+			);
+			assert.equal(run.failed, false, run.diagnosis);
+			assert.equal(run.outputs.status, "success");
+		},
+	);
 
 	void test(
 		"the CI Status Gate passes a draft whose selected legs passed",

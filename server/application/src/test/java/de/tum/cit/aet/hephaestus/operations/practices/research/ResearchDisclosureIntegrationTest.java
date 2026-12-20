@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.consent.ConsentService;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
@@ -122,9 +122,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     JsonMapper mapper;
 
     @Autowired
-    ReviewRuntimeQuery runtime;
-
-    @Autowired
     PracticeVersionService versions;
 
     ConsentService consent;
@@ -139,10 +136,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetSource(datasetRows, consent, runtime);
+        source = new ResearchDatasetSource(datasetRows, consent);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR);
         course = data.scenario();
-        at = Instant.now().minus(2, ChronoUnit.DAYS);
+        at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
     }
 
     private <T> T write(Supplier<T> work) {
@@ -194,6 +191,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at.minus(1, ChronoUnit.DAYS),
                 at.plus(1, ChronoUnit.DAYS),
                 useUntil,
+                20,
                 Map.<String, BundledStandards.Standard>of(),
                 new ResearchDataset.StandardSource(
                         ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null),
@@ -207,7 +205,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         at.plus(1, ChronoUnit.DAYS),
                         useUntil,
                         ResearchDisclosureService.sha256(bytes),
-                        assembled.dataset().counts()),
+                        assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
                 Objects.requireNonNull(course.account().getId()),
@@ -265,6 +263,23 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
+    private void respond(
+            long workspaceId,
+            UUID feedbackId,
+            @Nullable String resolution,
+            @Nullable String usefulness,
+            Instant answeredAt) {
+        jdbc.update(
+                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,created_at)"
+                        + " VALUES (?,?,?,?,?,'SENTINEL_RESPONSE_COMMENT',?)",
+                UUID.randomUUID(),
+                workspaceId,
+                feedbackId,
+                resolution,
+                usefulness,
+                Timestamp.from(answeredAt));
+    }
+
     @Test
     void shouldReleaseEveryConsentingRowOfOneWorkspaceIncludingLegacyHistoryAndNoText() {
         long participant = Objects.requireNonNull(course.account().getId());
@@ -275,12 +290,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         legacy(migrated);
         Result current = data.result(course, ResultOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
+        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the
+        // rating. The rows go in newest first, so only the read's order exports them as answered.
+        respond(workspace, piece, "DISAGREE", "UNHELPFUL", at.plusSeconds(20));
+        respond(workspace, piece, null, "UNHELPFUL", at.plusSeconds(10));
+        respond(workspace, piece, "ADDRESSED", null, at.plusSeconds(5));
+        // No code writes this reason now, but stored rows keep it.
+        UUID held = feedback(current, "SENTINEL_FEEDBACK_BODY held back");
         jdbc.update(
-                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment)"
-                        + " VALUES (?,?,?,'DISAGREE','UNHELPFUL','SENTINEL_RESPONSE_COMMENT')",
-                UUID.randomUUID(),
+                "UPDATE feedback SET state='WITHHELD', stop_reason='REACTED_DISAGREE' WHERE workspace_id=? AND id=?",
                 workspace,
-                piece);
+                held);
         jdbc.update(
                 "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
                         + " VALUES (?,?,?,'WITHDRAW',?,'SENTINEL_DECISION_NOTE')",
@@ -308,7 +328,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         String json = new String(released.bytes(), StandardCharsets.UTF_8);
 
         for (String sentinel : SENTINELS) assertThat(json).doesNotContain(sentinel);
-        for (Object raw : List.of(current.getId(), migrated.getId(), piece, participant, outsider.getId(), workspace)) {
+        for (Object raw :
+                List.of(current.getId(), migrated.getId(), piece, held, participant, outsider.getId(), workspace)) {
             assertThat(json).as("raw identifier %s", raw).doesNotContain("\"" + raw + "\"");
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
@@ -336,24 +357,26 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                             .isNotNull();
                     assertThat(r.itemVersionRecorded()).isFalse();
                 });
-        assertThat(dataset.reviews())
-                .as("usage of a review that also judged a non-participant is never released")
-                .allSatisfy(r -> {
-                    if (!r.subjectScope().equals("ALL_SUBJECTS_PARTICIPATING")) {
-                        assertThat(r.usage().state()).isEqualTo("UNAVAILABLE");
-                        assertThat(r.usage().costUsd()).isNull();
-                    }
-                });
         assertThat(dataset.participants()).hasSize(1);
-        assertThat(dataset.feedback()).singleElement().satisfies(f -> {
-            assertThat(f.basis()).hasSize(1);
-            assertThat(f.decisions())
-                    .extracting(ResearchDataset.Decision::action)
-                    .containsExactly("WITHDRAW");
-            assertThat(f.responses())
-                    .singleElement()
-                    .satisfies(r -> assertThat(r.resolution()).isEqualTo("DISAGREE"));
-        });
+        assertThat(dataset.feedback()).hasSize(2);
+        assertThat(dataset.feedback())
+                .filteredOn(f -> f.state().equals("READY"))
+                .singleElement()
+                .satisfies(f -> {
+                    assertThat(f.basis()).hasSize(1);
+                    assertThat(f.decisions())
+                            .extracting(ResearchDataset.Decision::action)
+                            .containsExactly("WITHDRAW");
+                    assertThat(f.responses())
+                            .as("the same history without the Disagree, in the order the developer answered")
+                            .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                            .containsExactly(tuple("ADDRESSED", null), tuple(null, "UNHELPFUL"));
+                });
+        assertThat(dataset.feedback())
+                .filteredOn(f -> f.state().equals("WITHHELD"))
+                .singleElement()
+                .satisfies(f -> assertThat(f.stopReason()).isEqualTo("NOT_SENT_AGAIN"));
+        assertThat(json).doesNotContain("\"DISAGREE\"", "REACTED_DISAGREE");
 
         var header = disclosures.findById(released.disclosure().getId()).orElseThrow();
         assertThat(header.getContentSha256()).isEqualTo(ResearchDisclosureService.sha256(released.bytes()));
@@ -377,7 +400,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdWholeReviewUsageWhenTheSameReviewJudgedANonParticipant() {
+    void shouldKeepTheParticipantsResultWithoutLabellingTheOtherPersonsChoice() {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
@@ -393,23 +416,101 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         ResearchSnapshot snapshot = snapshot(workspace);
 
-        assertThat(snapshot.reviewSubjects())
-                .filteredOn(row -> row.reviewId().equals(own.getReviewId()))
-                .singleElement()
-                .satisfies(row -> assertThat(row.developers()).contains(participant, outsider.getId()));
-        assertThat(snapshot.usage())
-                .as("the accounting owner is not even asked")
-                .doesNotContainKey(own.getReviewId());
-        var dataset = mapper.readValue(
-                authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)).bytes(), ResearchDataset.class);
-        assertThat(dataset.reviews()).singleElement().satisfies(review -> {
-            assertThat(review.subjectScope()).isEqualTo("INCLUDES_NON_PARTICIPANT");
-            assertThat(review.usage().state()).isEqualTo("UNAVAILABLE");
-            assertThat(review.usage().unavailableReason()).isEqualTo("INCLUDES_NON_PARTICIPANT");
-            assertThat(review.practices())
-                    .allSatisfy(run -> assertThat(run.assignments()).isNull());
-        });
+        var released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(released.keys()).containsOnlyKeys(participant);
+        var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
+        assertThat(dataset.reviews()).hasSize(1);
+        assertThat(mapper.readTree(released.bytes()).path("reviews").get(0).propertyNames())
+                .containsExactlyInAnyOrder(
+                        "key", "kind", "origin", "status", "orderedDate", "completedDate", "practices");
         assertThat(dataset.results()).hasSize(1);
+    }
+
+    @Test
+    void shouldReleaseOnlyTheConsentedSequencesOfATwoPersonReview() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long first = Objects.requireNonNull(course.account().getId());
+        var second = data.member(workspace);
+        long other = Objects.requireNonNull(second.getId());
+        decide(first, true, at.minus(10, ChronoUnit.DAYS));
+        decide(other, true, at.minus(10, ChronoUnit.DAYS));
+        Result own = data.result(course, ResultOutcome.NOT_MET, at);
+        Result shared = data.result(
+                forPractice(second),
+                ResultOutcome.MET,
+                at.plusSeconds(30),
+                at.plusSeconds(30),
+                Objects.requireNonNull(own.getItemVersion()));
+        reuse(own, shared);
+
+        var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
+        var file = mapper.readTree(released.bytes());
+        assertThat(released.keys()).containsOnlyKeys(first, other);
+        assertThat(file.path("results").size()).isEqualTo(2);
+        assertThat(file.path("reviews").size()).isPositive();
+        for (var review : file.path("reviews")) {
+            assertThat(review.propertyNames()).doesNotContain("subjectScope", "subjectParticipants", "usage");
+            for (var run : review.path("practices")) {
+                assertThat(run.propertyNames()).doesNotContain("assignments", "itemsListed", "listingComplete");
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseOverlappingWindowsEvenAfterClosureButAllowAdjacentAndOtherWorkspaceReleases() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
+        var released = release(workspace, useUntil);
+        var id = released.disclosure().getId();
+        assertThatThrownBy(() -> release(workspace, useUntil))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        write(() -> {
+            recorder.close(
+                    id,
+                    ResearchDisclosure.Closure.DESTROYED,
+                    Objects.requireNonNull(course.account().getId()),
+                    Instant.now());
+            return true;
+        });
+
+        var other = data.scenario();
+        decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        data.result(other, ResultOutcome.MET, at);
+        release(Objects.requireNonNull(other.workspace().getId()), useUntil);
+
+        Instant original = at;
+        at = original.minus(1, ChronoUnit.DAYS);
+        data.result(forPractice(course.account()), ResultOutcome.MET, at);
+        assertThatThrownBy(() -> release(workspace, useUntil))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        at = original.minus(2, ChronoUnit.DAYS);
+        data.result(forPractice(course.account()), ResultOutcome.MET, at);
+        var adjacent = release(workspace, useUntil);
+        assertThat(adjacent.disclosure().getWindowTo())
+                .isEqualTo(released.disclosure().getWindowFrom());
+    }
+
+    @Test
+    void shouldCommitOnlyOneOfTwoConcurrentReleasesOfTheSameWindow() throws Exception {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var snapshot = snapshot(workspace);
+        Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
+        var first = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions), jdbc, () -> authorize(snapshot, useUntil));
+        var second = CompletableFuture.supplyAsync(() -> authorize(snapshot, useUntil));
+        first.commitAfter(second);
+        assertThatThrownBy(second::join)
+                .hasCauseInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
+                .isOne();
     }
 
     @Test
@@ -432,6 +533,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(disclosures.findById(datasetId)).isEmpty();
         assertThat(subjects.findForDisclosure(workspace, datasetId)).isEmpty();
         assertThat(releaseAuditCount(datasetId)).isZero();
+        var retry = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(releaseAuditCount(retry.disclosure().getId())).isOne();
     }
 
     private long releaseAuditCount(UUID datasetId) {
@@ -482,15 +585,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 prior.getDeveloperId());
     }
 
-    private ResearchSnapshot.ReviewSubjectRow subjectsOf(ResearchSnapshot snapshot, UUID reviewId) {
-        return snapshot.reviewSubjects().stream()
-                .filter(row -> row.reviewId().equals(reviewId))
-                .findFirst()
-                .orElseThrow();
-    }
-
     @Test
-    void shouldBindAndRecheckAParticipantWhoseSupportForASharedReviewLiesOutsideTheWindow() {
+    void shouldOweNoRemovalForADeveloperWhoseOnlyResultLiesOutsideTheWindow() {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long a = Objects.requireNonNull(course.account().getId());
         var second = data.member(workspace);
@@ -507,87 +603,41 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // B's earlier result supports a reused assignment; its immutable facts stay on the original review.
         reuse(own, earlier);
 
-        ResearchSnapshot stale = snapshot(workspace);
-        assertThat(subjectsOf(stale, own.getReviewId()).developers()).containsExactlyInAnyOrder(a, b);
-        // B withdraws and says yes again before the final authorisation: B's grant is not the one read.
-        decide(b, false, Instant.now());
-        decide(b, true, Instant.now().plusSeconds(1));
-        assertThatThrownBy(() -> authorize(stale, Instant.now().plus(30, ChronoUnit.DAYS)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Nothing was released");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
-                .isZero();
-
-        Released released = release(workspace, Instant.now().plus(365, ChronoUnit.DAYS));
-        String bKey = Objects.requireNonNull(released.keys().get(b));
-        var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
-        assertThat(dataset.results())
-                .as("B has no row of their own in the window")
-                .extracting(ResearchDataset.Result::participant)
-                .doesNotContain(bKey);
-        assertThat(dataset.reviews())
-                .filteredOn(r -> r.subjectParticipants().contains(bKey))
-                .singleElement()
-                .satisfies(r -> assertThat(r.subjectScope()).isEqualTo("ALL_SUBJECTS_PARTICIPATING"));
+        var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(released.keys()).containsOnlyKeys(a);
         assertThat(subjects.findForDisclosure(workspace, released.disclosure().getId()))
                 .extracting(ResearchDisclosureSubject::getAccountId)
-                .containsExactlyInAnyOrder(a, b);
-
-        decide(b, false, Instant.now().plusSeconds(2));
+                .containsExactly(a);
+        assertThat(new String(released.bytes(), StandardCharsets.UTF_8))
+                .doesNotContain("subjectScope", "subjectParticipants", "usage", "assignments", "itemsListed");
+        decide(b, false, Instant.now());
         assertThat(write(() -> recorder.detectRemovals(Instant.now())))
+                .filteredOn(
+                        open -> open.datasetId().equals(released.disclosure().getId()))
                 .singleElement()
-                .satisfies(open -> assertThat(open.removals()).singleElement().satisfies(owed -> {
-                    assertThat(owed.participantKey()).isEqualTo(bKey);
-                    assertThat(owed.reason()).isEqualTo(ResearchDisclosureSubject.RemovalReason.CONSENT_WITHDRAWN);
-                }));
+                .satisfies(open -> assertThat(open.removals()).isEmpty());
     }
 
+    /**
+     * ADR 0125 decision 14 (#6211): one participant's only result and one left-out piece of feedback would be figures
+     * about one person. The file carries no totals for the whole dataset, only the consented rows.
+     */
     @Test
-    void shouldTakeTheSubjectOfAnUnjudgedAssignmentOnlyFromItsRecordedDeveloper() {
+    void shouldReleaseNoTotalThatAFigureBelowFivePeopleCouldHide() {
+        long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
-        long a = Objects.requireNonNull(course.account().getId());
-        var second = data.member(workspace);
-        long b = Objects.requireNonNull(second.getId());
-        decide(a, true, at.minus(10, ChronoUnit.DAYS));
-        decide(b, true, at.minus(10, ChronoUnit.DAYS));
-        Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        Scenario unjudged = forPractice(second);
-        UUID shared = own.getReviewId();
-        // B's assignment has never produced a result; its captured developer is the only attribution.
-        copyPracticeAssignment(
-                own,
-                unjudged.practice().getId(),
-                Objects.requireNonNull(unjudged.practice().getCurrentVersion().getId()));
-        jdbc.update(
-                "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,detail)"
-                        + " VALUES (?,?,?,?,?,'LISTED',jsonb_build_object('developerId',CAST(? AS bigint)))",
-                workspace,
-                shared,
-                unjudged.practice().getId(),
-                course.item().getId(),
-                own.getItemVersion(),
-                b);
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        Result current = data.result(course, ResultOutcome.NOT_MET, at);
+        Result outside =
+                data.result(forPractice(course.account()), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        feedback(current, "kept");
+        feedback(outside, "left out");
 
-        var recorded = subjectsOf(snapshot(workspace), shared);
-        assertThat(recorded.unattributedAssignments()).isZero();
-        assertThat(recorded.developers()).containsExactlyInAnyOrder(a, b);
-        Released released = release(workspace, Instant.now().plus(365, ChronoUnit.DAYS));
-        assertThat(released.keys()).containsKeys(a, b);
+        var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
 
-        // Without a usable recorded developer the assignment is unknown; nobody is guessed in.
-        jdbc.update(
-                "UPDATE review_item SET detail=CAST('{\"developerId\":null}' AS jsonb) WHERE workspace_id=? AND"
-                        + " review_id=? AND practice_id=?",
-                workspace,
-                shared,
-                unjudged.practice().getId());
-        var unknown = snapshot(workspace);
-        assertThat(subjectsOf(unknown, shared).unattributedAssignments()).isEqualTo(1);
-        assertThat(ReviewSubjectScope.of(
-                        subjectsOf(unknown, shared), unknown.grants().keySet()))
-                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
-        assertThat(unknown.usage()).doesNotContainKey(shared);
+        var file = mapper.readTree(released.bytes());
+        assertThat(file.has("counts")).isFalse();
+        assertThat(file.path("feedback").size()).isOne();
     }
 
     /** ADR 0141 decision 2, at the authorisation cut: below the floor nothing is recorded. */
@@ -641,6 +691,33 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
+    }
+
+    /**
+     * Here a person's only row in the window is feedback with incomplete support, and no exported review names them,
+     * so they are not a participant and the release does not re-check their grant under its locks. No released figure
+     * may describe them.
+     */
+    @Test
+    void shouldNotCountAnExcludedRowOfAPersonWhoWithdrewAfterTheSnapshot() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var excludedOnly = data.member(workspace);
+        long excludedOnlyId = Objects.requireNonNull(excludedOnly.getId());
+        decide(excludedOnlyId, true, at.minus(10, ChronoUnit.DAYS));
+        // The support lies outside the window, so the feedback in the window is excluded, not exported.
+        Result outside = data.result(forPractice(excludedOnly), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        feedback(outside, "excluded");
+        ResearchSnapshot snapshot = snapshot(workspace);
+
+        decide(excludedOnlyId, false, Instant.now());
+
+        var released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(released.keys()).containsOnlyKeys(participant);
+        assertThat(mapper.readTree(released.bytes()).has("counts")).isFalse();
+        assertThat(released.disclosure().getFeedbackExcludedCount()).isZero();
     }
 
     @Test
@@ -828,6 +905,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         data.result(course, ResultOutcome.NOT_MET, at);
         var oldest = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
+        at = at.plus(2, ChronoUnit.DAYS);
+        data.result(forPractice(course.account()), ResultOutcome.MET, at.minusSeconds(60));
         var newest = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         UUID firstDataset = oldest.disclosure().getId();
         UUID secondDataset = newest.disclosure().getId();

@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -38,10 +39,17 @@ public interface ReviewAssignmentQuery {
     record RetainedRun(UUID reviewId, UUID jobId, Collection<ReviewAssignmentId> ids) {}
 
     /**
-     * {@link #retained} for many runs of the workspace, keyed by job id, read in a fixed number of queries. A run
-     * that {@link #retained} would leave unattributed has no assignments here either.
+     * What one read of many runs can say about each.
+     *
+     * @param byJob the attributed runs' assignments, keyed by job id. A run that {@link #retained} would leave
+     *     unattributed has no assignments here either
+     * @param teamJobs the jobs of project teams' reviews. Such a run is about no single developer, so it is never
+     *     attributed, and a reader of one person's runs leaves it out without calling its list incomplete
      */
-    Map<UUID, List<Retained>> retained(long workspaceId, Collection<RetainedRun> runs);
+    record RetainedRuns(Map<UUID, List<Retained>> byJob, Set<UUID> teamJobs) {}
+
+    /** {@link #retained} for many runs of the workspace, read in a fixed number of queries. */
+    RetainedRuns retained(long workspaceId, Collection<RetainedRun> runs);
 
     /** One review's reviewed item. */
     record ReviewedItem(UUID reviewId, long itemId) {}

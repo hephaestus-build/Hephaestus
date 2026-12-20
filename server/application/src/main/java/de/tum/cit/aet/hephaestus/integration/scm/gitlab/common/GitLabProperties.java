@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 import static java.time.temporal.ChronoUnit.MILLIS;
 import static java.time.temporal.ChronoUnit.SECONDS;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -46,4 +49,21 @@ public record GitLabProperties(
         @NotNull @DurationUnit(MILLIS) @DefaultValue("200ms")
         Duration paginationThrottle,
 
-        @NotNull @DurationUnit(SECONDS) @DefaultValue("5m") Duration tokenValidationCacheDuration) {}
+        @NotNull @DurationUnit(SECONDS) @DefaultValue("5m") Duration tokenValidationCacheDuration) {
+
+    /** Server URLs are compared by origin, and every request to GitLab refuses a path, so a path stops the start. */
+    @AssertTrue(
+            message =
+                    "hephaestus.integration.gitlab.default-server-url must be the origin of the GitLab instance, without a path")
+    private boolean isDefaultServerUrlWithoutPath() {
+        if (defaultServerUrl == null) {
+            return true;
+        }
+        try {
+            String path = new URI(defaultServerUrl.trim()).getRawPath();
+            return path == null || path.isEmpty() || path.equals("/");
+        } catch (URISyntaxException malformed) {
+            return false;
+        }
+    }
+}

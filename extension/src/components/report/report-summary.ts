@@ -46,7 +46,7 @@ export function hasUnknownReviewStatus(context: Pick<ReadyContext, "trace">): bo
 	return status !== undefined && !isKnownValue(OWN_REVIEW_STATUS_DEFS, status);
 }
 
-/** Only completed own reviews with results supply a review date. */
+/** A completed request can have a date even when the reader has no observations. */
 export function reviewedAt(context: Pick<ReadyContext, "trace">): string | undefined {
 	const review = context.trace?.review;
 	return review !== undefined &&
@@ -68,7 +68,7 @@ export function reviewedVersion(context: Pick<ReadyContext, "trace">): string | 
 /** An incomplete review claims nothing about practices it could not finish. */
 export function unfinishedReview(context: Pick<ReadyContext, "trace">): string | undefined {
 	const status = context.trace?.review.status;
-	return status === "PARTIAL" || status === "FAILED"
+	return status === "PARTIAL" || status === "FAILED" || status === "CANCELLED"
 		? `review ${definitionFor(OWN_REVIEW_STATUS_DEFS, status).label.toLowerCase()}`
 		: undefined;
 }

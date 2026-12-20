@@ -6,14 +6,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,7 +36,7 @@ public final class ConversationTurnStarts {
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(PersonDataWriteFence.class),
                 metrics,
-                new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
+                mock(RunModelStarts.class));
     }
 
     /** A starter that admits each turn as the server does: on the model that the person's choice routes to now. */
@@ -48,7 +47,7 @@ public final class ConversationTurnStarts {
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(PersonDataWriteFence.class),
                 metrics,
-                new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
+                mock(RunModelStarts.class));
     }
 
     /** Claims, admits and bounds this fixture's subject in one transaction, as its sandbox's pull does. */

@@ -211,7 +211,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_whenOnBootstrapAllowlist_promotesToAppAdmin(boolean hadAdministrator) {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         when(adminBootstrapPolicy.shouldPromote(eq("github"), eq("sub-1"), any()))
                 .thenReturn(true);
@@ -235,7 +235,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_whenNotOnBootstrapAllowlist_staysUser() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
 
         var result =
@@ -297,7 +297,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_verifiedEmail_stampsVerifiedAt() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
 
         service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
@@ -312,7 +312,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void jitCreate_unverifiedEmail_leavesVerifiedAtNull() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", false));
 
         service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
@@ -328,7 +328,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         Account winner = accountWithId(7L);
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         doReturn(winner).when(accountJitCreator).create(any(), any());
 
@@ -344,7 +344,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void shouldPropagatePersistenceFailureWithoutInventingAConcurrentWinner() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         doThrow(new DataIntegrityViolationException("invalid persisted identity"))
                 .when(accountJitCreator)
@@ -403,7 +403,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     void shouldPersistOnlyTheExactIdentityKeyWhenSignInCreatesAnAccount() {
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("777"), any()))
                 .thenReturn(Optional.empty());
-        when(verifiedEmailResolver.resolve(eq("github"), any()))
+        when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));

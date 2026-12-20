@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,18 @@ public class OwnItemTraceQueryService {
     private final CurrentDeveloperLookup developer;
     private final EvidenceAuthorization authorization;
     private final PracticeItemOptions itemOptions;
+
+    /** A request receipt is visible before a first observation. It does not enter the list of observations. */
+    public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {
+        var id = developer.currentDeveloperId().flatMap(account -> results.latestOwnTraceId(ws, itemId, account));
+        if (id.isEmpty()) return null;
+        try {
+            return own(ws, itemId, id.get());
+        } catch (EntityNotFoundException gone) {
+            // The review is no longer one the reader may see.
+            return null;
+        }
+    }
 
     public OwnItemTraceDTO own(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);

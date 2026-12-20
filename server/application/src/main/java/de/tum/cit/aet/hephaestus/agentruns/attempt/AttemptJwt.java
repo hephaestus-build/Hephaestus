@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The credential of one attempt: of a review job, or of a Hephaestus turn. It names the work, its run, the claim of the run
@@ -16,6 +17,7 @@ import java.util.UUID;
  * @param workDeadline when a review attempt's work ends, as its executor set it; {@code null} for a turn. The credential
  *     itself stays valid until {@code expiresAt}, so the attempt can still return its result after its work time.
  */
+@NamedInterface(name = "gateway", propagate = false)
 public record AttemptJwt(
         Kind kind,
         UUID id,
@@ -29,6 +31,7 @@ public record AttemptJwt(
         Instant workDeadline) {
 
     /** What the attempt runs. */
+    @NamedInterface(name = "gateway", propagate = false)
     public enum Kind {
         REVIEW,
         TURN

@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnServerRole
+@NamedInterface(name = "evidence", propagate = false)
 public class AttemptCopyReceipts {
     private final EvidenceReceipts receipts;
     private final EvidenceCaptures captures;
@@ -149,6 +151,7 @@ public class AttemptCopyReceipts {
     }
 
     /** The exact rows a read during runtime returned, by the tables that own them. */
+    @NamedInterface(name = "evidence", propagate = false)
     public record LateCopies(List<HistoryCopy> records) {
         public LateCopies {
             records = List.copyOf(records);

@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.re
 import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.safePath;
 import static de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles.CHECKOUTS;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService;

@@ -18,6 +18,7 @@
 # back to the default impl GHIssue — which is not a GHPullRequest — and throws
 # `InvalidTypeIdException: missing type id property '__typename'`. Every other document that decodes
 # into GHIssue/GHPullRequest selects it for the same reason. It is a meta field: it costs nothing.
+# `databaseId` confirms the repository that answered; see GetRepositoryIssueNumbers.
 # No feature-flag selection, unlike GetRepositoryIssueNumbers' `hasIssuesEnabled`: GitHub has no
 # repository-level toggle for pull requests — they cannot be switched off — so there is nothing to
 # interrogate. The sweep's empty-listing guard (refuse a complete-but-empty upstream while the mirror
@@ -30,6 +31,7 @@ query GetRepositoryPullRequestNumbers($owner: String!, $name: String!, $first: I
         resetAt
     }
     repository(owner: $owner, name: $name) {
+        databaseId
         pullRequests(first: $first, after: $after, orderBy: { field: CREATED_AT, direction: ASC }) {
             totalCount
             pageInfo {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import org.jspecify.annotations.Nullable;
 
@@ -8,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  * A verified model-gateway caller. Its token or sandbox run names its attempt. Only this package creates one, after its
  * filters checked the credential: the authorization trusts any principal of this type.
  */
-public final class ProxyIdentity {
+final class ProxyIdentity extends GatewayCaller {
     private final ProxyAttempt attempt;
 
     private ProxyIdentity(ProxyAttempt attempt) {
@@ -19,6 +20,7 @@ public final class ProxyIdentity {
         return attempt;
     }
 
+    @Override
     @Nullable
     public ProxyAttempt job() {
         return attempt.caller() == ProxyAttempt.Caller.REVIEW ? attempt : null;

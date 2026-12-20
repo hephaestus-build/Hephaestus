@@ -140,7 +140,59 @@ The [personal-data map](./dsms/personal-data-map.mdx) gives what each store keep
 A GitHub or GitLab sync cannot store the person's profile or memberships again after the erasure is admitted.
 An issue or pull request refresh cannot link the person to the item again.
 It assigns them to nothing, asks them for no review, and names them as no merger, thread resolver or item event actor.
-Text that the person wrote is a separate case ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
+
+The text that the person wrote also stays erased.
+This applies to the title, body and URL of their issues and pull requests, and to the text of their GitHub milestones.
+It also applies to the body of their comments, reviews and review comments.
+The erasure marks each such item, and the mark never clears.
+A refresh cannot write the item's text or author again, also if it names another author or no author.
+
+An item that the person writes after the admission keeps no text either.
+This also applies when Hephaestus never stored the person.
+
+The sync needs a record of the person to recognize their work, so that it does not store the text of that work.
+If Hephaestus stored the person before the erasure, an empty record of them stays.
+If not, the sync creates an empty record when a later item names the person as its author.
+
+The record holds the provider's user ID and the account type. It holds no login, name, email address or avatar.
+A record from before the erasure also keeps the creation date and the last update date of the provider account, if the provider sent them.
+A member list, a member event or a commit does not create a record.
+
+Hephaestus does not review an issue, pull request or review that the person wrote.
+This applies to work from before the erasure and to work that arrives after it.
+It also applies to another person's GitLab merge request that an earlier release linked to the erased person, because that person sent its event.
+A comment or review of the person on another developer's work does not stop the review of that work.
+
+Other people lose the feedback about their part in that work.
+For example, a colleague reviewed the person's pull request, and Hephaestus reviewed that review.
+That review of Hephaestus copied the person's words, so the erasure deletes its results and its feedback.
+The feedback is then also gone from the colleague's data export.
+
+Their practice profile no longer counts those results, so a count or a practice's state can change.
+Hephaestus does not tell the colleague why they are gone.
+
+Two kinds of results about that work stay stored, but Hephaestus no longer shows their text or counts them in a practice profile:
+
+- a result whose record does not name the person, for example because the item named another author then
+- each of these results while the erasure is running or stopped
+
+For such a result, the colleague's list of reviews keeps the outcome.
+If it stays after the erasure, the colleague's data export still includes the text of its feedback.
+A research dataset and the usage statistics can still count it, without its text.
+
+Two limits apply to milestones:
+
+- **GitHub:** Hephaestus does not read the creator from a webhook. A new milestone of the person keeps its text until the next milestone sync. That sync reads the creator and erases the text. The text stays if GitHub names no creator.
+- **GitLab:** Hephaestus stores no creator of a milestone. An erasure cannot find the milestones that the person wrote, so their text stays.
+
+A refresh can name another author for an item, but the mark stays.
+Thus, an item that the person and another person both edited stays erased too.
+A running or stopped erasure erases the text again each time that it continues, and keeps its counts.
+It erases only the items that still name the person, so an item that names another author by now keeps its text.
+
+GitHub and GitLab move the items of a deleted account to a shared ghost account.
+If a refresh stores that move before the erasure reaches the item, the text of the item stays readable.
+The receipt of the erasure can then count fewer items than the preview.
 
 One case remains: a sync that began before the admission and finishes after it.
 The sweep pass that starts after such a write commits removes it, normally within seconds.
@@ -150,8 +202,26 @@ This also holds while the erasure is still running or stopped.
 An earlier release can have linked an erased person to an issue or pull request again.
 The first passes of the restricted-identity sweep after the upgrade remove such a link.
 
+An earlier release can also have written an erased person's item text again ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
+The upgrade to the release that adds the mark corrects these items:
+
+- It marks each item that still holds the output of an erasure.
+- It erases the text of each item that still names an erased person.
+  The items of a person whose erasure is still running or stopped stay for that erasure.
+
+Two limits apply:
+
+- An earlier release could write the text again with no author after the erasure completed.
+  Such an item names no person and holds no erasure output, so the upgrade cannot find it.
+  Its text stays readable, and a new erasure of the person does not find it either.
+- An earlier release could link a GitLab merge request to the sender of its event.
+  This occurred when the event named no author.
+  It also linked a GitLab issue note or diff note to the sender of its event.
+  The sender can be a person who edited another person's merge request or note.
+  If that sender is erased, the upgrade also erases the other person's text.
+
 The alert `HephaestusPersonDataReerased` reports each such repair, and `HephaestusPersonDataSweepStale` reports a sweep that cannot finish a pass ([Alert rules](./alert-rules)).
-The sweep removes the stored profile, memberships and item links.
+The sweep removes the stored profile, memberships and item links, and erases the stored item text.
 It does not remove a copy that Hephaestus made from them in that time, such as a login quoted in a conversation answer.
 
 Commit processing cannot attribute a commit to the person again either.
@@ -252,6 +322,69 @@ Copies already posted on a provider stay there.
 
 **Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
 The query still lists the person, because the person stays erased.
+
+### An old quote can hold a GitLab review ID of an erased person
+
+**Cause:** Before 1.0.0-rc.30, a practice review could copy a GitLab review ID after the erasure of the reviewer.
+The upgrade left quotes in practice results and their problems unchanged.
+The [personal-data map](./dsms/personal-data-map.mdx#old-gitlab-review-ids) lists the copies that can still hold an ID and when each expires.
+
+**Fix:** The server deletes the quotes with their results.
+To find possible matches before the results expire, run this read-only query.
+
+```sql
+WITH quotes AS (
+  SELECT r.workspace_id, r.id AS result_id, r.item_id, r.recorded_at, 'result' AS store,
+         jsonb_path_query(doc.value, 'strict $.** ? (@.sourceKind == "scm.review-threads" && exists(@.quote)).quote') #>> '{}' AS quote
+  FROM result r
+  CROSS JOIN LATERAL (VALUES (r.evidence), (r.example)) AS doc(value)
+  UNION ALL
+  SELECT r.workspace_id, r.id, r.item_id, r.recorded_at, 'problem',
+         jsonb_path_query(p.citations, 'strict $.** ? (@.sourceKind == "scm.review-threads" && exists(@.quote)).quote') #>> '{}'
+  FROM problem p
+  JOIN result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
+), quoted AS (
+  SELECT q.workspace_id, q.result_id, q.item_id, q.recorded_at, q.store, id.match[1]::numeric AS native_id
+  FROM quotes q
+  CROSS JOIN LATERAL regexp_matches(q.quote, '"nativeId"\s*:\s*([0-9]+)', 'g') AS id(match)
+)
+SELECT q.store, q.workspace_id, q.result_id, q.recorded_at AS recorded_or_expired_at, count(*) AS match_count
+FROM quoted q
+JOIN item i ON i.id = q.item_id AND i.workspace_id = q.workspace_id
+LEFT JOIN item parent ON parent.id = i.parent_id AND parent.workspace_id = i.workspace_id
+LEFT JOIN issue pr ON pr.id = CASE WHEN i.kind = 'scm.pull_request' THEN i.source_id ELSE parent.source_id END
+LEFT JOIN identity_provider p ON p.id = pr.provider_id
+WHERE (p.type = 'GITLAB' OR p.type IS NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM pull_request_review v
+    WHERE v.native_id = q.native_id AND (pr.provider_id IS NULL OR v.provider_id = pr.provider_id))
+GROUP BY q.store, q.workspace_id, q.result_id, q.recorded_at
+UNION ALL
+SELECT 'work_place_handoff', h.workspace_id, NULL, min(h.expires_at), count(*)
+FROM work_place_handoff h
+WHERE h.expires_at < now() - interval '6 hours'
+GROUP BY h.workspace_id
+ORDER BY 1, 2, 4;
+```
+
+The query omits the review IDs because they can identify a person.
+Read `match_count` and `recorded_or_expired_at` by store.
+
+- For `result` and `problem`, the count includes each occurrence of a review ID absent from the mirror.
+  The time shows when Hephaestus recorded the result.
+  The query includes GitLab results and results whose provider it cannot identify.
+  An ID can belong to an erased reviewer or to a review that GitLab removed.
+- For `work_place_handoff`, the count includes all handoffs in the workspace that expired more than six hours ago.
+  The time is the earliest expiry.
+  The query includes all providers and does not inspect the handoffs for IDs.
+
+If handoffs remain, check whether the server runs the review job retention task.
+In Helm, `sandbox.enabled` sets `AGENT_ENABLED`.
+When you set it to `true`, the server can also start practice reviews and conversation turns in sandboxes.
+During [erasure recovery](./erasure-recovery.mdx#start-the-server-with-the-recovery-profile), keep `AGENT_ENABLED=false` so that the server starts no sandbox.
+
+**Check:** Compare the result dates with the upgrade date and the retention periods in the map.
+After the server deletes a result, the query no longer lists its ID under `result` or `problem`.
 
 ### A purged workspace still holds an erased person's login
 

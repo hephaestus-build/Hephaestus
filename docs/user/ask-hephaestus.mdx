@@ -230,6 +230,8 @@ Under each answer, select **What Hephaestus used** to see what the answer drew o
   It counts the repositories, files, commands and searches that Hephaestus used.
 - **Could not check** lists what Hephaestus tried to open and could not, or has no record of opening.
 
+When you delete a message, a search that quoted it leaves both lists.
+
 Every answer also reads your conversation, and the list says so.
 A question that you ask from a page of the app also gives Hephaestus that page.
 The list shows what Hephaestus opened, not everything that it read.
@@ -277,6 +279,7 @@ It does not read what you asked in the app, its answers there, or the feedback w
 If you edit a message in Slack, Hephaestus stores the new text and the app marks it *(edited)*.
 Hephaestus does not answer the edited message again.
 If you delete a message in Slack, Hephaestus erases it too, and stops any answer to it.
+An answer that is already in Slack stays there.
 
 Workspace admins can separately enable monitored channels as context.
 Monitoring starts only after Hephaestus posts a visible announcement.
@@ -301,7 +304,7 @@ Check the current status on GitHub or GitLab before you act on an answer.
 - **Code.** The repositories that your workspace monitors and that Hephaestus can confirm you may read, with their history. Hephaestus only reads its own copy, which can lag behind your latest push. It cannot run, build, test, or change your code.
 - **Other context.** Review requests and issues assigned to you, the page you asked from, and your workspace's practices. Also allowed Slack channel messages and selected Outline documents.
 
-Review requests, issues assigned to you, and other people's work come only from repositories that Hephaestus can confirm you may read.
+Review requests, issues that others assigned to you, and other people's work come only from repositories that Hephaestus can confirm you may read.
 [Whose access counts for your open work](./activity.mdx#whose-access-counts-for-your-open-work) explains how it confirms that.
 When it cannot confirm a private repository, an answer can miss a review request there. Check GitHub or GitLab if you expect one.
 Your own pull requests, merge requests, issues and commits are in answers from every repository that your workspace monitors.

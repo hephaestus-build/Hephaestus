@@ -57,7 +57,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText(`${reviewProblems.length} problems.`);
 		for (const name of ["Group", "Practice", "Severity"]) {
-			canvas.getByRole("button", { name });
+			canvas.getByRole("combobox", { name });
 		}
 		canvas.getByRole("button", { name: "Recorded" });
 	},
@@ -77,7 +77,7 @@ export const NamesNoDeveloper = meta.story({
 export const FilterToOneSeverity = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
-		const trigger = canvas.getByRole("button", { name: "Severity" });
+		const trigger = canvas.getByRole("combobox", { name: "Severity" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Severity options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Major/u }));

@@ -11,6 +11,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -28,12 +29,19 @@ import tools.jackson.databind.ObjectMapper;
  * container, so nothing written here may carry one.
  */
 @Component
+@NamedInterface(name = "sandbox", propagate = false)
 public class PiRuntimeFactory {
 
     private static final Logger log = LoggerFactory.getLogger(PiRuntimeFactory.class);
 
     /** Time reserved for runner shutdown and sandbox teardown, outside the model's work budget. */
     public static final int TIMEOUT_BUFFER_SECONDS = 60;
+
+    /**
+     * The shortest job timeout: more than the runner's shutdown buffer, so the runner has work time at all. No
+     * program stage is reserved; the programs run inside the runner's own budget.
+     */
+    public static final int MIN_TIMEOUT_SECONDS = TIMEOUT_BUFFER_SECONDS + 1;
 
     /** Turns the SDK repeats before a provider failure ends the session that hit it. */
     private static final int RETRY_MAX_ATTEMPTS = 5;
@@ -213,6 +221,7 @@ public class PiRuntimeFactory {
     /**
      * @param promptDigest digest of the prompt scaffolding — the run's prompt version
      */
+    @NamedInterface(name = "sandbox", propagate = false)
     public record PiPlan(
             List<String> command,
             Map<String, String> environment,

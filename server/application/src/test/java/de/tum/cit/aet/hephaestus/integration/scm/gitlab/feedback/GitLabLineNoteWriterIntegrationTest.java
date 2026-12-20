@@ -28,9 +28,9 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackRead
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.PostedCopyCorrector;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSource;

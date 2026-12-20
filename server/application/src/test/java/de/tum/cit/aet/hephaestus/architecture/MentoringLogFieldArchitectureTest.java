@@ -21,6 +21,8 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
+import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal;
+import de.tum.cit.aet.hephaestus.mentor.metrics.GuardrailCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
@@ -77,6 +79,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
                     // separately restricts raw observations, including records in practices.spi.
                     BASE_PACKAGE + ".accounts.spi",
+                    BASE_PACKAGE + ".agentruns.run.personal",
                     BASE_PACKAGE + ".mentor.conversation.spi",
                     BASE_PACKAGE + ".[accounts.core.auth.spi|core.auth.spi]",
                     BASE_PACKAGE + ".core.authority.spi",
@@ -107,7 +110,13 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.transaction.support",
                     "org.springframework.validation.annotation",
                     "org.springframework.web.bind.annotation",
-                    "tools.jackson.databind.node")
+                    "tools.jackson.databind.node",
+                    // The copy guardrails parse and render text that nobody has sent yet.
+                    "org.commonmark.ext.gfm.tables",
+                    "org.commonmark.node",
+                    "org.commonmark.parser",
+                    "org.commonmark.renderer",
+                    "org.commonmark.renderer.markdown")
             .toArray(String[]::new);
 
     // These packages also contain sinks or implementation details. Admit only the named types.
@@ -162,7 +171,12 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.core.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.core.web.LabelDTO",
-            "de.tum.cit.aet.hephaestus.core.web.MentoringCopy");
+            "de.tum.cit.aet.hephaestus.core.web.MentoringCopy",
+            // The copy guardrails parse and render text that nobody has sent yet.
+            "java.net.URI",
+            "java.net.URISyntaxException",
+            "java.text.BreakIterator",
+            "de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters");
 
     /**
      * The types of an allowed package that write a caller's value to a log or a console, that start a process whose
@@ -234,7 +248,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
 
     /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
     private static final List<Class<?>> METER_OWNERS =
-            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class);
+            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class, GuardrailCounts.class);
 
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
@@ -306,6 +320,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                 MentorCount.class,
                 WorkPlaceCompositions.CheckRefusal.class,
                 ReplyShape.class);
+        checkEmitterInputs(classes.get(GuardrailCounts.class), GuardrailRefusal.Check.class);
         checkEmitterInputs(
                 classes.get(MentorReviewCounts.class),
                 MentorReviewCounts.Stage.class,

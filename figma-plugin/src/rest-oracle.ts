@@ -18,7 +18,9 @@ export interface RestNode {
 	readonly visible: boolean;
 	readonly sectionContentsHidden: boolean;
 	readonly characters: string | undefined;
-	readonly box: { readonly x: number; readonly y: number } | undefined;
+	readonly box:
+		| { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+		| undefined;
 	readonly connectorStart: string | undefined;
 	readonly connectorEnd: string | undefined;
 	readonly children: readonly RestNode[];
@@ -75,8 +77,12 @@ export function parseRestNode(value: unknown, at = "document"): RestNode {
 		sectionContentsHidden: value.sectionContentsHidden === true,
 		characters: stringField(value, "characters"),
 		box:
-			isRecord(box) && typeof box.x === "number" && typeof box.y === "number"
-				? { x: box.x, y: box.y }
+			isRecord(box) &&
+			typeof box.x === "number" &&
+			typeof box.y === "number" &&
+			typeof box.width === "number" &&
+			typeof box.height === "number"
+				? { x: box.x, y: box.y, width: box.width, height: box.height }
 				: undefined,
 		connectorStart: endpoint(value.connectorStart),
 		connectorEnd: endpoint(value.connectorEnd),
@@ -148,14 +154,17 @@ function bandOf(starts: readonly number[], value: number): number {
 	return starts.filter((start) => start <= value).length - 1;
 }
 
-interface Grid {
+export interface Grid {
 	readonly rows: number;
 	readonly columns: number;
 	readonly at: ReadonlyMap<string, RestNode>;
 }
 
-/** A table's cells by `row/column`, with the row and column counts read from where the cells sit. */
-function grid(table: RestNode): Grid | null {
+/**
+ * A table's cells by `row/column`, with the row and column counts read from where the cells sit. Null when a cell
+ * has no box or the table has no cells.
+ */
+export function grid(table: RestNode): Grid | null {
 	const cells = table.children.filter((child) => child.type === "TABLE_CELL");
 	const placed = cells.flatMap((cell) => (cell.box === undefined ? [] : [{ cell, box: cell.box }]));
 	if (placed.length !== cells.length || cells.length === 0) {

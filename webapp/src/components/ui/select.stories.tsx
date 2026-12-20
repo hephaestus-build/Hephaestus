@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { expect, fn, screen, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
@@ -37,7 +37,10 @@ function ModeSelect({
 	onValueChange,
 }: {
 	pending?: boolean;
-	onValueChange?: ComponentProps<typeof Select<"propose" | "deliver">>["onValueChange"];
+	onValueChange?: Extract<
+		ComponentProps<typeof Select<"propose" | "deliver">>,
+		{ multiple?: false }
+	>["onValueChange"];
 }) {
 	return (
 		<Select items={ITEMS} defaultValue="propose" onValueChange={onValueChange}>
@@ -71,6 +74,33 @@ export const Pending = meta.story({
 		});
 		await userEvent.click(trigger);
 		await expectSettledVisible(await screen.findByRole("option", { name: "Deliver" }));
+	},
+});
+
+/** A plain text option longer than the list ends in "…" inside its row, clear of its check mark. */
+export const LongOption = meta.story({
+	render: () => {
+		const name = "The organization's repository for the introductory programming course";
+		return (
+			<Select items={[{ value: "course", label: name }]} defaultValue="course">
+				<SelectTrigger aria-label="Repository" className="w-56">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent aria-label="Repositories">
+					<SelectItem value="course">{name}</SelectItem>
+				</SelectContent>
+			</Select>
+		);
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Repository" }));
+		const option = await screen.findByRole("option");
+		const text = within(option).getByText(/^The organization's repository/u);
+		const check = option.querySelector("[data-slot='select-item-indicator']");
+		await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+			check?.getBoundingClientRect().left ?? Number.NaN,
+		);
+		await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
 	},
 });
 

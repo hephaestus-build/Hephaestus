@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -50,6 +51,13 @@ public class Workspace {
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean adminPasskeyRequired;
+
+    /** Canonical PostgreSQL date ranges. Recovery keeps days reserved after the journal is pruned. */
+    @Column(name = "recovered_research_periods", columnDefinition = "text", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ToString.Exclude
+    private @Nullable String recoveredResearchPeriods;
 
     @Column(name = "practice_catalog_installed_at")
     private @Nullable Instant practiceCatalogInstalledAt;
@@ -129,6 +137,12 @@ public class Workspace {
     @NonNull
     @Setter(AccessLevel.NONE)
     private WorkspaceStatus status = WorkspaceStatus.ACTIVE;
+
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant pausedByAdminAt;
+
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant pausedByProviderAt;
 
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
@@ -249,28 +263,40 @@ public class Workspace {
         return workspace;
     }
 
-    /**
-     * Suspends an active workspace.
-     *
-     * @return whether the status changed
-     * @throws WorkspaceLifecycleViolationException if the workspace is purged
-     */
+    /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */
     public boolean suspend() {
-        return moveTo(WorkspaceStatus.SUSPENDED, "suspend");
+        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
+        if (pausedByAdminAt == null) pausedByAdminAt = Instant.now();
+        return changed;
     }
 
-    /**
-     * Makes a suspended workspace active again.
-     *
-     * @return whether the status changed
-     * @throws WorkspaceLifecycleViolationException if the workspace is purged
-     */
+    /** Clears only the admin pause. Returns whether status changed. */
     public boolean resume() {
+        if (pausedByProviderAt != null) {
+            throw new WorkspaceResumeBlockedException(
+                    "The provider still suspends this workspace. Resume the installation at the provider first.");
+        }
+        pausedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");
+    }
+
+    /** A provider cannot release an admin pause, or lose its own pause when the admin acts. */
+    public boolean suspendByProvider() {
+        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
+        if (pausedByProviderAt == null) pausedByProviderAt = Instant.now();
+        return changed;
+    }
+
+    public boolean resumeByProvider() {
+        if (pausedByProviderAt == null) return false;
+        pausedByProviderAt = null;
+        return pausedByAdminAt == null && moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
     /** Only {@link WorkspaceLifecycleService#purgeWorkspace}, which first runs every purge contributor, purges. */
     boolean markPurged() {
+        pausedByAdminAt = null;
+        pausedByProviderAt = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.context;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

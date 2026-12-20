@@ -4,11 +4,13 @@ import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The lease state of a run. The trigger {@code guard_agent_run} on {@code agent_run} refuses every transition that
  * {@link #canTransitionTo} refuses, so this table and the database state the same rule.
  */
+@NamedInterface(name = "runs", propagate = false)
 public enum AgentRunState implements Lifecycle<AgentRunState> {
     /** Waiting for a claim. */
     QUEUED,

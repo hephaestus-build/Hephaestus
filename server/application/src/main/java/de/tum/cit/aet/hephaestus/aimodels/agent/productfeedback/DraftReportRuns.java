@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
@@ -49,6 +49,6 @@ class DraftReportRuns implements AgentRunHandler {
     }
 
     private Optional<ProductFeedbackDrafts.Subject> subject(AgentRunRef run) {
-        return runs.find(run).map(AgentRun::getConcurrencyKey).map(ProductFeedbackDrafts.Subject::fromKey);
+        return runs.facts(run).map(AgentRunFacts::concurrencyKey).map(ProductFeedbackDrafts.Subject::fromKey);
     }
 }

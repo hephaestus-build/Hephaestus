@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -30,15 +31,19 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedIssue;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedMergeRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
@@ -93,6 +98,9 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GitLabDiffNoteWebhookProcessor diffNotes;
+
     private GitLabIssueCommentProcessor processor;
     private ProcessingContext context;
 
@@ -104,6 +112,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         processor = new GitLabIssueCommentProcessor(
                 gitLabUserService,
                 commentRepository,
+                diffNotes,
                 issueRepository,
                 pullRequestRepository,
                 userRepository,
@@ -116,13 +125,15 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                         Duration.ofMinutes(5)),
                 eventPublisher,
                 entityManager,
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                new GitLabItemIdentity(new SimpleMeterRegistry()));
 
         IdentityProvider provider = new IdentityProvider();
         provider.setId(PROVIDER_ID);
         provider.setType(IdentityProviderType.GITLAB);
         Repository repository = new Repository();
         repository.setId(REPO_ID);
+        repository.setNativeId(246765L);
         repository.setNameWithOwner("hephaestustest/demo-repository");
         repository.setProvider(provider);
         context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update");
@@ -184,7 +195,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheIssueAuthorWhenANoteCreatesAnIssueStub() {
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.empty());
+        when(issueRepository.lockByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.empty());
         when(issueRepository.save(any(Issue.class))).thenAnswer(invocation -> {
             Issue issue = invocation.getArgument(0);
             issue.setId(100L);
@@ -205,7 +216,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheMergeRequestAuthorWhenANoteCreatesAMergeRequestStub() {
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.empty());
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.empty());
         when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
             PullRequest pullRequest = invocation.getArgument(0);
             pullRequest.setId(101L);
@@ -281,7 +293,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldStoreNobodyAsTheStubAuthorWhenThePayloadNamesNone(boolean mergeRequest) {
         if (mergeRequest) {
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.empty());
             when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
                 PullRequest pullRequest = invocation.getArgument(0);
@@ -289,7 +301,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 return pullRequest;
             });
         } else {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+            when(issueRepository.lockByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
                     .thenReturn(Optional.empty());
             when(issueRepository.save(any(Issue.class))).thenAnswer(invocation -> {
                 Issue issue = invocation.getArgument(0);
@@ -378,6 +390,86 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(entityManager, eventPublisher);
     }
 
+    @Test
+    void shouldLeaveAStoredNoteAloneWhenItsParentIsMissing() {
+        storedParent(false);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(new IssueComment()));
+
+        var logger = (Logger) LoggerFactory.getLogger(GitLabItemIdentity.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThat(process(false, event(false, EDITOR_NATIVE_ID, null, null)))
+                    .isNull();
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+        assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly("Skipped GitLab note: reason=missingParent, noteId=" + NOTE_ID);
+
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        verifyNoInteractions(eventPublisher);
+    }
+
+    /** An erased author's hook must not blank a stored note with no parent. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTreatAStoredNoteWithNoParentAsAnotherParentsNote(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        storedParent(mergeRequest);
+        storedNote(null);
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository, never()).withhold(anyLong());
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
+    /** A note that is withheld already changes nothing and publishes nothing again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPublishNothingForANoteThatIsWithheldAlready(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        storedNote(storedParent(mergeRequest));
+        when(commentRepository.withhold(10L)).thenReturn(0);
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository).withhold(10L);
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
+    /**
+     * A sync of one parent cannot change the note of another, whatever GitLab says of its author: the parent guard runs
+     * before the erased check and before any write.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotTouchASyncedNoteOfAnotherParent(boolean erasedAuthor) {
+        Issue parent = syncParent();
+        Issue other = new Issue();
+        other.setId(999L);
+        storedNote(other);
+        lenient()
+                .when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(erasedAuthor);
+
+        assertThat(processor.processFromSync(
+                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID))
+                .isNull();
+
+        verify(gitLabUserService, never()).isErased(any(GitLabUserLookup.class), anyLong());
+        verify(commentRepository, never()).withhold(anyLong());
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
     /** The sync locks the stored note, then checks the author, then withholds it, as the webhook does (#6206). */
     @Test
     void shouldWithholdAStoredNoteWhenASyncNamesAnErasedAuthor() {
@@ -392,6 +484,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .isNull();
 
         var order = inOrder(commentRepository, gitLabUserService, entityManager);
+        order.verify(gitLabUserService).findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID));
         order.verify(commentRepository).findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID);
         order.verify(gitLabUserService).isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID));
         order.verify(commentRepository).withhold(10L);
@@ -588,18 +681,23 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         if (mergeRequest) {
             PullRequest pullRequest = new PullRequest();
             pullRequest.setId(101L);
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+            pullRequest.setProvider(Objects.requireNonNull(context.provider()));
+            pullRequest.setNativeId(334_047L);
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(pullRequest));
             return pullRequest;
         }
         Issue issue = new Issue();
         issue.setId(100L);
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
+        issue.setProvider(Objects.requireNonNull(context.provider()));
+        issue.setNativeId(422_296L);
+        when(issueRepository.lockByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(100L));
+        when(issueRepository.findById(100L)).thenReturn(Optional.of(issue));
         return issue;
     }
 
     /** A stored note of the parent, which the processor locks. */
-    private IssueComment storedNote(Issue parent) {
+    private IssueComment storedNote(@Nullable Issue parent) {
         IssueComment stored = new IssueComment();
         stored.setId(10L);
         stored.setNativeId(NOTE_ID);
@@ -619,9 +717,9 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     }
 
     private @Nullable IssueComment process(boolean mergeRequest, GitLabNoteEventDTO event) {
-        return mergeRequest
-                ? processor.processMergeRequestNote(event, context)
-                : processor.processIssueNote(event, context);
+        assertThat(event.mergeRequest() != null).isEqualTo(mergeRequest);
+        var parent = processor.resolveParent(event, context);
+        return parent == null ? null : processor.processNote(event, parent, context);
     }
 
     private static User user(long id, long nativeId) {
@@ -656,7 +754,14 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 "2026-02-01 10:00:00 +0100",
                 "abc123def456",
                 null,
-                noteAuthorId);
+                noteAuthorId,
+                mergeRequest ? 334_047L : 422_296L,
+                246765L);
+        var project = new GitLabWebhookProject(
+                246765L,
+                "demo-repository",
+                "https://gitlab.lrz.de/hephaestustest/demo-repository",
+                "hephaestustest/demo-repository");
         if (mergeRequest) {
             var parent = new EmbeddedMergeRequest(
                     334_047L,
@@ -671,8 +776,9 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                     "2026-01-31 19:03:54 +0100",
                     "2026-01-31 19:03:56 +0100",
                     null,
-                    parentAuthorId);
-            return new GitLabNoteEventDTO("note", "note", actor, null, note, null, parent);
+                    parentAuthorId,
+                    246765L);
+            return new GitLabNoteEventDTO("note", "note", actor, project, note, null, parent);
         }
         var parent = new EmbeddedIssue(
                 422_296L,
@@ -684,7 +790,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5",
                 "2026-01-31 19:03:35 +0100",
                 "2026-01-31 19:03:35 +0100",
-                parentAuthorId);
-        return new GitLabNoteEventDTO("note", "note", actor, null, note, parent, null);
+                parentAuthorId,
+                246765L);
+        return new GitLabNoteEventDTO("note", "note", actor, project, note, parent, null);
     }
 }

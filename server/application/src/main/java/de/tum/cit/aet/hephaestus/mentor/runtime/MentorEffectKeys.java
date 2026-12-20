@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Receipt;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import java.util.Objects;
@@ -78,8 +79,15 @@ final class MentorEffectKeys {
                 "dm-user:" + binding.teamId() + ":" + notice.nativeUserId());
     }
 
-    static String retractKey(UUID original) {
-        return "retract:" + original;
+    /**
+     * The key of the retract that removes {@code original} for {@code reason}. The reasons have their own keys, because
+     * an erasure must still remove a post that a deleted question's retract left as too old.
+     */
+    static String retractKey(UUID original, RetractReason reason) {
+        return switch (reason) {
+            case ERASURE -> "retract:" + original;
+            case QUESTION_DELETED -> "retract:question:" + original;
+        };
     }
 
     /** The answer's coverage source: the request's question, by its source key. */

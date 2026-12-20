@@ -12,6 +12,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamQuestionWithdrawals;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
+import jakarta.persistence.criteria.CriteriaQuery;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -51,6 +52,7 @@ import org.springframework.data.repository.Repository;
  *       of those tables, also when a query interface that the repository extends declares it;
  *   <li>a query that the bytecode of any production method loads, for instance through {@code JdbcClient} or the
  *       {@code EntityManager}; a fragment implementation's queries count as its repository's;
+ *   <li>a Criteria query with one of those entities as a root, which has no text, so no fragment guards it;
  *   <li>a call from production code to an inherited read such as {@code findById}, on any interface that extends such
  *       a repository.
  * </ul>
@@ -184,6 +186,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                         "Results#onAnotherAlias",
                         "Results#joined",
                         "TeamAudienceReaderFixtures$Store#count",
+                        "TeamAudienceReaderFixtures$Store#criteria",
                         "Lookup#findById");
     }
 
@@ -239,6 +242,8 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                 if (queries.stream().anyMatch(sql -> namesTeamContent(sql) && !guarded(sql)))
                     reads.add(key + "#" + method);
             });
+            for (JavaMethod method : type.getMethods())
+                if (isCriteriaRead(method)) reads.add(key + "#" + method.getName());
         }
         for (JavaClass caller : classes)
             for (JavaMethodCall call : caller.getMethodCallsFromSelf()) {
@@ -254,6 +259,15 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                 reads.add(owner.getSimpleName() + "#" + name);
             }
         return reads;
+    }
+
+    /** A subquery is not a read of its own: the query that holds it is judged by its root. */
+    private static boolean isCriteriaRead(JavaMethod method) {
+        return method.getMethodCallsFromSelf().stream()
+                        .anyMatch(call -> call.getName().equals("from")
+                                && call.getTargetOwner().isAssignableTo(CriteriaQuery.class))
+                && method.getReferencedClassObjects().stream()
+                        .anyMatch(root -> ENTITIES.contains(root.getRawType().getSimpleName()));
     }
 
     private static boolean isRepository(JavaClass type) {

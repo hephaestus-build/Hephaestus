@@ -269,15 +269,6 @@ public class GitHubInstallationProvisioning {
             workspaces.selectRepositories(workspace.getId(), repositorySelection);
         }
 
-        Workspace.WorkspaceStatus previousStatus = workspace.getStatus();
-        if (workspaces.resume(workspace.getId())) {
-            log.info(
-                    "Reactivated workspace from installation: workspaceId={}, previousStatus={}, installationId={}",
-                    workspace.getId(),
-                    previousStatus,
-                    installationId);
-        }
-
         // Organization must exist before repositories are created so they get organization_id set.
         if (accountKind == GitHubInstallationAccountKind.ORGANIZATION && accountId != null) {
             Organization org = organizationService.upsertIdentity(

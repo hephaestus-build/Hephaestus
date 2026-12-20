@@ -27,10 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       exclusive and then locks workspace rows, but a writer of one account never takes an ownership key.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
  *       withdrawal, a team mentor run, the claim of an unclaimed account and each erasure step
- *       ({@code HoldsWorkspaceRows}) take them so. An erasure step holds the person's and the administrator's account
- *       rows only after its workspaces (#6803). The personal space step is the one exception: it locks the person's
- *       personal workspace after the accounts. Its {@code prepareErasure} suspended that workspace first, so a writer
- *       that shares it then finds it inactive and locks no account row after it.
+ *       ({@code HoldsWorkspaceRows}, or else {@code AdministratorWorkspaceHold}) take them so. An erasure step holds
+ *       the person's and the administrator's account rows only after its workspaces (#6803). The personal space step
+ *       is the one exception: it locks the person's personal workspace after the accounts. Its {@code prepareErasure}
+ *       suspended that workspace first, so a writer that shares it then finds it inactive and locks no account row
+ *       after it.
  *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them. A
  *       connection activation registers a namespace, which waits for the copy fence. So an admin connect, reconnect or
  *       resume, an OAuth completion and a GitHub installation wait for that fence before their first row

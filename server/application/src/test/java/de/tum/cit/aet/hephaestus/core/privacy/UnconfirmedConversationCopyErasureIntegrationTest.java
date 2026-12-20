@@ -1809,8 +1809,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnStarter.admission(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
-                        .toJson()));
+                ConversationTurnStarter.admission(ADMITTED).toJson()));
     }
 
     /** The developer's feedback that the attempt claimed through {@code show_feedback}. */

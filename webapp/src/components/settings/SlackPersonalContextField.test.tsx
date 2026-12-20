@@ -30,6 +30,9 @@ describe("SlackPersonalContextField", () => {
 
 		screen.getByText(/never uses your conversations in the app or the text of your private work/u);
 		screen.getByText(/does not remove copies that Slack already has/u);
+		expect(document.getElementById("slack-personal-context-hephaestustest-use")?.textContent).toBe(
+			"Hephaestus does not use this yet.",
+		);
 		screen.getByText(/turns off when you leave this workspace, unlink Slack/u);
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 

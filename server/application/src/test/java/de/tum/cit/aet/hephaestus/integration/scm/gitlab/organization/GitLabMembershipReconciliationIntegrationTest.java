@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabProjectUsersClient;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
@@ -339,7 +340,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 gitLabProperties,
                 transactionTemplate,
                 workspaceLinkService,
-                projectAdmission);
+                projectAdmission,
+                mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
                 workspaceLookup, providerAccounts, monitorPort, connectionCommands, connectionQueries, actorSelector);
         // Its persistence context, as the container injects it.
@@ -983,6 +985,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
         assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
         assertThat(workspaceRoleOf(ASSISTANT)).contains(WorkspaceRole.ADMIN);
+    }
+
+    @Test
+    void shouldStoreNoRowForAnErasedPersonWhomTheMirrorNeverHeldWhenAMemberEventNamesThem() {
+        erase(LATE);
+
+        reportAccess(LATE, COURSE_ID, "DEVELOPER", 30);
+
+        assertThat(users.findByNativeIdAndProviderId(LATE, Objects.requireNonNull(gitLab.getId())))
+                .isEmpty();
     }
 
     @Test

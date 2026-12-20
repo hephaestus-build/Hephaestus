@@ -158,6 +158,9 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         /** As {@link Repository#isPublicOnProvider}. */
         boolean getPublicOnProvider();
 
+        /** As {@link Repository#isPrivateOnProvider}. */
+        boolean getPrivateOnProvider();
+
         @Nullable
         Instant getReadersListedAt();
     }
@@ -167,6 +170,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         SELECT r.id AS id, r.nativeId AS nativeId, r.provider.id AS providerId,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository.Visibility.PUBLIC
                 AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
+            CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository.Visibility.PRIVATE
+                THEN true ELSE false END AS privateOnProvider,
             r.readersListedAt AS readersListedAt
         FROM Repository r
         WHERE EXISTS (

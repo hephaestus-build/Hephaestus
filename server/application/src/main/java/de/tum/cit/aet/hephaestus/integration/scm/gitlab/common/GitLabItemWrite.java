@@ -17,7 +17,7 @@ public sealed interface GitLabItemWrite<T> {
     /** The row holds the item. */
     record Stored<T>(T item) implements GitLabItemWrite<T> {}
 
-    /** The read was not stored: it was incomplete or confidential. */
+    /** No public content to store. A confidential read also hides any previous public copy of the issue. */
     record Skipped<T>() implements GitLabItemWrite<T> {
         @Override
         public @Nullable T item() {

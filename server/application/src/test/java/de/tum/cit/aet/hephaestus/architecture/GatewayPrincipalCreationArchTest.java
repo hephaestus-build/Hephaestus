@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.domain.AccessTarget;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 class GatewayPrincipalCreationArchTest extends HephaestusArchitectureTest {
 
     private static final String IDENTITY = "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity";
+    private static final String CALLER = "de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller";
     private static final String AUTHENTICATION =
             "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthentication";
     private static final String PROVIDER =
@@ -35,6 +37,19 @@ class GatewayPrincipalCreationArchTest extends HephaestusArchitectureTest {
                         (JavaAccess<?> access) -> access.getTarget() instanceof AccessTarget.CodeUnitAccessTarget target
                                 && creates(target)))
                 .because("the gateway authorizes any such principal without checking its token again")
+                .check(classes);
+    }
+
+    @Test
+    void shouldLetOnlyTheGatewaysIdentityBeAGatewayCaller() {
+        classes()
+                .that()
+                .areAssignableTo(CALLER)
+                .and()
+                .doNotHaveFullyQualifiedName(CALLER)
+                .should()
+                .haveFullyQualifiedName(IDENTITY)
+                .because("a route of the gateway trusts any such principal without checking its token again")
                 .check(classes);
     }
 

@@ -3236,6 +3236,14 @@ paths:
                 type: string
                 format: binary
           description: Research dataset JSON attachment
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "research-window-overlap: an earlier export of this workspace\
+            \ includes at least one requested UTC day. Or consent changed or a restore\
+            \ lost a release record. Nothing was exported."
         "422":
           content:
             application/problem+json:
@@ -25799,6 +25807,8 @@ components:
         filedAfter:
           type: string
           format: date-time
+        heldBySilentMode:
+          type: boolean
         id:
           type: string
           format: uuid
@@ -25841,6 +25851,7 @@ components:
       - canFile
       - canTriage
       - createdAt
+      - heldBySilentMode
       - id
       - kind
       - message
@@ -27433,6 +27444,10 @@ components:
       type: object
       description: Integration kind availability + connection status for this workspace
       properties:
+        appInstallation:
+          type: boolean
+          description: "Whether the connection that this entry names is an installation\
+            \ of the GitHub App, which GitHub manages"
         attentionProblem:
           $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
           description: A problem with the connection that an admin should act on;
@@ -27452,6 +27467,10 @@ components:
         connectionState:
           $ref: "#/components/schemas/IntegrationState"
           description: "Connection state, if connected"
+        credentialsStored:
+          type: boolean
+          description: Whether a credential is stored for the connection that this
+            entry names. An installation of the GitHub App has none
         credentialsUnreadableSince:
           type: string
           format: date-time
@@ -27464,8 +27483,10 @@ components:
           $ref: "#/components/schemas/IntegrationKind"
           description: Integration kind
       required:
+      - appInstallation
       - connectable
       - connected
+      - credentialsStored
       - displayName
       - kind
     IntegrationFamily:
@@ -28811,6 +28832,10 @@ components:
           format: date-time
           description: "while the report drafts or is held for a public issue: the\
             \ end of the time to keep it private"
+        heldBySilentMode:
+          type: boolean
+          description: "the report is ready for GitHub, and it files once an admin\
+            \ turns Silent Mode off"
         id:
           type: string
           format: uuid
@@ -28855,6 +28880,7 @@ components:
       - canKeepPrivate
       - canMakePrivate
       - createdAt
+      - heldBySilentMode
       - id
       - kind
       - message
@@ -31868,6 +31894,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
+      - https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap
       - https://docs.hephaestus.build/contributor/api-error-handling#retention-ended
       - https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens
       - https://docs.hephaestus.build/contributor/api-error-handling#session-refused
@@ -34601,6 +34628,8 @@ components:
       - withdrawn
     ReviewFeedbackCounts:
       type: object
+      description: "The feedback of one review or result, per state. The mentor counts\
+        \ it (<code>ReviewFeedbackCounts</code>)."
       properties:
         delivered:
           type: integer
@@ -39703,7 +39732,7 @@ components:
       properties:
         baseUrl:
           type: string
-          description: Omit to keep it. The issuer of an OpenID Connect provider cannot
+          description: Omit this field. The address of a saved login provider cannot
             change.
         clientId:
           type: string
@@ -40724,7 +40753,8 @@ components:
       - ISSUE
     Workspace:
       type: object
-      description: Complete workspace information including configuration and settings
+      description: A workspace as each of its members sees it. Its integrations catalog
+        describes how its connections are set up
       properties:
         accountLogin:
           type: string
@@ -40736,28 +40766,10 @@ components:
         displayName:
           type: string
           description: Human-readable name of the workspace
-        gitlabWebhookRegistered:
-          type: boolean
-          description: Whether a GitLab webhook has been auto-registered for this
-            workspace
-        hasPersonalAccessToken:
-          type: boolean
-          description: Whether a Personal Access Token is configured
-        hasSlackToken:
-          type: boolean
-          description: Whether Slack token is configured
         id:
           type: integer
           format: int64
           description: Unique identifier of the workspace
-        installationId:
-          type: integer
-          format: int64
-          description: "GitHub App installation ID, if linked"
-        installationLinkedAt:
-          type: string
-          format: date-time
-          description: Timestamp when the GitHub App installation was linked
         kind:
           type: string
           description: Integration kind backing this workspace (GITHUB or GITLAB)
@@ -40783,11 +40795,6 @@ components:
           type: string
           description: Server URL of the workspace's SCM connection (null if none
             bound)
-        slackConnectionId:
-          type: integer
-          format: int64
-          description: "ID of the active Slack connection, if any — addresses PATCH\
-            \ /connections/{id}/status"
         status:
           $ref: "#/components/schemas/WorkspaceStatus"
           description: Current lifecycle status of the workspace
@@ -40811,9 +40818,6 @@ components:
       - accountLogin
       - createdAt
       - displayName
-      - gitlabWebhookRegistered
-      - hasPersonalAccessToken
-      - hasSlackToken
       - id
       - practiceReviewEventEnabled
       - practiceReviewRequestEnabled

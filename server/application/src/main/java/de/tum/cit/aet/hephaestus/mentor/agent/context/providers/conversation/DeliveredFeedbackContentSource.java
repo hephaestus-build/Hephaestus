@@ -150,7 +150,7 @@ public class DeliveredFeedbackContentSource implements ContentSource {
 
     /** Whether the piece's delivered words may be shown here, which also records their copy. */
     private boolean readable(FeedbackHistoryEntry entry) {
-        return entry.deliveredAt() != null && entry.body() != null && copies.record(copies.of(entry));
+        return entry.deliveredAt() != null && entry.body() != null && copies.record(copies.of(entry.custody()));
     }
 
     private static void response(ObjectNode row, FeedbackHistoryEntry entry) {

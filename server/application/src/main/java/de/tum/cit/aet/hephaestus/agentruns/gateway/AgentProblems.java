@@ -6,8 +6,10 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.modulith.NamedInterface;
 
 /** The problems that each owner's controller advice answers the same way. */
+@NamedInterface(name = "gateway", propagate = false)
 public final class AgentProblems {
     private AgentProblems() {}
 

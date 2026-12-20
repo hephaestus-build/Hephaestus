@@ -17,7 +17,6 @@ de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.ConversationFeedbac
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService.purge | Review and trial results must expire under their retention policies.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchDriver.tick | Running batches need a periodic check for completed reviews.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler.tick | The scheduler starts reviews when their cadence falls due.
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler.tick | Each review setup has its own cadence and enable switch.
 de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseJob.release | Due usage releases must run without a new review request.
 de.tum.cit.aet.hephaestus.operations.productfeedback.CleanupService.announceDue | Pending cleanup announcements must reach the operator after a retry.
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces | The private feedback repository must stay outside workspace imports.

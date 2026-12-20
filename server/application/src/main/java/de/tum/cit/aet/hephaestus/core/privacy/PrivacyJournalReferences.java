@@ -27,6 +27,7 @@ final class PrivacyJournalReferences {
     private static final long LONGEST_KEEP_DAYS = 3660;
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
+            "beforeRevision",
             "bindingId",
             "browserSessionId",
             "connectionId",
@@ -64,6 +65,7 @@ final class PrivacyJournalReferences {
             "copiesErasedThrough");
     private static final Set<String> LONGS = Set.of(
             "workspaceId",
+            "beforeRevision",
             "accountId",
             "connectionId",
             "messageId",
@@ -156,6 +158,9 @@ final class PrivacyJournalReferences {
         var required = kind.requiredReferences();
         var optional = optional(kind);
         if (!refs.keySet().containsAll(required)
+                || (kind == PrivacyJournalKind.ENTRY_DELETED
+                        && refs.containsKey("beforeRevision")
+                        && !refs.containsKey("accountId"))
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
@@ -175,7 +180,7 @@ final class PrivacyJournalReferences {
         }
     }
 
-    /** Only top-level internal identifiers belong in the recovery log. */
+    /** Only top-level internal identifiers and the revision to keep belong in the recovery log. */
     static Map<String, Object> logTargetIds(Map<String, Object> validated) {
         Map<String, Object> ids = new HashMap<>();
         validated.forEach((name, value) -> {
@@ -190,8 +195,8 @@ final class PrivacyJournalReferences {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
-            // A team member's taken-back question names its author; a deleted conversation message names nobody.
-            case ENTRY_DELETED -> Set.of("accountId");
+            // A withdrawal names the team member. An edit names the author and the first revision to keep.
+            case ENTRY_DELETED -> Set.of("accountId", "beforeRevision");
             // An operator who writes the fact from the log events has no ids.
             case CONVERSATION_DELETED -> Set.of("entryIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
@@ -261,6 +266,7 @@ final class PrivacyJournalReferences {
                     "erasedAt",
                     "copiesErasedThrough" -> value instanceof Instant;
             case "scope" -> "MONITORED_CHANNELS".equals(value);
+            case "beforeRevision" -> value instanceof Long revision && revision > 0 && revision <= Integer.MAX_VALUE;
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();

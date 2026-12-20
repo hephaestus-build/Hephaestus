@@ -22,3 +22,16 @@ export function installModelContext(): RegisteredTool[] {
 export function liveTools(registered: readonly RegisteredTool[]): RegisteredTool[] {
 	return registered.filter((tool) => !tool.signal.aborted);
 }
+
+/** What an assistant gets from a registered tool, as the text that reaches it. */
+export async function callTool(
+	registered: readonly RegisteredTool[],
+	name: string,
+	input: unknown,
+): Promise<string> {
+	const tool = liveTools(registered).find((each) => each.name === name);
+	if (tool === undefined) {
+		throw new Error(`${name} is not registered`);
+	}
+	return JSON.stringify(await tool.execute(input));
+}

@@ -19,7 +19,20 @@ public record GitLabNoteEventDTO(
         @Nullable GitLabWebhookProject project,
         @JsonProperty("object_attributes") @Nullable NoteAttributes objectAttributes,
         @Nullable EmbeddedIssue issue,
-        @Nullable @JsonProperty("merge_request") EmbeddedMergeRequest mergeRequest) {
+        @Nullable @JsonProperty("merge_request") EmbeddedMergeRequest mergeRequest,
+        @JsonProperty("project_id") @Nullable Long projectId) {
+
+    public GitLabNoteEventDTO(
+            String objectKind,
+            String eventType,
+            @Nullable GitLabWebhookUser user,
+            @Nullable GitLabWebhookProject project,
+            @Nullable NoteAttributes objectAttributes,
+            @Nullable EmbeddedIssue issue,
+            @Nullable EmbeddedMergeRequest mergeRequest) {
+        this(objectKind, eventType, user, project, objectAttributes, issue, mergeRequest, null);
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record NoteAttributes(
             Long id,
@@ -34,7 +47,9 @@ public record GitLabNoteEventDTO(
             @JsonProperty("updated_at") String updatedAt,
             @Nullable @JsonProperty("discussion_id") String discussionId,
             @Nullable String type,
-            @Nullable @JsonProperty("author_id") Long authorId) {}
+            @Nullable @JsonProperty("author_id") Long authorId,
+            @JsonProperty("noteable_id") @Nullable Long noteableId,
+            @JsonProperty("project_id") @Nullable Long projectId) {}
 
     /** Embedded issue data — enough fields for stub creation if the parent doesn't exist yet. */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -48,7 +63,8 @@ public record GitLabNoteEventDTO(
             String url,
             @JsonProperty("created_at") String createdAt,
             @JsonProperty("updated_at") String updatedAt,
-            @Nullable @JsonProperty("author_id") Long authorId) {}
+            @Nullable @JsonProperty("author_id") Long authorId,
+            @JsonProperty("project_id") @Nullable Long projectId) {}
 
     /** Embedded merge request data — enough fields for stub creation if the parent doesn't exist yet. */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -65,7 +81,42 @@ public record GitLabNoteEventDTO(
             @JsonProperty("created_at") String createdAt,
             @JsonProperty("updated_at") String updatedAt,
             @Nullable @JsonProperty("detailed_merge_status") String detailedMergeStatus,
-            @Nullable @JsonProperty("author_id") Long authorId) {}
+            @Nullable @JsonProperty("author_id") Long authorId,
+            @JsonProperty("target_project_id") @Nullable Long targetProjectId) {}
+
+    /** The note identifies its parent independently of the embedded issue or merge request. */
+    public boolean namesParentIn(long admittedProjectId) {
+        var note = objectAttributes;
+        if (project == null
+                || project.id() == null
+                || project.id() != admittedProjectId
+                || (projectId != null && projectId != admittedProjectId)
+                || note == null
+                || note.id() == null
+                || note.id() <= 0
+                || note.projectId() == null
+                || note.projectId() != admittedProjectId
+                || note.noteableId() == null
+                || note.noteableId() <= 0) return false;
+        return switch (note.noteableType()) {
+            case "Issue" ->
+                issue != null
+                        && mergeRequest == null
+                        && !isDiffNote()
+                        && issue.iid() != null
+                        && issue.iid() > 0
+                        && note.noteableId().equals(issue.id())
+                        && note.projectId().equals(issue.projectId());
+            case "MergeRequest" ->
+                mergeRequest != null
+                        && issue == null
+                        && mergeRequest.iid() != null
+                        && mergeRequest.iid() > 0
+                        && note.noteableId().equals(mergeRequest.id())
+                        && note.projectId().equals(mergeRequest.targetProjectId());
+            case null, default -> false;
+        };
+    }
 
     public boolean isSystemNote() {
         return objectAttributes != null && objectAttributes.system();

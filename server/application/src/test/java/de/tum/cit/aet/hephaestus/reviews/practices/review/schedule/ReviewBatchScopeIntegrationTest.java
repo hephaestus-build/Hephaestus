@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeReviewReadiness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchPauseReason;
@@ -138,7 +138,7 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
                 mock(ReviewBatchSubmitter.class),
                 WorkspacePortFixtures.queries(workspaces),
                 mock(ReviewBudget.class),
-                mock(PracticeReviewReadiness.class),
+                mock(RunModelRoutes.class),
                 properties,
                 Clock.fixed(now, ZoneOffset.UTC),
                 reviews,

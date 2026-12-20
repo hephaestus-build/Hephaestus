@@ -1148,7 +1148,7 @@ export const Withdrawn = meta.story({
 	},
 });
 
-/** Every response control waits, and only the control that wrote says "Saving…". Send waits without claiming to send. */
+/** Every response control waits, and only the control that wrote shows the spinner. Send waits without claiming to send. */
 export const RatingPending = meta.story({
 	args: {
 		card: { ...card, state: "open" },
@@ -1158,14 +1158,15 @@ export const RatingPending = meta.story({
 		pendingControl: "rating",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
+		const helpful = canvas.getByRole("button", { name: "Helpful", pressed: true });
+		const notHelpful = canvas.getByRole("button", { name: "Not helpful", pressed: false });
+		await expect(helpful).toHaveAttribute("aria-disabled", "true");
+		await expect(notHelpful).toHaveAttribute("aria-disabled", "true");
+		await waitFor(
+			async () => expect(helpful.querySelector('[data-slot="spinner"]')).toBeVisible(),
+			{ timeout: 3000 },
 		);
-		await expect(canvas.getByRole("button", { name: "Not helpful" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
+		await expect(notHelpful.querySelector('[data-slot="spinner"]')).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
 	},
 });

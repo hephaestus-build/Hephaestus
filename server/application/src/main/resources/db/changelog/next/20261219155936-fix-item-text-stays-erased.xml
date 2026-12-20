@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797606000000-1" author="hephaestus">
+        <comment>Each item row records that an erasure removed its authored text (#6208). The mark holds no personal data. A constant default adds the column without a table rewrite.</comment>
+        <addColumn tableName="issue">
+            <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="issue_comment">
+            <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="pull_request_review">
+            <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="pull_request_review_comment">
+            <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="milestone">
+            <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797606000000-2" author="hephaestus">
+        <comment>An item whose authored text an erasure removed keeps it removed for as long as the row exists (#6208). Each projection returns the row as the item's person-data store leaves it: no author or creator, the text redacted, and the mark set. It changes no other column. A GitLab review also gets the ID -id, as its store gives it, because GitLab sync derived the old ID from the reviewer: the trigger function sets it, since it needs the provider type. Each author trigger fires on an insert, and on an update that names the author, the text or the mark. The mark never clears. A marked row, or a row that names an erased author, gets the projection, whatever the write says. A merger, resolver or actor is not this trigger's column: the triggers of #6188 own them. CREATE OR REPLACE lets a retry after a partial commit run again, and it takes the lock that CREATE TRIGGER takes, not the ACCESS EXCLUSIVE lock of a DROP TRIGGER.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.issue_authored_text_erasure(target public.issue) RETURNS public.issue
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.title := 'Erased work';
+    target.body := NULL;
+    target.html_url := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.milestone_authored_text_erasure(target public.milestone) RETURNS public.milestone
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.creator_id := NULL;
+    target.title := 'Erased work';
+    target.description := NULL;
+    target.html_url := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.issue_comment_authored_text_erasure(target public.issue_comment)
+    RETURNS public.issue_comment
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.body := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.pull_request_review_authored_text_erasure(target public.pull_request_review)
+    RETURNS public.pull_request_review
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.body := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.pull_request_review_comment_authored_text_erasure(
+    target public.pull_request_review_comment) RETURNS public.pull_request_review_comment
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.body := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.issue_keeps_authored_text_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+    END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW := public.issue_authored_text_erasure(NEW);
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.milestone_keeps_authored_text_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+    END IF;
+    IF NEW.authored_text_erased OR (NEW.creator_id IS NOT NULL AND public.scm_user_erased(NEW.creator_id)) THEN
+        NEW := public.milestone_authored_text_erasure(NEW);
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.issue_comment_keeps_authored_text_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+    END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW := public.issue_comment_authored_text_erasure(NEW);
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.pull_request_review_keeps_authored_text_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+    END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW := public.pull_request_review_authored_text_erasure(NEW);
+        -- An insert that this empties still fails require_gitlab_review_author: only a write that raced the
+        -- erasure reaches it, since the writers check the author first, and the inbox retry then skips the row.
+        IF EXISTS (SELECT 1 FROM public.identity_provider p WHERE p.id = NEW.provider_id AND p.type = 'GITLAB') THEN
+            NEW.native_id := -NEW.id;
+        END IF;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.pull_request_review_comment_keeps_authored_text_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+    END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW := public.pull_request_review_comment_authored_text_erasure(NEW);
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_issue_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_keeps_authored_text_erased();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_keeps_authored_text_erased;
+CREATE OR REPLACE TRIGGER trg_milestone_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF creator_id, title, description, html_url, authored_text_erased ON public.milestone
+    FOR EACH ROW EXECUTE FUNCTION public.milestone_keeps_authored_text_erased();
+ALTER TABLE public.milestone ENABLE ALWAYS TRIGGER trg_milestone_keeps_authored_text_erased;
+CREATE OR REPLACE TRIGGER trg_issue_comment_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, body, authored_text_erased ON public.issue_comment
+    FOR EACH ROW EXECUTE FUNCTION public.issue_comment_keeps_authored_text_erased();
+ALTER TABLE public.issue_comment ENABLE ALWAYS TRIGGER trg_issue_comment_keeps_authored_text_erased;
+CREATE OR REPLACE TRIGGER trg_pull_request_review_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, body, native_id, authored_text_erased ON public.pull_request_review
+    FOR EACH ROW EXECUTE FUNCTION public.pull_request_review_keeps_authored_text_erased();
+ALTER TABLE public.pull_request_review ENABLE ALWAYS TRIGGER trg_pull_request_review_keeps_authored_text_erased;
+CREATE OR REPLACE TRIGGER trg_pull_request_review_comment_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, body, authored_text_erased ON public.pull_request_review_comment
+    FOR EACH ROW EXECUTE FUNCTION public.pull_request_review_comment_keeps_authored_text_erased();
+ALTER TABLE public.pull_request_review_comment
+    ENABLE ALWAYS TRIGGER trg_pull_request_review_comment_keeps_authored_text_erased;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER trg_issue_keeps_authored_text_erased ON public.issue;
+DROP TRIGGER trg_milestone_keeps_authored_text_erased ON public.milestone;
+DROP TRIGGER trg_issue_comment_keeps_authored_text_erased ON public.issue_comment;
+DROP TRIGGER trg_pull_request_review_keeps_authored_text_erased ON public.pull_request_review;
+DROP TRIGGER trg_pull_request_review_comment_keeps_authored_text_erased ON public.pull_request_review_comment;
+DROP FUNCTION public.issue_keeps_authored_text_erased();
+DROP FUNCTION public.milestone_keeps_authored_text_erased();
+DROP FUNCTION public.issue_comment_keeps_authored_text_erased();
+DROP FUNCTION public.pull_request_review_keeps_authored_text_erased();
+DROP FUNCTION public.pull_request_review_comment_keeps_authored_text_erased();
+DROP FUNCTION public.issue_authored_text_erasure(public.issue);
+DROP FUNCTION public.milestone_authored_text_erasure(public.milestone);
+DROP FUNCTION public.issue_comment_authored_text_erasure(public.issue_comment);
+DROP FUNCTION public.pull_request_review_authored_text_erasure(public.pull_request_review);
+DROP FUNCTION public.pull_request_review_comment_authored_text_erasure(public.pull_request_review_comment);
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797606000000-3" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="issue" columnName="authored_text_erased"/>
+            <columnExists tableName="milestone" columnName="authored_text_erased"/>
+            <columnExists tableName="issue_comment" columnName="authored_text_erased"/>
+            <columnExists tableName="pull_request_review" columnName="authored_text_erased"/>
+            <columnExists tableName="pull_request_review_comment" columnName="authored_text_erased"/>
+            <columnExists tableName="identity_restriction" columnName="active_request_id"/>
+            <columnExists tableName="person_data_request" columnName="state"/>
+        </preConditions>
+        <comment>Wrong rows (#6208): before this release, nothing recorded that an erasure removed an item's text, and a provider refresh could write it back. Two kinds of rows are corrected. First, each row that holds its store's exact erasure output gets the mark: an issue, pull request or milestone with the title 'Erased work', no text, no URL and no author or creator; a GitLab review whose ID is -id; and a comment, review or review comment with no author and no body. In practice, a live row has a body or an author: a review webhook can carry a null body, but it names the reviewer. Second, each row that still names an erased person as author or creator gets the projection and the mark. A refresh before #6188 could link the row again. This also redacts a GitLab merge request that an earlier release linked to the person who sent its event, which can be an edit of another person's text. The rows of a person whose erasure request is still running or stopped stay: that request erases them itself. The work is driven from the erased users, so it reads the person indexes, not every item. It can run again: a corrected row matches nothing a second time.</comment>
+        <sql splitStatements="false"><![CDATA[
+DO $correction$
+DECLARE
+    erased bigint[];
+    marked bigint;
+    corrected bigint;
+BEGIN
+    UPDATE public.issue SET authored_text_erased = true
+    WHERE NOT authored_text_erased AND author_id IS NULL AND title = 'Erased work' AND body IS NULL AND html_url IS NULL;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Erased issues and pull requests marked: %', marked;
+    UPDATE public.milestone SET authored_text_erased = true
+    WHERE NOT authored_text_erased AND creator_id IS NULL AND title = 'Erased work' AND description IS NULL
+      AND html_url IS NULL;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Erased milestones marked: %', marked;
+    UPDATE public.pull_request_review SET authored_text_erased = true
+    WHERE NOT authored_text_erased AND (native_id = -id OR (author_id IS NULL AND body IS NULL));
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Erased reviews marked: %', marked;
+    UPDATE public.issue_comment SET authored_text_erased = true
+    WHERE NOT authored_text_erased AND author_id IS NULL AND body IS NULL;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Erased comments marked: %', marked;
+    UPDATE public.pull_request_review_comment SET authored_text_erased = true
+    WHERE NOT authored_text_erased AND author_id IS NULL AND body IS NULL;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Erased review comments marked: %', marked;
+
+    erased := ARRAY(
+        SELECT u.id FROM public."user" u
+        WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
+          AND NOT EXISTS (
+              SELECT 1 FROM public.identity_restriction r
+              JOIN public.person_data_request q ON q.id = r.active_request_id
+              WHERE r.provider_id = u.provider_id AND r.provider_user_key = u.native_id::text AND r.team_key = ''
+                AND r.kind = 'ERASED' AND q.state IN ('ERASING', 'FAILED')));
+    IF cardinality(erased) = 0 THEN RETURN; END IF;
+
+    UPDATE public.issue t
+    SET author_id = NULL, title = 'Erased work', body = NULL, html_url = NULL, authored_text_erased = true
+    WHERE t.author_id = ANY(erased);
+    GET DIAGNOSTICS corrected = ROW_COUNT;
+    RAISE NOTICE 'Issues and pull requests still linked to an erased person, corrected: %', corrected;
+    UPDATE public.milestone t
+    SET creator_id = NULL, title = 'Erased work', description = NULL, html_url = NULL, authored_text_erased = true
+    WHERE t.creator_id = ANY(erased);
+    GET DIAGNOSTICS corrected = ROW_COUNT;
+    RAISE NOTICE 'Milestones still linked to an erased person, corrected: %', corrected;
+    UPDATE public.issue_comment t SET author_id = NULL, body = NULL, authored_text_erased = true
+    WHERE t.author_id = ANY(erased);
+    GET DIAGNOSTICS corrected = ROW_COUNT;
+    RAISE NOTICE 'Comments still linked to an erased person, corrected: %', corrected;
+    -- A GitLab review without an author must hold the ID -id (require_gitlab_review_author).
+    UPDATE public.pull_request_review t
+    SET author_id = NULL, body = NULL, authored_text_erased = true,
+        native_id = CASE WHEN EXISTS (SELECT 1 FROM public.identity_provider p
+                                      WHERE p.id = t.provider_id AND p.type = 'GITLAB')
+                         THEN -t.id ELSE t.native_id END
+    WHERE t.author_id = ANY(erased);
+    GET DIAGNOSTICS corrected = ROW_COUNT;
+    RAISE NOTICE 'Reviews still linked to an erased person, corrected: %', corrected;
+    UPDATE public.pull_request_review_comment t SET author_id = NULL, body = NULL, authored_text_erased = true
+    WHERE t.author_id = ANY(erased);
+    GET DIAGNOSTICS corrected = ROW_COUNT;
+    RAISE NOTICE 'Review comments still linked to an erased person, corrected: %', corrected;
+END
+$correction$;
+        ]]></sql>
+        <rollback><stop>This step marked and redacted erased people's item text, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

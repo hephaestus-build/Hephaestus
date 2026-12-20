@@ -122,6 +122,12 @@ In product text, name the concrete item kind.
 Write “212 files,” not “212 items.”
 Work is a plain word with no identifier or separate taxonomy.
 
+The **erased-text mark** (`authored_text_erased`) records that an erasure removed the text of a mirrored item.
+It is on issues, pull requests, milestones, comments, reviews and review comments.
+A trigger keeps a marked row without its author and its text, whatever a later write says, and the mark never clears.
+The title of a marked issue, pull request or milestone is “Erased work”.
+[Person data requests](/admin/person-data-requests) states the effect for operators.
+
 **Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
 It holds the version, review state, roles and work record as Hephaestus stored them at that moment.
 It also keeps the native identity of each person it names.

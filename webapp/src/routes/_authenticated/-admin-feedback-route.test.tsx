@@ -35,6 +35,7 @@ const bugReport = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies Wire<FeedbackItem>;
 
@@ -52,6 +53,7 @@ const resolvedNote = {
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies Wire<FeedbackItem>;
 

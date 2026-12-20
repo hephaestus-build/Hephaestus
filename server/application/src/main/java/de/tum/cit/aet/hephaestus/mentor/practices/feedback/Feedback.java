@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackChecks;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

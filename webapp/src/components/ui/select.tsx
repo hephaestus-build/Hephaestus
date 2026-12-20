@@ -24,15 +24,43 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-/** A value and the text the closed trigger shows for it. */
-interface SelectOption<Value extends string> {
+/** A value and the text the closed trigger shows for it. `keywords` are more words a search matches. */
+interface SelectOption<Value extends string | number> {
 	value: Value;
 	label: string;
+	keywords?: string[];
 	disabled?: boolean;
 }
 
 /** The root's `id` names its trigger, so a `FieldLabel htmlFor` reaches the control it labels. */
 const SelectId = createContext<string | undefined>(undefined);
+
+type SelectDetails<Value, Multiple extends boolean> = Parameters<
+	NonNullable<SelectProps<Value, Multiple>["onValueChange"]>
+>[1];
+
+type SelectRootProps<Value extends string | number> = Omit<
+	SelectProps<Value>,
+	"items" | "value" | "defaultValue" | "onValueChange" | "multiple" | "itemToValue"
+> & {
+	id?: string;
+	items: readonly SelectOption<Value>[];
+};
+
+interface SingleSelectProps<Value extends string | number> extends SelectRootProps<Value> {
+	multiple?: false;
+	value?: Value | null;
+	defaultValue?: Value | null;
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onValueChange?: (value: NoInfer<Value>, details: SelectDetails<Value, false>) => void;
+}
+
+interface MultipleSelectProps<Value extends string | number> extends SelectRootProps<Value> {
+	multiple: true;
+	value: Value[];
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onValueChange: (value: NoInfer<Value>[], details: SelectDetails<Value, true>) => void;
+}
 
 /**
  * `items` is required here, where UI SDK leaves it optional.
@@ -43,40 +71,31 @@ const SelectId = createContext<string | undefined>(undefined);
  * is the state a play function opens and a screenshot captures, so it survives review. The items
  * keep their own `SelectItem` parts for styling, as UI SDK documents.
  *
- * The value type follows `items`, and a press always chooses one, so `onValueChange` never sees
- * `null`. `id` goes to the trigger, which UI SDK would otherwise name itself.
+ * The value type follows `items`, and a press always chooses one, so a single `onValueChange` never
+ * sees `null`. `multiple` makes the value a list. A number value works too: UI SDK identifies a value
+ * by its string, which `itemToValue` gives. `id` goes to the trigger, which UI SDK would otherwise
+ * name itself.
  */
-function Select<Value extends string>({
-	id,
-	items,
-	value,
-	defaultValue,
-	onValueChange,
-	...props
-}: Omit<SelectProps<Value>, "items" | "value" | "defaultValue" | "onValueChange" | "multiple"> & {
-	id?: string;
-	items: readonly SelectOption<Value>[];
-	value?: Value | null;
-	defaultValue?: Value | null;
-	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
-	onValueChange?: (
-		value: Value,
-		details: Parameters<NonNullable<SelectProps<Value>["onValueChange"]>>[1],
-	) => void;
-}) {
+function Select<Value extends string | number>(
+	props: SingleSelectProps<Value> | MultipleSelectProps<Value>,
+) {
+	const { id, items, ...options } = props;
+	const shared = { items: [...items], itemToValue: String };
 	return (
 		<SelectId value={id}>
-			<SelectPrimitive<Value>
-				items={[...items]}
-				value={value}
-				defaultValue={defaultValue}
-				onValueChange={(next, details) => {
-					if (next !== null) {
-						onValueChange?.(next, details);
-					}
-				}}
-				{...props}
-			/>
+			{options.multiple === true ? (
+				<SelectPrimitive<Value, true> {...options} {...shared} />
+			) : (
+				<SelectPrimitive<Value>
+					{...options}
+					{...shared}
+					onValueChange={(next, details) => {
+						if (next !== null) {
+							options.onValueChange?.(next, details);
+						}
+					}}
+				/>
+			)}
 		</SelectId>
 	);
 }
@@ -95,7 +114,14 @@ function SelectValue({
 	return <SelectValuePrimitive className={cn("flex flex-1 text-left", className)} {...props} />;
 }
 
+const chevron = (
+	<ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-muted-foreground" />
+);
+
 /**
+ * `icon` replaces the chevron after the value, and `null` leaves it out. UI SDK's Select ships no
+ * trigger icon part: its docs draw the chevron as the trigger's own child.
+ *
  * `pending` diverges from the registry: a `<Spinner />` shows before the value once the change has
  * taken `usePendingSpinner`'s second, as `Button`'s `pending` does and for the reason `webapp/DESIGN.md`
  * § Loading and errors gives. It shows progress only and does not block a new choice: the `Select`
@@ -105,11 +131,13 @@ function SelectTrigger({
 	className,
 	size = "default",
 	pending = false,
+	icon = chevron,
 	children,
 	...props
 }: Styled<React.ComponentProps<typeof SelectTriggerPrimitive>> & {
 	size?: "sm" | "default";
 	pending?: boolean;
+	icon?: React.ReactNode;
 	children?: React.ReactNode;
 }) {
 	const showSpinner = usePendingSpinner(pending);
@@ -126,7 +154,7 @@ function SelectTrigger({
 		>
 			{showSpinner && <Spinner data-slot="spinner" />}
 			{children}
-			<ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-muted-foreground" />
+			{icon}
 		</SelectTriggerPrimitive>
 	);
 }
@@ -135,6 +163,8 @@ function SelectTrigger({
  * The list, and its accessible name. UI SDK names the listbox after its trigger; the name stays
  * required here so a list never reads as an anonymous set of options when the trigger is unnamed.
  * A select opens at once, with no animation (`webapp/DESIGN.md` § Motion).
+ *
+ * With a `SelectList` (`select-search.tsx`), only that list scrolls, so its search field stays in view.
  */
 type SelectContentProps = Omit<
 	Styled<React.ComponentProps<typeof SelectContentPrimitive>>,
@@ -159,7 +189,7 @@ function SelectContent({
 			alignOffset={alignOffset}
 			alignItemWithTrigger={alignItemWithTrigger}
 			className={cn(
-				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
+				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none has-data-[slot=select-list]:flex has-data-[slot=select-list]:flex-col has-data-[slot=select-list]:overflow-hidden",
 				className,
 			)}
 			{...props}
@@ -193,7 +223,10 @@ function SelectItem({
 			)}
 			{...props}
 		>
-			<span className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{children}</span>
+			<span className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap">
+				{/* Text directly in a flex row cannot end in "…", so it gets its own span. */}
+				{typeof children === "string" ? <span className="truncate">{children}</span> : children}
+			</span>
 			<SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
 				<CheckIcon className="pointer-events-none" />
 			</SelectItemIndicator>

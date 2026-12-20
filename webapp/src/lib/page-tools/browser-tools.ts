@@ -1,6 +1,8 @@
-import { allowPageStep } from "./allow";
+import { z } from "zod";
+
 import { pageBridge } from "./bridge";
 import type { ModelContextTool } from "./model-context";
+import { toolsOnPage } from "./tools-on-page";
 
 /**
  * A page that `open_page` can open. Its id and label are the fixed ones of the command list, never
@@ -60,10 +62,66 @@ function openPageTool(
 	};
 }
 
+function messageOf(error: unknown): string {
+	if (error instanceof z.ZodError) {
+		return z.prettifyError(error);
+	}
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** UI SDK's own definitions of the three tools, run through `toolsOnPage`. */
+function pageTools({ agent }: Awaited<ReturnType<typeof pageBridge>>): ModelContextTool[] {
+	const { snapshot, query, act } = toolsOnPage(agent);
+	// A call that throws reaches the browser's assistant with no message, so it gets the answer that a
+	// failed call has.
+	const run: Record<string, ModelContextTool["execute"]> = {
+		snapshot: () => {
+			try {
+				return snapshot();
+			} catch (error) {
+				return { error: messageOf(error) };
+			}
+		},
+		query: async (input) => {
+			try {
+				return await query(input);
+			} catch (error) {
+				return { error: messageOf(error) };
+			}
+		},
+		act: async (input, context) => {
+			try {
+				return await act(input, context);
+			} catch (error) {
+				return { ok: false, error: { step: 0, message: messageOf(error) } };
+			}
+		},
+	};
+	return agent.tools.flatMap(({ name, description, inputSchema }) => {
+		const execute = run[name];
+		return execute === undefined
+			? []
+			: [
+					{
+						name,
+						description,
+						inputSchema,
+						annotations: {
+							readOnlyHint: name === "snapshot",
+							untrustedContentHint: true,
+							consequentialHint: name === "act",
+						},
+						execute,
+					},
+				];
+	});
+}
+
 /**
  * Registers the page tools for the assistant built into this browser (ADR 0170 decision 7): UI SDK's
  * `snapshot`, `query` and `act` through the one `allow`, and `open_page`. The caller decides the flag,
- * the grant and the AI choice. No tool takes a workspace argument, and no tool sends a request.
+ * the grant and the AI choice. No tool takes a workspace argument, and no tool sends a request. UI
+ * SDK's `registerTools` would also hand out what left the page, so the tools register here.
  */
 export async function registerBrowserTools({
 	pages,
@@ -74,12 +132,13 @@ export async function registerBrowserTools({
 	if (typeof context?.registerTool !== "function") {
 		return;
 	}
-	const { agent, registerTools } = await pageBridge();
+	const bridge = await pageBridge();
 	if (signal.aborted) {
 		return;
 	}
-	signal.addEventListener("abort", registerTools(agent, { allow: allowPageStep }), { once: true });
-	context.registerTool(openPageTool(pages, openPage), { signal }).catch(() => {
-		// The browser refused the tool, or the grant ended first. Either way, nothing is registered.
-	});
+	for (const tool of [...pageTools(bridge), openPageTool(pages, openPage)]) {
+		context.registerTool(tool, { signal }).catch(() => {
+			// The browser refused the tool, or the grant ended first. Either way, nothing is registered.
+		});
+	}
 }

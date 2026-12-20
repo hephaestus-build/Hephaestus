@@ -4,9 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The one command that starts a review from a review setup (ADR 0167 decision 1). The setup gives the practices, the
@@ -14,38 +12,9 @@ import org.jspecify.annotations.Nullable;
  * request of every review.
  *
  * @param requestKey the same key returns the same review; the same key with another input is refused
- * @param requestedBy the account that asks, for a {@code REQUEST}; a {@code SCHEDULE} review has no requester
+ * @param requestedBy the account that asks: a person starts each review of a setup, never a schedule
  */
-public record SetupReviewRequest(
-        long workspaceId,
-        UUID setupId,
-        ReviewedItem item,
-        ReviewOrigin origin,
-        UUID requestKey,
-        @Nullable Long requestedBy) {
-
-    public SetupReviewRequest {
-        if (origin != ReviewOrigin.REQUEST && origin != ReviewOrigin.SCHEDULE)
-            throw new IllegalArgumentException("A setup starts a review on a request or on its schedule.");
-        if ((origin == ReviewOrigin.REQUEST) != (requestedBy != null))
-            throw new IllegalArgumentException("A requested review names its requester, and a scheduled one has none.");
-    }
-
-    /**
-     * The key of the scheduled review of a setup that is due at {@code dueAt}, so two writers of one due time make one
-     * review: a name-based UUID of version 5 (RFC 9562 § 5.5) in the setup's namespace, named by the ISO-8601 due time.
-     */
-    public static UUID scheduleKey(UUID setupId, Instant dueAt) {
-        return nameBased(setupId, dueAt.toString());
-    }
-
-    /**
-     * The key of the scheduled review of one repository that a setup reviews at {@code dueAt}. A schedule covers every
-     * repository in the review scope, so each one gets its own key, named in the namespace of the setup's due time.
-     */
-    public static UUID scheduleKey(UUID setupId, Instant dueAt, long repositoryItemId) {
-        return nameBased(scheduleKey(setupId, dueAt), Long.toString(repositoryItemId));
-    }
+public record SetupReviewRequest(long workspaceId, UUID setupId, ReviewedItem item, UUID requestKey, long requestedBy) {
 
     /**
      * The key of a member's review of a submitted version: one review for each setup, version and set of practice

@@ -72,6 +72,19 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldHoldAWriteBeforeItReachesGitHubWhileSilentModeIsOn() {
+        var silent = new GitHubProductFeedbackIssues(
+                tokens,
+                new OutboundEgressGuard(() -> true, () -> false),
+                RestClient.builder(),
+                github.url("/").toString());
+
+        assertThatThrownBy(() -> silent.create(REPOSITORY, "title", "body", null))
+                .isInstanceOf(ProductFeedbackIssues.Held.class);
+        assertThat(github.getRequestCount()).isZero();
+    }
+
+    @Test
     void shouldRefuseWhenWriteReceivesValidationError() {
         installationToken();
         respond(422, "{\"message\":\"secret body text\"}");

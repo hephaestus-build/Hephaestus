@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.practices.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.trace.OwnItemTraceQueryService;
@@ -25,7 +23,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.data.domain.Page;
 
 class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
     private static final long ACCOUNT = 7L;
@@ -36,9 +33,6 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
 
     @Mock
     ReviewContextService contexts;
-
-    @Mock
-    PracticeProfileReviewService reviews;
 
     @Mock
     OwnItemTraceQueryService traces;
@@ -73,10 +67,9 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
             if (asked == 4) throw new EntityNotFoundException("Workspace not found");
             return Optional.of(known(asked));
         });
-        when(reviews.list(any(), any(), any())).thenReturn(Page.empty());
         var meters = new SimpleMeterRegistry();
         var service = new WorkAcrossWorkspacesService(
-                memberWorkspaces, new OwnWorkInWorkspace(contexts, reviews, traces, meters), meters);
+                memberWorkspaces, new OwnWorkInWorkspace(contexts, traces, meters), meters);
 
         var answer = service.resolve(ACCOUNT, URL);
 

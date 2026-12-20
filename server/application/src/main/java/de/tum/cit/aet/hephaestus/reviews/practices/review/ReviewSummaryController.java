@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.AuditExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewFileCoverageDTO;
@@ -55,7 +54,7 @@ public class ReviewSummaryController {
     private final ReviewService reviews;
     private final ReviewFileCoverageService coverage;
     private final ReviewResultQueryService results;
-    private final FeedbackReadService feedback;
+    private final ReviewFeedbackTabCount feedback;
 
     @PostMapping("/{reviewId}/cancel")
     @Operation(operationId = "cancelReview", summary = "Cancel a practice review")

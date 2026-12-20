@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.WorkCopyGenerations;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;

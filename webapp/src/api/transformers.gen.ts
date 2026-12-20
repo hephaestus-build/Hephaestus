@@ -1388,9 +1388,6 @@ export const listWorkspacesResponseTransformer = async (
 
 const workspaceSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
-	if (data.installationLinkedAt) {
-		data.installationLinkedAt = new Date(data.installationLinkedAt);
-	}
 	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };

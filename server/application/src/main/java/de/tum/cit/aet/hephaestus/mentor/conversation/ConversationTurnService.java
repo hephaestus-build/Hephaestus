@@ -104,8 +104,10 @@ public class ConversationTurnService {
      *
      * @param feedbackCalled the feedback the attempt called {@code show_feedback} for, in its entries or its last
      *     partial answer
+     * @param contextLost whether the end stored no words because a source that the attempt read was erased. A turn that
+     *     then ends {@code FAILED} holds that cause, whatever its holder reported.
      */
-    public record EndedTurn(ConversationTurn turn, long accountId, Set<UUID> feedbackCalled) {}
+    public record EndedTurn(ConversationTurn turn, long accountId, Set<UUID> feedbackCalled, boolean contextLost) {}
 
     /**
      * How an attempt ends.
@@ -321,7 +323,7 @@ public class ConversationTurnService {
         turns.flush();
         runs.ended(workspaceId, runId, epoch, turn.getStatus());
         changed(turn, true);
-        return new EndedTurn(turn, accountId(turn), feedbackCalled);
+        return new EndedTurn(turn, accountId(turn), feedbackCalled, contextLost);
     }
 
     /**
@@ -339,7 +341,8 @@ public class ConversationTurnService {
         locked.end(outcome, error, endedAt);
         turns.flush();
         changed(locked, true);
-        return new EndedTurn(locked, accountId(locked), ConversationPiEntries.feedbackCalled(List.of(), lastPartial));
+        return new EndedTurn(
+                locked, accountId(locked), ConversationPiEntries.feedbackCalled(List.of(), lastPartial), false);
     }
 
     /**
@@ -500,10 +503,13 @@ public class ConversationTurnService {
         return new LostAttempt(turn, attempt, admission, startedAt, lostAt);
     }
 
-    /** The database clock, which stamps attempt starts and the feedback claims of their turns. */
+    /**
+     * The database clock at this statement, not at the start of the caller's transaction. It is the clock that stamps
+     * attempt starts and the feedback claims of their turns.
+     */
     @Transactional(readOnly = true)
-    public Instant databaseNow() {
-        return turns.databaseNow();
+    public Instant databaseClock() {
+        return turns.databaseClock();
     }
 
     /** The real question or proactive stimulus that started the turn. */

@@ -158,6 +158,8 @@ erDiagram
         JSONB head_check_runs
         BOOLEAN discussion_read_whole
         VARCHAR(16) discussion_unstored_notes
+        BOOLEAN authored_text_erased "NOT NULL"
+        BOOLEAN hidden_as_confidential "NOT NULL"
     }
 
     IssueAssignee {
@@ -181,6 +183,7 @@ erDiagram
         TEXT body
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
+        BOOLEAN authored_text_erased "NOT NULL"
     }
 
     IssueLabel {
@@ -230,6 +233,7 @@ erDiagram
         TIMESTAMPTZ last_sync_at
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
+        BOOLEAN authored_text_erased "NOT NULL"
     }
 
     Organization {
@@ -371,6 +375,7 @@ erDiagram
         BOOLEAN author_can_push_to_repository
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
+        BOOLEAN authored_text_erased "NOT NULL"
     }
 
     PullRequestReviewComment {
@@ -398,6 +403,7 @@ erDiagram
         BIGINT provider_id FK,UK "NOT NULL"
         VARCHAR(16) side
         VARCHAR(16) start_side
+        BOOLEAN authored_text_erased "NOT NULL"
     }
 
     PullRequestReviewThread {

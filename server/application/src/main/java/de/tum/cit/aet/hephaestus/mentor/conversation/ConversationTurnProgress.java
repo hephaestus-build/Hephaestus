@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -32,8 +33,8 @@ public class ConversationTurnProgress {
     /** The largest snapshot kept; a larger one is dropped, and the reader shows the last one it kept. */
     public static final int MAX_SNAPSHOT_CHARS = 256 * 1024;
 
-    /** The largest update, as UTF-8 JSON; its text may escape characters. */
-    public static final int MAX_UPDATE_BYTES = 1024 * 1024;
+    /** The largest update that the gateway passes. */
+    public static final int MAX_UPDATE_BYTES = GatewayLimits.MAX_TURN_UPDATE_BYTES;
 
     /** Raw bytes in one frame: Base64 and the frame's fields stay below PostgreSQL's 8000-byte notification limit. */
     static final int FRAME_BYTES = 4096;

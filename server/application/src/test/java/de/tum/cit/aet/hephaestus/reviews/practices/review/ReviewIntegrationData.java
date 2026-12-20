@@ -90,6 +90,34 @@ public class ReviewIntegrationData {
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
+    /** A personal request receipt before any observations exist. */
+    @Transactional
+    public Review requestedReview(Scenario target, ReviewStatus status, long requester) {
+        var at = Instant.now();
+        return reviews.saveAndFlush(Review.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(target.workspace().getId())
+                .itemId(target.item().getId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
+                .requestedById(requester)
+                .status(status)
+                .orderedAt(at)
+                .createdAt(at)
+                .admittedAt(status == ReviewStatus.QUEUED ? null : at)
+                .completedAt(status.isTerminal() ? at : null)
+                .stopReason(
+                        switch (status) {
+                            case PARTIAL -> ReviewStopReason.RESULT_WITHHELD;
+                            case FAILED -> ReviewStopReason.EXECUTION_FAILED;
+                            case CANCELLED -> ReviewStopReason.CANCELLED_BY_ADMIN;
+                            default -> null;
+                        })
+                .build());
+    }
+
     @Transactional
     public Scenario scenario() {
         return scenario(DefinitionTestFixtures.definition());
