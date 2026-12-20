@@ -306,6 +306,8 @@ export function createReviewFlow({
 
 	/** The source key of the node whose relaunch button opened the panel. It waits for the member's teams. */
 	let wanted: string | undefined;
+	/** Counts the member's actions. A relaunch opens what it found only if the member did nothing meanwhile. */
+	let acted = 0;
 
 	function view(): ReviewView {
 		const ready = team !== undefined && preview !== undefined && !preview.tooLarge;
@@ -477,7 +479,7 @@ export function createReviewFlow({
 		}
 		// A team that the member chooses meanwhile ends the scope, so their choice wins. A sign-out ends it too.
 		const { signal } = scope;
-		const shown = open;
+		const turn = acted;
 		for (const next of teams) {
 			const answer = await ask(signal, async () => session.findSourceReview(next, source));
 			if (answer === undefined) {
@@ -485,16 +487,15 @@ export function createReviewFlow({
 			}
 			const latest = answer.ok ? answer.value.latest : undefined;
 			if (latest !== undefined) {
-				await openFound(next, latest, shown);
+				await openFound(next, latest, turn);
 				return;
 			}
 		}
 	}
 
-	async function openFound(next: HostTeam, latest: HostLatestReview, before: typeof open) {
-		// A review that the member asked for or opened meanwhile stays.
-		const untouched = () => !busy && open === before;
-		if (!untouched()) {
+	async function openFound(next: HostTeam, latest: HostLatestReview, turn: number) {
+		// What the member chose, opened or sent meanwhile stays, even a send that was refused.
+		if (acted !== turn) {
 			return;
 		}
 		const same = team !== undefined && teamValue(team) === teamValue(next);
@@ -503,12 +504,11 @@ export function createReviewFlow({
 			team = next;
 			emit();
 		}
-		const chosen = target;
 		if (!(await loadItems(same))) {
 			return;
 		}
-		// The read is quiet, so the member can act meanwhile. Only the read itself clears the choice, to "".
-		if (!untouched() || (target !== chosen && target !== "")) {
+		// The read is quiet, so the member can act meanwhile.
+		if (acted !== turn) {
 			return;
 		}
 		if (items.some(({ itemId }) => itemId === latest.itemId)) {
@@ -639,6 +639,7 @@ export function createReviewFlow({
 	}
 
 	async function submit() {
+		acted += 1;
 		const chosen = team;
 		const sending = preview;
 		if (!view().canSubmit || chosen === undefined || sending === undefined) {
@@ -769,11 +770,13 @@ export function createReviewFlow({
 
 		/** The relaunch button of a node with a source key: opens its latest feedback, once the member is connected. */
 		showFeedback(source: string) {
+			acted += 1;
 			wanted = source;
 			void openWanted();
 		},
 
 		chooseTeam(value: string) {
+			acted += 1;
 			const next = teams?.find((entry) => teamValue(entry) === value);
 			if (!busy && next !== undefined && (team === undefined || teamValue(team) !== value)) {
 				selectTeam(next);
@@ -781,6 +784,7 @@ export function createReviewFlow({
 		},
 
 		chooseTarget(value: string) {
+			acted += 1;
 			if (
 				!busy &&
 				target !== value &&
@@ -807,6 +811,7 @@ export function createReviewFlow({
 		submit,
 
 		back() {
+			acted += 1;
 			stopWatching();
 			open = undefined;
 			message = "";
@@ -815,6 +820,7 @@ export function createReviewFlow({
 
 		/** "Try again": the review request of a stored version, or the read of the team's items. */
 		async retry() {
+			acted += 1;
 			const chosen = team;
 			if (busy || chosen === undefined || retry === undefined) {
 				return;
@@ -828,6 +834,7 @@ export function createReviewFlow({
 		},
 
 		async showLatest() {
+			acted += 1;
 			const latest = chosenItem()?.latestReview;
 			if (!busy && team !== undefined && latest !== undefined) {
 				await openReview(team, latest.reviewId);
@@ -835,6 +842,7 @@ export function createReviewFlow({
 		},
 
 		async checkAgain() {
+			acted += 1;
 			if (team !== undefined && open !== undefined) {
 				await openReview(team, open.reviewId);
 			}

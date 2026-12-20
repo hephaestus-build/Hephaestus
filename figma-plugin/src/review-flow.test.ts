@@ -1145,17 +1145,36 @@ await test("a slow answer to the file's button does not replace the review that 
 	);
 });
 
-for (const [name, act] of [
-	["item", async (h: Harness) => h.flow.chooseTarget("8")],
+for (const [name, act, kept] of [
+	["chose another item", async (h: Harness) => h.flow.chooseTarget("8"), "8"],
 	[
-		"item and its review",
+		"opened the review of another item",
 		async (h: Harness) => {
 			h.flow.chooseTarget("8");
 			await h.flow.showLatest();
 		},
+		"8",
+	],
+	[
+		"chose another item and then New work again",
+		async (h: Harness) => {
+			h.flow.chooseTarget("8");
+			h.flow.chooseTarget("new");
+		},
+		"new",
+	],
+	[
+		"sent work that Hephaestus refused",
+		async (h: Harness) => {
+			h.session.submitVersion.mock.mockImplementationOnce(async () =>
+				refused(documented(500, "unavailable")),
+			);
+			await h.flow.submit();
+		},
+		"new",
 	],
 ] as const) {
-	await test(`a slow read of the team after the file's button keeps the ${name} that the member chose meanwhile`, async () => {
+	await test(`a slow read of the team after the file's button opens nothing when the member ${name} meanwhile`, async () => {
 		const h = setup();
 		const items = detail([
 			board,
@@ -1176,9 +1195,11 @@ for (const [name, act] of [
 		await setImmediate();
 		assert.equal(releases.length, 1);
 		await act(h);
-		releases[0]?.();
+		for (const release of releases) {
+			release();
+		}
 		await setImmediate();
-		assert.equal(h.flow.view().target, "8");
+		assert.equal(h.flow.view().target, kept);
 		assert.ok(
 			!h.session.readReview.mock.calls.some((call) => call.arguments[1] === found.reviewId),
 		);
