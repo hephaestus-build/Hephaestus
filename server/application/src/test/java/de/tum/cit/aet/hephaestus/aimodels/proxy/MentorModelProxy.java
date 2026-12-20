@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -71,10 +70,8 @@ public final class MentorModelProxy {
      */
     public static RunModelRouteReader.Routed model(
             ApplicationContext context, JdbcTemplate owner, long workspace, String baseUrl) {
-        var tenant =
-                context.getBean(WorkspaceRepository.class).findById(workspace).orElseThrow();
         var connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(tenant);
+        connection.setWorkspaceId(workspace);
         connection.setSlug("mentor-" + UUID.randomUUID());
         connection.setDisplayName("Scripted provider");
         connection.setBaseUrl(baseUrl);
@@ -82,7 +79,7 @@ public final class MentorModelProxy {
         connection.setEnabled(true);
         connection = context.getBean(WorkspaceLlmConnectionRepository.class).saveAndFlush(connection);
         var model = new WorkspaceLlmModel();
-        model.setWorkspace(tenant);
+        model.setWorkspaceId(workspace);
         model.setConnection(connection);
         model.setSlug("mentor-" + UUID.randomUUID());
         model.setDisplayName("Scripted model");

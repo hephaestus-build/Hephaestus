@@ -3029,7 +3029,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     private WorkspaceModelAssignment binding(DataHandlingTier tier) {
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setDataHandlingTier(tier);
         binding.setInstanceModel(model(tier));

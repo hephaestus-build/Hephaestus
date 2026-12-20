@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Arrays;
 import java.util.Collections;
@@ -44,11 +43,9 @@ class RunModelRoutesAdapterTest extends BaseUnitTest {
     }
 
     private static WorkspaceModelAssignment assignment(long id, DataHandlingTier tier) {
-        var workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
         var assignment = new WorkspaceModelAssignment();
         assignment.setId(id);
-        assignment.setWorkspace(workspace);
+        assignment.setWorkspaceId(WORKSPACE_ID);
         assignment.setDataHandlingTier(tier);
         assignment.setInstanceModel(new LlmModel());
         return assignment;

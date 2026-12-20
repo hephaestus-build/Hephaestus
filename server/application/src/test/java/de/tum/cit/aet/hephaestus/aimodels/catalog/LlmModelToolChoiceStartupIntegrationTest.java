@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,9 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
     void resetCapabilityProbe() {
         reset(capabilityProbe);
     }
+
+    @Autowired
+    private ActiveWorkspaceIds activeWorkspaces;
 
     @Autowired
     private LlmModelToolChoiceStartup startup;
@@ -72,7 +76,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
 
     private WorkspaceLlmModel workspaceModel(Workspace workspace, String slug) {
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(workspace);
+        connection.setWorkspaceId(workspace.getId());
         connection.setSlug(slug + "-conn");
         connection.setDisplayName("Course gateway");
         connection.setBaseUrl(LlmCatalogTestFixtures.PUBLIC_BASE_URL);
@@ -80,7 +84,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         connection.setEnabled(true);
         connection = workspaceConnections.save(connection);
         WorkspaceLlmModel model = new WorkspaceLlmModel();
-        model.setWorkspace(workspace);
+        model.setWorkspaceId(workspace.getId());
         model.setConnection(connection);
         model.setSlug(slug);
         model.setDisplayName("Course model");
@@ -103,7 +107,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
 
     private @Nullable Boolean stored(WorkspaceLlmModel model) {
         return workspaceModels
-                .findByIdAndWorkspaceId(model.getId(), model.getWorkspace().getId())
+                .findByIdAndWorkspaceId(model.getId(), model.getWorkspaceId())
                 .orElseThrow()
                 .getForcedToolChoice();
     }
@@ -246,7 +250,9 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private List<Long> unforcedWorkspaceReviewModels() {
-        return assignments.findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW).stream()
+        return assignments
+                .findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW, activeWorkspaces.activeTeamWorkspaceIds())
+                .stream()
                 .map(WorkspaceModelAssignmentRepository.UnforcedModel::getId)
                 .toList();
     }
@@ -256,7 +262,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         Workspace workspace = workspace("gauge-active");
         WorkspaceLlmModel model = workspaceModel(workspace, "gauge-active-model");
         WorkspaceModelAssignment assignment = new WorkspaceModelAssignment();
-        assignment.setWorkspace(workspace);
+        assignment.setWorkspaceId(workspace.getId());
         assignment.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         assignment.setWorkspaceModel(model);
         assignments.save(assignment);

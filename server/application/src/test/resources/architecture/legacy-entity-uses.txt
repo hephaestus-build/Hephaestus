@@ -6,16 +6,6 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityEvent$ActivityEventBuilder -> de
 de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.activity.overview.ActivityAutomationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.activity.overview.OpenWorkService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelLimitStartup -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x7
-de.tum.cit.aet.hephaestus.aimodels.catalog.ModelBindingSource -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
-de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
-de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
-de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.connections.connection.Connection -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEffects -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1

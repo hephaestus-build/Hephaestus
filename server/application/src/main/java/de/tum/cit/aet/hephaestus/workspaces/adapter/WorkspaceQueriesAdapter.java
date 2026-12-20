@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -31,6 +32,11 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     @Override
     public List<Long> activeWorkspaceIds() {
         return metadata.findActiveIds();
+    }
+
+    @Override
+    public List<Long> activeTeamWorkspaceIds() {
+        return workspaces.findIdsByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
     }
 
     @Override

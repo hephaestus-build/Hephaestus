@@ -266,6 +266,10 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w.id FROM Workspace w WHERE w.status = :status ORDER BY w.id")
     List<Long> findIdsByStatus(@Param("status") Workspace.WorkspaceStatus status);
 
+    @Query("SELECT w.id FROM Workspace w WHERE w.status = :status AND w.kind = :kind ORDER BY w.id")
+    List<Long> findIdsByStatusAndKind(
+            @Param("status") Workspace.WorkspaceStatus status, @Param("kind") WorkspaceKind kind);
+
     @Query("""
         SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.publicActivityEnabled = true
             AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM

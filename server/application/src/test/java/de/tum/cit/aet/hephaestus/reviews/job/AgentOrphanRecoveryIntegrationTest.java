@@ -342,7 +342,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         priceRepository.save(price);
 
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setEnabled(true);
         binding.setInstanceModel(instanceModel);

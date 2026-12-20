@@ -184,7 +184,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private void connectOwnProvider(Workspace workspace, boolean connectionEnabled, boolean modelEnabled) {
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(workspace);
+        connection.setWorkspaceId(workspace.getId());
         connection.setSlug("own-connection");
         connection.setDisplayName("Own connection");
         connection.setBaseUrl("https://api.openai.com");
@@ -193,7 +193,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         connection = workspaceLlmConnectionRepository.save(connection);
 
         WorkspaceLlmModel model = new WorkspaceLlmModel();
-        model.setWorkspace(workspace);
+        model.setWorkspaceId(workspace.getId());
         model.setConnection(connection);
         model.setSlug("own-model");
         model.setDisplayName("Own model");

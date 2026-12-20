@@ -3,19 +3,14 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -57,13 +52,8 @@ public class WorkspaceLlmConnection {
     @EqualsAndHashCode.Include
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_ws_llm_connection_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
 
     @Column(name = "slug", nullable = false, length = 64, updatable = false)
     private String slug;
@@ -140,7 +130,7 @@ public class WorkspaceLlmConnection {
     }
 
     private SecretBinding secretBinding() {
-        return secretBinding(workspace.getId(), slug);
+        return secretBinding(workspaceId, slug);
     }
 
     static SecretBinding secretBinding(long workspaceId, String slug) {

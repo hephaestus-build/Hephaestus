@@ -84,7 +84,7 @@ public class WorkspaceLlmModelService {
         PricingMode pricingMode = request.pricingMode() != null ? request.pricingMode() : PricingMode.UNPRICED;
 
         WorkspaceLlmModel model = new WorkspaceLlmModel();
-        model.setWorkspace(connection.getWorkspace());
+        model.setWorkspaceId(connection.getWorkspaceId());
         model.setConnection(connection);
         model.setSlug(slug);
         model.applySettings(request);

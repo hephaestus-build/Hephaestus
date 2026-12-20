@@ -83,7 +83,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
         workspace.setId(1L);
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
         connection.setId(50L);
-        connection.setWorkspace(workspace);
+        connection.setWorkspaceId(workspace.getId());
         connection.setDisplayName("My Provider");
         connection.setApiProtocol(LlmApiProtocol.OPENAI_RESPONSES);
         return connection;
@@ -181,6 +181,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
 
             WorkspaceLlmModel result = modelService.create(workspaceContext, 50L, unpricedCreateRequest());
 
+            assertThat(result.getWorkspaceId()).isEqualTo(1L);
             assertThat(result.getPricingMode()).isEqualTo(PricingMode.UNPRICED);
 
             ArgumentCaptor<ConfigAuditEntry> entry = ArgumentCaptor.forClass(ConfigAuditEntry.class);
@@ -263,7 +264,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
             byoEnabled(true);
             WorkspaceLlmModel existing = new WorkspaceLlmModel();
             existing.setId(7L);
-            existing.setWorkspace(connection().getWorkspace());
+            existing.setWorkspaceId(connection().getWorkspaceId());
             existing.setConnection(connection());
             existing.setPricingMode(PricingMode.UNPRICED);
             when(modelRepository.findByIdAndWorkspaceIdForUpdate(7L, 1L)).thenReturn(Optional.of(existing));
@@ -301,7 +302,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
             byoEnabled(true);
             WorkspaceLlmModel existing = new WorkspaceLlmModel();
             existing.setId(7L);
-            existing.setWorkspace(connection().getWorkspace());
+            existing.setWorkspaceId(connection().getWorkspaceId());
             existing.setConnection(connection());
             existing.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, "EU"));
             when(modelRepository.findByIdAndWorkspaceIdForUpdate(7L, 1L)).thenReturn(Optional.of(existing));
@@ -347,7 +348,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
         void shouldKeepAndClearDeclaredBrandOnUpdate() {
             WorkspaceLlmModel existing = new WorkspaceLlmModel();
             existing.setId(7L);
-            existing.setWorkspace(connection().getWorkspace());
+            existing.setWorkspaceId(connection().getWorkspaceId());
             existing.setConnection(connection());
             existing.setBrand(AiModelBrand.QWEN);
             when(modelRepository.findByIdAndWorkspaceIdForUpdate(7L, 1L)).thenReturn(Optional.of(existing));
@@ -406,7 +407,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
             byoEnabled(true);
             WorkspaceLlmModel existing = new WorkspaceLlmModel();
             existing.setId(7L);
-            existing.setWorkspace(connection().getWorkspace());
+            existing.setWorkspaceId(connection().getWorkspaceId());
             existing.setConnection(connection());
             existing.setUpstreamModelId("gpt-5");
             when(modelRepository.findByIdAndWorkspaceIdForUpdate(7L, 1L)).thenReturn(Optional.of(existing));

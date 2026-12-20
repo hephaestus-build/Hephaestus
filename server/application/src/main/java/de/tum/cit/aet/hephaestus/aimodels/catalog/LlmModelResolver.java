@@ -45,8 +45,7 @@ public class LlmModelResolver {
     private @Nullable ResolvedLlmModel availableModel(ModelBindingSource config) {
         LlmModel instance = config.getInstanceModel();
         if (instance != null) {
-            if (!isUsable(instance, config.getWorkspace().getId())
-                    || !matchesTier(config, instance.getDataHandlingTier())) {
+            if (!isUsable(instance, config.getWorkspaceId()) || !matchesTier(config, instance.getDataHandlingTier())) {
                 return null;
             }
             LlmConnection c = instance.getConnection();
@@ -61,7 +60,7 @@ public class LlmModelResolver {
         }
         WorkspaceLlmModel byo = config.getWorkspaceModel();
         if (byo != null) {
-            if (!isUsable(byo, config.getWorkspace().getId()) || !matchesTier(config, byo.getDataHandlingTier())) {
+            if (!isUsable(byo, config.getWorkspaceId()) || !matchesTier(config, byo.getDataHandlingTier())) {
                 return null;
             }
             WorkspaceLlmConnection c = byo.getConnection();
@@ -85,13 +84,10 @@ public class LlmModelResolver {
     public boolean isAvailable(ModelBindingSource config) {
         LlmModel instance = config.getInstanceModel();
         if (instance != null) {
-            return isUsable(instance, config.getWorkspace().getId())
-                    && matchesTier(config, instance.getDataHandlingTier());
+            return isUsable(instance, config.getWorkspaceId()) && matchesTier(config, instance.getDataHandlingTier());
         }
         WorkspaceLlmModel byo = config.getWorkspaceModel();
-        return byo != null
-                && isUsable(byo, config.getWorkspace().getId())
-                && matchesTier(config, byo.getDataHandlingTier());
+        return byo != null && isUsable(byo, config.getWorkspaceId()) && matchesTier(config, byo.getDataHandlingTier());
     }
 
     /**
@@ -115,16 +111,14 @@ public class LlmModelResolver {
                 .map(WorkspaceLlmModel::getDataHandlingTier);
     }
 
-    private boolean isUsable(LlmModel model, Long workspaceId) {
+    private boolean isUsable(LlmModel model, long workspaceId) {
         boolean visible = model.getVisibility() == ModelVisibility.PUBLIC
                 || grantRepository.existsByIdModelIdAndIdWorkspaceId(model.getId(), workspaceId);
         return model.isEnabled() && model.getConnection().isEnabled() && visible;
     }
 
-    private boolean isUsable(WorkspaceLlmModel model, Long workspaceId) {
-        return model.isEnabled()
-                && model.getConnection().isEnabled()
-                && model.getWorkspace().getId().equals(workspaceId);
+    private boolean isUsable(WorkspaceLlmModel model, long workspaceId) {
+        return model.isEnabled() && model.getConnection().isEnabled() && model.getWorkspaceId() == workspaceId;
     }
 
     private static LlmModelUnavailableException unavailable() {
@@ -178,15 +172,12 @@ public class LlmModelResolver {
                     UsageFundingSource.INSTANCE,
                     instance.getConnection().getId(),
                     instance.getId(),
-                    config.getWorkspace().getId());
+                    config.getWorkspaceId());
         }
         WorkspaceLlmModel byo = config.getWorkspaceModel();
         if (byo != null) {
             return new ConnectionRef(
-                    UsageFundingSource.WORKSPACE,
-                    byo.getConnection().getId(),
-                    byo.getId(),
-                    config.getWorkspace().getId());
+                    UsageFundingSource.WORKSPACE, byo.getConnection().getId(), byo.getId(), config.getWorkspaceId());
         }
         return ConnectionRef.NONE;
     }

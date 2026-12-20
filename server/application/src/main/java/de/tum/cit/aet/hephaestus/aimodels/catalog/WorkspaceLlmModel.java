@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -47,10 +46,8 @@ import org.jspecify.annotations.Nullable;
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class WorkspaceLlmModel extends LlmCatalogModel {
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "workspace_id", nullable = false, foreignKey = @ForeignKey(name = "fk_ws_llm_model_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "connection_id", nullable = false, foreignKey = @ForeignKey(name = "fk_ws_llm_model_connection"))

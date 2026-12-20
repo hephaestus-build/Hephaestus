@@ -13,14 +13,10 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,9 +37,6 @@ public class ModelAssignmentService {
     private final WorkspaceLlmModelRepository workspaceLlmModelRepository;
     private final LlmModelResolver llmModelResolver;
     private final ConfigAuditPort configAudit;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<WorkspaceModelAssignment> getBindings(WorkspaceContext workspaceContext) {
@@ -187,7 +180,7 @@ public class ModelAssignmentService {
 
     private WorkspaceModelAssignment newBinding(long workspaceId, ModelPurpose purpose, DataHandlingTier tier) {
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(Objects.requireNonNull(entityManager).getReference(Workspace.class, workspaceId));
+        binding.setWorkspaceId(workspaceId);
         binding.setPurpose(purpose);
         binding.setDataHandlingTier(tier);
         if (purpose == ModelPurpose.CONVERSATION)
