@@ -83,6 +83,7 @@
   "problem.outline-unreachable": "Wir konnten Outline nicht erreichen. Versuche es noch einmal.",
   "problem.pairing-unavailable": "Diese Anfrage wartet nicht mehr. Starte in deinem Editor eine neue Verbindung.",
   "problem.passkey-required": "Bestätige deine Identität mit deinem Passkey.",
+  "problem.personal-model-unusable": "Dieses Modell kann keine Fragen außerhalb eines Workspace beantworten. Prüfe das Modell oder wähle ein anderes.",
   "problem.request-key-reused": "Diese Anfrage hat bereits eine andere Arbeit abgegeben. Starte eine neue Abgabe.",
   "problem.research-too-few-participants": "Wir konnten diesen Datensatz nicht exportieren, weil er zu wenige Teilnehmende hat. Es wurde nichts exportiert.",
   "problem.research-window-overlap": "Ein früherer Export dieses Arbeitsbereichs umfasst mindestens einen dieser Tage. Wähle Tage, die in keinem früheren Export enthalten sind.",

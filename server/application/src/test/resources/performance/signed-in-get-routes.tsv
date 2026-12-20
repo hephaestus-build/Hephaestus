@@ -8,6 +8,7 @@ adminGetLlmSettings	/admin/llm/settings
 adminGetLlmUsageReport	/admin/llm/usage
 adminGetOperatorStatement	/admin/settings/operator
 adminGetPersonDataRequest	/admin/person-data/{id}
+adminGetPersonalAiSettings	/admin/llm/personal
 adminGetRelease	/admin/release
 adminListAuthEvents	/admin/audit
 adminListConfigAuditEvents	/admin/config-audit

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -40,6 +41,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
             WorkspaceLlmSettingsController.class,
             ModelAssignmentController.class,
             PersonalAiController.class,
+            PersonalAiSettingsController.class,
             LlmUsageAdminController.class,
             LlmUsageController.class,
             WorkspaceLlmBudgetController.class,
@@ -61,6 +63,15 @@ public class ModelControllerAdvice {
         if (declaredTier != null) {
             problem.setProperty("declaredTier", declaredTier);
         }
+        return problem;
+    }
+
+    @ExceptionHandler(PersonalModelUnusableException.class)
+    ProblemDetail handlePersonalModelUnusable(PersonalModelUnusableException exception) {
+        ProblemDetail problem = ProblemType.PERSONAL_MODEL_UNUSABLE.problem(
+                HttpStatus.CONFLICT, "Model cannot answer personal conversations", exception.getMessage());
+        if (exception.reason() != null) problem.setProperty("reason", exception.reason());
+        if (exception.declaredTier() != null) problem.setProperty("declaredTier", exception.declaredTier());
         return problem;
     }
 

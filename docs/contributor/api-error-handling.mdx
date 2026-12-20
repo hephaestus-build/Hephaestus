@@ -295,6 +295,13 @@ The pairing request cannot be read, approved or refused. The answer is the same 
 
 The action needs a passkey verification.
 
+### personal-model-unusable
+
+The model cannot be chosen for personal conversations, and nothing was changed.
+`reason` says why it cannot answer: `DISABLED`, `PRICE_INCOMPLETE` or `LIMITS_UNKNOWN`.
+`declaredTier` names the model's data-handling tier when it was chosen for another one.
+Without either property, the model no longer exists.
+
 ### research-too-few-participants
 
 The research dataset would have fewer participants than the floor. `minPeople` names the floor. Nothing was exported or recorded. The problem never states the number of participants.

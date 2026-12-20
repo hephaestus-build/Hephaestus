@@ -26,6 +26,7 @@ OutlineConnectionAdminController <- OutlineCollectionControllerAdvice -214748364
 OutlineWebhookController <- OutlineCollectionControllerAdvice -2147483648
 PasskeyController <- PasskeyExceptionHandler -2147483648
 PersonalAiController <- ModelControllerAdvice -2147483648
+PersonalAiSettingsController <- ModelControllerAdvice -2147483648
 ResultAdmissionController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
 ReviewSandboxController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648

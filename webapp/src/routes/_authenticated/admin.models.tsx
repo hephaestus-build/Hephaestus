@@ -14,6 +14,8 @@ import {
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
+	adminGetPersonalAiSettingsOptions,
+	adminGetPersonalAiSettingsQueryKey,
 	adminListLlmConnectionsOptions,
 	adminListLlmConnectionsQueryKey,
 	adminListLlmModelsOptions,
@@ -27,6 +29,7 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
+	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
@@ -42,6 +45,10 @@ import { AdminLlmModelAccessDialog } from "@/components/admin/instance-llm/Admin
 import { AdminLlmModelFormDialog } from "@/components/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/components/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/components/admin/instance-llm/InstanceLlmSettingsCard";
+import {
+	PersonalAiSettingsCard,
+	type PersonalAiSettingsState,
+} from "@/components/admin/instance-llm/PersonalAiSettingsCard";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -55,7 +62,12 @@ import {
 	saveAdminLlmModelSafely,
 } from "@/lib/admin-llm-model-save";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	problemDetailOf,
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/admin/models")({
 	head: instanceAdminHead("AI models"),
@@ -176,8 +188,12 @@ function AdminLlmPage() {
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
+	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
 	const invalidateModels = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() });
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
+		]);
 
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
@@ -463,6 +479,8 @@ function AdminLlmPage() {
 				/>
 			)}
 
+			<PersonalAiSettingsSection />
+
 			<AdminLlmConnectionFormDialog
 				open={connectionDialog !== null}
 				onOpenChange={(open) => {
@@ -581,4 +599,47 @@ function AdminLlmPage() {
 			/>
 		</PageLayout>
 	);
+}
+
+function PersonalAiSettingsSection() {
+	const queryClient = useQueryClient();
+	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
+	const updatePersonal = useMutation({
+		...adminUpdatePersonalAiSettingsMutation(),
+		// A read that started before the save must not put the old settings back after it.
+		onMutate: async () => {
+			await queryClient.cancelQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
+		},
+		onSuccess: (saved) => {
+			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
+			toast.success("Settings saved");
+		},
+		onError: (error) => {
+			// A newer version (412) or a model that changed (409): the form shows what is saved now, beside the edit.
+			void queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
+			toast.error("We could not save settings", {
+				description:
+					problemStatusOf(error) === 412
+						? "They changed since you opened them. Your changes are still in the form."
+						: problemDetailOf(error),
+			});
+		},
+	});
+
+	let personalState: PersonalAiSettingsState = { status: "loading" };
+	if (personalQuery.data) {
+		personalState = {
+			status: "ready",
+			settings: personalQuery.data,
+			pending: updatePersonal.isPending,
+			refreshFailure: personalQuery.isError
+				? { error: personalQuery.error, ...readRetry(personalQuery) }
+				: undefined,
+			onSave: (body, etag) => updatePersonal.mutate({ headers: { "If-Match": etag }, body }),
+		};
+	} else if (personalQuery.isError) {
+		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
+	}
+
+	return <PersonalAiSettingsCard state={personalState} />;
 }

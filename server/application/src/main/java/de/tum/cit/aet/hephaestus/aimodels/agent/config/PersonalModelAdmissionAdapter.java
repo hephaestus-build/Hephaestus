@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.InstanceLlmSettings;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.InstanceLlmSettingsService;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -142,19 +141,10 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
                 .stream()
                 .collect(Collectors.toMap(price -> price.getModel().getId(), Function.identity()));
         return assigned.stream()
-                .map(slot -> {
-                    LlmModel model = slot.getModel();
-                    LlmModelPrice price = current.get(model.getId());
-                    return new PersonalAdmissionPolicy.Slot(
-                            slot.getTier(),
-                            model.getId(),
-                            model.getConnection().getId(),
-                            model.getDataHandlingTier(),
-                            model.isEnabled() && model.getConnection().isEnabled(),
-                            price == null ? null : price.getId(),
-                            PersonalAdmissionPolicy.billsEveryRate(price),
-                            model.limits());
-                })
+                .map(slot -> PersonalAdmissionPolicy.Slot.of(
+                        slot.getTier(),
+                        slot.getModel(),
+                        current.get(slot.getModel().getId())))
                 .toList();
     }
 }

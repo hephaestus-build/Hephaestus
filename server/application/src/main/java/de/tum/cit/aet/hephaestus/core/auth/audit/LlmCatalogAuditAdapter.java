@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.LlmModelAudit;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmSettingsAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -78,16 +80,38 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     @Override
+    public void personalAiChanged(
+            @Nullable Long inHouseModelId,
+            @Nullable Long cloudModelId,
+            @Nullable BigDecimal monthlyBudgetUsd,
+            @Nullable BigDecimal personMonthlyBudgetUsd) {
+        // In the caller's transaction, so the log never names a budget or a model that a rollback undid, and a change
+        // that cannot be audited does not commit.
+        boolean staged = event(
+                        AuthEvent.EventType.LLM_SETTINGS_CHANGED,
+                        details(
+                                "personalInHouseModelId", inHouseModelId,
+                                "personalCloudModelId", cloudModelId,
+                                "personalMonthlyBudgetUsd", monthlyBudgetUsd,
+                                "personalPersonMonthlyBudgetUsd", personMonthlyBudgetUsd))
+                .recordInCurrentTransaction();
+        if (!staged) throw new IllegalStateException("The audit event of a personal AI change could not be recorded");
+    }
+
+    @Override
     public void callPoolChanged(Long poolId, String slug, String change) {
         record(AuthEvent.EventType.LLM_SETTINGS_CHANGED, details("callPoolId", poolId, "slug", slug, "change", change));
     }
 
     private void record(AuthEvent.EventType type, Map<String, Object> details) {
-        authEventLogger
+        event(type, details).record();
+    }
+
+    private AuthEventLogger.Draft event(AuthEvent.EventType type, Map<String, Object> details) {
+        return authEventLogger
                 .event(type, AuthEvent.Result.SUCCESS)
                 .actingAccount(SecurityUtils.getCurrentAccountId().orElse(null))
-                .details(JSON.writeValueAsString(details))
-                .record();
+                .details(JSON.writeValueAsString(details));
     }
 
     private static Map<String, Object> connectionDetails(Long connectionId, String slug) {
@@ -99,7 +123,7 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     /** Builds the {@code details} object from alternating key/value pairs, preserving declaration order. */
-    private static Map<String, Object> details(Object... keyValuePairs) {
+    private static Map<String, Object> details(@Nullable Object... keyValuePairs) {
         Map<String, Object> details = new LinkedHashMap<>();
         for (int i = 0; i < keyValuePairs.length; i += 2) {
             details.put((String) keyValuePairs[i], keyValuePairs[i + 1]);

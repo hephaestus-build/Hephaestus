@@ -10,10 +10,13 @@ import org.springframework.data.repository.query.Param;
 
 /** The instance's personal model assignment, one row for each tier. */
 @WorkspaceAgnostic("Personal conversations have no workspace; the instance assigns one model for each tier")
-interface PersonalModelAssignmentRepository extends JpaRepository<PersonalModelAssignment, DataHandlingTier> {
+public interface PersonalModelAssignmentRepository extends JpaRepository<PersonalModelAssignment, DataHandlingTier> {
     /** Every assigned tier with its model and the model's connection, which admission reads. */
     @Query("SELECT a FROM PersonalModelAssignment a JOIN FETCH a.model m JOIN FETCH m.connection")
     List<PersonalModelAssignment> findAllWithModel();
+
+    /** Whether personal conversations run on the model, so it cannot be deleted. */
+    boolean existsByModelId(Long modelId);
 
     /** The model that a tier's slot names now. A grant reads it under the settings row, which every slot edit locks. */
     @Query(value = "SELECT llm_model_id FROM personal_model_assignment WHERE tier = :tier", nativeQuery = true)

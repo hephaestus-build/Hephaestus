@@ -48,6 +48,7 @@ export { adminGetInstanceSettings } from "./sdk/adminGetInstanceSettings.gen.js"
 export { adminGetLlmSettings } from "./sdk/adminGetLlmSettings.gen.js";
 export { adminGetLlmUsageReport } from "./sdk/adminGetLlmUsageReport.gen.js";
 export { adminGetOperatorStatement } from "./sdk/adminGetOperatorStatement.gen.js";
+export { adminGetPersonalAiSettings } from "./sdk/adminGetPersonalAiSettings.gen.js";
 export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.js";
 export { adminGetRelease } from "./sdk/adminGetRelease.gen.js";
 export { adminListAuthEvents } from "./sdk/adminListAuthEvents.gen.js";
@@ -77,6 +78,7 @@ export { adminUpdateLlmModelSharing } from "./sdk/adminUpdateLlmModelSharing.gen
 export { adminUpdateLlmSettings } from "./sdk/adminUpdateLlmSettings.gen.js";
 export { adminUpdateLoginProvider } from "./sdk/adminUpdateLoginProvider.gen.js";
 export { adminUpdateOperatorStatement } from "./sdk/adminUpdateOperatorStatement.gen.js";
+export { adminUpdatePersonalAiSettings } from "./sdk/adminUpdatePersonalAiSettings.gen.js";
 export { adminUpdateSilentMode } from "./sdk/adminUpdateSilentMode.gen.js";
 export { adminUpdateUser } from "./sdk/adminUpdateUser.gen.js";
 export { adminUpdateUserStatus } from "./sdk/adminUpdateUserStatus.gen.js";

@@ -207,6 +207,7 @@ Model.temperature
 ModelAssignmentDTO.instanceModelId  # identifier
 ModelAssignmentDTO.timeoutSeconds
 ModelAssignmentDTO.workspaceModelId  # identifier
+ModelDTO.id  # identifier
 MyProductFeedbackDTO.issueNumber
 OAuthCallbackController.callbackGet()  # opaque: an OAuth redirect
 OAuthCallbackController.callbackPost()  # opaque: an OAuth redirect
@@ -226,6 +227,10 @@ PersonDataProviderDTO.id  # identifier
 PersonDataRequestDTO.completed
 PersonDataRequestDTO.counts  # rows of one named person, for their data request
 PersonDataScopeDTO.accountId  # identifier
+PersonalAiSettingsDTO.cloudModelId  # identifier
+PersonalAiSettingsDTO.inHouseModelId  # identifier
+PersonalAiSettingsDTO.monthlyBudgetUsd
+PersonalAiSettingsDTO.personMonthlyBudgetUsd
 PersonalGoalDTO.revision  # revision of the signed-in owner's goal
 PracticeDTO.position
 PracticeDraftDTO.versionNumber

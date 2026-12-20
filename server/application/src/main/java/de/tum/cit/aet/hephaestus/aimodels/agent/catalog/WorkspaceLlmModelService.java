@@ -220,7 +220,7 @@ public class WorkspaceLlmModelService {
     public void delete(WorkspaceContext workspaceContext, Long id) {
         WorkspaceLlmModel model = load(workspaceContext, id);
         if (modelAssignmentRepository.existsByWorkspaceModelIdAndWorkspaceId(id, workspaceContext.id())) {
-            throw new LlmModelInUseException(id);
+            throw LlmModelInUseException.ofWorkspace(id);
         }
         WorkspaceLlmModelSnapshot before = WorkspaceLlmModelSnapshot.of(model);
         modelRepository.delete(model);

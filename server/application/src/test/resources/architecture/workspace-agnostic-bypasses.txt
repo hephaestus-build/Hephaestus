@@ -2,6 +2,7 @@
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
 de.tum.cit.aet.hephaestus.accounts.PersonalGoalController
 de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository
+de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.findWorkspaceIdsByRepositoryIds(java.util.Collection)

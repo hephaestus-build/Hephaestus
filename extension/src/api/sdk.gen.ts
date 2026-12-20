@@ -94,6 +94,9 @@ import type {
 	AdminGetOperatorStatementData,
 	AdminGetOperatorStatementErrors,
 	AdminGetOperatorStatementResponses,
+	AdminGetPersonalAiSettingsData,
+	AdminGetPersonalAiSettingsErrors,
+	AdminGetPersonalAiSettingsResponses,
 	AdminGetPersonDataRequestData,
 	AdminGetPersonDataRequestErrors,
 	AdminGetPersonDataRequestResponses,
@@ -181,6 +184,9 @@ import type {
 	AdminUpdateOperatorStatementData,
 	AdminUpdateOperatorStatementErrors,
 	AdminUpdateOperatorStatementResponses,
+	AdminUpdatePersonalAiSettingsData,
+	AdminUpdatePersonalAiSettingsErrors,
+	AdminUpdatePersonalAiSettingsResponses,
 	AdminUpdateSilentModeData,
 	AdminUpdateSilentModeErrors,
 	AdminUpdateSilentModeResponses,
@@ -2308,6 +2314,64 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/admin/llm/models/{id}/sharing",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Get the models and budgets of personal conversations
+ */
+export const adminGetPersonalAiSettings = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetPersonalAiSettingsData, ThrowOnError>,
+): RequestResult<
+	AdminGetPersonalAiSettingsResponses,
+	AdminGetPersonalAiSettingsErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		AdminGetPersonalAiSettingsResponses,
+		AdminGetPersonalAiSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/personal",
+		...options,
+	});
+
+/**
+ * Replace the models and budgets of personal conversations
+ *
+ * Without a model or with a budget missing, personal conversations are off.
+ */
+export const adminUpdatePersonalAiSettings = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdatePersonalAiSettingsData, ThrowOnError>,
+): RequestResult<
+	AdminUpdatePersonalAiSettingsResponses,
+	AdminUpdatePersonalAiSettingsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminUpdatePersonalAiSettingsResponses,
+		AdminUpdatePersonalAiSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/personal",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

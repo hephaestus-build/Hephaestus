@@ -25,7 +25,7 @@ class ModelControllerAdviceTest extends BaseUnitTest {
     void everyConflictCarriesItsOwnStableTypeUri() {
         List<ProblemDetail> problems = List.of(
                 advice.handleConnectionInUse(new LlmConnectionInUseException(1L)),
-                advice.handleModelInUse(new LlmModelInUseException(1L)),
+                advice.handleModelInUse(LlmModelInUseException.ofInstance(1L)),
                 advice.handleConnectionSlugConflict(new LlmConnectionSlugConflictException("slug")),
                 advice.handleModelSlugConflict(new LlmModelSlugConflictException(1L, "slug")),
                 advice.handleModelUpstreamIdConflict(new LlmModelUpstreamIdConflictException(1L, "gpt-x")));

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalGrant;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -38,7 +39,20 @@ final class PersonalAdmissionPolicy {
             boolean enabled,
             @Nullable Long priceId,
             boolean billsEveryRate,
-            ModelLimits limits) {}
+            ModelLimits limits) {
+        /** The model as the catalog has it now, as a slot of {@code tier}. */
+        static Slot of(DataHandlingTier tier, LlmModel model, @Nullable LlmModelPrice price) {
+            return new Slot(
+                    tier,
+                    Objects.requireNonNull(model.getId()),
+                    Objects.requireNonNull(model.getConnection().getId()),
+                    model.getDataHandlingTier(),
+                    model.isEnabled() && model.getConnection().isEnabled(),
+                    price == null ? null : price.getId(),
+                    PersonalAdmissionPolicy.billsEveryRate(price),
+                    model.limits());
+        }
+    }
 
     /** The consent checks; {@code null} when they allow a personal conversation. */
     static @Nullable PersonalReadiness consentRefusal(@Nullable Consent consent) {
@@ -153,18 +167,19 @@ final class PersonalAdmissionPolicy {
     }
 
     private static boolean eligible(Slot slot, DataHandlingTier ceiling) {
+        // An operator edit in place moves the model out of its tier, and an undeclared model has no tier.
+        return slot.declared() == slot.tier() && slot.tier().isWithin(ceiling) && problem(slot) == null;
+    }
+
+    /** Why the model itself cannot answer, apart from its tier; {@code null} when it can. */
+    static @Nullable PersonalModelProblem problem(Slot slot) {
+        if (!slot.enabled()) return PersonalModelProblem.DISABLED;
+        if (slot.priceId() == null || !slot.billsEveryRate()) return PersonalModelProblem.PRICE_INCOMPLETE;
         Integer context = slot.limits().contextWindow();
         Integer output = slot.limits().maxOutputTokens();
-        return slot.enabled()
-                // An operator edit in place moves the model out of its tier, and an undeclared model has no tier.
-                && slot.declared() == slot.tier()
-                && slot.tier().isWithin(ceiling)
-                && slot.priceId() != null
-                && slot.billsEveryRate()
-                && context != null
-                && context > 0
-                && output != null
-                && output > 0;
+        return context != null && context > 0 && output != null && output > 0
+                ? null
+                : PersonalModelProblem.LIMITS_UNKNOWN;
     }
 
     /** The loosest tier that the choice allows; {@code null} for none. */

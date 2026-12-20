@@ -1730,6 +1730,89 @@ paths:
       summary: Share a model with all or selected workspaces
       tags:
       - Admin LLM
+  /admin/llm/personal:
+    get:
+      operationId: adminGetPersonalAiSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAiSettings"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the models and budgets of personal conversations
+      tags:
+      - Admin LLM
+    put:
+      description: "Without a model or with a budget missing, personal conversations\
+        \ are off."
+      operationId: adminUpdatePersonalAiSettings
+      parameters:
+      - description: The ETag of the settings that the change starts from
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePersonalAiSettingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAiSettings"
+          description: The settings after the change
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "A newly chosen model belongs to another tier (declaredTier),\
+            \ cannot answer (reason), or no longer exists. Nothing was changed."
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The settings changed after they were loaded. Nothing was changed.
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Replace the models and budgets of personal conversations
+      tags:
+      - Admin LLM
   /admin/llm/settings:
     get:
       operationId: adminGetLlmSettings
@@ -30045,6 +30128,26 @@ components:
       enum:
       - SLACK_REPLY_DELETION
       - MENTOR_RETRACT
+    PersonalAiModel:
+      type: object
+      description: "A model of the instance, as personal conversations can use it"
+      properties:
+        displayName:
+          type: string
+        id:
+          type: integer
+          format: int64
+        problem:
+          $ref: "#/components/schemas/PersonalModelProblem"
+          description: Why the model cannot answer now; absent when it can
+        tier:
+          $ref: "#/components/schemas/DataHandlingTier"
+          description: "Who runs the model, as its provider connection declares it\
+            \ now"
+      required:
+      - displayName
+      - id
+      - tier
     PersonalAiReadiness:
       type: object
       description: "The signed-in person's readiness for personal AI conversations,\
@@ -30062,6 +30165,41 @@ components:
           description: the AI choice that the screen showed beside the confirmation
       required:
       - aiChoice
+    PersonalAiSettings:
+      type: object
+      description: What the instance provides for questions that people ask outside
+        a workspace
+      properties:
+        cloudModelId:
+          type: integer
+          format: int64
+          description: The cloud model that answers; absent when none is chosen
+        etag:
+          type: string
+          description: The revision that a change must name in If-Match
+        inHouseModelId:
+          type: integer
+          format: int64
+          description: The in-house model that answers; absent when none is chosen
+        models:
+          type: array
+          description: "The models that can be chosen, and each chosen one even when\
+            \ it no longer can"
+          items:
+            $ref: "#/components/schemas/PersonalAiModel"
+        monthlyBudgetUsd:
+          type: number
+          format: decimal
+          description: "What all personal conversations together may cost in one UTC\
+            \ month, in USD. Absent turns them off; 0 pauses them."
+        personMonthlyBudgetUsd:
+          type: number
+          format: decimal
+          description: "What one person's conversations may cost of that budget in\
+            \ one UTC month, in USD. Absent turns them off; 0 pauses them."
+      required:
+      - etag
+      - models
     PersonalAiState:
       type: string
       enum:
@@ -30082,6 +30220,12 @@ components:
           type: string
       required:
       - revision
+    PersonalModelProblem:
+      type: string
+      enum:
+      - DISABLED
+      - PRICE_INCOMPLETE
+      - LIMITS_UNKNOWN
     PostedCard:
       type: object
       description: The copy is on the work.
@@ -31932,6 +32076,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
+      - https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
       - https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap
@@ -39841,6 +39986,34 @@ components:
           description: Target mirror state
       required:
       - state
+    UpdatePersonalAiSettingsRequest:
+      type: object
+      description: "Replaces the settings for personal conversations as a whole: null\
+        \ clears a value"
+      properties:
+        cloudModelId:
+          type:
+          - integer
+          - "null"
+          format: int64
+        inHouseModelId:
+          type:
+          - integer
+          - "null"
+          format: int64
+        monthlyBudgetUsd:
+          type:
+          - number
+          - "null"
+          format: decimal
+          minimum: 0
+        personMonthlyBudgetUsd:
+          type:
+          - number
+          - "null"
+          format: decimal
+          minimum: 0
+      required: []
     UpdatePracticeGroupRequest:
       type: object
       properties:

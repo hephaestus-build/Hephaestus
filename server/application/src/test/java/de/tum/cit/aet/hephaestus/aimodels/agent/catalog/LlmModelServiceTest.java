@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmModelAudit;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
@@ -66,6 +67,9 @@ class LlmModelServiceTest extends BaseUnitTest {
     private WorkspaceModelAssignmentRepository modelAssignmentRepository;
 
     @Mock
+    private PersonalModelAssignmentRepository personalModelAssignments;
+
+    @Mock
     private LlmModelAudit llmModelAudit;
 
     private LlmModelService modelService;
@@ -81,6 +85,7 @@ class LlmModelServiceTest extends BaseUnitTest {
                 grantRepository,
                 WorkspaceSummaryFixtures.summaries(workspaceRepository),
                 modelAssignmentRepository,
+                personalModelAssignments,
                 llmModelAudit,
                 SECRETS);
         model = new LlmModel();

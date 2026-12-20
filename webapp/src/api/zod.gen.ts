@@ -3053,6 +3053,30 @@ export const zPersonalGoal = z.object({
 	words: z.string().optional(),
 });
 
+export const zPersonalModelProblem = z.enum(["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"]);
+
+/**
+ * A model of the instance, as personal conversations can use it
+ */
+export const zPersonalAiModel = z.object({
+	displayName: z.string(),
+	id: z.int(),
+	problem: zPersonalModelProblem.optional(),
+	tier: zDataHandlingTier,
+});
+
+/**
+ * What the instance provides for questions that people ask outside a workspace
+ */
+export const zPersonalAiSettings = z.object({
+	cloudModelId: z.int().optional(),
+	etag: z.string(),
+	inHouseModelId: z.int().optional(),
+	models: z.array(zPersonalAiModel),
+	monthlyBudgetUsd: z.number().optional(),
+	personMonthlyBudgetUsd: z.number().optional(),
+});
+
 export const zPracticeDefinitionField = z.enum([
 	"NAME",
 	"REVIEW_ON",
@@ -7770,6 +7794,16 @@ export const zUpdateOperatorStatementRequest = z.object({
  */
 export const zUpdateOutlineCollectionStateRequest = z.object({
 	state: zOutlineCollectionMirrorState,
+});
+
+/**
+ * Replaces the settings for personal conversations as a whole: null clears a value
+ */
+export const zUpdatePersonalAiSettingsRequest = z.object({
+	cloudModelId: z.int().nullish(),
+	inHouseModelId: z.int().nullish(),
+	monthlyBudgetUsd: z.number().gte(0).nullish(),
+	personMonthlyBudgetUsd: z.number().gte(0).nullish(),
 });
 
 export const zUpdatePracticeGroupRequest = z.object({

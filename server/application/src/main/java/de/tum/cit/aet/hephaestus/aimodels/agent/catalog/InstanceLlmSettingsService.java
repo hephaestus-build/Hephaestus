@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.catalog;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmSettingsAudit;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import java.math.BigDecimal;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -31,13 +34,7 @@ public class InstanceLlmSettingsService {
 
     @Transactional
     public InstanceLlmSettings update(UpdateInstanceLlmSettingsRequestDTO request) {
-        InstanceLlmSettings settings = settingsRepository
-                .findByIdForUpdate(SINGLETON_ID)
-                .orElseGet(() -> {
-                    InstanceLlmSettings created = defaults();
-                    created.setId(SINGLETON_ID);
-                    return created;
-                });
+        InstanceLlmSettings settings = lockedRow();
 
         if (request.allowedEgressHosts() != null) {
             String hosts = request.allowedEgressHosts().isBlank()
@@ -49,15 +46,38 @@ public class InstanceLlmSettingsService {
             settings.setAllowWorkspaceConnections(request.allowWorkspaceConnections());
         }
 
-        settings.setUpdatedAt(Instant.now());
-        settings.setUpdatedByAccountId(SecurityUtils.getCurrentAccountId().orElse(null));
-        InstanceLlmSettings saved = settingsRepository.save(settings);
+        InstanceLlmSettings saved = stamped(settings);
 
         LlmSettingsAudit llmSettingsAudit = llmSettingsAuditProvider.getIfAvailable();
         if (llmSettingsAudit != null) {
             llmSettingsAudit.settingsChanged(saved.isAllowWorkspaceConnections());
         }
         return saved;
+    }
+
+    /** The row as it is now, locked for the rest of the caller's transaction, as every personal dispatch grant needs it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public InstanceLlmSettings lock() {
+        return lockedRow();
+    }
+
+    /** Replaces the two budgets of personal conversations; {@code null} leaves them not set up. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public InstanceLlmSettings setPersonalBudgets(@Nullable BigDecimal shared, @Nullable BigDecimal person) {
+        InstanceLlmSettings settings = lockedRow();
+        settings.setPersonalMonthlyBudgetUsd(shared);
+        settings.setPersonalAccountMonthlyBudgetUsd(person);
+        return stamped(settings);
+    }
+
+    private InstanceLlmSettings lockedRow() {
+        return settingsRepository.findByIdForUpdate(SINGLETON_ID).orElseGet(InstanceLlmSettingsService::defaults);
+    }
+
+    private InstanceLlmSettings stamped(InstanceLlmSettings settings) {
+        settings.setUpdatedAt(Instant.now());
+        settings.setUpdatedByAccountId(SecurityUtils.getCurrentAccountId().orElse(null));
+        return settingsRepository.save(settings);
     }
 
     private static InstanceLlmSettings defaults() {

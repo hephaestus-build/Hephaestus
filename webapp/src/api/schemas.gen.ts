@@ -9946,6 +9946,29 @@ export const PersonDataWaitingForSchema = {
 	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT"],
 } as const;
 
+export const PersonalAiModelSchema = {
+	type: "object",
+	description: "A model of the instance, as personal conversations can use it",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		problem: {
+			$ref: "#/components/schemas/PersonalModelProblem",
+			description: "Why the model cannot answer now; absent when it can",
+		},
+		tier: {
+			$ref: "#/components/schemas/DataHandlingTier",
+			description: "Who runs the model, as its provider connection declares it now",
+		},
+	},
+	required: ["displayName", "id", "tier"],
+} as const;
+
 export const PersonalAiReadinessSchema = {
 	type: "object",
 	description:
@@ -9969,6 +9992,47 @@ export const PersonalAiScopeRequestSchema = {
 	required: ["aiChoice"],
 } as const;
 
+export const PersonalAiSettingsSchema = {
+	type: "object",
+	description: "What the instance provides for questions that people ask outside a workspace",
+	properties: {
+		cloudModelId: {
+			type: "integer",
+			format: "int64",
+			description: "The cloud model that answers; absent when none is chosen",
+		},
+		etag: {
+			type: "string",
+			description: "The revision that a change must name in If-Match",
+		},
+		inHouseModelId: {
+			type: "integer",
+			format: "int64",
+			description: "The in-house model that answers; absent when none is chosen",
+		},
+		models: {
+			type: "array",
+			description: "The models that can be chosen, and each chosen one even when it no longer can",
+			items: {
+				$ref: "#/components/schemas/PersonalAiModel",
+			},
+		},
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description:
+				"What all personal conversations together may cost in one UTC month, in USD. Absent turns them off; 0 pauses them.",
+		},
+		personMonthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description:
+				"What one person's conversations may cost of that budget in one UTC month, in USD. Absent turns them off; 0 pauses them.",
+		},
+	},
+	required: ["etag", "models"],
+} as const;
+
 export const PersonalAiStateSchema = {
 	type: "string",
 	enum: ["CHOOSE_AI", "AI_OFF", "CONFIRM_SCOPE", "NOT_SET_UP", "READY"],
@@ -9987,6 +10051,11 @@ export const PersonalGoalSchema = {
 		},
 	},
 	required: ["revision"],
+} as const;
+
+export const PersonalModelProblemSchema = {
+	type: "string",
+	enum: ["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"],
 } as const;
 
 export const PostedCardSchema = {
@@ -12330,6 +12399,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
@@ -21849,6 +21919,32 @@ export const UpdateOutlineCollectionStateRequestSchema = {
 		},
 	},
 	required: ["state"],
+} as const;
+
+export const UpdatePersonalAiSettingsRequestSchema = {
+	type: "object",
+	description: "Replaces the settings for personal conversations as a whole: null clears a value",
+	properties: {
+		cloudModelId: {
+			type: ["integer", "null"],
+			format: "int64",
+		},
+		inHouseModelId: {
+			type: ["integer", "null"],
+			format: "int64",
+		},
+		monthlyBudgetUsd: {
+			type: ["number", "null"],
+			format: "decimal",
+			minimum: 0,
+		},
+		personMonthlyBudgetUsd: {
+			type: ["number", "null"],
+			format: "decimal",
+			minimum: 0,
+		},
+	},
+	required: [],
 } as const;
 
 export const UpdatePracticeGroupRequestSchema = {
