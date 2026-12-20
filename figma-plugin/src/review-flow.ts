@@ -493,7 +493,8 @@ export function createReviewFlow({
 
 	async function openFound(next: HostTeam, latest: HostLatestReview, before: typeof open) {
 		// A review that the member asked for or opened meanwhile stays.
-		if (busy || open !== before) {
+		const untouched = () => !busy && open === before;
+		if (!untouched()) {
 			return;
 		}
 		const same = team !== undefined && teamValue(team) === teamValue(next);
@@ -502,7 +503,12 @@ export function createReviewFlow({
 			team = next;
 			emit();
 		}
+		const chosen = target;
 		if (!(await loadItems(same))) {
+			return;
+		}
+		// The read is quiet, so the member can act meanwhile. Only the read itself clears the choice, to "".
+		if (!untouched() || (target !== chosen && target !== "")) {
 			return;
 		}
 		if (items.some(({ itemId }) => itemId === latest.itemId)) {

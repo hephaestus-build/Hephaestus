@@ -1145,6 +1145,46 @@ await test("a slow answer to the file's button does not replace the review that 
 	);
 });
 
+for (const [name, act] of [
+	["item", async (h: Harness) => h.flow.chooseTarget("8")],
+	[
+		"item and its review",
+		async (h: Harness) => {
+			h.flow.chooseTarget("8");
+			await h.flow.showLatest();
+		},
+	],
+] as const) {
+	await test(`a slow read of the team after the file's button keeps the ${name} that the member chose meanwhile`, async () => {
+		const h = setup();
+		const items = detail([
+			board,
+			{ ...untitled, latestReview: { ...latestReview, reviewId: "r-8" } },
+		]);
+		h.session.getTeam.mock.mockImplementation(async () => ok(items));
+		await ready(h);
+		const releases: (() => void)[] = [];
+		h.session.getTeam.mock.mockImplementation(async () => {
+			// oxlint-disable-next-line promise/avoid-new -- The relaunch's read of the team answers after the member acted.
+			await new Promise<void>((resolve) => {
+				releases.push(resolve);
+			});
+			return ok(items);
+		});
+		h.session.findSourceReview.mock.mockImplementation(async () => ok({ latest: found }));
+		h.flow.showFeedback(sourceKey);
+		await setImmediate();
+		assert.equal(releases.length, 1);
+		await act(h);
+		releases[0]?.();
+		await setImmediate();
+		assert.equal(h.flow.view().target, "8");
+		assert.ok(
+			!h.session.readReview.mock.calls.some((call) => call.arguments[1] === found.reviewId),
+		);
+	});
+}
+
 await test("the file's button leaves the panel on the selection, and says nothing, without feedback to open", async () => {
 	const h = setup();
 	await ready(h, [other]);
