@@ -13,6 +13,7 @@ import type {
 } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, Problem } from "./host-session.ts";
+import { isolated } from "./isolated.ts";
 import { createReviewFlow, newRequestKey, type ReviewedNode } from "./review-flow.ts";
 import { textElements } from "./review-view.ts";
 
@@ -177,7 +178,9 @@ async function ready(h: Harness, teams: HostTeam[] = [team]) {
 }
 
 async function choose(h: Harness, which: HostTeam) {
-	const value = h.flow.view().teams.find(({ label }) => label.startsWith(which.teamName))?.value;
+	const value = h.flow
+		.view()
+		.teams.find(({ label }) => label.startsWith(isolated(which.teamName)))?.value;
 	if (value === undefined) {
 		assert.fail(`No choice for ${which.teamName}.`);
 	}
@@ -194,7 +197,11 @@ await test("one team is selected, several are never guessed, and a file never pi
 	assert.equal(view.team, "");
 	assert.deepEqual(
 		view.teams.map(({ label }) => label),
-		["Choose a team", "Studio (Design)", "Workshop (Design)"],
+		[
+			"Choose a team",
+			`${isolated("Studio")} (${isolated("Design")})`,
+			`${isolated("Workshop")} (${isolated("Design")})`,
+		],
 	);
 	assert.equal(view.canSubmit, false);
 	await h.flow.submit();
@@ -203,9 +210,9 @@ await test("one team is selected, several are never guessed, and a file never pi
 	await choose(h, other);
 	view = h.flow.view();
 	assert.equal(view.canSubmit, true);
-	assert.match(
+	assert.equal(
 		view.destination,
-		/^Get feedback sends this preview to Workshop\. Only current members of the team can see it\.$/u,
+		`Get feedback sends this preview to ${isolated("Workshop")}. Only current members of the team can see it.`,
 	);
 
 	const single = setup();
@@ -223,7 +230,7 @@ await test("the member chooses where the work goes, and an item is never chosen 
 		view.targets.map(({ label }) => label),
 		[
 			"New work",
-			`New version of Retro board (version 3, ${sentAt})`,
+			`New version of ${isolated("Retro board")} (version 3, ${sentAt})`,
 			`New version of Untitled work (version 1, ${sentAt})`,
 		],
 	);
@@ -470,7 +477,7 @@ await test("a team that is gone is never replaced, and its message stays", async
 		);
 		await h.flow.submit();
 		assert.equal(h.reloadTeams.mock.callCount(), 1);
-		const text = "Your work is stored as version 4. Hephaestus no longer lists Studio for you.";
+		const text = `Your work is stored as version 4. Hephaestus no longer lists ${isolated("Studio")} for you.`;
 		assert.equal(h.flow.view().message, text);
 		h.flow.setTeams(left);
 		await setImmediate();
@@ -497,12 +504,52 @@ await test("an item that is gone leaves the choice to the member", async () => {
 	assert.equal(h.flow.view().canSubmit, true);
 });
 
+await test("a direction mark in a title or a name cannot reorder the words that the panel puts around it", async () => {
+	const mark = "\u202E";
+	const named: HostTeam = { ...team, teamName: `Studio${mark}`, workspaceName: `Design${mark}` };
+	const title = `Retro board${mark}`;
+	const h = setup();
+	h.session.getTeam.mock.mockImplementation(async () =>
+		ok(detail([{ ...board, title }, untitled])),
+	);
+	await ready(h, [named]);
+	const view = h.flow.view();
+	assert.deepEqual(
+		view.teams.map(({ label }) => label),
+		[`${isolated(named.teamName)} (${isolated(named.workspaceName)})`],
+	);
+	assert.equal(
+		view.destination,
+		`Get feedback sends this preview to ${isolated(named.teamName)}. Only current members of the team can see it.`,
+	);
+	assert.deepEqual(
+		view.targets.map(({ label }) => label),
+		[
+			"New work",
+			`New version of ${isolated(title)} (version 3, ${sentAt})`,
+			`New version of Untitled work (version 1, ${sentAt})`,
+		],
+	);
+	h.flow.chooseTarget("7");
+	await h.flow.submit();
+	assert.equal(h.flow.view().result[0]?.text, `Review of ${isolated(title)}, version 4`);
+	h.flow.chooseTarget("new");
+	h.session.submitVersion.mock.mockImplementationOnce(async () =>
+		refused(documented(404, "unknown-team")),
+	);
+	await h.flow.submit();
+	assert.equal(
+		h.flow.view().message,
+		`Hephaestus no longer lists ${isolated(named.teamName)} for you.`,
+	);
+});
+
 await test("the review of one item never stands under the choice of another", async () => {
 	const h = setup();
 	await ready(h);
 	h.flow.chooseTarget("7");
 	await h.flow.submit();
-	assert.equal(h.flow.view().result[0]?.text, "Review of Retro board, version 4");
+	assert.equal(h.flow.view().result[0]?.text, `Review of ${isolated("Retro board")}, version 4`);
 	assert.equal(h.flow.view().announcement, "Review is running");
 	h.flow.chooseTarget("8");
 	assert.deepEqual(h.flow.view().result, []);
@@ -605,7 +652,7 @@ await test("the result shows the server's texts and says when there is nothing t
 	await h.flow.submit();
 	let lines = h.flow.view().result.map(({ text }) => text);
 	assert.deepEqual(lines, [
-		"Review of Retro board, version 4",
+		`Review of ${isolated("Retro board")}, version 4`,
 		"Review is running",
 		"Only the current members of Studio can read this.",
 		RUNNING,
@@ -914,7 +961,10 @@ await test("an unknown team reads the teams again and an unknown item reads the 
 	);
 	await h.flow.submit();
 	assert.equal(h.reloadTeams.mock.callCount(), 1);
-	assert.match(h.flow.view().message, /no longer lists Studio for you/u);
+	assert.match(
+		h.flow.view().message,
+		new RegExp(`no longer lists ${isolated("Studio")} for you`, "u"),
+	);
 });
 
 await test("an item with a latest review offers it, so a reopened panel finds the result", async () => {
@@ -1050,7 +1100,7 @@ await test("the file's button asks the member's teams in turn once connected, an
 	);
 	assert.equal(
 		h.flow.view().team,
-		h.flow.view().teams.find(({ label }) => label.startsWith("Workshop"))?.value,
+		h.flow.view().teams.find(({ label }) => label.startsWith(isolated("Workshop")))?.value,
 	);
 	assert.equal(h.flow.view().target, "7");
 	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [other, "r-5"]);
@@ -1062,7 +1112,7 @@ await test("the file's button asks the member's teams in turn once connected, an
 	// It names the reviewed work, never "this item": a copy of the node can hold the same key.
 	assert.deepEqual(h.flow.view().result[0], {
 		tag: "h2",
-		text: `Latest review of Retro board, ${askedAt}`,
+		text: `Latest review of ${isolated("Retro board")}, ${askedAt}`,
 	});
 });
 
@@ -1237,7 +1287,7 @@ await test("the file's button opens a review found in another team over the revi
 	assert.deepEqual(h.session.readReview.mock.calls.at(-1)?.arguments, [other, found.reviewId]);
 	assert.equal(
 		h.flow.view().team,
-		h.flow.view().teams.find(({ label }) => label.startsWith(other.teamName))?.value,
+		h.flow.view().teams.find(({ label }) => label.startsWith(isolated(other.teamName)))?.value,
 	);
 });
 
