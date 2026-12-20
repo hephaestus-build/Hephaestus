@@ -44,7 +44,9 @@ The split of `feedback_copy` for Delivery needs a second migration and its rollb
 
 ## Confirmation
 
-A test fails when a type of Delivery names a feedback term of the [practice feedback language](../contributor/practice-feedback-language.mdx). Its debt list starts with the present names.
+Not enforced.
+Review catches a type of Delivery that names a feedback term of the [practice feedback language](../contributor/practice-feedback-language.mdx).
+The move that creates the Delivery module adds a test that fails on such a name. Its debt list starts with the present names.
 
 ## Revisit trigger
 
