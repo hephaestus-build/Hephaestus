@@ -24,6 +24,7 @@ export const Suspended = meta.story({
 		await expect(
 			canvas.getByText("Applied Software Engineering is suspended", { exact: false }),
 		).toBeVisible();
+		await expect(canvas.getByText(/if an admin also suspended the workspace/iu)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume workspace" }));
 		await expect(args.onResume).toHaveBeenCalledOnce();
 	},
@@ -52,7 +53,7 @@ export const GitLab = meta.story({
 export const ResumeFailed = meta.story({
 	args: {
 		resumeError:
-			"GitHub has suspended the Hephaestus app for this workspace. Unsuspend the app in the GitHub settings of the organization or account. The workspace then resumes by itself.",
+			"GitHub has suspended the Hephaestus app for this workspace. Unsuspend the app in the GitHub settings of the organization or account. Then resume the workspace if an admin also suspended it.",
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not resume the workspace/iu);
