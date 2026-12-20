@@ -21,8 +21,20 @@ await test("an isolate that the text opens is closed inside it, and one it close
 	assert.equal(isolated(`a\u2067b${PDI}c`), `${FSI}a\u2067b${PDI}c${PDI}`);
 });
 
-await test("a paragraph break in the text becomes a space, as it would end the isolate", () => {
-	for (const separator of ["\n", "\r", "\u001C", "\u001D", "\u001E", "\u0085", "\u2029"]) {
+await test("a paragraph or segment break in the text becomes a space, as the isolate cannot hold it", () => {
+	const breaks = [
+		"\n",
+		"\r",
+		"\u001C",
+		"\u001D",
+		"\u001E",
+		"\u0085",
+		"\u2029",
+		"\t",
+		"\u000B",
+		"\u001F",
+	];
+	for (const separator of breaks) {
 		assert.equal(isolated(`x${separator}${RLO}Retro board`), `${FSI}x ${RLO}Retro board${PDI}`);
 	}
 });
