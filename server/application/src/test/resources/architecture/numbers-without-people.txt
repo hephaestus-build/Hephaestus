@@ -90,6 +90,10 @@ CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
+DiffReviewScope.filesIn
+DiffReviewScope.filesOut
+DiffReviewScope.linesIn
+DiffReviewScope.linesOut
 DispatchHoldEvidenceDTO.admitted  # review queue holds
 DispatchHoldEvidenceDTO.congested  # review queue holds
 DispatchHoldEvidenceDTO.full  # review queue holds
@@ -295,6 +299,8 @@ QueueStallEvidenceDTO.finishedLastHour  # reviews
 QueueStallEvidenceDTO.oldestWaitSeconds
 QueueStallEvidenceDTO.queueP90Seconds
 QueueStallEvidenceDTO.waiting  # reviews
+Range.end  # a line of the review scope in the staged patch
+Range.start  # a line of the review scope in the staged patch
 RateLimitSnapshotDTO.limit
 RateLimitSnapshotDTO.remaining
 ReadReceipt.endLine

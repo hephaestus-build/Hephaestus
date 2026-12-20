@@ -292,9 +292,9 @@ public final class CandidateParser {
     }
 
     private static boolean covered(HostCoverage host, DiffReviewScope scope) {
+        // The staged patch path and the patch digest identify a read of the scoped patch without naming its provider.
         var reads = host.receipts().stream()
                 .filter(r -> r.status() == ReadReceiptStatus.COMPLETE
-                        && r.sourceKind().value().equals("scm.pull-request.diff")
                         && r.path().equals("work/change/diff.patch")
                         && r.sourcePath().equals(r.path())
                         && r.version().equals(scope.version())

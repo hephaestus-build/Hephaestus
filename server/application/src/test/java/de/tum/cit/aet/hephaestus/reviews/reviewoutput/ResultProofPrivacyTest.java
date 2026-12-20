@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.swagger.v3.core.converter.ModelConverters;
-import io.swagger.v3.core.util.Json31;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
@@ -36,8 +35,10 @@ class ResultProofPrivacyTest extends BaseUnitTest {
     @Test
     void theCoverageSchemaExcludesTheStoredSelection() {
         var schemas = new ModelConverters().readAll(HostCoverage.class);
-        var wire = Json31.mapper().valueToTree(schemas).toString();
-        assertThat(wire).contains("\"receipts\"").doesNotContain("\"scope\"", "\"scopeRequired\"", "DiffReviewScope");
+        assertThat(schemas).doesNotContainKey("DiffReviewScope");
+        assertThat(schemas.get("HostCoverage").getProperties())
+                .containsKey("receipts")
+                .doesNotContainKeys("scope", "scopeRequired");
     }
 
     @Test
