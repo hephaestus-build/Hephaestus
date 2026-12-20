@@ -22,7 +22,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 /** The upgrade stores when it ran, so that later reviews read no review from before it. */
 @Tag("database")
 class PrivateHistoryCutMigrationTest {
-    private static final String CHANGELOG = "20261220092731-fix-private-history-cut.xml";
+    private static final String CHANGELOG = "20261220175331-fix-private-history-cut.xml";
 
     @Test
     void shouldStoreTheTimeOfTheUpgradeOnAnInstanceWithAReview() throws Exception {
