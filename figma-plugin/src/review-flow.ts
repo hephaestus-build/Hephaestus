@@ -443,7 +443,10 @@ export function createReviewFlow({
 		}
 		if (answer.ok) {
 			items = answer.value.items.filter(({ kind }) => kind === BOARD_KIND);
-			if (target !== NEW_WORK && chosenItem() === undefined) {
+			if (!quiet && target === NEW_WORK && items.length > 0) {
+				// A team with earlier work: the member says whether this is new work or a new version of it.
+				target = "";
+			} else if (target !== NEW_WORK && chosenItem() === undefined) {
 				// Never moves the work to another place than the one the member chose.
 				target = "";
 			}
