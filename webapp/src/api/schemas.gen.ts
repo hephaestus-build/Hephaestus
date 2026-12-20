@@ -12322,6 +12322,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
+		"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-ended",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
 		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
