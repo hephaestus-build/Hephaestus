@@ -137,7 +137,8 @@ public class AgentActions {
     /**
      * Moves every action of an unclaimed account to the account that claims it. A pending action still runs, a started
      * write keeps the proof that it may have reached its provider, and an ended action keeps its history. The rows are
-     * locked in id order before they move, the order of the restore barrier, so the two never wait for each other.
+     * locked in id order before they move, the order in which the restore barrier locks them, so those two never wait for
+     * each other in a cycle.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void absorbAccount(long claimedAccountId, long unclaimedAccountId) {

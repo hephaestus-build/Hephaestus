@@ -12,7 +12,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>An action keeps its lane and its keys, which the markers at the provider carry. Only its subject moves.
  *
- * <p>After the owners that queue actions (25): a send locks its owner before it changes another action of that owner.
+ * <p>After the owners that queue actions (25), so the claim locks an owner before its actions. A send that ends or
+ * settles locks its action first and then its owner. The two meet only on one feedback, and the database ends a rare
+ * cycle between them: the claim is repeated.
  */
 @Component
 @Order(28)

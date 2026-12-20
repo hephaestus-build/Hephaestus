@@ -65,7 +65,8 @@ public class FeedbackRestoreCheck {
                         workspaceId,
                         FeedbackSendQueue.feedbackOf(check.idempotencyKey()),
                         check.deliveryKey(),
-                        reconciling)
+                        reconciling,
+                        check.payload().path("copyLane").asString(null))
                 .orElse(null);
         if (snapshot == null) return new CheckResult.Unknown();
         var target = new DeliveryMarkers.WorkItem(snapshot.providerTarget());

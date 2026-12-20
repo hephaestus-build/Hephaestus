@@ -231,12 +231,13 @@ A pending action is then never carried out.
 A write that already passed its fence still reaches the provider, as it would have a moment earlier.
 
 When a person claims an unclaimed account, `ActionAccountAbsorptionContributor` moves its actions in the transaction of the claim.
-It locks them in id order first, as the restore barrier does, so the two never wait for each other.
+It locks them in id order first, as the restore barrier does, so those two never wait for each other in a cycle.
+A send that ends or settles locks its action and then its owner, and the claim locks the owner first, so the database can end a rare cycle on one feedback. The claim is then repeated.
 A pending action still runs, and a started write keeps the proof that it may have reached the provider.
 The database refuses any other change of `subjectAccountId`.
 The keys and the lane of a moved action still name the unclaimed account, because the markers at the provider carry them.
 They stay so when another unclaimed account of the same person joins the same account later: only an unclaimed account is the source of a join.
-So read the lane of an existing copy from its stored marker, and never compute it from the current account.
+So read the lane of an existing copy from the payload of its action or from its stored marker, and never compute it from the current account.
 
 ## The restore barrier
 

@@ -113,7 +113,7 @@ class FeedbackRestoreCheckTest {
                 null,
                 Instant.EPOCH);
         // The planned line note is not expected: a reconciling check reads only the started summary.
-        when(lookup.snapshot(WS, feedbackId, KEY, true))
+        when(lookup.snapshot(WS, feedbackId, KEY, true, null))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
                         TARGET,
                         feedbackId,
@@ -447,7 +447,7 @@ class FeedbackRestoreCheckTest {
             int ownGeneration,
             Set<String> foreignKeys,
             Map<String, FeedbackRestoreLookup.StartedPart> startedParts) {
-        when(lookup.snapshot(WS, feedbackId, KEY, false))
+        when(lookup.snapshot(WS, feedbackId, KEY, false, null))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
                         target,
                         feedbackId,

@@ -37,8 +37,8 @@ class FeedbackRestoreLookup {
     private final PersonIdentityResolver identities;
 
     /**
-     * @param ownLane the lane in the stored markers of started copies. A claim of the developer's account keeps it,
-     *     although a new copy of the claimed account gets another one.
+     * @param ownLane the lane of the action under check, else the lane in the stored markers of started copies. A claim
+     *     of the developer's account keeps it, although a new copy of the claimed account gets another one.
      * @param ownKeys the action's key and the stored keys of copies the check needs to verify
      * @param ownGeneration the lowest generation in those markers; 0 when no copy has one. An earlier generation of the
      *     same lane is an earlier feedback's copy, never this one's lost post.
@@ -78,7 +78,8 @@ class FeedbackRestoreLookup {
 
     /** Reads only local rows. The caller reads the provider after this transaction ends. */
     @Transactional(readOnly = true)
-    public Optional<Snapshot> snapshot(long workspaceId, UUID feedbackId, String deliveryKey, boolean reconciling) {
+    public Optional<Snapshot> snapshot(
+            long workspaceId, UUID feedbackId, String deliveryKey, boolean reconciling, @Nullable String actionLane) {
         var row = feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
         if (row == null || row.getDestination() != FeedbackDestination.ON_WORK) return Optional.empty();
         Long itemId = row.getItemId();
@@ -108,16 +109,17 @@ class FeedbackRestoreLookup {
         var ownKeys = new LinkedHashSet<String>();
         ownKeys.add(deliveryKey);
         storedMarkers.forEach(marker -> ownKeys.add(marker.key()));
-        // Only a started copy has its marker at the provider: a copy that never started can be queued again, in the
-        // lane
-        // of the account that owns the feedback now.
-        String ownLane = checked.stream()
-                .filter(copy -> copy.getWriteStartedAt() != null)
-                .map(FeedbackRestoreLookup::marker)
-                .flatMap(Optional::stream)
-                .map(DeliveryKeys.WorkMarker::lane)
-                .filter(Objects::nonNull)
-                .findFirst()
+        // The lane of the action under check is the lane of its copies, also after a claim changed the account that
+        // owns the feedback. A started copy stores the lane of its write, which an action without a lane lacks. Only
+        // when both are missing, the lane is that of the account that owns the feedback now.
+        String ownLane = Optional.ofNullable(actionLane)
+                .or(() -> checked.stream()
+                        .filter(copy -> copy.getWriteStartedAt() != null)
+                        .map(FeedbackRestoreLookup::marker)
+                        .flatMap(Optional::stream)
+                        .map(DeliveryKeys.WorkMarker::lane)
+                        .filter(Objects::nonNull)
+                        .findFirst())
                 .orElseGet(
                         () -> new WorkCopyDelivery(workspaceId, target.providerTarget(), row.getDeveloperId()).lane());
         int ownGeneration = storedMarkers.stream()

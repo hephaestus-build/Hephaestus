@@ -36,19 +36,22 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     /**
      * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
-     * decoding test is NULL, not false, so it counts as undecodable explicitly.
+     * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
+     * claim does that moves the actions of an account, so the two never wait for each other in a cycle.
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(
             value = """
+            WITH locked AS MATERIALIZED (
+              SELECT id FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
                    check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) AND kind NOT IN (:repeat) THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
-             WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+             FROM locked WHERE agent_action.id = locked.id
             """,
             nativeQuery = true)
     int mark(
