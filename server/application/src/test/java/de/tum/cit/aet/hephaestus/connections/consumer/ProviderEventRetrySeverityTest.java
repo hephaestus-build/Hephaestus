@@ -31,7 +31,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * A failed delivery is a retry and logs at WARN with its delivery count. Only the verdict logs at ERROR, once: the dead
- * letter when the attempts run out. A transient outage retries without a limit and so never reaches ERROR.
+ * letter when the attempts or the transient window run out. A transient outage retries at WARN inside its window.
  */
 class ProviderEventRetrySeverityTest extends BaseUnitTest {
 

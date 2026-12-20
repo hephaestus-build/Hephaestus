@@ -124,3 +124,11 @@ The inbox shipped with these rules. Where they differ from § Decision or § Con
   When more than 95% of delivery attempts fail within 60 minutes, Slack disables the app's event subscriptions, unless the app receives fewer than 1,000 events an hour.
   An operator then re-enables them in Slack's app management.
   A database outage longer than about 6 minutes thus loses Slack deliveries. The nightly Slack history sync repairs the messages of monitored channels.
+
+## Update — 2026-12-20: an operational failure has a time limit
+
+An event whose provider failed on every attempt retried forever, so no alert showed it and no operator replayed it.
+§ Update 2026-11-14, Failure classes, now holds with one change.
+An operational failure still spends no budget, but it retries only for `hephaestus.integration.consumer.poison.transient-window` (default 6 hours) from its first such failure.
+The next operational failure after that window makes the row `DEAD`. The row keeps its payload for replay, and `integration.dead_reason` records `transient-window`.
+A counted failure, an expired lease or a replay clears the start of the window. Contention leaves it unchanged.
