@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -61,7 +60,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final IntegrationPoisonHandler handler = new IntegrationPoisonHandler(
-            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store);
+            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store, Clock.systemUTC());
 
     @Test
     void shouldKeepTheEventWhenTheProviderLimitOutlastsTheBudget() {
@@ -127,7 +126,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         handler.handleFailure(atTheBudget(), userReadFailure("FORBIDDEN", "denied", true));
 
         verify(store).dead(1L, 1, GitLabSyncException.class.getName());
-        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), anyBoolean());
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
     }
 
     @Test
@@ -158,7 +157,8 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         handler.handleFailure(claimed(1, 0), new PayloadParsingException("invalid JSON", openScmCircuit()));
 
         verify(store).dead(eq(1L), eq(1), anyString());
-        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), eq(false));
+        verify(store, never())
+                .retry(anyLong(), anyInt(), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
     }
 
     @Test
@@ -170,7 +170,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     private void assertRetriedWithoutCounting() {
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(false));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -218,6 +218,6 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     private static ProviderEventStore.Claimed claimed(int attempt, int failures) {
         return new ProviderEventStore.Claimed(
-                1L, 42L, ProviderEvents.event("gitlab.?connection.7.note", "{}"), attempt, failures, 1);
+                1L, 42L, ProviderEvents.event("gitlab.?connection.7.note", "{}"), attempt, failures, 1, null);
     }
 }

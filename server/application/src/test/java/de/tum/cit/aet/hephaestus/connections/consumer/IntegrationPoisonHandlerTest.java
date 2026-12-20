@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientConnectionException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -39,14 +39,14 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class IntegrationPoisonHandlerTest extends BaseUnitTest {
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final IntegrationPoisonHandler handler = new IntegrationPoisonHandler(
-            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store);
+            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store, Clock.systemUTC());
 
     @ParameterizedTest
     @ValueSource(longs = {1, 10, 100, 10000, Long.MAX_VALUE})
     void shouldNeverDropTransientFailuresWhenDeliveryCountGrows(long deliveries) {
         ProviderEventStore.Claimed message = claimed(deliveries);
         handler.handleFailure(message, new DataAccessResourceFailureException("database unavailable"));
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(false));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -59,7 +59,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
             ProviderEventStore.Claimed message = claimed(deliveries);
             handler.handleFailure(message, new DataAccessResourceFailureException("offline"));
             var delay = ArgumentCaptor.forClass(Duration.class);
-            verify(store).retry(eq(1L), eq(1), delay.capture(), eq(false));
+            verify(store).retry(eq(1L), eq(1), delay.capture(), eq(ProviderEventStore.RetryKind.TRANSIENT));
             clearInvocations(store);
             elapsed += delay.getValue().toMillis();
             deliveries++;
@@ -71,7 +71,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
     void shouldRetryProviderOutage() {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, new ConnectException("provider unavailable"));
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(false));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -80,7 +80,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
     void shouldRetryJdbcConnectionFailuresWithoutSqlState(SQLException failure) {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, failure);
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(false));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -96,7 +96,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, failure);
         verify(store).dead(eq(1L), eq(1), anyString());
-        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), anyBoolean());
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
     }
 
     private static Stream<IOException> unclassifiedIoFailures() {
@@ -112,16 +112,16 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
     void shouldRetryUnknownFailureBeforeItsBudgetIsExhausted(long deliveries) {
         ProviderEventStore.Claimed message = claimed(deliveries);
         handler.handleFailure(message, new IllegalStateException("unknown"));
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(true));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.UNKNOWN));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
     @Test
     void shouldNotSpendTheBudgetOnOperationalRetriesWhenAnUnknownFailureFollows() {
         ProviderEventStore.Claimed message = new ProviderEventStore.Claimed(
-                1L, 42L, ProviderEvents.event("github.acme.repo.issues", "{}"), 50, 0, 1);
+                1L, 42L, ProviderEvents.event("github.acme.repo.issues", "{}"), 50, 0, 1, null);
         handler.handleFailure(message, new IllegalStateException("unknown"));
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(true));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.UNKNOWN));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -150,7 +150,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
                 WebClientResponseException.create(status, "provider", headers, new byte[0], StandardCharsets.UTF_8);
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, new IllegalStateException("wrapper", response));
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(false));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -171,6 +171,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
                 (int) Math.min(attempt, Integer.MAX_VALUE),
                 // Every earlier attempt failed for an unknown reason.
                 (int) Math.min(attempt - 1, Integer.MAX_VALUE),
-                1);
+                1,
+                null);
     }
 }

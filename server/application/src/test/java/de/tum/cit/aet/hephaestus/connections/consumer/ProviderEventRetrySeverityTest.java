@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -76,7 +75,8 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
     /** Delivers one event {@code attempts} times; the store answers as a database that records every outcome. */
     private List<ILoggingEvent> deliver(int attempts) {
         when(store.dead(anyLong(), anyInt(), anyString())).thenReturn(true);
-        when(store.retry(anyLong(), anyInt(), any(), anyBoolean())).thenReturn(true);
+        when(store.retry(anyLong(), anyInt(), any(), any(ProviderEventStore.RetryKind.class)))
+                .thenReturn(true);
         var dispatcher = mock(IntegrationMessageDispatcher.class);
         when(dispatcher.dispatch(SUBJECT)).thenReturn(Optional.of(handler));
         var consumer = new ProviderEventConsumer(
@@ -84,7 +84,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
                 dispatcher,
                 List.of(),
                 DeliveryInboxes.passthrough(),
-                new IntegrationPoisonHandler(properties, new SimpleMeterRegistry(), store),
+                new IntegrationPoisonHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
@@ -99,7 +99,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
         try {
             var event = new ProviderEvent(SUBJECT, Map.of(), new byte[0], Instant.EPOCH);
             for (int attempt = 1; attempt <= attempts; attempt++) {
-                consumer.handle(new ProviderEventStore.Claimed(1234L, 41L, event, attempt, attempt - 1, 7));
+                consumer.handle(new ProviderEventStore.Claimed(1234L, 41L, event, attempt, attempt - 1, 7, null));
             }
         } finally {
             consumer.close();

@@ -316,7 +316,7 @@ public class ProviderEventConsumer {
                     .addKeyValue("integration.scope.id", claimed.workspaceId())
                     .log("Provider event waits for its write fence");
             meters.handled(event, IntegrationMessageMeters.Outcome.RETRIED, System.nanoTime() - start);
-            failures.retry(claimed, false);
+            failures.retry(claimed, ProviderEventStore.RetryKind.BUSY);
             return;
         }
         if (IntegrationPoisonHandler.isLockContention(thrown)) {
@@ -332,7 +332,7 @@ public class ProviderEventConsumer {
                     .addKeyValue("integration.delivery", claimed.attempt())
                     .log("Provider event waits for a lock");
             meters.handled(event, IntegrationMessageMeters.Outcome.RETRIED, System.nanoTime() - start);
-            failures.retry(claimed, false);
+            failures.retry(claimed, ProviderEventStore.RetryKind.BUSY);
             return;
         }
         // Exception messages can contain raw provider payloads. Log only the failure type.

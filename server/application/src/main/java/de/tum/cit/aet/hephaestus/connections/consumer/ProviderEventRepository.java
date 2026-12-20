@@ -34,6 +34,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
         Instant getReceivedAt();
 
+        @Nullable
+        Instant getTransientSince();
+
         int getAttempt();
 
         int getFailures();
@@ -182,7 +185,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
               FROM picked WHERE e.id = picked.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.subject AS subject,
                       CAST(e.headers AS text) AS headers, e.payload AS payload, e.received_at AS "receivedAt",
-                      e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
+                      e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
     Optional<ClaimedRow> claim(@Param("leaseSeconds") long leaseSeconds, @Param("providers") List<String> providers);
 
@@ -199,6 +202,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Query(value = """
             UPDATE provider_event SET state = 'QUEUED', leased_until = NULL,
                    failures = failures + CASE WHEN :counted THEN 1 ELSE 0 END,
+                   transient_since = CASE WHEN :counted THEN NULL
+                                          WHEN :operational THEN COALESCE(transient_since, clock_timestamp())
+                                          ELSE transient_since END,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds)
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
@@ -206,7 +212,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("id") long id,
             @Param("epoch") int epoch,
             @Param("delaySeconds") double delaySeconds,
-            @Param("counted") boolean counted);
+            @Param("counted") boolean counted,
+            @Param("operational") boolean operational);
 
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
@@ -243,7 +250,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WITH expired AS (
               SELECT id FROM provider_event WHERE state = 'LEASED' AND leased_until < clock_timestamp()
               FOR UPDATE SKIP LOCKED)
-            UPDATE provider_event e SET leased_until = NULL, failures = failures + 1,
+            UPDATE provider_event e SET leased_until = NULL, failures = failures + 1, transient_since = NULL,
                    state = CASE WHEN failures + 1 >= :maxAttempts THEN 'DEAD' ELSE 'QUEUED' END,
                    ended_at = CASE WHEN failures + 1 >= :maxAttempts THEN clock_timestamp() END,
                    error_class = CASE WHEN failures + 1 >= :maxAttempts THEN 'LeaseExpired' END,
@@ -375,7 +382,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
               SELECT id, error_class, ended_at FROM provider_event
               WHERE id = :id AND state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
               FOR UPDATE)
-            UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, available_at = clock_timestamp(),
+            UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, transient_since = NULL, available_at = clock_timestamp(),
                    ended_at = NULL, error_class = NULL, replayed_at = clock_timestamp(), replayed_by = :actor
               FROM old WHERE e.id = old.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider,

@@ -41,9 +41,10 @@ public record ProviderEventConsumerProperties(
 
     /**
      * @param maxAttempts Attempts of an event whose failure is not known to be operational, before it becomes a dead
-     *     letter. A proven operational failure, such as a provider that is down, retries until it recovers.
+     *     letter.
      * @param baseDelay First wait after a failed attempt; it doubles with each attempt.
      * @param maxDelay Longest wait between two attempts.
+     * @param transientWindow Time from the first transient failure until the next such failure ends the event as a dead letter.
      */
     public record Poison(
             @DefaultValue("10") @Positive int maxAttempts,
@@ -52,7 +53,10 @@ public record ProviderEventConsumerProperties(
             Duration baseDelay,
 
             @DurationUnit(ChronoUnit.MINUTES) @DefaultValue("5m") @DurationMin(seconds = 1)
-            Duration maxDelay) {
+            Duration maxDelay,
+
+            @DurationUnit(ChronoUnit.HOURS) @DefaultValue("6h") @DurationMin(seconds = 1)
+            Duration transientWindow) {
         boolean isLastCountedAttempt(int failures) {
             return failures >= maxAttempts - 1;
         }
