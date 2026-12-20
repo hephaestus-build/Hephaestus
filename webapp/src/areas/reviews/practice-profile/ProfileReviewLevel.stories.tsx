@@ -10,15 +10,9 @@ import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { groups } from "@/stories/practice-profile-story-mock-data";
-import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
+import { openProfileReviewDetail, reviewsLevel } from "@/stories/profile-reviews-story-mock-data";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
-import {
-	practiceLevel,
-	reviewLevel,
-	REVIEWS_LEVEL,
-	REVIEWS_OF_YOUR_WORK,
-} from "./practice-profile-search";
 import { type ProfileReviewDetailState, ProfileReviewLevel } from "./ProfileReviewLevel";
 
 const detail = openProfileReviewDetail;
@@ -62,7 +56,7 @@ const meta = preview.meta({
 		path: {
 			behind: [
 				{ label: "Practice profile", depth: 0 },
-				{ label: REVIEWS_OF_YOUR_WORK, depth: 1 },
+				{ label: "Reviews of your work", depth: 1 },
 			],
 			onClose: fn(),
 		},
@@ -77,7 +71,7 @@ const meta = preview.meta({
 				aria-label={`Open observation for ${result.practiceName}`}
 				render={
 					<DetailStackLink
-						entry={practiceLevel(result.practiceSlug)}
+						entry={{ kind: "practice", id: result.practiceSlug }}
 						levelSearch={{ practiceTab: "results", observation: result.id }}
 					/>
 				}
@@ -91,7 +85,7 @@ const meta = preview.meta({
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
-		<DetailDrawerStack stack={[REVIEWS_LEVEL, reviewLevel(review.id)]} onClose={fn()}>
+		<DetailDrawerStack stack={[reviewsLevel, { kind: "review", id: review.id }]} onClose={fn()}>
 			{(entry, level) =>
 				entry.kind === "review" ? (
 					<ProfileReviewLevel {...args} nested={level.nested} />
@@ -99,7 +93,7 @@ const meta = preview.meta({
 					// A covered level is not inert, so it is a dialog with a name like any other.
 					<>
 						<DetailDrawerHeader nested={level.nested}>
-							<DrawerTitle>{REVIEWS_OF_YOUR_WORK}</DrawerTitle>
+							<DrawerTitle>Reviews of your work</DrawerTitle>
 						</DetailDrawerHeader>
 						<DrawerBody />
 					</>

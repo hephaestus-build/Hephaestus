@@ -3,11 +3,8 @@ import preview from "#.storybook/preview";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import type { GroupRef } from "@/api/types.gen";
 
-import {
-	DEFAULT_PRACTICE_GROUP_SORT,
-	sortPracticeGroups,
-} from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
+import { SortedPracticeGroupsTable } from "@/stories/practice-profile-levels";
 import {
 	groups,
 	groupStandings,
@@ -21,6 +18,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { withProvider } from "@/stories/decorators";
 import { AllPracticeGroupsTable } from "./AllPracticeGroupsTable";
 import { composeOverview } from "./compose-overview";
+import { PRACTICE_PROFILE_SEARCH_DEFAULTS } from "./practice-profile-search";
 
 const meta = preview.meta({
 	decorators: [withProvider("GITHUB")],
@@ -31,19 +29,13 @@ const meta = preview.meta({
 		standings: groupStandings,
 		practicesByGroup,
 		sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-		sort: DEFAULT_PRACTICE_GROUP_SORT,
+		sort: PRACTICE_PROFILE_SEARCH_DEFAULTS.dir,
 		onSortChange: fn(),
 		onOpenGroup: fn(),
 		onOpenPractice: fn(),
 		state: { status: "ready" },
 	},
-	// The caller orders the rows under the sort it holds.
-	render: (args) => (
-		<AllPracticeGroupsTable
-			{...args}
-			groups={sortPracticeGroups(args.groups, args.standings, args.sort)}
-		/>
-	),
+	render: (args) => <SortedPracticeGroupsTable {...args} />,
 });
 
 /** The one fold under the table: groups in which no practice has a standing yet. */

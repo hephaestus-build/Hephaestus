@@ -3,6 +3,9 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ItemRef } from "@/api/types.gen";
+import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { expectSettledVisible } from "@/stories/overlay";
+import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 import type {
@@ -11,7 +14,7 @@ import type {
 	CopyWords,
 } from "@/components/practice-vocabulary/copy-on-the-work";
 import type { CopyCommandOutcome, CopyCommands } from "./copy-commands";
-import { CopyOnTheWork, type CopyOnTheWorkProps } from "./CopyOnTheWork";
+import { CopyOnTheWork, type CopyOnTheWorkProps, NoCopyOnTheWork } from "./CopyOnTheWork";
 
 const ITEM: ItemRef = {
 	id: "pr-42",
@@ -99,6 +102,14 @@ const meta = preview.meta({
 export const NoCopy = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This review put no copy on the work.")).toBeVisible();
+	},
+});
+
+/** The page reported a copy, but the request to read it found none. */
+export const CopyAbsent = meta.story({
+	render: () => <NoCopyOnTheWork />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("There is no copy on the work to show.")).toBeVisible();
 	},
 });
 
@@ -490,6 +501,39 @@ export const Withdraw = meta.story({
 	},
 });
 
+const onLearnMore = fn();
+
+/** Withdrawing the copy opens its preview without following the card's link to the practice. */
+export const WithdrawFromCard = meta.story({
+	args: Withdraw.input.args,
+	render: (args) => (
+		<PracticeFeedbackCard
+			card={{ ...NEW_FEEDBACK_CARD, state: "open", copySummary: { copyState: "POSTED" } }}
+			copy={<CopyOnTheWork {...args} />}
+			onLearnMore={onLearnMore}
+		/>
+	),
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(canvas.getAllByText("The copy is on the work.")).toHaveLength(1);
+		await userEvent.click(section.getByRole("button", { name: "Withdraw" }));
+		const dialog = await screenDialog("Withdraw the copy from the work?");
+		await expectSettledVisible(dialog.getByText("1 copy on #42."));
+		await expect(onLearnMore).not.toHaveBeenCalled();
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+	},
+});
+
+const withdrawnCopy = {
+	revision: REVISION,
+	copyState: "WITHDRAWN",
+	item: ITEM,
+	words: { notes: [] },
+	withdrawnAt: hoursBefore(2),
+	withdrawnBy: "PERSON",
+} satisfies Extract<CopyOnTheWorkData, { copyState: "WITHDRAWN" }> & Pick<CopyCommands, "revision">;
+
 /**
  * The card shows only its copy, because the page no longer shows the feedback. The person took the
  * copy off the work; the section says when, and nothing of the page keeping the feedback.
@@ -499,21 +543,33 @@ export const CopyOnlyWithdrawn = meta.story({
 		copyOnly: true,
 		state: {
 			status: "ready",
-			copy: {
-				revision: REVISION,
-				allowedCommands: ["POST_EXACT"],
-				copyState: "WITHDRAWN",
-				item: ITEM,
-				words: { notes: [] },
-				withdrawnAt: hoursBefore(2),
-				withdrawnBy: "PERSON",
-			},
+			copy: { ...withdrawnCopy, allowedCommands: ["POST_EXACT"] },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
 		await expect(canvas.getByText(/Taken off .+\.$/u)).toBeVisible();
 		await expect(canvas.queryByText(/practice page keeps/u)).toBeNull();
+	},
+});
+
+/** The work changed before the copy went back. The reader can see why and cannot try again. */
+export const CopyOnlyRefused = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: { ...withdrawnCopy, allowedCommands: [] },
+		},
+		outcome: { kind: "refused", reason: "work-moved-on" },
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("The work was merged, closed or updated first, so nothing was posted."),
+		).toBeVisible();
+		await expect(
+			canvas.queryByRole("button", { name: "Put the copy back on the work" }),
+		).toBeNull();
 	},
 });
 
@@ -544,16 +600,7 @@ export const CopyOnlyPuttingBack = meta.story({
 		copyOnly: true,
 		state: {
 			status: "ready",
-			copy: {
-				revision: REVISION,
-				allowedCommands: [],
-				pendingCommand: { command: "POST_EXACT" },
-				copyState: "WITHDRAWN",
-				item: ITEM,
-				words: { notes: [] },
-				withdrawnAt: hoursBefore(2),
-				withdrawnBy: "PERSON",
-			},
+			copy: { ...withdrawnCopy, allowedCommands: [], pendingCommand: { command: "POST_EXACT" } },
 		},
 	},
 	play: async ({ canvas }) => {
@@ -564,6 +611,40 @@ export const CopyOnlyPuttingBack = meta.story({
 		await expect(
 			canvas.queryByRole("button", { name: "Put the copy back on the work" }),
 		).toBeNull();
+	},
+});
+
+/** A card that shows only its copy offers no other command while withdrawal runs. */
+export const CopyOnlySending = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				problems: [],
+				allowedCommands: [],
+				pendingCommand: { command: "WITHDRAW" },
+			},
+		},
+	},
+	render: (args) => (
+		<PracticeFeedbackCard
+			card={{
+				kind: "copy-only",
+				feedbackId: NEW_FEEDBACK_CARD.feedbackId,
+				work: ITEM,
+				preparedAt: hoursBefore(4),
+				copySummary: { copyState: "POSTED" },
+			}}
+			copy={<CopyOnTheWork {...args} />}
+		/>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByRole("status")).toHaveTextContent("Taking the copy off the work…");
+		await expect(section.queryByRole("button", { name: "Withdraw" })).toBeNull();
 	},
 });
 

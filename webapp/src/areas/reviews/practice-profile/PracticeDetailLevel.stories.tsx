@@ -3,7 +3,6 @@ import preview from "#.storybook/preview";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
 
-import type { PracticeGuidanceState } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
 import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -36,7 +35,6 @@ import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
-import { type ObservationFilter, observationLinkFilter } from "./observation-filter";
 import { newestFirst } from "./practice-feedback-cards";
 import {
 	DEFAULT_PRACTICE_TAB,
@@ -60,13 +58,16 @@ const describedPractice =
 interface LevelState {
 	stack: DetailStackEntry<PracticeProfileDetailLevelKind>[];
 	tab: PracticeTab;
-	filter: ObservationFilter;
+	filter: NonNullable<PracticeDetailLevelProps["observationFilter"]>;
 	/** The feedback card a link asked for, until the level lets go of it on arrival. */
 	marked?: string;
 }
 
 /** The bundled picture and guide; the introduction's own states are `PracticeIntro`'s stories. */
-const readyGuidance = { status: "ready", ...bundledGuidance } satisfies PracticeGuidanceState;
+const readyGuidance = {
+	status: "ready",
+	...bundledGuidance,
+} satisfies PracticeDetailLevelProps["guidance"];
 
 /** The level with the ratings held in story state, where the route keeps them on the server. */
 function RatedLevel(props: PracticeDetailLevelProps) {
@@ -255,7 +256,11 @@ const completeDetail = (result: ResultList) =>
 const selectedArgs = {
 	tab: "results",
 	renderObservation: completeDetail,
-	observationFilter: observationLinkFilter(detailResult),
+	observationFilter: {
+		query: detailResult.item.label,
+		observationId: detailResult.id,
+		workId: detailResult.item.id,
+	},
 	selectedObservation: { status: "ready", result: listedResult(detailResult) },
 } satisfies Partial<PracticeDetailLevelProps>;
 

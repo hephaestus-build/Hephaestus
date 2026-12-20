@@ -1,7 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
 import type { ResultList } from "@/api/types.gen";
-import type { ReviewEntry } from "@/areas/reviews/profile/reviews";
 import {
 	detailResult as detailRecord,
 	detailReviews,
@@ -19,7 +18,7 @@ import {
 	shownObservations,
 } from "./observation-filter";
 
-const ids = (reviews: readonly ReviewEntry[]) =>
+const ids = (reviews: ReturnType<typeof shownObservations>) =>
 	reviews.flatMap((review) => review.results.map((result) => result.id));
 
 const newest = detailReviews[0]?.results[0];
