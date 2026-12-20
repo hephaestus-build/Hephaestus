@@ -165,8 +165,9 @@ test.describe("inline review activity", () => {
 		// Only the line opens; nothing inside it opens further.
 		await expect(frame.locator("[aria-expanded]")).toHaveCount(1);
 
-		await expect(line(frame)).toContainText("3 comments for you · reviewed ");
-		await expect(line(frame)).not.toContainText("Review waiting");
+		// On !4 the admin's queued request is newer than the review that posted the comments.
+		await expect(line(frame)).toContainText("Review waiting · 3 comments for you");
+		await expect(line(frame)).not.toContainText("· reviewed ");
 		await expect(line(frame)).not.toContainText("review failed");
 		await expect(frame.getByRole("button", { name: "Request review" })).toBeVisible();
 
@@ -395,7 +396,9 @@ test.describe("a developer who is not an admin", () => {
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR6);
 		const frame = await openInline(page);
-		await expect(line(frame)).toContainText("3 comments for you");
+		// On !6 the completed review is still the latest.
+		await expect(line(frame)).toContainText("3 comments for you · reviewed ");
+		await expect(line(frame)).not.toContainText("Review waiting");
 		expect(
 			readsOf(reads, "/practices/feedback/on-work").map((url) => url.searchParams.get("url")),
 		).toContain(GITLAB_MR6);
@@ -453,6 +456,7 @@ test.describe("a developer who is not an admin", () => {
 		await providerTab(other, GITLAB_MR);
 		const otherFrame = await openInline(other);
 		await expectWork(otherFrame, TRACE_URL);
+		await expect(line(otherFrame)).not.toContainText("Review waiting");
 		await expect(otherFrame.getByRole("button", { name: "Request review" })).toHaveCount(0);
 		await expect(otherFrame.getByRole("link", { name: /^Review details/u })).toHaveCount(0);
 	});
