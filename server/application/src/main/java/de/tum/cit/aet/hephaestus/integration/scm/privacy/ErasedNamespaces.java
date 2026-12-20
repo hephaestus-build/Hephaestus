@@ -61,6 +61,8 @@ class ErasedNamespaces {
             var locked = workspaces.lock(entry.getKey());
             if (locked.isEmpty()) continue;
             var workspace = locked.get();
+            // A selection frozen while a group was stored as personal names a namespace that is not a person's.
+            if (!workspace.personal()) continue;
             if (!workspace.purged()) {
                 awaitPurge(workspace.id(), entry.getValue());
                 continue;
@@ -73,12 +75,12 @@ class ErasedNamespaces {
 
     /**
      * The purge of a workspace, which holds the workspace row: erases the namespace that a person erasure left for the
-     * purge. A workspace with nothing pending, or already erased, stays as it is.
+     * purge. A workspace with nothing pending, already erased or not personal stays as it is.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erasePending(long workspaceId) {
         var locked = workspaces.lock(workspaceId);
-        if (locked.isEmpty() || locked.get().erased()) return;
+        if (locked.isEmpty() || locked.get().erased() || !locked.get().personal()) return;
         List<Long> awaiting = pending.findConnectionIds(workspaceId);
         if (awaiting.isEmpty()) return;
         eraseWorkspace(locked.get(), awaiting);

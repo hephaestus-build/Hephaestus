@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -47,6 +49,9 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private long adminId;
 
@@ -170,6 +175,41 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(workspace(other.workspace())).containsEntry("account_login", "legacy-login");
         assertThat(List.of(name(organization.named()), name(erased.unnamed()), name(other.named())))
                 .containsOnly("legacy-login");
+    }
+
+    /** #6184: a group stored as personal could be selected before its type was corrected. */
+    @Test
+    void shouldKeepTheNamespaceOfAnOrganizationThatAnEarlierStepSelected() {
+        var selected = mixedWorkspace("selected-organization", true, AccountType.ORG);
+        var live = mixedWorkspace("live-organization", false, AccountType.ORG);
+        var pending = mixedWorkspace("pending-organization", true, AccountType.ORG);
+        jdbc.update(
+                "INSERT INTO workspace_namespace_erasure_connection(connection_id,workspace_id,created_at)"
+                        + " VALUES (?,?,now())",
+                pending.named(),
+                pending.workspace());
+
+        Long erased = transactions.execute(status -> {
+            namespaces.erasePending(pending.workspace());
+            return namespaces.eraseSelected(new TreeMap<>(
+                    Map.of(selected.workspace(), List.of(selected.named()), live.workspace(), List.of(live.named()))));
+        });
+
+        assertThat(erased).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM workspace w WHERE w.id = ? AND (w.namespace_erasure_pending_at IS NOT NULL"
+                                + " OR EXISTS (SELECT 1 FROM workspace_namespace_erasure_connection p"
+                                + " WHERE p.workspace_id = w.id))",
+                        Long.class,
+                        live.workspace()))
+                .as("a live organization must not wait for an erasure at its purge")
+                .isZero();
+        for (var organization : List.of(selected, live, pending)) {
+            assertThat(workspace(organization.workspace()))
+                    .containsEntry("account_login", "legacy-login")
+                    .containsEntry("erased", false);
+            assertThat(name(organization.named())).isEqualTo("legacy-login");
+        }
     }
 
     @Test

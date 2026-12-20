@@ -10,7 +10,7 @@ public enum AccountType {
     ORG,
 
     /**
-     * User account (GitHub user, GitLab personal namespace)
+     * User account (GitHub user). A GitLab workspace is always a group's, so it is never this.
      */
     USER,
 }
