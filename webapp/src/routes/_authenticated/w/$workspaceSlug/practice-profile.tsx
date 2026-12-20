@@ -6,6 +6,7 @@ import {
 	retainSearchParams,
 	stripSearchParams,
 } from "@tanstack/react-router";
+import { z } from "zod";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -29,6 +30,11 @@ import {
 	composeOverview,
 } from "@/areas/reviews/practice-profile/compose-overview";
 import {
+	feedbackSearch,
+	type PracticeTab,
+	type FeedbackTab,
+} from "@/areas/reviews/practice-profile/feedback-search";
+import {
 	type ObservationFilter,
 	observationLinkFilter,
 	listedResultOf,
@@ -37,17 +43,15 @@ import {
 import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	openLevelId,
-	PRACTICE_PROFILE_LEVEL_PARAMS,
-	PRACTICE_PROFILE_SEARCH_DEFAULTS,
-	PRACTICE_PROFILE_SEARCH_PARAMS,
+	observationFilters,
+	observationWorkSchema,
+	practiceGroupSortSchema,
+	profileReviewSearchSchema,
 	practiceGroupLevel,
 	practiceLevel,
-	type PracticeProfileSearch,
-	practiceProfileSearchSchema,
-	type PracticeTab,
 	REVIEW_SELECTION_CLEARED,
 	reviewLevel,
-	type FeedbackTab,
+	reviewRangeStart,
 } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { PracticeGroupDetailDrawer } from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
 import {
@@ -69,7 +73,11 @@ import {
 	readRetry,
 } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
+import { useNow } from "@/components/common/use-now";
+import {
+	detailStackSchema,
+	parseDetailStack,
+} from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { PageBack } from "@/components/layout/PageBack";
@@ -82,6 +90,29 @@ import { hasText } from "@/lib/text";
 
 import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
 
+// A forward navigation clears the previous level's selection before it opens the next level.
+const levelSearchSchema = z.object({
+	practiceTab: feedbackSearch.practiceTab,
+	...observationFilters,
+	feedbackCard: feedbackSearch.feedbackCard,
+	observationWork: observationWorkSchema,
+	...profileReviewSearchSchema.shape,
+});
+
+const practiceProfileFilterSchema = z.object({
+	dir: practiceGroupSortSchema,
+	feedback: feedbackSearch.feedback,
+	...levelSearchSchema.shape,
+});
+
+const practiceProfileSearchSchema = practiceProfileFilterSchema.extend(
+	detailStackSchema(PRACTICE_PROFILE_LEVEL_KINDS).shape,
+);
+
+type PracticeProfileSearch = z.infer<typeof practiceProfileSearchSchema>;
+
+const PRACTICE_PROFILE_LEVEL_PARAMS = levelSearchSchema.keyof().options;
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-profile")({
 	component: PracticeProfile,
 	head: pageHead("Practice profile"),
@@ -93,8 +124,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-
 			// The shortest address that means the same is the one a reader shares. Outermost, so it
 			// also strips the defaults the retain below copies into a link that names no search,
 			// such as the sidebar's.
-			stripSearchParams(PRACTICE_PROFILE_SEARCH_DEFAULTS),
-			retainSearchParams(PRACTICE_PROFILE_SEARCH_PARAMS),
+			stripSearchParams(practiceProfileFilterSchema.parse({})),
+			retainSearchParams(["dir", "feedback"]),
 		],
 	},
 });
@@ -166,13 +197,17 @@ function PracticeProfile() {
 		itemId: search.reviewItem,
 		order: search.reviewOrder,
 	});
+	const now = useNow();
 	const detail = usePracticeGroupDetail({
 		workspaceSlug,
 		groupSlug: openLevelId(detailStack, "practice-group"),
 		practiceSlug: openLevelId(detailStack, "practice"),
 		practiceStandings,
 		reviewedPractices,
-		since: search.observationSince,
+		since:
+			search.observationSince === undefined
+				? undefined
+				: reviewRangeStart(now, search.observationSince),
 	});
 
 	// The page and every level over it show the three together, so they load and fail as one;

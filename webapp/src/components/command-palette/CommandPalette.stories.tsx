@@ -47,19 +47,23 @@ const adminDataPages = dataPages({
 	isAdmin: true,
 	practicesEnabled: true,
 	practices: [
-		{ slug: "clear-descriptions", name: "Clear pull request descriptions" },
-		{ slug: "small-changes", name: "Small, focused changes" },
+		{
+			name: "Clear pull request descriptions",
+			level: { kind: "practice", id: "clear-descriptions" },
+		},
+		{
+			name: "Small, focused changes",
+			level: { kind: "practice", id: "small-changes" },
+		},
 	],
 	practiceSettings: [
 		{
-			slug: "clear-descriptions",
-			editedIn: "HEPHAESTUS",
-			currentVersion: { name: "Clear pull request descriptions" },
+			name: "Clear pull request descriptions",
+			level: { kind: "practice-edit", id: "clear-descriptions" },
 		},
 		{
-			slug: "small-changes",
-			editedIn: "REPOSITORY",
-			currentVersion: { name: "Small, focused changes" },
+			name: "Small, focused changes",
+			level: { kind: "practice", id: "small-changes" },
 		},
 	],
 	repositories: ["acme/api", "acme/webapp"],

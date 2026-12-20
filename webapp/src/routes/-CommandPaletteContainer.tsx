@@ -6,6 +6,8 @@ import {
 	getRepositoriesToMonitorOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
+import { practiceLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { CommandPalette } from "@/components/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -87,8 +89,14 @@ export default function CommandPaletteContainer({
 					workspaceSlug,
 					isAdmin: workspaceAdmin,
 					practicesEnabled,
-					practices: practices.data,
-					practiceSettings: practiceSettings.data,
+					practices: practices.data?.map(({ slug, name }) => ({
+						name,
+						level: practiceLevel(slug),
+					})),
+					practiceSettings: practiceSettings.data?.map(({ slug, currentVersion, editedIn }) => ({
+						name: currentVersion.name ?? slug,
+						level: practiceSetupLevelFor(slug, editedIn),
+					})),
 					repositories: repositories.data,
 				});
 	const failed: DataPageGroup[] = [

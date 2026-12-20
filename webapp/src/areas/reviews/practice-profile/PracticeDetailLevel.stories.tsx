@@ -35,12 +35,9 @@ import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
+import { DEFAULT_PRACTICE_TAB, type PracticeTab } from "./feedback-search";
 import { newestFirst } from "./practice-feedback-cards";
-import {
-	DEFAULT_PRACTICE_TAB,
-	type PracticeProfileDetailLevelKind,
-	type PracticeTab,
-} from "./practice-profile-search";
+import type { PracticeProfileDetailLevelKind } from "./practice-profile-search";
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
 
 const readyFeed = {

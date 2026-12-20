@@ -1,10 +1,10 @@
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { levelInfo } from "@/components/layout/detail-drawer/level-info";
 import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
+import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import { DrawerBody } from "@/components/ui/drawer";
 
 import { AllPracticeGroupsTable, type AllPracticeGroupsTableProps } from "./AllPracticeGroupsTable";
-import { ALL_PRACTICE_GROUPS } from "./practice-profile-search";
 
 export interface AllPracticeGroupsLevelProps extends AllPracticeGroupsTableProps {
 	/** True when a level sits under this one; the practice profile opens it from the page. */
