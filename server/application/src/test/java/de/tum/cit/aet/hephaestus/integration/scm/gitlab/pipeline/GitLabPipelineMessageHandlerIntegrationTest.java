@@ -186,6 +186,21 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(CheckState.SUCCESS);
     }
 
+    @Test
+    void shouldIgnoreAPipelineForAnEarlierMergeRequestWithTheSameNumberAndHead() throws IOException {
+        PullRequest current = persistMergeRequest(11);
+        GitLabPipelineEventDTO event = pipeline("failed");
+        receive(
+                new GitLabPipelineEventDTO(
+                        event.objectKind(),
+                        event.project(),
+                        event.objectAttributes(),
+                        new GitLabPipelineEventDTO.MergeRequestRef(343217L, 11)),
+                Instant.now());
+        assertThat(pullRequestRepository.findById(current.getId()).orElseThrow().getHeadCheckState())
+                .isNull();
+    }
+
     private void receive(GitLabPipelineEventDTO event, Instant arrivedAt) {
         transactionTemplate.executeWithoutResult(status -> handleOnRoute(event, arrivedAt));
     }

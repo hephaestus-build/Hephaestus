@@ -115,7 +115,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         LEFT JOIN FETCH i.assignees
         LEFT JOIN FETCH i.repository
         LEFT JOIN FETCH i.milestone
-        WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number
+        WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number AND i.retired = false
         """)
     Optional<Issue> findByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
@@ -126,7 +126,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @WorkspaceAgnostic("Sync locks one shared mirror row of a repository taken from the provider event")
     @Query(
             value = "SELECT id FROM issue WHERE repository_id = :repositoryId AND number = :number"
-                    + " AND issue_type = 'ISSUE' FOR NO KEY UPDATE",
+                    + " AND issue_type = 'ISSUE' AND NOT retired FOR NO KEY UPDATE",
             nativeQuery = true)
     Optional<Long> lockByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
@@ -199,13 +199,11 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Query("""
         UPDATE Issue i SET i.discussionUnstoredNotes = :unstored
         WHERE (i.discussionUnstoredNotes IS NULL OR i.discussionUnstoredNotes <> REFUSED)
-            AND i.repository.id = :repositoryId AND i.number = :number AND TYPE(i) = :workType AND
+            AND i.id = :id AND
         """ + MONITORED_DISCUSSION)
     int recordUnstoredNote(
             @Param("workspaceId") long workspaceId,
-            @Param("repositoryId") long repositoryId,
-            @Param("number") int number,
-            @Param("workType") Class<? extends Issue> workType,
+            @Param("id") long id,
             @Param("unstored") Issue.UnstoredNotes unstored);
 
     /** The manual backfill repairs counts only within the workspace's monitored provider scope. */
@@ -242,7 +240,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @param repositoryId the repository ID
      * @return every pure issue of the repository (pull/merge requests excluded)
      */
-    @Query("SELECT i FROM Issue i WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId")
+    @Query("SELECT i FROM Issue i WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.retired = false")
     List<Issue> findAllIssuesByRepositoryId(@Param("repositoryId") long repositoryId);
 
     /**
@@ -337,7 +335,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         UPDATE Issue i SET i.deletedAt = COALESCE(i.deletedAt, :deletedAt), i.hiddenAsConfidential = true,
             i.updatedAt = COALESCE(:updatedAt, i.updatedAt)
         WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number
-            AND i.provider.id = :providerId AND i.nativeId = :nativeId
+            AND i.retired = false AND i.provider.id = :providerId AND i.nativeId = :nativeId
             AND (i.updatedAt IS NULL OR COALESCE(:updatedAt, i.updatedAt) >= i.updatedAt)
             AND (i.hiddenAsConfidential = false OR i.updatedAt < :updatedAt
                 OR (i.updatedAt IS NULL AND CAST(:updatedAt AS Instant) IS NOT NULL))
@@ -426,7 +424,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /**
      * Atomically inserts or updates an issue's core fields (race-condition safe).
      * <p>
-     * Uses PostgreSQL's ON CONFLICT to handle concurrent inserts on the unique constraint
+     * Uses PostgreSQL's ON CONFLICT to handle concurrent inserts on the current rows' unique index
      * (repository_id, issue_type, number). This eliminates the race condition where two threads
      * both pass the findById check and try to insert the same issue.
      * <p>
@@ -457,7 +455,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             :parentIssueId, :subIssuesTotal, :subIssuesCompleted, :subIssuesPercentCompleted,
             'ISSUE'
         )
-        ON CONFLICT (repository_id, issue_type, number) DO UPDATE SET
+        ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,
             state = EXCLUDED.state,

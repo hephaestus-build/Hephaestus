@@ -563,13 +563,17 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   A list of issue numbers cannot clear it.
 - **A reused GitLab number.** GitLab can give the number of a deleted issue or merge request to a new item.
   An admin can create an issue with an explicit number.
-  The row at that number still holds the deleted item, tombstoned or still live.
-  The deletion sweep compares numbers, so it does not tombstone a row whose number another item now holds.
-  A GitLab core write updates only the row of its own native ID (`sameItemOnly` in `upsertCore`).
-  Issue and merge request webhooks and syncs compare the stored native ID first, under the row lock.
-  Thus an older, an equal or a newer read of the new item changes nothing, and no follow-up read runs.
-  `GitLabItemIdentity` logs each native ID mismatch once and counts it in `scm.item.identity.refusals{provider,path}`.
-  The new item stays unstored.
+  The provider, type and native ID identify one row for its lifetime.
+  Only one row per project, type and number has `retired = false`.
+  A deletion sweep sets `deleted_at` but leaves that row current.
+  If a sync sees the same item again, it can clear the deletion mark on the same row.
+  If a sync sees a different public item, it locks and retires the deleted row.
+  It inserts the new row in the same transaction.
+  The two items have independent versions. The old row keeps its native ID, feedback, events and references.
+  An earlier owner of the number cannot take it back, even after the replacement is deleted.
+  A webhook cannot transfer a number. Neither can a sync if the current row is live or hidden as confidential.
+  `GitLabItemIdentity` logs each refusal and counts it in `scm.item.identity.refusals{provider,path}`.
+  Both `upsertCore` statements select the current row and check the GitLab native ID before an update.
   A note webhook must name the admitted project and the same parent in the note and the embedded work.
   For a merge request, the target project owns the number.
   The handler locks the row for that project, type and number.
@@ -580,17 +584,26 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   If a stored note has no parent, the handler logs `missingParent`.
   If it belongs to a different parent, the handler logs `belongsToAnotherParent`.
   In both cases the note stays unchanged.
+  During sync, each page of issue notes, merge request discussions and merge request commits must name the same parent.
+  The same check applies when a webhook reads thread resolutions and when a review reads discussion evidence.
+  A pipeline hook that names a merge request must match its native ID as well as its number and head.
+  After a webhook reads GitLab, the handler locks the row again and checks the identity before it applies the results.
   GitHub writes do not use the guard.
   GitHub does not reuse a number, and it moves an issue row to a pull request under another native ID.
-  These parts stay open under #6210:
+  These limits remain:
+  - The deletion sweep compares numbers. If it never sees the number absent, the old row stays live.
   - A delayed note for the original item still matches if the sweep missed its deletion.
     A refusal does not record that GitLab gave the number to another item.
     After a purge, a delayed note can create a stub for the original item.
-  - The GraphQL reads of issue notes and merge request discussions select work by number.
-    The pages do not include the native ID of the parent to check before a write.
-  - The push link from a commit to a merge request, and the overflow reads of a sync.
-  - The closing issue and discussion reads of an accepted hook that a new item races.
-  - Named pipeline hooks, and a row of its own for the new item.
+  - The REST request for the issues a merge request closes uses the merge request number.
+    It returns issue numbers. A check of the stored merge request after the read cannot prove which item GitLab read.
+  - Extra pages of labels and assignees use the issue or merge request number.
+    Extra pages of reviewers and approvers also use the merge request number.
+    None of these pages includes the parent's native ID.
+  - The dependency and sub-issue syncs match numbers to rows from a project snapshot.
+    A link that names only a number cannot identify a previous owner of that number.
+  - Before sending feedback, the line note writer checks the live merge request ID.
+    When it reads discussions to find existing copies, it does not check the ID again on each page.
 - **A GitLab history pass owes the items that it could not store.** GitHub backfill retries a failed page
   after a cooldown and does not go past it. GitLab backfill goes past an issue or merge request that it could not store.
   The saved cursor stays at the page of the first such item.

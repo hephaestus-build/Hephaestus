@@ -528,6 +528,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "mergeRequest",
                                 Map.of(
+                                        "id",
+                                        "gid://gitlab/MergeRequest/1",
                                         "discussions",
                                         Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false))))),
                 List.of());
@@ -588,7 +590,9 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 "userNotesCount",
                 0);
         var listing = Map.of("issues", Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
-        var empty = Map.of("issue", Map.of("notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
+        var empty = Map.of(
+                "issue",
+                Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
         when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
             var data = switch (request.document()) {
                 case "GetProjectIssues" -> listing;
@@ -934,6 +938,9 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE, null));
         when(responses.isWholePage(response, "project.mergeRequest.discussions"))
                 .thenReturn(true);
+        var parentId = mock(ClientResponseField.class);
+        when(response.field("project.mergeRequest.id")).thenReturn(parentId);
+        when(parentId.getValue()).thenReturn("gid://gitlab/MergeRequest/1");
         when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
         when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));
         when(response.field("project.mergeRequest.discussions.pageInfo")).thenReturn(page);

@@ -92,11 +92,12 @@ public class GitLabPipelineMessageHandler extends AbstractIntegrationMessageHand
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
         CheckState state = GitLabHeadPipeline.mapPipelineStatus(pipeline.status());
 
-        List<PullRequest> targets = event.mergeRequest() == null
+        var named = event.mergeRequest();
+        List<PullRequest> targets = named == null
                 ? pullRequestRepository.findAllForUpdateByRepositoryIdAndHeadRefOid(repositoryId, pipeline.sha())
                 : pullRequestRepository
-                        .findForUpdateByRepositoryIdAndNumber(
-                                repositoryId, event.mergeRequest().iid())
+                        .findForUpdateByRepositoryIdAndNumber(repositoryId, named.iid())
+                        .filter(pr -> pr.getDeletedAt() == null && pr.getNativeId() == named.id())
                         .map(List::of)
                         .orElse(List.of());
         for (PullRequest pr : targets) {

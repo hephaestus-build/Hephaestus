@@ -6,6 +6,7 @@ query LinkCommitsToMergeRequests($fullPath: ID!, $first: Int!, $after: String, $
                 endCursor
             }
             nodes {
+                id
                 iid
                 state
                 commitsWithoutMergeCommits(first: 100) {

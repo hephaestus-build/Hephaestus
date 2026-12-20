@@ -149,7 +149,7 @@ public class GitLabDiscussionSyncService {
         int[] totals = new int[3];
         Instant requestedAt = readStart();
         var notes = new NoteCoverage();
-        Outcome pages = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
+        Outcome pages = readDiscussions(scopeId, projectPath, mrIid, pr.getNativeId(), safeContext, nodes -> {
             for (Map<String, Object> discussionNode : nodes) {
                 notes.observe(discussionNode);
                 ThreadResolution resolution = threadResolution(discussionNode);
@@ -202,7 +202,10 @@ public class GitLabDiscussionSyncService {
                 admission.runWrite(
                         read,
                         () -> applyThreadResolutions(
-                                repository, mrIid, new DiscussionRead(requestedAt, resolutions), scopeId));
+                                repository,
+                                mrIid,
+                                new DiscussionRead(pr.getNativeId(), requestedAt, resolutions),
+                                scopeId));
             } catch (ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (Exception e) {
@@ -241,18 +244,18 @@ public class GitLabDiscussionSyncService {
             List<@Nullable GitLabUserLookup> commentAuthors) {}
 
     /** A whole read of a merge request's diff discussions, begun at {@code requestedAt}. */
-    public record DiscussionRead(Instant requestedAt, List<ThreadResolution> threads) {}
+    public record DiscussionRead(long nativeId, Instant requestedAt, List<ThreadResolution> threads) {}
 
     /**
      * Reads whether each diff discussion of a merge request is resolved, and writes nothing.
      *
      * @return the read, or null when GitLab was not read whole to the last page
      */
-    public @Nullable DiscussionRead readThreadResolutions(Long scopeId, String projectPath, int mrIid) {
+    public @Nullable DiscussionRead readThreadResolutions(Long scopeId, String projectPath, int mrIid, long nativeId) {
         String safeContext = sanitizeForLog(projectPath) + "!" + mrIid;
         List<ThreadResolution> read = new ArrayList<>();
         Instant requestedAt = readStart();
-        Outcome pages = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
+        Outcome pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, nodes -> {
             for (Map<String, Object> discussionNode : nodes) {
                 ThreadResolution resolution = threadResolution(discussionNode);
                 if (resolution != null) {
@@ -260,7 +263,7 @@ public class GitLabDiscussionSyncService {
                 }
             }
         });
-        return pages == Outcome.WHOLE ? new DiscussionRead(requestedAt, read) : null;
+        return pages == Outcome.WHOLE ? new DiscussionRead(nativeId, requestedAt, read) : null;
     }
 
     /**
@@ -285,7 +288,7 @@ public class GitLabDiscussionSyncService {
                     : null;
             threads.add(thread.thread().withResolvedBy(resolver));
         }
-        threadProcessor.applyDiscussionRead(repository, iid, read.requestedAt(), threads, provider, scopeId);
+        threadProcessor.applyDiscussionRead(repository, iid, read.nativeId(), read.requestedAt(), threads, scopeId);
     }
 
     /** Now, to the microsecond the database stores, so that a read compares with the one recorded exactly. */
@@ -422,6 +425,7 @@ public class GitLabDiscussionSyncService {
             Long scopeId,
             String projectPath,
             int mrIid,
+            long nativeId,
             String safeContext,
             Consumer<List<Map<String, Object>>> onPage) {
         String cursor = null;
@@ -473,6 +477,11 @@ public class GitLabDiscussionSyncService {
                 if (response == null || !response.getErrors().isEmpty()) return Outcome.PROVIDER_ERROR;
                 graphQlClientProvider.recordSuccess();
 
+                if (!("gid://gitlab/MergeRequest/" + nativeId)
+                        .equals(response.field("project.mergeRequest.id").getValue())) {
+                    log.warn("Skipped discussions: reason=unverifiedParent, context={}", safeContext);
+                    return Outcome.NOT_ADMITTED;
+                }
                 String discussionsPath = "project.mergeRequest.discussions";
                 if (!responseHandler.isWholePage(response, discussionsPath)) {
                     log.warn("Discussion page not whole: context={}, page={}", safeContext, page);

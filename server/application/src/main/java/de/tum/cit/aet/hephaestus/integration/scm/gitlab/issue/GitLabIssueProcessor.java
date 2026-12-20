@@ -345,8 +345,15 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
 
         // Serialize the version check with webhook writes of this issue.
-        issueRepository.lockByRepositoryIdAndNumber(repository.getId(), issueNumber);
+        var locked = issueRepository.lockByRepositoryIdAndNumber(repository.getId(), issueNumber);
         Optional<Issue> existingOpt = issueRepository.findByRepositoryIdAndNumber(repository.getId(), issueNumber);
+        if (!data.confidential()
+                && existingOpt.isPresent()
+                && locked.isPresent()
+                && locked.get().equals(existingOpt.get().getId())
+                && GitLabItemIdentity.retireIfReplaced(issueRepository, existingOpt.get(), providerId, nativeId)) {
+            existingOpt = Optional.empty();
+        }
         // Identity before version: a read of another issue is never compared with this one.
         if (existingOpt.isPresent()
                 && identity.refuses(

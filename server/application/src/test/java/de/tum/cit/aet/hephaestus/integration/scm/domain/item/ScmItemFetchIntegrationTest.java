@@ -357,7 +357,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 "GetMergeRequestDiscussions",
                 call -> success
                         ? Mono.just(GraphQlResponses.of(
-                                Map.of("project", Map.of("mergeRequest", Map.of("discussions", empty))), List.of()))
+                                Map.of(
+                                        "project",
+                                        Map.of(
+                                                "mergeRequest",
+                                                Map.of("id", gitLabParentId(item), "discussions", empty))),
+                                List.of()))
                         : Mono.error(new IllegalStateException("Provider unavailable")));
         var selected = ScmDiscussionSource.PULL_REQUEST;
         var request = new CaptureRequest(
@@ -483,7 +488,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         answer(item.workspaceId(), "GetMergeRequestDiscussions", call -> {
             var page = "next".equals(call.text("after")) ? last : first;
             return Mono.just(GraphQlResponses.of(
-                    Map.of("project", Map.of("mergeRequest", Map.of("discussions", page))), List.of()));
+                    Map.of("project", Map.of("mergeRequest", Map.of("id", gitLabParentId(item), "discussions", page))),
+                    List.of()));
         });
 
         long id = Objects.requireNonNull(item.sourceId());
@@ -532,6 +538,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(comments.path(0).path("body").asString()).isEqualTo("Run the import twice.");
     }
 
+    private String gitLabParentId(ItemRef item) {
+        Issue parent = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        return "gid://gitlab/" + (parent instanceof PullRequest ? "MergeRequest/" : "Issue/") + parent.getNativeId();
+    }
+
     private ItemRef issueItem(Fixture fixture) {
         var root = repositoryItem(fixture);
         var issue = new Issue();
@@ -549,7 +560,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, false, whole", "2, false, count_mismatch", "1, true, internal_note", "1, false, note_not_stored"})
+    @CsvSource({
+        "0, false, whole",
+        "2, false, count_mismatch",
+        "1, true, internal_note",
+        "1, false, note_not_stored",
+        "1, false, not_admitted"
+    })
     void shouldCompleteGitLabIssueCommentsOnlyWhenEveryNoteCanBeRead(int count, boolean internal, String outcome) {
         var fixture = fixture();
         var item = issueItem(fixture);
@@ -576,11 +593,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 count == 0 ? List.of() : List.of(note),
                 "pageInfo",
                 Map.of("hasNextPage", false));
+        boolean replaced = outcome.equals("not_admitted");
+        String parent = replaced ? "gid://gitlab/Issue/90000001" : gitLabParentId(item);
         answer(
                 item.workspaceId(),
                 "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(
-                        Map.of("project", Map.of("issue", Map.of("notes", page))), List.of())));
+                        Map.of("project", Map.of("issue", Map.of("id", parent, "notes", page))), List.of())));
         var selected = Set.of(IssueContentSource.COMMENTS);
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.1.0", 3, null, selected, event);
@@ -591,7 +610,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertDiscussionOutcome(outcome);
         assertThat(issueComments.countByIssueId(id)).isZero();
         var stored = issues.findById(id).orElseThrow();
-        if (count <= 1) {
+        if (count <= 1 && !replaced) {
             assertThat(stored.getCommentsCount()).isEqualTo(count);
             var expected = count == 0 ? UnstoredNotes.NONE : internal ? UnstoredNotes.INTERNAL : UnstoredNotes.REFUSED;
             assertThat(stored.getDiscussionUnstoredNotes()).isEqualTo(expected);
@@ -616,7 +635,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                             List.of(
                                     internal
                                             ? "INTERNAL_NOTE"
-                                            : count == 1 ? "NOTE_NOT_STORED" : "COMMENT_COUNT_UNKNOWN"));
+                                            : count == 1 && !replaced ? "NOTE_NOT_STORED" : "COMMENT_COUNT_UNKNOWN"));
         assertThat(captured.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
     }
 
@@ -626,16 +645,15 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         long other = fixture().workspaceId();
         long issueId = Objects.requireNonNull(issueItem(owner).sourceId());
         long pullId = Objects.requireNonNull(pullRequestItem(owner).sourceId());
-        long repositoryId = owner.repository().getId();
 
         assertThat(issues.findDiscussionTarget(other, issueId)).isEmpty();
         assertThat(issues.findDiscussionTarget(other, pullId)).isEmpty();
         assertThat(issues.supplyCommentCount(other, issueId, 3)).isZero();
         assertThat(issues.recordIssueDiscussion(other, issueId, null, 2, UnstoredNotes.INTERNAL, null))
                 .isZero();
-        assertThat(issues.recordUnstoredNote(other, repositoryId, 9, Issue.class, UnstoredNotes.INTERNAL))
+        assertThat(issues.recordUnstoredNote(other, issueId, UnstoredNotes.INTERNAL))
                 .isZero();
-        assertThat(issues.recordUnstoredNote(other, repositoryId, 7, PullRequest.class, UnstoredNotes.INTERNAL))
+        assertThat(issues.recordUnstoredNote(other, pullId, UnstoredNotes.INTERNAL))
                 .isZero();
         assertThat(pulls.recordCapturedDiscussionRead(other, pullId, true)).isZero();
         assertThat(pulls.recordMergeRequestDiscussion(other, pullId, true, UnstoredNotes.INTERNAL, null))
@@ -647,10 +665,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(issue.getDiscussionUnstoredNotes()).isNull();
         assertThat(pull.getDiscussionReadWhole()).isNull();
         assertThat(pull.getDiscussionUnstoredNotes()).isNull();
-        assertThat(issues.recordUnstoredNote(owner.workspaceId(), repositoryId, 9, Issue.class, UnstoredNotes.INTERNAL))
+        assertThat(issues.recordUnstoredNote(owner.workspaceId(), issueId, UnstoredNotes.INTERNAL))
                 .isOne();
-        assertThat(issues.recordUnstoredNote(
-                        owner.workspaceId(), repositoryId, 7, PullRequest.class, UnstoredNotes.INTERNAL))
+        assertThat(issues.recordUnstoredNote(owner.workspaceId(), pullId, UnstoredNotes.INTERNAL))
                 .isOne();
         assertThat(issues.findById(issueId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.INTERNAL);
@@ -743,8 +760,14 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var page = Map.of("count", nodes.size(), "nodes", nodes, "pageInfo", end);
         var discussion = Map.of("id", "gid://gitlab/Discussion/1", "notes", page);
         var projectData = mergeRequest
-                ? Map.of("mergeRequest", Map.of("discussions", Map.of("nodes", List.of(discussion), "pageInfo", end)))
-                : Map.of("issue", Map.of("notes", page));
+                ? Map.of(
+                        "mergeRequest",
+                        Map.of(
+                                "id",
+                                gitLabParentId(item),
+                                "discussions",
+                                Map.of("nodes", List.of(discussion), "pageInfo", end)))
+                : Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page));
         answer(
                 workspaceId,
                 mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",

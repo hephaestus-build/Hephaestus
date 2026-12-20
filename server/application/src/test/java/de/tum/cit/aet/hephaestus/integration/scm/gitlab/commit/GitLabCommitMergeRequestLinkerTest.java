@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValid
 import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -138,17 +137,18 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(101), eq(List.of("sha-a1", "sha-a2"))))
+        when(commitRepository.linkPullRequestToCommits(
+                        eq(REPO_ID), eq(mergeRequestId(101)), eq(List.of("sha-a1", "sha-a2"))))
                 .thenReturn(2);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(102), eq(List.of("sha-b1"))))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(102)), eq(List.of("sha-b1"))))
                 .thenReturn(1);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isEqualTo(3);
-        verify(commitRepository).linkPullRequestToCommits(REPO_ID, 101, List.of("sha-a1", "sha-a2"));
-        verify(commitRepository).linkPullRequestToCommits(REPO_ID, 102, List.of("sha-b1"));
+        verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(101), List.of("sha-a1", "sha-a2"));
+        verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(102), List.of("sha-b1"));
         verify(graphQlClientProvider).acquirePermission();
         verify(graphQlClientProvider).recordSuccess();
     }
@@ -164,7 +164,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
-        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyInt(), any());
+        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -175,15 +175,15 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 mockMrsPage(List.of(mrNode(2, List.of("sha-2"), false, null)), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page1, page2);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), anyInt(), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), anyLong(), any()))
                 .thenReturn(1);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isEqualTo(2);
-        verify(commitRepository).linkPullRequestToCommits(REPO_ID, 1, List.of("sha-1"));
-        verify(commitRepository).linkPullRequestToCommits(REPO_ID, 2, List.of("sha-2"));
+        verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(1), List.of("sha-1"));
+        verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(2), List.of("sha-2"));
         verify(graphQlClientProvider, atLeast(2)).acquirePermission();
     }
 
@@ -200,7 +200,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
         assertThat(result.count()).isZero();
         verify(graphQlClientProvider).recordFailure(any());
-        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyInt(), any());
+        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -215,7 +215,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(
                         new HandleResult(HandleResult.Action.RETRY, null),
                         new HandleResult(HandleResult.Action.CONTINUE, null));
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(7), eq(List.of("sha-7"))))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(7)), eq(List.of("sha-7"))))
                 .thenReturn(1);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
@@ -235,7 +235,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 List.of(mrNode(2, List.of("sha-2"), false, null)), new GitLabPageInfo(true, "stuck-cursor"));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page1, page2);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), anyInt(), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), anyLong(), any()))
                 .thenReturn(1);
         // Loop detector fires on second page (same cursor returned).
         // Lenient because strict stubbing otherwise throws PotentialStubbingProblem
@@ -252,15 +252,26 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDiscardAllLinksWhenANestedPageNamesAnotherMergeRequest() {
+        var first = mockMrsPage(List.of(mrNode(9, List.of("head"), true, "next")), new GitLabPageInfo(false, null));
+        var replacement = mockNestedMrCommitsPage(10, List.of("tail"), new GitLabPageInfo(false, null));
+        mockSequentialExecute(mockClient(), first, replacement);
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
+    }
+
+    @Test
     void mrWithMoreCommits_followUpPaginationMerges() {
         ClientGraphQlResponse outerPage = mockMrsPage(
                 List.of(mrNode(9, List.of("head-1", "head-2"), true, "nested-cursor-1")),
                 new GitLabPageInfo(false, null));
         ClientGraphQlResponse nestedPage =
-                mockNestedMrCommitsPage(List.of("tail-1", "tail-2"), new GitLabPageInfo(false, null));
+                mockNestedMrCommitsPage(9, List.of("tail-1", "tail-2"), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, outerPage, nestedPage);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(9), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(9)), any()))
                 .thenReturn(4);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
@@ -270,7 +281,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> shasCaptor = ArgumentCaptor.forClass(List.class);
-        verify(commitRepository).linkPullRequestToCommits(eq(REPO_ID), eq(9), shasCaptor.capture());
+        verify(commitRepository).linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(9)), shasCaptor.capture());
         assertThat(shasCaptor.getValue()).containsExactly("head-1", "head-2", "tail-1", "tail-2");
     }
 
@@ -292,7 +303,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         // Outer sync itself completed; just the one MR was skipped.
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
-        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyInt(), any());
+        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -318,7 +329,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         ClientGraphQlResponse page = mockMrsPage(List.of(mr), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(42), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(2);
         User user = new User();
         user.setId(901L);
@@ -348,7 +359,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         ClientGraphQlResponse page = mockMrsPage(List.of(mr), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(42), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(2);
         User author = new User();
         author.setId(901L);
@@ -374,20 +385,21 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         Map<String, Object> mergedMr = mrNode(500, List.of(), false, null);
         mergedMr.put("state", "merged");
         ClientGraphQlResponse outerPage = mockMrsPage(List.of(mergedMr), new GitLabPageInfo(false, null));
-        ClientGraphQlResponse fallbackPage =
-                mockFallbackMrCommitsPage(List.of("merge-commit-1", "merge-commit-2"), new GitLabPageInfo(false, null));
+        ClientGraphQlResponse fallbackPage = mockFallbackMrCommitsPage(
+                500, List.of("merge-commit-1", "merge-commit-2"), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, outerPage, fallbackPage);
         // Primary link path is skipped when shas is empty; only the fallback call fires.
         when(commitRepository.linkPullRequestToCommits(
-                        eq(REPO_ID), eq(500), eq(List.of("merge-commit-1", "merge-commit-2"))))
+                        eq(REPO_ID), eq(mergeRequestId(500)), eq(List.of("merge-commit-1", "merge-commit-2"))))
                 .thenReturn(2);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isEqualTo(2);
-        verify(commitRepository).linkPullRequestToCommits(REPO_ID, 500, List.of("merge-commit-1", "merge-commit-2"));
+        verify(commitRepository)
+                .linkPullRequestToCommits(REPO_ID, mergeRequestId(500), List.of("merge-commit-1", "merge-commit-2"));
     }
 
     @Test
@@ -396,11 +408,11 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         closedMr.put("state", "closed");
         ClientGraphQlResponse outerPage = mockMrsPage(List.of(closedMr), new GitLabPageInfo(false, null));
         ClientGraphQlResponse fallbackPage =
-                mockFallbackMrCommitsPage(List.of("unknown-sha-1"), new GitLabPageInfo(false, null));
+                mockFallbackMrCommitsPage(501, List.of("unknown-sha-1"), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, outerPage, fallbackPage);
         // Primary returns 0 (empty shas); fallback also returns 0 (SHAs not yet in git_commit).
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(501), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(501)), any()))
                 .thenReturn(0);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
@@ -408,7 +420,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         // Loop completes without error; caller logs debug but does not abort.
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
-        verify(commitRepository).linkPullRequestToCommits(REPO_ID, 501, List.of("unknown-sha-1"));
+        verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(501), List.of("unknown-sha-1"));
     }
 
     @Test
@@ -423,7 +435,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
-        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyInt(), any());
+        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -434,7 +446,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         ClientGraphQlResponse page = mockMrsPage(List.of(mr), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(42), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(1);
 
         User user = new User();
@@ -470,7 +482,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         ClientGraphQlResponse page = mockMrsPage(List.of(mr), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(42), any()))
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(1);
 
         User user = new User();
@@ -540,7 +552,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @SuppressWarnings("unchecked")
-    private ClientGraphQlResponse mockFallbackMrCommitsPage(List<String> shas, GitLabPageInfo pageInfo) {
+    private ClientGraphQlResponse mockFallbackMrCommitsPage(int iid, List<String> shas, GitLabPageInfo pageInfo) {
         ClientGraphQlResponse resp = mock(ClientGraphQlResponse.class);
         lenient().when(resp.isValid()).thenReturn(true);
 
@@ -555,6 +567,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         commitsMap.put("pageInfo", pageInfoMap);
 
         Map<String, Object> mrNode = new LinkedHashMap<>();
+        mrNode.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId(iid));
         mrNode.put("commits", commitsMap);
         assertVendorCouldReturn(GITLAB, "GetMergeRequestAllCommits", "project.mergeRequests.nodes", List.of(mrNode));
 
@@ -566,7 +579,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @SuppressWarnings("unchecked")
-    private ClientGraphQlResponse mockNestedMrCommitsPage(List<String> shas, GitLabPageInfo pageInfo) {
+    private ClientGraphQlResponse mockNestedMrCommitsPage(int iid, List<String> shas, GitLabPageInfo pageInfo) {
         ClientGraphQlResponse resp = mock(ClientGraphQlResponse.class);
         lenient().when(resp.isValid()).thenReturn(true);
 
@@ -581,6 +594,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         commitsMap.put("pageInfo", pageInfoMap);
 
         Map<String, Object> mrNode = new LinkedHashMap<>();
+        mrNode.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId(iid));
         mrNode.put("commitsWithoutMergeCommits", commitsMap);
         assertVendorCouldReturn(GITLAB, "GetMergeRequestCommits", "project.mergeRequests.nodes", List.of(mrNode));
 
@@ -589,6 +603,10 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         when(resp.field("project.mergeRequests.nodes")).thenReturn(nodesField);
 
         return resp;
+    }
+
+    private static long mergeRequestId(int iid) {
+        return 3_000_000_000L + iid;
     }
 
     // GitLab MergeRequest.iid is String!; numeric fixtures would test a shape the provider never sends.
@@ -606,6 +624,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         Map<String, Object> node = new LinkedHashMap<>();
         node.put("iid", String.valueOf(iid));
+        node.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId(iid));
         node.put("commitsWithoutMergeCommits", commitsMap);
         return node;
     }
@@ -621,6 +640,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         Map<String, Object> node = new LinkedHashMap<>();
         node.put("iid", String.valueOf(iid));
+        node.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId(iid));
         node.put("commitsWithoutMergeCommits", commitsMap);
         return node;
     }

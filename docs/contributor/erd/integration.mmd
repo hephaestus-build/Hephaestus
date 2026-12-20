@@ -117,7 +117,7 @@ erDiagram
         INTEGER comments_count
         VARCHAR(255) html_url
         BOOLEAN is_locked "NOT NULL"
-        INTEGER number UK "NOT NULL"
+        INTEGER number "NOT NULL"
         VARCHAR(255) state
         VARCHAR(1024) title
         INTEGER additions
@@ -129,7 +129,7 @@ erDiagram
         TIMESTAMPTZ merged_at
         BIGINT author_id FK
         BIGINT milestone_id FK
-        BIGINT repository_id FK,UK
+        BIGINT repository_id FK
         BIGINT merged_by_id FK
         TIMESTAMPTZ last_sync_at
         VARCHAR(32) state_reason
@@ -160,6 +160,7 @@ erDiagram
         VARCHAR(16) discussion_unstored_notes
         BOOLEAN authored_text_erased "NOT NULL"
         BOOLEAN hidden_as_confidential "NOT NULL"
+        BOOLEAN retired "NOT NULL"
     }
 
     IssueAssignee {

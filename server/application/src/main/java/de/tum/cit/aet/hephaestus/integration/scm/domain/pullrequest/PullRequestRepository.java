@@ -111,7 +111,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         LEFT JOIN FETCH p.author
         LEFT JOIN FETCH p.repository
         LEFT JOIN FETCH p.milestone
-        WHERE p.repository.id = :repositoryId AND p.number = :number
+        WHERE p.repository.id = :repositoryId AND p.number = :number AND p.retired = false
         """)
     Optional<PullRequest> findByRepositoryIdAndNumber(
             @Param("repositoryId") long repositoryId, @Param("number") int number);
@@ -126,7 +126,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * merge request on GitLab.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.number = :number")
+    @Query(
+            "SELECT p FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.number = :number AND p.retired = false")
     Optional<PullRequest> findForUpdateByRepositoryIdAndNumber(
             @Param("repositoryId") long repositoryId, @Param("number") int number);
 
@@ -228,14 +229,14 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
-            "SELECT p FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.headRefOid = :headRefOid ORDER BY p.id")
+            "SELECT p FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.headRefOid = :headRefOid AND p.deletedAt IS NULL ORDER BY p.id")
     List<PullRequest> findAllForUpdateByRepositoryIdAndHeadRefOid(
             @Param("repositoryId") long repositoryId, @Param("headRefOid") String headRefOid);
 
     /**
      * Atomically inserts or updates a pull request's core fields (race-condition safe).
      * <p>
-     * Uses PostgreSQL's ON CONFLICT to handle concurrent inserts on the unique constraint
+     * Uses PostgreSQL's ON CONFLICT to handle concurrent inserts on the current rows' unique index
      * (repository_id, issue_type, number). This eliminates the race condition where two threads
      * both pass the findById check and try to insert the same pull request.
      * <p>
@@ -272,7 +273,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             :mergeCommitSha,
             'PULL_REQUEST'
         )
-        ON CONFLICT (repository_id, issue_type, number) DO UPDATE SET
+        ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,
             state = EXCLUDED.state,

@@ -111,7 +111,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
         when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenThrow(conflict);
 
-        assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, 3, new Issue()))
+        assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, 3, parent()))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).hasSize(1);
         verify(graphQlClientProvider, never()).recordFailure(any());
@@ -125,8 +125,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var failure = new IllegalStateException("ordinary failure");
         when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenThrow(failure);
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, new Issue()))
-                .isZero();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, parent())).isZero();
         assertThat(scriptedResponses).hasSize(1);
         verify(graphQlClientProvider).recordFailure(failure);
     }
@@ -136,12 +135,13 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var repository = repository();
         var issue = new Issue();
         issue.setId(8L);
+        issue.setNativeId(88L);
         issue.setCommentsCount(2);
         scriptedResponses.add(page(true));
         var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
         var last = Map.of("count", 2, "nodes", List.of(hidden), "pageInfo", Map.of("hasNextPage", false));
         scriptedResponses.add(GraphQlResponses.of(
-                Map.of("project", Map.of("issue", Map.of("notes", last))), List.of()));
+                Map.of("project", Map.of("issue", Map.of("id", "gid://gitlab/Issue/88", "notes", last))), List.of()));
         when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
@@ -222,13 +222,27 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
 
-        verify(issues).recordUnstoredNote(SCOPE_ID, 7L, 3, Issue.class, UnstoredNotes.INTERNAL);
+        verify(issues).recordUnstoredNote(SCOPE_ID, 8L, UnstoredNotes.INTERNAL);
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldDiscardANotePageOfAnotherIssueAtTheSameNumber() {
+        var original = parent();
+        original.setNativeId(89L);
+        scriptedResponses.add(page(false));
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, original))
+                .isZero();
+
+        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any());
         verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
     }
 
     private static Issue parent() {
         var issue = new Issue();
         issue.setId(8L);
+        issue.setNativeId(88L);
         issue.setNumber(3);
         issue.setCommentsCount(2);
         return issue;
@@ -236,7 +250,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
     private static ClientGraphQlResponse notesPage(int count, List<?> nodes, String cursor) {
         var page = Map.of("count", count, "nodes", nodes, "pageInfo", Map.of("hasNextPage", true, "endCursor", cursor));
-        return GraphQlResponses.of(Map.of("project", Map.of("issue", Map.of("notes", page))), List.of());
+        return GraphQlResponses.of(
+                Map.of("project", Map.of("issue", Map.of("id", "gid://gitlab/Issue/88", "notes", page))), List.of());
     }
 
     private Repository repository() {
@@ -274,7 +289,13 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         return GraphQlResponses.of(
                 Map.of(
                         "project",
-                        Map.of("issue", Map.of("notes", Map.of("count", 2, "nodes", nodes, "pageInfo", pageInfo)))),
+                        Map.of(
+                                "issue",
+                                Map.of(
+                                        "id",
+                                        "gid://gitlab/Issue/88",
+                                        "notes",
+                                        Map.of("count", 2, "nodes", nodes, "pageInfo", pageInfo)))),
                 List.of());
     }
 }

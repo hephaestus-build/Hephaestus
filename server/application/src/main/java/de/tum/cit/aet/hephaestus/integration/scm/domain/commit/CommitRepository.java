@@ -272,6 +272,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         FROM issue i
         WHERE i.repository_id = :repositoryId
           AND i.number IN (:prNumbers)
+          AND NOT i.retired
           AND i.issue_type = 'PULL_REQUEST'
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
@@ -281,7 +282,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("prNumbers") List<Integer> prNumbers);
 
     /**
-     * Link a pull request to commits by SHA within the same repository.
+     * Link a merge request by its native ID to commits by SHA within the same repository.
      * <p>
      * Used by the GitLab commit↔MR linker, which gets data MR-first from
      * GraphQL ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }})
@@ -298,15 +299,18 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         SELECT gc.id, i.id
         FROM git_commit gc
         JOIN issue i ON i.repository_id = gc.repository_id
+        JOIN repository r ON r.id = gc.repository_id
         WHERE gc.repository_id = :repositoryId
           AND gc.sha IN (:shas)
-          AND i.number = :prNumber
+          AND i.provider_id = r.provider_id
+          AND i.native_id = :nativeId
+          AND i.deleted_at IS NULL
           AND i.issue_type = 'PULL_REQUEST'
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
     int linkPullRequestToCommits(
             @Param("repositoryId") Long repositoryId,
-            @Param("prNumber") Integer prNumber,
+            @Param("nativeId") long nativeId,
             @Param("shas") List<String> shas);
 
     /**

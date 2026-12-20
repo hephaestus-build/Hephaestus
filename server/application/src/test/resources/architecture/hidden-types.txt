@@ -365,7 +365,7 @@ de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewR
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x5
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor$CommentContext -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
-de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x7
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x6
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x5
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabPushCommits -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1

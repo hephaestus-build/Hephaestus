@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.metrics.GitLabMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -18,7 +20,7 @@ import org.springframework.stereotype.Component;
  * Keeps one GitLab item out of the row of another. GitLab lets an admin create an issue at the number of a deleted one
  * (<a href="https://docs.gitlab.com/api/issues/#create-an-issue">create an issue</a>), and the mirror still holds the
  * row of the deleted item, tombstoned or still live. Its feedback, events and references belong to the deleted item,
- * so the new item is refused and stays unstored. Each refusal writes one log record that names the repository, the
+ * so only a sync can give the number of a deleted item to a new row. Each refusal names the repository, the
  * number and both native IDs, and counts on {@value GitLabMetrics#SCM_ITEM_IDENTITY_REFUSALS} by the path that refused.
  */
 @Component
@@ -26,6 +28,25 @@ import org.springframework.stereotype.Component;
 public class GitLabItemIdentity {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabItemIdentity.class);
+
+    /**
+     * Only a public sync can replace a locked tombstone. A late read of an earlier owner of the number must
+     * never displace its successor, even if the successor has since been deleted too.
+     */
+    public static boolean retireIfReplaced(IssueRepository issues, Issue locked, long providerId, long incomingId) {
+        if (locked.getNativeId() == incomingId || locked.getDeletedAt() == null || locked.isHiddenAsConfidential()) {
+            return false;
+        }
+        String type = locked instanceof PullRequest ? "PULL_REQUEST" : "ISSUE";
+        var original = issues.findHolding(providerId, locked.getNativeId(), type);
+        if (original.isEmpty() || original.get().getId() != locked.getId()) return false;
+        if (issues.findHolding(providerId, incomingId, type).isPresent()) return false;
+
+        locked.retire();
+        // Release the number before a user or label write can clear the persistence context.
+        issues.flush();
+        return true;
+    }
 
     /** A stored note can only be changed through its own parent. Entity equality checks the table and row ID. */
     public static boolean refusesNote(long noteId, @Nullable Issue parent, @Nullable Issue storedParent) {
