@@ -7,7 +7,10 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	listMyTeamProjectsQueryKey,
+	listWorkspacesQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import * as joinToken from "@/routes/-team-project-join-token";
 import { readJoinToken, storeJoinToken } from "@/routes/-team-project-join-token";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
@@ -171,6 +174,22 @@ describe("team project join page", () => {
 		const gateList = await queryClient.query(workspaceListGateOptions());
 		expect(gateList.map((workspace) => workspace.workspaceSlug)).toContain("acme");
 		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
+	});
+
+	it("reads the person's team projects in that workspace again after the join", async () => {
+		serveJoin();
+		const queryClient = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
+		// Read before the join, and still fresh: the Teams page listed no team.
+		const own = listMyTeamProjectsQueryKey({ path: { workspaceSlug: "acme" } });
+		const elsewhere = listMyTeamProjectsQueryKey({ path: { workspaceSlug: "other" } });
+		queryClient.setQueryData(own, []);
+		queryClient.setQueryData(elsewhere, []);
+		renderRouteAtWithRouter(LINK, queryClient);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+
+		await screen.findByRole("link", { name: "Open your team" });
+		expect(queryClient.getQueryState(own)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(elsewhere)?.isInvalidated).toBe(false);
 	});
 
 	it("still links to the workspace when the list cannot be read after the join", async () => {
