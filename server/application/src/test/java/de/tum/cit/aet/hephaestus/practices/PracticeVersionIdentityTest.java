@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -81,6 +82,7 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         assertThat(service.definitionOf(practice.getCurrentVersion())).isEqualTo(definition);
         assertThat(service.isCurrent(practice, definition)).isFalse();
         var tried = service.tryOut(practice, definition, null);
+        ReflectionTestUtils.setField(tried, "id", 9L);
         when(versions.findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(41L, practice.getId()))
                 .thenReturn(List.of(tried));
         assertThat(service.tryOut(practice, definition, null)).isSameAs(tried);

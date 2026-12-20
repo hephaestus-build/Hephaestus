@@ -310,6 +310,7 @@ The trial tools and their reverses:
 |---|---|---|---|
 | `save_practice_draft` | `PracticeDraftController.save` | admin | `remove_practice_draft` for a new draft. A version saved beside a practice in use needs none: it never becomes current, and the version history leaves it out |
 | `remove_practice_draft` | `PracticeDraftController.delete` | admin | `save_practice_draft` with the same files |
+| `remove_practice_proposal` | `PracticeDraftController.dismissProposal` | admin | `update_practice` or `save_practice_draft` with the same definition |
 | `try_practice` | `PracticeTrialController.start`, then a wait of up to 50 seconds | admin | none needed: a trial changes no configuration, and its trial output expires |
 | `get_practice_trial` | `PracticeTrialController.get` | admin | read. It needs `practices:write` because it returns trial output |
 
@@ -600,8 +601,26 @@ It uses `practices:read` and is admin-only.
 - **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
 - **No definition and no name.** A row leaves out the definition and the practice's name. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
 - **One name for the current version.** The field of the current version is `expectedVersionId`, as in `get_practice` and `update_practice`.
-- **Reverse.** It is a read. No tool dismisses a proposal yet. A later update adds a dismiss that never deletes the version.
+- **Reverse.** It is a read. `remove_practice_proposal` takes a proposal out of the list ([2026-12-19](#update--2026-12-19-an-admin-and-their-client-dismiss-a-proposal)).
 
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_proposals` does not list a proposal that `update_practice` saved, when it gives another admin's trial id, when it lists a proposal of another workspace, or when a stop of the practice drops the proposal.
 `McpListToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`.
+`McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
+
+## Update — 2026-12-19: an admin and their client dismiss a proposal
+
+**What happened.** A proposal for a practice in use left the list only when an admin made it current.
+Each edit that an admin or their client tried added one more row.
+
+**The change.** `remove_practice_proposal` stands for `PracticeDraftController.dismissProposal` and calls its service (decision 15).
+It uses `practices:write` and is admin-only. **Dismiss** in **Practice setup** does the same.
+
+- **Nothing is deleted.** A dismissal sets `practice_version.dismissed_at`. The version and its trials stay.
+- **One list for all admins.** The proposal belongs to the practice, so any admin of the workspace can dismiss it, for every admin.
+- **Reverse.** Saving the same definition again reuses the version and clears `dismissed_at`.
+- **Refusals.** Only a version saved beside a practice in use is a proposal. The current version, an earlier version and a version of a draft are refused. A version of another workspace reads as not found.
+- **Audit.** A dismissal writes one row for the practice, with the version number. A second dismissal writes none.
+
+**Confirmation.** `PracticeDraftControllerIntegrationTest` fails when a dismissed proposal stays in the list, becomes current, or does not come back with the same definition, and when a refusal above is missing.
+`McpWriteToolsIntegrationTest` fails when the tool does not do the same.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.

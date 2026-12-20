@@ -146,6 +146,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 		"access": "internal"
 	},

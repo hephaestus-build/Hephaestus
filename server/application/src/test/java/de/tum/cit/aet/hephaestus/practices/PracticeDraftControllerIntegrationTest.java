@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDraftDTO;
+import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
@@ -219,6 +220,91 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(409)
                 .expectBody(Void.class);
         assertThat(listDrafts()).hasSize(1);
+    }
+
+    @Test
+    void shouldDismissAProposalForEveryAdminUntilItsDefinitionIsSavedAgain() {
+        var slug = scenario.practice().getSlug();
+        var currentId =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        var proposed = save(slug, folder("Explain the risk."));
+        var kept = save(slug, folder("Explain the alternative."));
+        assertThat(proposalIds()).containsExactlyInAnyOrder(proposed.versionId(), kept.versionId());
+
+        assertThat(dismiss(proposed.versionId())).isEqualTo(204);
+
+        assertThat(proposalIds()).containsExactly(kept.versionId());
+        var stored = versionRows.findById(Long.parseLong(proposed.versionId())).orElseThrow();
+        assertThat(stored.getDismissedAt()).isNotNull();
+        assertThat(practices
+                        .findByWorkspaceIdAndSlug(scenario.workspace().getId(), slug)
+                        .orElseThrow()
+                        .getCurrentVersion()
+                        .getId())
+                .isEqualTo(currentId);
+        assertThat(dismissalRows()).isEqualTo(1);
+
+        // A second click on a page that is out of date changes nothing and leaves no second row.
+        assertThat(dismiss(proposed.versionId())).isEqualTo(204);
+        assertThat(dismissalRows()).isEqualTo(1);
+
+        assertThat(save(slug, folder("Explain the risk.")).versionId()).isEqualTo(proposed.versionId());
+        assertThat(proposalIds()).containsExactlyInAnyOrder(proposed.versionId(), kept.versionId());
+    }
+
+    @Test
+    void shouldRefuseToDismissAVersionThatIsNoProposalOfThisWorkspace() {
+        var current =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        var draft = save("explain-the-change", folder("Explain why the change is needed."));
+        var own = scenario;
+        scenario = data.scenario();
+        var foreign = save(scenario.practice().getSlug(), folder("Explain the risk."));
+        var other = scenario;
+        scenario = own;
+
+        assertThat(dismiss(current.toString())).isEqualTo(400);
+        assertThat(dismiss(draft.versionId())).isEqualTo(400);
+        assertThat(dismiss(foreign.versionId())).isEqualTo(404);
+
+        assertThat(proposalIds()).containsExactly(draft.versionId());
+        assertThat(dismissalRows()).isZero();
+        scenario = other;
+        assertThat(proposalIds()).containsExactly(foreign.versionId());
+    }
+
+    List<String> proposalIds() {
+        return Objects.requireNonNull(http.get()
+                        .uri(root() + "/practice-drafts/proposals")
+                        .headers(h -> h.setBearerAuth(token()))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(new ParameterizedTypeReference<List<PracticeProposalDTO>>() {})
+                        .returnResult()
+                        .getResponseBody())
+                .stream()
+                .map(PracticeProposalDTO::versionId)
+                .toList();
+    }
+
+    int dismiss(String versionId) {
+        return http.delete()
+                .uri(root() + "/practice-drafts/proposals/" + versionId)
+                .headers(h -> h.setBearerAuth(token()))
+                .exchange()
+                .expectBody(Void.class)
+                .returnResult()
+                .getStatus()
+                .value();
+    }
+
+    long dismissalRows() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
+                        + " AND 'dismissed' = ANY(changed_keys)",
+                Long.class,
+                scenario.workspace().getId()));
     }
 
     @Test

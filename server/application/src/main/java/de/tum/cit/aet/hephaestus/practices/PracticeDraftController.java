@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -48,6 +50,23 @@ public class PracticeDraftController {
     @Operation(operationId = "listPracticeProposals", summary = "Review draft practices and proposed definitions")
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
         return drafts.proposals(ctx);
+    }
+
+    @RecentSignInExempt(reason = "the version and its trials stay, and saving the same definition brings it back")
+    @DeleteMapping("/proposals/{versionId}")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
+    @Operation(
+            operationId = "dismissPracticeProposal",
+            summary = "Dismiss a proposal for a practice in use",
+            description = "The proposal leaves the list for every admin. Its version and its trials stay. Saving the"
+                    + " same definition again brings it back.")
+    @ApiResponse(responseCode = "204", description = "The proposal is not in the list")
+    public ResponseEntity<Void> dismissProposal(
+            WorkspaceContext ctx,
+            @Parameter(schema = @Schema(type = "string", pattern = "^[1-9][0-9]*$", maxLength = 19)) @PathVariable
+                    long versionId) {
+        drafts.dismissProposal(ctx, versionId);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{practiceSlug}")

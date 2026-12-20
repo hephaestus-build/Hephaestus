@@ -281,6 +281,7 @@ export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.g
 export { deletePracticeGroupMutation } from "./react-query/deletePracticeGroup.gen.js";
 export { deleteReviewScheduleMutation } from "./react-query/deleteReviewSchedule.gen.js";
 export { dismissMemberOnboardingMutation } from "./react-query/dismissMemberOnboarding.gen.js";
+export { dismissPracticeProposalMutation } from "./react-query/dismissPracticeProposal.gen.js";
 export { dismissRestoreNoticeMutation } from "./react-query/dismissRestoreNotice.gen.js";
 export {
 	downloadDataExportOptions,

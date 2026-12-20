@@ -139,6 +139,7 @@ export { deletePracticeDraft } from "./sdk/deletePracticeDraft.gen.js";
 export { deletePracticeGroup } from "./sdk/deletePracticeGroup.gen.js";
 export { deleteReviewSchedule } from "./sdk/deleteReviewSchedule.gen.js";
 export { dismissMemberOnboarding } from "./sdk/dismissMemberOnboarding.gen.js";
+export { dismissPracticeProposal } from "./sdk/dismissPracticeProposal.gen.js";
 export { dismissRestoreNotice } from "./sdk/dismissRestoreNotice.gen.js";
 export { downloadDataExport } from "./sdk/downloadDataExport.gen.js";
 export { downloadPersonDataDelivery } from "./sdk/downloadPersonDataDelivery.gen.js";

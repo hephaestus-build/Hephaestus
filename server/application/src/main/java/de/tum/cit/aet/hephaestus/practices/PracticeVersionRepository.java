@@ -62,6 +62,21 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(Long workspaceId);
 
+    /** Takes a tried version out of {@link #proposals}. Returns 0 when it is out already. */
+    @Modifying
+    @Query(value = """
+            UPDATE practice_version SET dismissed_at = CURRENT_TIMESTAMP
+            WHERE workspace_id = :workspaceId AND id = :versionId AND tried AND dismissed_at IS NULL
+            """, nativeQuery = true)
+    int dismissProposal(long workspaceId, long versionId);
+
+    @Modifying
+    @Query(value = """
+            UPDATE practice_version SET dismissed_at = NULL
+            WHERE workspace_id = :workspaceId AND id = :versionId AND dismissed_at IS NOT NULL
+            """, nativeQuery = true)
+    void bringBackProposal(long workspaceId, long versionId);
+
     String FINISHED_TRIAL = """
             FROM review r JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
             WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND rp.status = 'DONE'
@@ -106,7 +121,8 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             ) trial ON true
             WHERE p.workspace_id = :workspaceId AND p.edited_in = 'HEPHAESTUS'
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
-                OR (p.state = 'ACTIVE' AND v.tried AND v.definition <> live.definition))
+                OR (p.state = 'ACTIVE' AND v.tried AND v.dismissed_at IS NULL
+                    AND v.definition <> live.definition))
             ORDER BY p.slug, v.number DESC
             """, nativeQuery = true)
     List<Proposal> proposals(long workspaceId, long accountId);

@@ -106,7 +106,7 @@ public class PracticeVersionService {
 
     /**
      * A version of the practice with this definition to try, beside its current one (ADR 0118 decision 7): the current
-     * version or a tried one when either has the same definition, otherwise a new tried version that never becomes
+     * version or a tried one when either has the same definition, which brings a dismissed one back; otherwise a new tried version that never becomes
      * current.
      */
     @Transactional
@@ -127,7 +127,11 @@ public class PracticeVersionService {
                 .stream()
                 .filter(version -> version.getDefinition().equals(tree))
                 .findFirst();
-        if (known.isPresent()) return known.orElseThrow();
+        if (known.isPresent()) {
+            var proposal = known.orElseThrow();
+            versions.bringBackProposal(proposal.getWorkspaceId(), Objects.requireNonNull(proposal.getId()));
+            return proposal;
+        }
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);

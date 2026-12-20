@@ -13545,6 +13545,46 @@ paths:
       summary: Review draft practices and proposed definitions
       tags:
       - practice-draft
+  /workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}:
+    delete:
+      description: The proposal leaves the list for every admin. Its version and its
+        trials stay. Saving the same definition again brings it back.
+      operationId: dismissPracticeProposal
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: versionId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "204":
+          description: The proposal is not in the list
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Dismiss a proposal for a practice in use
+      tags:
+      - practice-draft
   /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}:
     delete:
       operationId: deletePracticeDraft
