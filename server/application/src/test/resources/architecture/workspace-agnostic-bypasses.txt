@@ -126,6 +126,8 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.settleAbandoned
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.unknownCostCallsThisMonth()
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper
+# The instance owns the default budget. Each workspace copies it only at creation.
+de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetService
 de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository

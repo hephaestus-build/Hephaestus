@@ -210,6 +210,7 @@ ModelAssignmentDTO.timeoutSeconds
 ModelAssignmentDTO.workspaceModelId  # identifier
 ModelDTO.id  # identifier
 MyProductFeedbackDTO.issueNumber
+NewWorkspaceBudgetDTO.monthlyBudgetUsd  # monthly budget in USD
 OAuthCallbackController.callbackGet()  # opaque: an OAuth redirect
 OAuthCallbackController.callbackPost()  # opaque: an OAuth redirect
 OffsetPageDTO.page
