@@ -314,17 +314,18 @@ public class ReviewJobClaimService {
         if (job.spentAttempts() > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
-        ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
-        LlmBudgetBlockReason blockReason = budgets.verdict(job.getWorkspaceId(), route);
+        ModelRoute budgetRoute = memberAiPolicy.route(job, assigned).orElse(null);
+        LlmBudgetBlockReason blockReason = budgets.verdict(job.getWorkspaceId(), budgetRoute);
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
-            return holdOrCancelOverBudget(job, blockReason, route);
+            return holdOrCancelOverBudget(job, blockReason, budgetRoute);
         }
 
-        // Live-revalidate the catalog binding immediately before RUNNING. Submit-time behaviour
-        // stays frozen; only availability/grants and the price are refreshed, and a changed binding
-        // is refused rather than silently switching the queued job to another model.
+        // A source can become restricted during the budget check. Recheck it against the same assignments.
+        // Before the job starts, refresh availability, grants and price. Refuse a changed binding so the
+        // queued job keeps the model and behavior it froze at submission.
+        ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
         if (route == null) {
             // A choice that changed after the review was admitted keeps its models from it; that is no outage.
             if (memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned))
