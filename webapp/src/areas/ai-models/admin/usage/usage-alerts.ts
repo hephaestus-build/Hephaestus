@@ -5,21 +5,29 @@ import { capState } from "./CapMeter";
 import { budgetUsedPercent, purseCap } from "./usage-utils";
 
 export type UsageAlert =
+	| { kind: "BUDGET_NOT_CHOSEN"; purse: Purse }
 	| { kind: "NEAR_CAP"; purse: Purse; percent: number; spendUsd: number; capUsd: number }
 	| { kind: "UNAVAILABLE_COST"; uses: number };
 
 /** The own provider comes first: a workspace admin can act on that cap directly. */
-const NEAR_CAP_ORDER: readonly Purse[] = ["OWN_PROVIDER", "SHARED"];
+const PURSE_ORDER: readonly Purse[] = ["OWN_PROVIDER", "SHARED"];
 
 /**
  * The warnings that one workspace's usage report raises, in display order, for both consoles. A
- * paused purse raises no pace warning: each console says that it stopped in its own way.
+ * paused purse raises no pace warning: each console says that it stopped in its own way. A budget
+ * that nobody chose is a current setting, so only the current month, where it can be chosen, asks
+ * for it. An upgrade's No limit raises no alert: it changes nothing, and the badge names it.
  */
 export function usageAlerts(
 	report: WorkspaceLlmUsageReport,
 	isCurrentMonth: boolean,
 ): UsageAlert[] {
-	const nearCaps = NEAR_CAP_ORDER.flatMap((purse): UsageAlert[] => {
+	const notChosen = PURSE_ORDER.flatMap((purse): UsageAlert[] =>
+		isCurrentMonth && purseCap(report, purse).choice === "NOT_CHOSEN"
+			? [{ kind: "BUDGET_NOT_CHOSEN", purse }]
+			: [],
+	);
+	const nearCaps = PURSE_ORDER.flatMap((purse): UsageAlert[] => {
 		const { spendUsd, capUsd, paused } = purseCap(report, purse);
 		if (capUsd == null) {
 			return [];
@@ -31,7 +39,11 @@ export function usageAlerts(
 		return [{ kind: "NEAR_CAP", purse, percent, spendUsd, capUsd }];
 	});
 	const { unpricedEventCount } = report;
-	return unpricedEventCount > 0
-		? [...nearCaps, { kind: "UNAVAILABLE_COST", uses: unpricedEventCount }]
-		: nearCaps;
+	return [
+		...notChosen,
+		...nearCaps,
+		...(unpricedEventCount > 0
+			? [{ kind: "UNAVAILABLE_COST", uses: unpricedEventCount } satisfies UsageAlert]
+			: []),
+	];
 }

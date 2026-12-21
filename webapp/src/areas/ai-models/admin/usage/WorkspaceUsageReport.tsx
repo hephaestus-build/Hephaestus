@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/empty";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
+import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 import { BudgetPaceAlert } from "./BudgetPaceAlert";
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
@@ -40,6 +41,8 @@ import {
 	projectBudget,
 	purseCap,
 	pursesOf,
+	type UnchosenState,
+	unchosenState,
 	unmeasuredOf,
 	unmeasuredSpendText,
 } from "./usage-utils";
@@ -78,6 +81,9 @@ export function WorkspaceUsageReport({
 		report.byJobType.length > 0 || report.byDay.length > 0 || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
+	const providerUnchosen = unchosenState(provider.choice);
+	const providerCapAction =
+		providerUnchosen == null ? "Change provider cap" : "Choose provider cap";
 
 	const fx: Fx = report.fx;
 	const sharedTitleFx =
@@ -112,25 +118,37 @@ export function WorkspaceUsageReport({
 				workspaceSlug={workspaceSlug}
 			/>
 		),
-		...usageAlerts(report, isCurrentMonth).map((alert) =>
-			alert.kind === "NEAR_CAP" ? (
-				<BudgetPaceAlert
-					key={alert.purse}
-					purse={alert.purse}
-					subjectName={null}
-					percent={alert.percent}
-					spendUsd={alert.spendUsd}
-					capUsd={alert.capUsd}
-					projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
-					fx={fx}
-				/>
-			) : (
+		...usageAlerts(report, isCurrentMonth).map((alert) => {
+			if (alert.kind === "BUDGET_NOT_CHOSEN") {
+				return (
+					<BudgetNotChosenAlert
+						key={`not-chosen-${alert.purse}`}
+						purse={alert.purse}
+						subjectName={null}
+					/>
+				);
+			}
+			if (alert.kind === "NEAR_CAP") {
+				return (
+					<BudgetPaceAlert
+						key={alert.purse}
+						purse={alert.purse}
+						subjectName={null}
+						percent={alert.percent}
+						spendUsd={alert.spendUsd}
+						capUsd={alert.capUsd}
+						projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
+						fx={fx}
+					/>
+				);
+			}
+			return (
 				<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
-					Set rates for your own models in <AiModelsLink workspaceSlug={workspaceSlug} />. For
-					shared models, ask an instance admin.
+					Set rates for your own models in <AiModelsLink workspaceSlug={workspaceSlug} />.
+					For shared models, ask an instance admin.
 				</UnavailableCostAlert>
-			),
-		),
+			);
+		}),
 	].filter((alert) => alert !== false);
 
 	return (
@@ -142,7 +160,7 @@ export function WorkspaceUsageReport({
 				actions={
 					isCurrentMonth && usesOwnProvider ? (
 						<Button variant="outline" size="sm" onClick={onEditOwnProviderCap}>
-							{providerCap == null ? "Set provider cap" : "Change provider cap"}
+							{providerCapAction}
 						</Button>
 					) : undefined
 				}
@@ -157,6 +175,7 @@ export function WorkspaceUsageReport({
 						meterLabel="Shared-model budget used"
 						paused={sharedPaused}
 						state={sharedState}
+						unchosen={unchosenState(shared.choice)}
 						unpriced={isCurrentMonth && shared.verdict === "UNVERIFIABLE"}
 					/>
 					{usesOwnProvider ? (
@@ -169,6 +188,7 @@ export function WorkspaceUsageReport({
 							meterLabel="Your provider cap used"
 							paused={providerPaused}
 							state={providerState}
+							unchosen={providerUnchosen}
 							unpriced={isCurrentMonth && provider.verdict === "UNVERIFIABLE"}
 						/>
 					) : (
@@ -268,13 +288,10 @@ interface PurseTileProps {
 	meterLabel: string;
 	paused: boolean;
 	state: CapState | null;
+	/** A budget that no person chose: its badge names it, and its line says who chooses. */
+	unchosen: UnchosenState | null;
 	unpriced: boolean;
 }
-
-const NO_LIMIT_SET: Record<Purse, string> = {
-	SHARED: "No budget set",
-	OWN_PROVIDER: "No cap set",
-};
 
 function PurseTile({
 	purse,
@@ -285,9 +302,11 @@ function PurseTile({
 	meterLabel,
 	paused,
 	state,
+	unchosen,
 	unpriced,
 }: PurseTileProps) {
-	const showsDescription = purse === "OWN_PROVIDER" || capUsd != null;
+	// The shared purse's own line names its chooser, so the description would say it twice.
+	const showsDescription = purse === "OWN_PROVIDER" || unchosen == null;
 	const unmeasuredText = unmeasuredSpendText(unmeasured);
 	return (
 		<StatTile
@@ -303,11 +322,20 @@ function PurseTile({
 						</TileLine>
 					)}
 					{unmeasuredText != null && <TileLine>{unmeasuredText}</TileLine>}
-					{capUsd == null && <TileLine>{NO_LIMIT_SET[purse]}</TileLine>}
+					{capUsd == null && (
+						<TileLine>
+							{unchosen == null ? "No limit" : CAP_STATE_DEFS[purse][unchosen].description}
+						</TileLine>
+					)}
 					{showsDescription && <TileLine>{PURSE_DEFS[purse].description}</TileLine>}
 				</>
 			}
 		>
+			{capUsd == null && unchosen != null && (
+				<span className="flex flex-wrap gap-1.5">
+					<StatusBadge def={CAP_STATE_DEFS[purse][unchosen]} wrap />
+				</span>
+			)}
 			{capUsd != null && (
 				<div className="space-y-2">
 					<CapMeter

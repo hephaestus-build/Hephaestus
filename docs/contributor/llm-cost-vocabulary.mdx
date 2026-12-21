@@ -387,7 +387,7 @@ The database checks only the origin's values, not the pair.
 | Price wording (rules 1, 4) | `webapp/src/areas/ai-models/lib/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
-| What a budget is (rule 12) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO` |
+| What a budget is (rule 12) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

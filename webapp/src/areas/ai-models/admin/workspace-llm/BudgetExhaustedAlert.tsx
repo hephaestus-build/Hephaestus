@@ -22,12 +22,12 @@ const PAUSE_COPY: Record<
 		CAP_REACHED: {
 			title: "Your provider cap is reached",
 			body: ({ resetDay }) =>
-				`Paused until ${resetDay} (UTC), or until you raise or remove the cap.`,
+				`Paused until ${resetDay} (UTC), or until you raise the cap or choose No limit.`,
 		},
 		UNVERIFIABLE: {
 			title: "Your provider cap cannot be enforced",
 			body: () =>
-				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; removing the cap also resumes calls.",
+				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; choosing No limit also resumes calls.",
 		},
 	},
 	shared: {

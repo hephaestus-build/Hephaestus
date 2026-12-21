@@ -1,12 +1,19 @@
-import { CircleAlertIcon, CirclePauseIcon, GaugeIcon } from "lucide-react";
+import {
+	CircleAlertIcon,
+	CircleDashedIcon,
+	CirclePauseIcon,
+	GaugeIcon,
+	InfinityIcon,
+} from "lucide-react";
 
 import type { StatusDefs } from "@/components/common/status-def";
 
 import type { Purse } from "./purse-defs";
 
-export type CapState = "PAUSED" | "NEAR" | "UNPRICED";
+/** The last two are the budget choices that no person made (`llm-cost-vocabulary.mdx` Rule 12). */
+export type CapState = "PAUSED" | "NEAR" | "UNPRICED" | "NOT_CHOSEN" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON";
 
-function capStateDefs(limit: "budget" | "cap"): StatusDefs<CapState> {
+function capStateDefs(limit: "budget" | "cap", chooser: string): StatusDefs<CapState> {
 	return {
 		PAUSED: {
 			label: "Paused",
@@ -27,11 +34,26 @@ function capStateDefs(limit: "budget" | "cap"): StatusDefs<CapState> {
 			description:
 				"A rate is missing or a measurement is unverified, so real spend may be higher than shown.",
 		},
+		NOT_CHOSEN: {
+			label: "Not chosen",
+			icon: CircleDashedIcon,
+			badgeVariant: "warning",
+			description: `Nobody has chosen this ${limit} yet. ${chooser} chooses an amount or No limit.`,
+		},
+		NO_LIMIT_NOT_CHOSEN_BY_PERSON: {
+			label: "No limit (not chosen by a person)",
+			icon: InfinityIcon,
+			badgeVariant: "outline",
+			description: `An upgrade kept this ${limit} without a limit. ${chooser} confirms No limit or sets an amount.`,
+		},
 	};
 }
 
-/** The host's limit is a budget and the workspace's own is a cap (`llm-cost-vocabulary.mdx` Rule 3). */
+/**
+ * The host's limit is a budget and the workspace's own is a cap (`llm-cost-vocabulary.mdx` Rule 3). An instance
+ * admin chooses the budget, and a workspace admin chooses the cap.
+ */
 export const CAP_STATE_DEFS = {
-	SHARED: capStateDefs("budget"),
-	OWN_PROVIDER: capStateDefs("cap"),
+	SHARED: capStateDefs("budget", "An instance admin"),
+	OWN_PROVIDER: capStateDefs("cap", "A workspace admin"),
 } satisfies Record<Purse, StatusDefs<CapState>>;

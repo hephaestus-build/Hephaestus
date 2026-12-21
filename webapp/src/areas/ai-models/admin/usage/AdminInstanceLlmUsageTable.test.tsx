@@ -4,6 +4,7 @@ import { assert, describe, expect, it, vi } from "vitest";
 import type {
 	AdminWorkspaceLlmUsage,
 	FxRateInfo,
+	LlmBudgetChoice,
 	LlmUsageByDay,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
@@ -204,6 +205,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 			{
 				...workspace,
 				instanceMonthlyBudgetUsd: undefined,
+				instanceBudgetChoice: "NO_LIMIT",
 				instanceTotalCostUsd: 0,
 				instanceBudgetVerdict: "UNVERIFIABLE",
 			},
@@ -211,7 +213,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 
 		const cells = within(firstDataRow()).getAllByRole("cell");
 		expect(cells[1]?.textContent).toBe("$0.00");
-		expect(cells[2]?.textContent).toBe("—Unavailable cost");
+		expect(cells[2]?.textContent).toBe("No limitUnavailable cost");
 		expect(screen.queryByRole("progressbar", { name: /^Shared-model budget/u })).toBeNull();
 	});
 
@@ -242,13 +244,17 @@ describe("AdminInstanceLlmUsageTable", () => {
 		]);
 	});
 
-	it("names the budget it edits, and whether there is one yet", () => {
-		renderTable([{ ...workspace, instanceMonthlyBudgetUsd: undefined }]);
+	it.each<[LlmBudgetChoice, string]>([
+		["NOT_CHOSEN", "Choose budget"],
+		["NO_LIMIT_NOT_CHOSEN_BY_PERSON", "Choose budget"],
+		["NO_LIMIT", "Change budget"],
+	])("names the budget it edits, and asks for a choice that no person made: %s", (choice, action) => {
+		renderTable([{ ...workspace, instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: choice }]);
 
 		const button = within(firstDataRow()).getByRole("button", {
-			name: "Set budget for Example Workspace (shared models)",
+			name: `${action} for Example Workspace (shared models)`,
 		});
-		expect(button.textContent).toBe("Set budget");
+		expect(button.textContent).toBe(action);
 	});
 
 	it("withdraws the budget editor on a closed month and says why, once, above the table", () => {

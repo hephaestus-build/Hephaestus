@@ -14,6 +14,7 @@ import type { PanelState } from "@/components/common/panel-state";
 import { cn } from "cn";
 import type {
 	AdminWorkspaceLlmUsage,
+	LlmBudgetChoice,
 	LlmUnmeasuredUsage,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
@@ -42,6 +43,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 
+import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 import { BudgetPaceAlert } from "./BudgetPaceAlert";
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
@@ -62,6 +64,7 @@ import {
 	FIRST_COLUMN,
 	projectBudget,
 	purseCap,
+	unchosenState,
 	unmeasuredOf,
 	unmeasuredSpendText,
 	pursesOf,
@@ -103,21 +106,29 @@ interface CapUsage {
 	/** Share of the cap consumed. Can exceed 100. */
 	percent?: number;
 	paused: boolean;
+	/** `undefined` for a provider that is not in use. */
+	choice: LlmBudgetChoice | undefined;
 	states: CapState[];
 }
 
 function capUsage(row: AdminWorkspaceLlmUsage, purse: Purse, isCurrentMonth: boolean): CapUsage {
-	const { capUsd: cap, spendUsd: spend, verdict, ...live } = purseCap(row, purse);
+	const { capUsd: cap, spendUsd: spend, verdict, choice, ...live } = purseCap(row, purse);
 	const paused = isCurrentMonth && live.paused;
 	const percent = budgetUsedPercent(spend, cap);
 	const state = capState(percent, paused, isCurrentMonth);
+	const unchosen = unchosenState(choice);
 	const unpriced = isCurrentMonth && verdict === "UNVERIFIABLE";
 	return {
 		cap,
 		spend,
 		percent,
 		paused,
-		states: [...(state == null ? [] : [state]), ...(unpriced ? ["UNPRICED" as const] : [])],
+		choice,
+		states: [
+			...(unchosen == null ? [] : [unchosen]),
+			...(state == null ? [] : [state]),
+			...(unpriced ? ["UNPRICED" as const] : []),
+		],
 	};
 }
 
@@ -126,12 +137,12 @@ const columnHelper = createColumnHelper<DataTableFeatures, AdminWorkspaceLlmUsag
 const CAP_HELP: Record<Purse, { header: string; help: string; meter: string }> = {
 	SHARED: {
 		header: "Budget",
-		help: "The monthly cap you set on the spend you pay for.",
+		help: "The monthly limit you choose on the spend you pay for: an amount or No limit.",
 		meter: "Shared-model budget",
 	},
 	OWN_PROVIDER: {
 		header: "Cap",
-		help: "The workspace’s own money. Only its admins can change this.",
+		help: "The workspace’s own money. Only its admins choose this cap.",
 		meter: "Provider cap",
 	},
 };
@@ -423,7 +434,8 @@ function RowActions({
 	onToggleDetails,
 	onEditSharedModelBudget,
 }: RowActionsProps) {
-	const budgetAction = workspace.instanceMonthlyBudgetUsd == null ? "Set budget" : "Change budget";
+	const budgetAction =
+		unchosenState(workspace.instanceBudgetChoice) == null ? "Change budget" : "Choose budget";
 	return (
 		<div className="flex justify-end gap-2">
 			<Button
@@ -495,19 +507,31 @@ function WorkspaceUsageDetails({
 				<div className="space-y-8">
 					{alerts.length > 0 && (
 						<div className="space-y-4">
-							{alerts.map((alert) =>
-								alert.kind === "NEAR_CAP" ? (
-									<BudgetPaceAlert
-										key={alert.purse}
-										purse={alert.purse}
-										subjectName={workspace.displayName}
-										percent={alert.percent}
-										spendUsd={alert.spendUsd}
-										capUsd={alert.capUsd}
-										projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
-										fx={fx}
-									/>
-								) : (
+							{alerts.map((alert) => {
+								if (alert.kind === "BUDGET_NOT_CHOSEN") {
+									return (
+										<BudgetNotChosenAlert
+											key={`not-chosen-${alert.purse}`}
+											purse={alert.purse}
+											subjectName={workspace.displayName}
+										/>
+									);
+								}
+								if (alert.kind === "NEAR_CAP") {
+									return (
+										<BudgetPaceAlert
+											key={alert.purse}
+											purse={alert.purse}
+											subjectName={workspace.displayName}
+											percent={alert.percent}
+											spendUsd={alert.spendUsd}
+											capUsd={alert.capUsd}
+											projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
+											fx={fx}
+										/>
+									);
+								}
+								return (
 									<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
 										Set rates for shared models in{" "}
 										<Link to="/admin/models" className="underline underline-offset-4">
@@ -515,8 +539,8 @@ function WorkspaceUsageDetails({
 										</Link>
 										. {workspace.displayName}’s admins set rates for its own models.
 									</UnavailableCostAlert>
-								),
-							)}
+								);
+							})}
 						</div>
 					)}
 					<Section level={3} title="By use">
@@ -569,7 +593,7 @@ function CapCell({ purse, usage, label, workspace }: CapCellProps) {
 	return (
 		<div className="ml-auto flex min-w-28 flex-col items-end gap-1">
 			{usage.cap == null ? (
-				<span className="text-muted-foreground">—</span>
+				<CapAbsent choice={usage.choice} />
 			) : (
 				<>
 					<MoneyCell>{formatCapUsd(usage.cap)}</MoneyCell>
@@ -584,8 +608,16 @@ function CapCell({ purse, usage, label, workspace }: CapCellProps) {
 				</>
 			)}
 			{usage.states.map((state) => (
-				<StatusBadge key={state} def={CAP_STATE_DEFS[purse][state]} />
+				<StatusBadge key={state} def={CAP_STATE_DEFS[purse][state]} wrap />
 			))}
 		</div>
 	);
+}
+
+/** A cell without an amount. A budget that no person chose says so in its badge, below. */
+function CapAbsent({ choice }: { choice: LlmBudgetChoice | undefined }) {
+	if (choice === undefined) {
+		return <span className="text-muted-foreground">—</span>;
+	}
+	return choice === "NO_LIMIT" ? <span className="text-muted-foreground">No limit</span> : null;
 }

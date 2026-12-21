@@ -112,16 +112,17 @@ describe("workspace AI usage route", () => {
 		expect(bodies).toStrictEqual([{ unlimited: true }]);
 	});
 
-	it("offers a provider cap for a connected provider before its first call", async () => {
+	it("asks for a provider cap for a connected provider before its first call", async () => {
 		mockReport({
 			...REPORT,
 			ownProviderMonthlyBudgetUsd: undefined,
+			ownProviderBudgetChoice: "NOT_CHOSEN",
 			ownProviderTotalCostUsd: 0,
 			ownProviderInUse: true,
 		});
 		renderRouteAt("/w/acme/admin/usage");
 
-		await screen.findByRole("button", { name: "Set provider cap" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: "Choose provider cap" }, ROUTE_RENDER_WAIT);
 	});
 });
 

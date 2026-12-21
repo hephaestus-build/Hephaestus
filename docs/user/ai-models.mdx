@@ -102,11 +102,14 @@ To remove a provider, delete its models first, then select **Disconnect**.
 ## Set a cap on your own provider
 
 1. Under **Administration**, open **AI usage**.
-2. Select **Set provider cap**, or **Change provider cap**.
+2. Select **Choose provider cap**, or **Change provider cap**.
 3. Enter the **Monthly cap (USD)**.
 4. Select **Save cap**.
 
 For no cap, select **No limit**.
+A new workspace has no choice yet, so the page asks you to choose an amount or **No limit**.
+**No limit (not chosen by a person)** means that the cap was empty before an upgrade and nobody chose since.
+Choose again to confirm it.
 The button appears in the current month, when your workspace uses its own provider.
 Your workspace uses its own provider when it has an active model on an active provider, or a call on one this month.
 
@@ -114,7 +117,7 @@ Your instance admin sets the shared-model budget of your workspace, and only the
 The shared-model budget and your provider cap each apply to one UTC calendar month.
 A cap of $0 pauses your own provider at once.
 
-When a budget or cap is reached, its models pause until the next month, or until the limit is raised or removed:
+When a budget or cap is reached, its models pause until the next month, or until the limit is raised or set to **No limit**:
 
 - A practice review is not started, and nothing is posted.
 - A conversation answer says that the monthly limit is reached and who can raise it.
@@ -123,7 +126,7 @@ When a budget or cap is reached, its models pause until the next month, or until
 A call of a model without a price shows as **Unavailable cost**.
 A capped month with such a call pauses, because Hephaestus cannot check the limit.
 While the limit that pays for a model is set, a model without a price gets no new calls.
-Raising the limit does not resume it. Work resumes when the month ends or the limit is removed.
+Raising the limit does not resume it. Work resumes when the month ends or the limit is set to **No limit**.
 
 ## Read AI usage
 
@@ -131,7 +134,12 @@ Raising the limit does not resume it. Work resumes when the month ends or the li
 **Spend this month** has one tile for **Shared models** and one for **Own provider**.
 
 Each tile shows the spend and, when one is set, the budget or cap, such as `of $25`.
-A tile without one shows **No budget set** or **No cap set**.
+A tile without an amount shows what was chosen instead:
+
+- **No limit**: a person chose no limit.
+- **No limit (not chosen by a person)**: the limit was empty before an upgrade. Its work continues until someone chooses.
+- **Not chosen**: nobody has chosen yet. The tile says who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap.
+
 A tile can show one of these states:
 
 - **Paused**: new calls on these models wait until the limit is raised or the month ends.

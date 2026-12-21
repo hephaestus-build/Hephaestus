@@ -1,8 +1,10 @@
 import type {
+	LlmBudgetChoice,
 	LlmUnmeasuredUsage,
 	LlmUsageByJobType,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
+import type { CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
 import { PURSES, type Purse } from "@/areas/ai-models/vocabulary/purse-defs";
 import { DATE_LOCALE, asDate, type DateLike } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
@@ -58,10 +60,12 @@ export type PurseCaps = Pick<
 	| "instanceMonthlyBudgetUsd"
 	| "instancePaused"
 	| "instanceBudgetVerdict"
+	| "instanceBudgetChoice"
 	| "ownProviderTotalCostUsd"
 	| "ownProviderMonthlyBudgetUsd"
 	| "ownProviderPaused"
 	| "ownProviderBudgetVerdict"
+	| "ownProviderBudgetChoice"
 	| "ownProviderInUse"
 >;
 
@@ -70,6 +74,8 @@ export interface PurseCap {
 	capUsd: number | undefined;
 	paused: boolean;
 	verdict: WorkspaceLlmUsageReport["instanceBudgetVerdict"];
+	/** `undefined` for a provider that is not in use: nothing there needs a choice. */
+	choice: LlmBudgetChoice | undefined;
 }
 
 // A cap cannot block a provider that is not in use.
@@ -80,6 +86,7 @@ export function purseCap(usage: PurseCaps, purse: Purse): PurseCap {
 			capUsd: usage.instanceMonthlyBudgetUsd,
 			paused: usage.instancePaused,
 			verdict: usage.instanceBudgetVerdict,
+			choice: usage.instanceBudgetChoice,
 		};
 	}
 	if (!usage.ownProviderInUse) {
@@ -88,6 +95,7 @@ export function purseCap(usage: PurseCaps, purse: Purse): PurseCap {
 			capUsd: undefined,
 			paused: false,
 			verdict: "WITHIN",
+			choice: undefined,
 		};
 	}
 	return {
@@ -95,7 +103,15 @@ export function purseCap(usage: PurseCaps, purse: Purse): PurseCap {
 		capUsd: usage.ownProviderMonthlyBudgetUsd,
 		paused: usage.ownProviderPaused,
 		verdict: usage.ownProviderBudgetVerdict,
+		choice: usage.ownProviderBudgetChoice,
 	};
+}
+
+export type UnchosenState = Extract<CapState, "NOT_CHOSEN" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON">;
+
+/** A budget that no person chose: nobody chose at all, or an upgrade kept it without a limit. */
+export function unchosenState(choice: LlmBudgetChoice | undefined): UnchosenState | null {
+	return choice === "NOT_CHOSEN" || choice === "NO_LIMIT_NOT_CHOSEN_BY_PERSON" ? choice : null;
 }
 
 const SHARED_ONLY: readonly Purse[] = ["SHARED"];

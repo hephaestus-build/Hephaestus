@@ -221,15 +221,18 @@ These chart values hold deployment facts:
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:
 
-- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Set budget** or **Change budget** on the workspace's row.
+- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Choose budget** or **Change budget** on the workspace's row.
 - **Provider cap**: caps the workspace's spend on its own provider. A workspace admin sets it, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 
 Each budget is a choice: a monthly amount, or **No limit**.
+A new workspace has no choice for either budget yet, and its row shows **Not chosen**.
 To choose, open the budget's dialog and save an amount, or select **No limit**.
 To stop shared-model spend in the middle of a month, set the budget to $0.
 
 The upgrade to this release keeps every budget working.
 Each amount stays, including $0, and a budget that was empty keeps no limit.
+Such a budget shows **No limit (not chosen by a person)**, and its row offers **Choose budget**.
+Save an amount, or select **No limit** to confirm it.
 
 The API changes in the same way.
 Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.

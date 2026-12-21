@@ -120,42 +120,128 @@ export const NoProviderConnected = meta.story({
 	},
 });
 
-export const ProviderUncapped = meta.story({
+/** A workspace admin chose No limit: nothing asks for a choice again. */
+export const ProviderNoLimit = meta.story({
 	args: {
-		report: { ...capped, ownProviderMonthlyBudgetUsd: undefined },
+		report: { ...capped, ownProviderMonthlyBudgetUsd: undefined, ownProviderBudgetChoice: "NO_LIMIT" },
 	},
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
-		own.getByText("No cap set");
+		own.getByText("No limit");
 		own.getByText("Billed to you by your provider");
 		await expect(canvas.queryByRole("progressbar", { name: "Your provider cap used" })).toBeNull();
-		canvas.getByRole("button", { name: "Set provider cap" });
+		await expect(canvas.queryByRole("status")).toBeNull();
+		canvas.getByRole("button", { name: "Change provider cap" });
 	},
 });
 
+/** A provider connected after the upgrade has a cap that nobody chose yet, so the page asks its admin. */
 export const ConnectedBeforeFirstSpend = meta.story({
-	args: { report: { ...baseReport, ownProviderInUse: true } },
+	args: {
+		report: { ...baseReport, ownProviderInUse: true, ownProviderBudgetChoice: "NOT_CHOSEN" },
+	},
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(own.getByText("$0.00")).toBeVisible();
-		own.getByText("No cap set");
-		await expect(canvas.getByRole("button", { name: "Set provider cap" })).toBeVisible();
+		await expect(own.getByText("Not chosen")).toBeVisible();
+		own.getByText("Nobody has chosen this cap yet. A workspace admin chooses an amount or No limit.");
+		const alert = within(canvas.getByRole("status"));
+		alert.getByText("Choose a cap for your own provider");
+		alert.getByText("Nobody has chosen this cap yet. Choose a monthly amount or No limit.");
+		await expect(canvas.getByRole("button", { name: "Choose provider cap" })).toBeVisible();
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
 		await expect(runTypes.getByRole("columnheader", { name: "Own provider" })).toBeVisible();
 	},
 });
 
-export const NoSharedBudget = meta.story({
+/** An upgrade kept the cap without a limit. It works as before, so a badge names it and nothing alerts. */
+export const ProviderNoLimitNotChosenByPerson = meta.story({
 	args: {
-		report: { ...capped, instanceMonthlyBudgetUsd: undefined },
+		report: {
+			...capped,
+			ownProviderMonthlyBudgetUsd: undefined,
+			ownProviderBudgetChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+		},
+	},
+	play: async ({ canvas }) => {
+		const own = within(await tileOf(canvas, "Own provider"));
+		await expect(own.getByText("No limit (not chosen by a person)")).toBeVisible();
+		own.getByText(
+			"An upgrade kept this cap without a limit. A workspace admin confirms No limit or sets an amount.",
+		);
+		await expect(canvas.queryByRole("status")).toBeNull();
+		canvas.getByRole("button", { name: "Choose provider cap" });
+	},
+});
+
+export const SharedNoLimit = meta.story({
+	args: {
+		report: { ...capped, instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: "NO_LIMIT" },
 	},
 	play: async ({ canvas }) => {
 		const shared = within(await tileOf(canvas, "Shared models"));
-		shared.getByText("No budget set");
-		await expect(shared.queryByText("Set by an instance admin")).toBeNull();
+		shared.getByText("No limit");
+		shared.getByText("Set by an instance admin");
 		await expect(
 			canvas.queryByRole("progressbar", { name: "Shared-model budget used" }),
 		).toBeNull();
+	},
+});
+
+/** Only an instance admin chooses this budget, so the page says who, and offers no control for it. */
+export const SharedBudgetNotChosen = meta.story({
+	args: {
+		report: { ...capped, instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: "NOT_CHOSEN" },
+	},
+	play: async ({ canvas }) => {
+		const shared = within(await tileOf(canvas, "Shared models"));
+		await expect(shared.getByText("Not chosen")).toBeVisible();
+		shared.getByText(
+			"Nobody has chosen this budget yet. An instance admin chooses an amount or No limit.",
+		);
+		await expect(shared.queryByText("Set by an instance admin")).toBeNull();
+		const alert = within(canvas.getByRole("status"));
+		alert.getByText("No shared-model budget is chosen yet");
+		alert.getByText("An instance admin chooses a monthly amount or No limit for this workspace.");
+		await expect(canvas.queryByRole("button", { name: /budget/u })).toBeNull();
+	},
+});
+
+export const SharedNoLimitNotChosenByPerson = meta.story({
+	args: {
+		report: {
+			...capped,
+			instanceMonthlyBudgetUsd: undefined,
+			instanceBudgetChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+		},
+	},
+	play: async ({ canvas }) => {
+		const shared = within(await tileOf(canvas, "Shared models"));
+		await expect(shared.getByText("No limit (not chosen by a person)")).toBeVisible();
+		shared.getByText(
+			"An upgrade kept this budget without a limit. An instance admin confirms No limit or sets an amount.",
+		);
+		await expect(canvas.queryByRole("status")).toBeNull();
+	},
+});
+
+/** Nobody chose either purse in a closed month: the badges stay, and nothing asks for a choice there. */
+export const NotChosenInPastMonth = meta.story({
+	args: {
+		month: LAST_MONTH,
+		isCurrentMonth: false,
+		report: {
+			...withOwnProvider(usageReport(LAST_MONTH)),
+			instanceMonthlyBudgetUsd: undefined,
+			instanceBudgetChoice: "NOT_CHOSEN",
+			ownProviderMonthlyBudgetUsd: undefined,
+			ownProviderBudgetChoice: "NOT_CHOSEN",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Not chosen")).toHaveLength(2);
+		await expect(canvas.queryByRole("status")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /cap$/u })).toBeNull();
 	},
 });
 

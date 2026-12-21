@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { LlmBudgetChoice } from "@/api/types.gen";
+
 import { usageReport, withOwnProvider } from "./fixtures";
 
 import {
@@ -17,6 +19,8 @@ import {
 	projectBudget,
 	purseCap,
 	pursesOf,
+	type UnchosenState,
+	unchosenState,
 } from "./usage-utils";
 
 describe("jobTypeLabel", () => {
@@ -192,6 +196,7 @@ describe("the cap a purse shows", () => {
 			capUsd: undefined,
 			paused: false,
 			verdict: "WITHIN",
+			choice: undefined,
 		});
 	});
 
@@ -203,6 +208,7 @@ describe("the cap a purse shows", () => {
 			capUsd: 0,
 			paused: true,
 			verdict: "EXHAUSTED",
+			choice: "LIMIT",
 		});
 	});
 
@@ -212,6 +218,24 @@ describe("the cap a purse shows", () => {
 				{ ...usageReport(), instancePaused: true, instanceBudgetVerdict: "EXHAUSTED" },
 				"SHARED",
 			),
-		).toStrictEqual({ spendUsd: 13.48, capUsd: 25, paused: true, verdict: "EXHAUSTED" });
+		).toStrictEqual({
+			spendUsd: 13.48,
+			capUsd: 25,
+			paused: true,
+			verdict: "EXHAUSTED",
+			choice: "LIMIT",
+		});
+	});
+});
+
+describe("a budget that no person chose", () => {
+	it.each<[LlmBudgetChoice | undefined, UnchosenState | null]>([
+		["NOT_CHOSEN", "NOT_CHOSEN"],
+		["NO_LIMIT_NOT_CHOSEN_BY_PERSON", "NO_LIMIT_NOT_CHOSEN_BY_PERSON"],
+		["NO_LIMIT", null],
+		["LIMIT", null],
+		[undefined, null],
+	])("reads %s as %s", (choice, state) => {
+		expect(unchosenState(choice)).toBe(state);
 	});
 });
