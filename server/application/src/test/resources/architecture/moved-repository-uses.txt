@@ -5,9 +5,6 @@
 # Accounts has no port for the rows behind accounts.identity.IdentityProviderRepository yet.
 de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x5
 
-# Connections has no port for the rows behind connections.connection.ConnectionRepository yet.
-de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository x5
-
 # Practices has no port for the rows behind practices.PracticeRepository yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x1

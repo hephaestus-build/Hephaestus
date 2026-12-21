@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.time.Duration;
@@ -38,6 +40,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -90,7 +93,35 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         controller = new ConnectionController(
-                admin, connectionService, objectMapper, List.of(githubStrategy, gitlabStrategy), BROWSER_BINDING);
+                admin,
+                connectionService,
+                objectMapper,
+                new ConnectionStrategies(List.of(githubStrategy, gitlabStrategy), List.of()),
+                BROWSER_BINDING);
+    }
+
+    @Test
+    void registeredStrategiesAloneCannotOfferAReconnectForDisabledSources() {
+        controller.getIntegrationCatalog(ctx(42L));
+        verify(admin).catalog(42L, Set.of());
+    }
+
+    @Test
+    void theCatalogOffersOnlyConfiguredSourcesAndEnabledNonSourceStrategies() {
+        var provider = mock(WorkspaceProviderAvailability.class);
+        when(provider.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(provider.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
+        var configured = new ConnectionController(
+                admin,
+                connectionService,
+                objectMapper,
+                new ConnectionStrategies(
+                        List.of(githubStrategy, gitlabStrategy, new FakeStrategy(IntegrationKind.SLACK)),
+                        List.of(provider)),
+                BROWSER_BINDING);
+
+        configured.getIntegrationCatalog(ctx(42L));
+        verify(admin).catalog(42L, Set.of(IntegrationKind.GITLAB, IntegrationKind.SLACK));
     }
 
     @Test
@@ -183,8 +214,12 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     @DisplayName("initiate with no registered strategy throws IllegalArgumentException (→ 400 via" + " advice)")
     void initiate_unknownKind_throwsBadRequest() {
-        ConnectionController bare =
-                new ConnectionController(admin, connectionService, objectMapper, List.of(), BROWSER_BINDING);
+        ConnectionController bare = new ConnectionController(
+                admin,
+                connectionService,
+                objectMapper,
+                new ConnectionStrategies(List.of(), List.of()),
+                BROWSER_BINDING);
         InitiateConnectionRequestDTO req = new InitiateConnectionRequestDTO(IntegrationKind.SLACK, Map.of());
         assertThatThrownBy(() -> bare.initiate(ctx(1L), req, null, servletResponse))
                 .isInstanceOf(IllegalArgumentException.class)

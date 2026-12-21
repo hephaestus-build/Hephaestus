@@ -15,7 +15,7 @@ class SyncJobWorkspacePurgeGuard implements WorkspacePurgeGuard {
 
     @Override
     public void verifyQuiescent(Long workspaceId) {
-        if (syncJobRepository.existsByWorkspace_IdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE)) {
+        if (syncJobRepository.existsByWorkspaceIdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE)) {
             throw new WorkspacePurgeBlockedException(
                     "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
         }

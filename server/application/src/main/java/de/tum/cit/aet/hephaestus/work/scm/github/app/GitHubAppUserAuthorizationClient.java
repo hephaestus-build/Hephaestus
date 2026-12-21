@@ -38,8 +38,7 @@ public class GitHubAppUserAuthorizationClient {
 
     private static final int PAGE_SIZE = 100;
 
-    private final @Nullable String clientId;
-    private final @Nullable String clientSecret;
+    private final GitHubProperties.App app;
     private final RestClient web;
     private final RestClient api;
 
@@ -48,8 +47,7 @@ public class GitHubAppUserAuthorizationClient {
             @Value("${hephaestus.integration.github.app.web-base-url:https://github.com}") String webBaseUrl,
             @Value("${hephaestus.integration.github.app.api-base-url:" + GITHUB_API_BASE_URL + "}") String apiBaseUrl,
             RestClient.Builder restClients) {
-        this.clientId = properties.app().clientId();
-        this.clientSecret = properties.app().clientSecret();
+        this.app = properties.app();
         this.web = restClients.clone().baseUrl(webBaseUrl).build();
         this.api = restClients
                 .baseUrl(apiBaseUrl)
@@ -60,7 +58,7 @@ public class GitHubAppUserAuthorizationClient {
 
     /** Whether the App's client credentials are configured, without which no code can be exchanged. */
     public boolean isConfigured() {
-        return clientId != null && clientSecret != null;
+        return app.hasUserAuthorization();
     }
 
     /**
@@ -70,12 +68,12 @@ public class GitHubAppUserAuthorizationClient {
      * @throws GitHubUserAuthorizationException when the credentials are missing, GitHub is unreachable, or it refuses
      */
     public String exchangeCode(String code) {
-        if (clientId == null || clientSecret == null) {
+        if (!isConfigured()) {
             throw new GitHubUserAuthorizationException("GitHub App client credentials are not configured");
         }
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("client_id", clientId);
-        form.add("client_secret", clientSecret);
+        form.add("client_id", app.clientId());
+        form.add("client_secret", app.clientSecret());
         form.add("code", code);
         TokenResponse response;
         try {

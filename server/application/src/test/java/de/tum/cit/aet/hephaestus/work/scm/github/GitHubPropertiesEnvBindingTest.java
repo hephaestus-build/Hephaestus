@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProviderAvailability;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -80,10 +83,68 @@ class GitHubPropertiesEnvBindingTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"GH_APP_CLIENT_ID", "GH_APP_CLIENT_SECRET"})
+    void shouldHideInstallationWhenOnlyOneSignInValueIsPresent(String configured) throws IOException {
+        var properties = bindWith(Map.of(
+                "GH_APP_ID",
+                "123456",
+                "GH_APP_INSTALLATION_URL",
+                INSTALLATION_URL,
+                "GH_APP_PRIVATE_KEY",
+                "configured",
+                configured,
+                "configured"));
+
+        assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
+                .isEmpty();
+    }
+
+    /** Without its key the App cannot mint an installation token, so the new connection could never sync. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void shouldHideInstallationWhenTheAppHasNoSigningKey(String key) throws IOException {
+        var properties = bindWith(Map.of(
+                "GH_APP_ID",
+                "123456",
+                "GH_APP_INSTALLATION_URL",
+                INSTALLATION_URL,
+                "GH_APP_CLIENT_ID",
+                "Iv1.client",
+                "GH_APP_CLIENT_SECRET",
+                "secret",
+                "GH_APP_PRIVATE_KEY",
+                key,
+                "GH_APP_PRIVATE_KEY_LOCATION",
+                key.trim()));
+
+        assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
+                .isEmpty();
+    }
+
+    @Test
+    void shouldOfferInstallationWhenTheSigningKeyIsAFile(@TempDir Path directory) throws IOException {
+        var key = Files.writeString(directory.resolve("app.pem"), "configured");
+        var properties = bindWith(Map.of(
+                "GH_APP_ID", "123456",
+                "GH_APP_INSTALLATION_URL", INSTALLATION_URL,
+                "GH_APP_CLIENT_ID", "Iv1.client",
+                "GH_APP_CLIENT_SECRET", "secret",
+                "GH_APP_PRIVATE_KEY_LOCATION", key.toUri().toString()));
+
+        assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
+                .contains(INSTALLATION_URL);
+    }
+
+    @ParameterizedTest
     @ValueSource(
             strings = {INSTALLATION_URL, "https://github.example.com/apps/hephaestus/installations/new?target_id=42"})
     void shouldExposeUnchangedInstallationUrlWhenGitHubAppIsConfigured(String url) throws IOException {
-        var properties = bindWith(Map.of("GH_APP_ID", "123456", "GH_APP_INSTALLATION_URL", url));
+        var properties = bindWith(Map.of(
+                "GH_APP_ID", "123456",
+                "GH_APP_INSTALLATION_URL", url,
+                "GH_APP_CLIENT_ID", "Iv1.client",
+                "GH_APP_CLIENT_SECRET", "secret",
+                "GH_APP_PRIVATE_KEY", "configured"));
         var availability = new GitHubWorkspaceProviderAvailability(properties);
 
         assertThat(properties.app().installationUrl()).isEqualTo(url);
