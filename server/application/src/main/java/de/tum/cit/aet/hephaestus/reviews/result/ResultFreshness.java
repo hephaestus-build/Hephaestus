@@ -29,6 +29,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
@@ -37,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "result", propagate = false)
 public class ResultFreshness implements FreshnessRead {
     /** The read that {@link #asOneRead} opened on this thread, if any. */
     private static final ThreadLocal<@Nullable OneRead> ACTIVE_READ = new ThreadLocal<>();

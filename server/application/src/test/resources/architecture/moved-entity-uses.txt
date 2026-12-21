@@ -84,12 +84,7 @@ de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.model.Result x18
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.model.Result x12
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService -> de.tum.cit.aet.hephaestus.reviews.model.Result x8
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService$Facts -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService$Page -> de.tum.cit.aet.hephaestus.reviews.model.Result x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.model.Result x15
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory$PublicSupport -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
