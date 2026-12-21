@@ -188,14 +188,13 @@ class ReviewClosure {
             if (status == ReviewPracticeStatus.DONE
                     || status == ReviewPracticeStatus.WITHHELD
                     || status == ReviewPracticeStatus.FAILED) continue;
-            if (status == ReviewPracticeStatus.QUEUED) {
-                assignment.withhold(reason);
-                continue;
-            }
             if (review.getKind() != ReviewKind.ITEM) {
-                assignment.finish();
+                if (status == ReviewPracticeStatus.QUEUED) assignment.withhold(reason);
+                else assignment.finish();
                 continue;
             }
+            // A queued practice follows the same rule: a failed preparation or an ended version can withhold its
+            // membership before capture decides the practice.
             var own = byPractice.getOrDefault(assignment.getPracticeId(), List.of());
             if (own.stream().anyMatch(ReviewItem::producedCandidate)) assignment.finish();
             else

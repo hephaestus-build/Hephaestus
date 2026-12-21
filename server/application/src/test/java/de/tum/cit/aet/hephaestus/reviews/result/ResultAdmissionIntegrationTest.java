@@ -970,6 +970,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         REFUSED_AT_VERIFICATION("DONE", null),
         COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE"),
         VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE"),
+        // An ended version seals the review before capture decides the practice, so the practice is still queued.
+        VERSION_ENDED_WHILE_QUEUED("WITHHELD", "VERSION_UNAVAILABLE"),
         LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
         STAGED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
         FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED"),
@@ -1030,6 +1032,17 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 new TransactionTemplate(transactions)
                         .executeWithoutResult(
                                 status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
+            case VERSION_ENDED_WHILE_QUEUED -> {
+                assertThat(jdbc.sql("UPDATE review_practice SET status = 'QUEUED', capture_decision = NULL"
+                                        + " WHERE workspace_id = :ws AND review_id = :review")
+                                .param("ws", ws)
+                                .param("review", id.reviewId())
+                                .update())
+                        .isOne();
+                new TransactionTemplate(transactions)
+                        .executeWithoutResult(
+                                status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
+            }
             case LISTED_AT_CLOSURE -> {}
             case FAILED_IN_THE_RUN ->
                 assignments.fail(ws, id, pending.jobId(), ReviewStopReason.EXECUTION_FAILED, "The run failed.");
