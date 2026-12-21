@@ -21971,8 +21971,9 @@ export const TriggerSyncJobRequestSchema = {
 	properties: {
 		type: {
 			type: "string",
-			description: "RECONCILIATION for a full re-sync, BACKFILL for historical data",
-			enum: ["RECONCILIATION", "BACKFILL"],
+			description:
+				"Use RECONCILIATION for a full sync or BACKFILL for historical data. INITIAL belongs to activation. A manual request for it returns 409.",
+			enum: ["INITIAL", "RECONCILIATION", "BACKFILL"],
 		},
 	},
 	required: ["type"],

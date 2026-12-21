@@ -162,10 +162,12 @@ export function useConnectionSync({
 	// Sync and Backfill share one mutation. Only show a pending command for its original connection.
 	const isCurrentConnection = (target: TriggerSyncJobData["path"]) =>
 		target.workspaceSlug === workspaceSlug && target.connectionId === connectionId;
-	const triggeringType =
+	const pendingType =
 		triggerSync.isPending && isCurrentConnection(triggerSync.variables.path)
 			? triggerSync.variables.body.type
 			: null;
+	const triggeringType: SyncTriggerType | null =
+		pendingType === "RECONCILIATION" || pendingType === "BACKFILL" ? pendingType : null;
 
 	const triggerSyncOfType = (type: SyncTriggerType) => {
 		if (connectionId == null) {

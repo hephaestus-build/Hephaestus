@@ -10106,9 +10106,9 @@ export type TrialQuestionAnswer = {
  */
 export type TriggerSyncJobRequest = {
 	/**
-	 * RECONCILIATION for a full re-sync, BACKFILL for historical data
+	 * Use RECONCILIATION for a full sync or BACKFILL for historical data. INITIAL belongs to activation. A manual request for it returns 409.
 	 */
-	type: "RECONCILIATION" | "BACKFILL";
+	type: "INITIAL" | "RECONCILIATION" | "BACKFILL";
 };
 
 /**
