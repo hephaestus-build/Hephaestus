@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -19,4 +20,14 @@ public interface SnapshotIndexer {
      * @throws SnapshotRefusedException when this indexer cannot read the whole document; nothing is then stored
      */
     SnapshotIndex index(byte[] normalized);
+
+    /**
+     * The board's structure for practice scripts, with the ids that {@link #index} gives, or empty when this normalizer
+     * gives none.
+     *
+     * @throws SnapshotRefusedException when {@link #index} refuses the same bytes
+     */
+    default Optional<SnapshotBoard> board(byte[] normalized) {
+        return Optional.empty();
+    }
 }

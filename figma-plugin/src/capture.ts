@@ -28,6 +28,27 @@ function attachedTo(end: ConnectorEnd | undefined): string | undefined {
 	return end !== undefined && "endpointNodeId" in end ? end.endpointNodeId : undefined;
 }
 
+/** An end placed on the canvas and attached to no node. An end that Figma did not give is not known to be free. */
+function free(end: ConnectorEnd | undefined): boolean {
+	return end !== undefined && !("endpointNodeId" in end);
+}
+
+/** The nodes that a connector's ends name, and which of its ends are attached to nothing. */
+function connectorEnds(node: CaptureNode) {
+	const freeEnds: ("from" | "to")[] = [];
+	if (free(node.connectorStart)) {
+		freeEnds.push("from");
+	}
+	if (free(node.connectorEnd)) {
+		freeEnds.push("to");
+	}
+	return {
+		from: attachedTo(node.connectorStart),
+		to: attachedTo(node.connectorEnd),
+		free: freeEnds,
+	};
+}
+
 /** The node fields the capture reads. Nothing else of a node is read. */
 export interface CaptureNode {
 	readonly id: string;
@@ -101,6 +122,11 @@ export type CapturedElement =
 			text: string;
 			from: string | null;
 			to: string | null;
+			/**
+			 * The null ends that are attached to nothing. A null end that this list does not name is attached to a node
+			 * outside the document. Written only when an end is free.
+			 */
+			freeEnds?: ("from" | "to")[];
 	  };
 
 /**
@@ -434,7 +460,10 @@ export function captureSelection(
 	choices: CaptureChoices = {},
 ): SelectionDocument {
 	const elements: CapturedElement[] = [];
-	const ends = new Map<string, { from: string | undefined; to: string | undefined }>();
+	const ends = new Map<
+		string,
+		{ from: string | undefined; to: string | undefined; free: ("from" | "to")[] }
+	>();
 	const grids: Grid[] = [];
 	// Every captured table with a box, also one whose cells the capture cannot place notes on.
 	const tables: { readonly id: string; readonly box: Box }[] = [];
@@ -508,10 +537,7 @@ export function captureSelection(
 			return;
 		}
 		const box = node.absoluteBoundingBox;
-		const end =
-			element.kind === "connector"
-				? { from: attachedTo(node.connectorStart), to: attachedTo(node.connectorEnd) }
-				: undefined;
+		const end = element.kind === "connector" ? connectorEnds(node) : undefined;
 		elements.push(element);
 		types.set(element.id, node.type);
 		if (box) {
@@ -526,7 +552,7 @@ export function captureSelection(
 	}
 
 	// A connector end names another element only when that element is in this document. An end outside the selection,
-	// left out, or attached to nothing is recorded without content.
+	// left out, or attached to nothing is recorded without content, and an end attached to nothing is named free.
 	const ids = new Set(elements.map((element) => element.id));
 	const inDocument = (id: string | undefined) => (id !== undefined && ids.has(id) ? id : null);
 	for (const element of elements) {
@@ -534,6 +560,9 @@ export function captureSelection(
 		if (element.kind === "connector" && end !== undefined) {
 			element.from = inDocument(end.from);
 			element.to = inDocument(end.to);
+			if (end.free.length > 0) {
+				element.freeEnds = end.free;
+			}
 		}
 		const box = boxes.get(element.id);
 		if ((element.kind === "sticky" || element.kind === "shape" || element.kind === "text") && box) {

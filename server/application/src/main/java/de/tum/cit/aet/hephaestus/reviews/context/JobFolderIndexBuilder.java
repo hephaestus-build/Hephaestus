@@ -137,7 +137,8 @@ public class JobFolderIndexBuilder {
                             .orElseThrow(() -> new IllegalArgumentException("Unknown captured source: " + source))
                             .citation(),
                     capturedFiles));
-            capturedFiles.forEach(file -> files.add(new FolderSource(source, file)));
+            capturedFiles.forEach(file -> files.add(new FolderSource(
+                    source, file, contribution.derivedForScripts().contains(file.path()))));
         });
         var manifest = new JobFolderIndex(
                 catalogs.current().version(),

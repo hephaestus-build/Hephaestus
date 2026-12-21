@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A review pins a submitted team version by its id and captures it from the rows that this server stores. Every
@@ -122,6 +123,49 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(capture.immutableIdentities())
                 .containsEntry(TeamItemSource.ELEMENTS, submitted.versionId().toString());
         assertThat(capture.contentStates()).containsEntry(TeamItemSource.ELEMENTS, SourceContentState.NON_EMPTY);
+    }
+
+    /**
+     * Beside the text, the capture stages the board for scripts: each element at the lines that its stored row holds,
+     * marked as derived, and named by no citable text.
+     */
+    @Test
+    void shouldStageTheBoardForScriptsAtTheStoredLinesOfEachElement() {
+        var submitted = submit(course, team, student, document("figma-v1.json"));
+
+        var capture = capture(submitted, TeamItemSource.ELEMENTS);
+
+        assertThat(capture.derivedForScripts()).containsExactly(TeamItemSource.BOARD_PATH);
+        assertThat(capture.citableTexts()).extracting(text -> text.stagedPath()).containsExactly(MAIN);
+        var board = JsonMapper.builder()
+                .build()
+                .readTree(Objects.requireNonNull(capture.files().get(TeamItemSource.BOARD_PATH)));
+        assertThat(board.path("text").stringValue()).isEqualTo("snapshot/main.txt");
+        var stored = jdbc.queryForList(
+                "SELECT e.element_id, e.first_line, e.last_line FROM team_element e"
+                        + " JOIN team_snapshot s ON s.id = e.snapshot_id"
+                        + " WHERE s.version_id = ? AND s.role = 'MAIN' ORDER BY e.first_line",
+                submitted.versionId());
+        assertThat(board.path("elements")
+                        .valueStream()
+                        .map(element -> List.<Object>of(
+                                element.path("id").stringValue(),
+                                element.path("firstLine").intValue(),
+                                element.path("lastLine").intValue()))
+                        .toList())
+                .containsExactlyInAnyOrderElementsOf(stored.stream()
+                        .map(row -> List.<Object>of(row.get("element_id"), row.get("first_line"), row.get("last_line")))
+                        .toList());
+        assertThat(board.path("elements")
+                        .valueStream()
+                        .filter(element -> element.path("id").stringValue().equals("10:6"))
+                        .findFirst()
+                        .orElseThrow()
+                        .path("to")
+                        .toString())
+                .isEqualTo("{\"end\":\"free\"}");
+        assertThat(board.path("limitations").toString())
+                .isEqualTo("[{\"code\":\"HIDDEN\",\"count\":1},{\"code\":\"NOT_CAPTURED\",\"count\":1}]");
     }
 
     @Test

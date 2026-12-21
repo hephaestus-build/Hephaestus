@@ -287,6 +287,36 @@ void describe("captured records", () => {
 	});
 });
 
+void describe("files derived for scripts", () => {
+	void test("a script reads a derived file as a record, but no receipt and no citation names it", async (t) => {
+		const { contextDir, sources } = await captures(t);
+		await writeFile(path.join(contextDir, "board.json"), '{"elements":[]}\n');
+		const reader = new EvidenceReader(
+			{
+				...sources,
+				derivedKindOf: (sourcePath) =>
+					sourcePath === "context/board.json" ? "team.work.elements" : undefined,
+			},
+			noReceipts(),
+		);
+		assert.deepEqual(await reader.answer({ op: "record", name: "board.json" }), {
+			status: "FOUND",
+			text: '{"elements":[]}\n',
+		});
+		assert.deepEqual(reader.readReceipts, []);
+		await unrated(
+			reader.answer({ op: "cite", source: "record", name: "board.json", startLine: 1 }),
+			"error",
+			/not a captured source/u,
+		);
+		await unrated(
+			new EvidenceReader(sources, noReceipts()).answer({ op: "record", name: "board.json" }),
+			"refused",
+			/not a captured source/u,
+		);
+	});
+});
+
 void describe("citations", () => {
 	void test("a citation of the tree, the change or a record carries the exact quote and the canonical coordinates", async (t) => {
 		const { reader, receipts } = await captures(t);

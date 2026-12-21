@@ -69,6 +69,40 @@ await test("a source whose capture left out only unread content is partial and u
 	assert.deepEqual([...result.unreadOnlySourceKinds], ["team.work.elements"]);
 });
 
+await test("a file derived for scripts is no source file: no session must read it and no citation names it", () => {
+	const result = folderCitationIndex({
+		sources: [available("team.work.elements", "COMPLETE")],
+		files: [
+			{ kind: "team.work.elements", file: { path: "inputs/context/snapshot/main.txt" } },
+			{
+				kind: "team.work.elements",
+				file: { path: "inputs/context/board.json" },
+				derivedForScripts: true,
+			},
+		],
+	});
+	assert.deepEqual([...result.sourceFileSources.keys()], ["inputs/context/snapshot/main.txt"]);
+	assert.deepEqual(
+		[...result.derivedFileSources],
+		[["inputs/context/board.json", "team.work.elements"]],
+	);
+	assert.throws(
+		() =>
+			folderCitationIndex({
+				sources: [],
+				files: [
+					{ kind: "team.work.elements", file: { path: "inputs/context/board.json" } },
+					{
+						kind: "team.work.elements",
+						file: { path: "inputs/context/board.json" },
+						derivedForScripts: true,
+					},
+				],
+			}),
+		/duplicate/u,
+	);
+});
+
 await test("missing, duplicate and unsafe folder proofs fail closed", () => {
 	assert.throws(() => folderCitationIndex({ sources: [] }), /files/u);
 	const sourceFile = { kind: "outline.documents", file: { path: "context/docs/c/d.md" } };

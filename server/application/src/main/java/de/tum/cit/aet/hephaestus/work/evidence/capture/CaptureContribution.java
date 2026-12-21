@@ -29,6 +29,8 @@ import org.jspecify.annotations.Nullable;
  *     use to say why it reported {@link SourceCompleteness#PARTIAL}. Reported here rather than inferred, because
  *     only the collector knows the difference between a tree with nothing more in it and a tree whose walk it
  *     stopped.
+ * @param derivedForScripts paths of {@code files} that a capture derived from its source for practice scripts. A script
+ *     reads one, a review session is not required to read it, and nothing cites it: citations name the source's text.
  */
 public record CaptureContribution(
         Map<String, byte[]> files,
@@ -43,7 +45,40 @@ public record CaptureContribution(
         Map<SourceKind, List<String>> captureLimitations,
         List<EvidenceDirectory> directories,
         List<WorkspaceRefusal> refusals,
-        List<CitableText> citableTexts) {
+        List<CitableText> citableTexts,
+        Set<String> derivedForScripts) {
+    /** A contribution without files derived for scripts. */
+    public CaptureContribution(
+            Map<String, byte[]> files,
+            Map<SourceKind, SourceCompleteness> completeness,
+            Map<SourceKind, String> immutableIdentities,
+            Map<SourceKind, Instant> observedAt,
+            Map<SourceKind, Instant> sourceEffectiveAt,
+            Map<SourceKind, SourceContentState> contentStates,
+            Map<SourceKind, SourceCaptureState> stateOverrides,
+            Map<String, Path> filesOnDisk,
+            @Nullable AutoCloseable cleanup,
+            Map<SourceKind, List<String>> captureLimitations,
+            List<EvidenceDirectory> directories,
+            List<WorkspaceRefusal> refusals,
+            List<CitableText> citableTexts) {
+        this(
+                files,
+                completeness,
+                immutableIdentities,
+                observedAt,
+                sourceEffectiveAt,
+                contentStates,
+                stateOverrides,
+                filesOnDisk,
+                cleanup,
+                captureLimitations,
+                directories,
+                refusals,
+                citableTexts,
+                Set.of());
+    }
+
     /** The same source state for a manifest and a current-source comparison. */
     public SourceCaptureState stateFor(SourceKind kind, Instant capturedAt) {
         var override = stateOverrides.get(kind);
@@ -87,7 +122,8 @@ public record CaptureContribution(
                 captureLimitations,
                 directories,
                 refusals,
-                citableTexts);
+                citableTexts,
+                derivedForScripts);
     }
 
     @SuppressWarnings("ReferenceEquality") // Throwable rejects suppression of the same exception instance.
@@ -132,6 +168,9 @@ public record CaptureContribution(
 
     public CaptureContribution {
         citableTexts = List.copyOf(citableTexts);
+        derivedForScripts = Set.copyOf(derivedForScripts);
+        if (!files.keySet().containsAll(derivedForScripts))
+            throw new IllegalArgumentException("A file derived for scripts is not a captured file");
         filesOnDisk = Map.copyOf(filesOnDisk);
         refusals = List.copyOf(refusals);
         directories = List.copyOf(directories);
