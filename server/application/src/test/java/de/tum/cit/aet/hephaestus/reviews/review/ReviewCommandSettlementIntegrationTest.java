@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.util.List;
@@ -57,6 +58,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private MonitoredPullRequestData work;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -144,6 +148,58 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                         + " now.");
     }
 
+    private enum Change {
+        REPOSITORY_NOT_MONITORED,
+        CONNECTION_REPLACED
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    void shouldNotPostAQueuedReplyWhenTheWorkspaceNoLongerReadsTheWork(Change change) {
+        var target = command(IntegrationKind.GITHUB);
+        var event = target.event();
+        long workspace = event.workspaceId();
+        doThrow(new InvalidInputException("private test detail"))
+                .when(productItems)
+                .pin(eq(productItems.require(workspace, event.itemId())), isNull());
+        publish(event);
+
+        switch (change) {
+            case REPOSITORY_NOT_MONITORED ->
+                assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", workspace))
+                        .isOne();
+            case CONNECTION_REPLACED -> {
+                transactions.executeWithoutResult(status -> connections
+                        .findByWorkspaceId(workspace)
+                        .forEach(
+                                connection -> ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED)));
+                connect(
+                        target.workspace(),
+                        IntegrationKind.GITHUB,
+                        new ConnectionConfig.GitHubPatConfig("another-organization", null, Set.of()));
+            }
+        }
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(target.replies().on(target.thread()))
+                .extracting(ScriptedCommentThreads.Comment::id)
+                .containsExactly(target.command());
+        assertThat(jdbc.queryForMap("""
+                        SELECT state, stop_reason, write_started_at IS NOT NULL AS started FROM agent_action
+                        WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'
+                        """, workspace))
+                .containsEntry("state", "CANCELLED")
+                .containsEntry("stop_reason", "WITHDRAWN")
+                .containsEntry("started", false);
+    }
+
+    private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config) {
+        var connection = new Connection(workspace, kind, null, config);
+        connection.setCredentials(new BearerToken("test-review-command", null), credentials);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+    }
+
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
         // The listener queues the reply; the outbox posts it.
@@ -171,8 +227,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     private ReplyTarget command(IntegrationKind kind) {
-        var scenario = data.scenario();
-        var workspace = scenario.workspace();
+        var seed = data.scenario();
+        var workspace = seed.workspace();
         boolean isGitHub = kind == IntegrationKind.GITHUB;
         var providerType = isGitHub ? IdentityProviderType.GITHUB : IdentityProviderType.GITLAB;
         String origin = isGitHub ? "https://github.com" : ScriptedGitLabNotes.SERVER;
@@ -180,7 +236,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .findByTypeAndServerUrl(providerType, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(providerType, origin)));
         var identity = new Identity();
-        identity.setAccount(scenario.account());
+        identity.setAccount(seed.account());
         long providerId = Objects.requireNonNull(provider.getId());
         identity.setProviderId(providerId);
         long author = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
@@ -190,12 +246,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ConnectionConfig config = isGitHub
                 ? new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of())
                 : new ConnectionConfig.GitLabConfig(origin, author, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, null, config);
-        connection.setCredentials(new BearerToken("test-review-command", null), credentials);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        connections.saveAndFlush(connection);
+        connect(workspace, kind, config);
 
-        long item = scenario.item().getId();
+        long item = work.pullRequest(seed, provider, null).item().getId();
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);
         String address = isGitHub ? repository + "#1" : "gid://gitlab/MergeRequest/" + item + " " + discussion;
@@ -204,10 +257,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         if (isGitHub) {
             github.personComment(repository, 1, item, "@hephaestus review");
             return new ReplyTarget(
-                    event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
+                    workspace, event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
         }
         gitlab.personNote("gid://gitlab/MergeRequest/" + item, discussion, item, "@hephaestus review");
-        return new ReplyTarget(event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
+        return new ReplyTarget(workspace, event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
     }
 
     private UUID publish(BotCommandReceivedEvent event) {
@@ -226,5 +279,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     private record ReplyTarget(
-            BotCommandReceivedEvent event, ScriptedCommentThreads replies, String thread, String command) {}
+            Workspace workspace,
+            BotCommandReceivedEvent event,
+            ScriptedCommentThreads replies,
+            String thread,
+            String command) {}
 }

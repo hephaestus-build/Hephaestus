@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -28,6 +29,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -63,20 +65,6 @@ public class MonitoredPullRequestData {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        var repository = new Repository();
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
-        repository.setName("standing");
-        repository.setNameWithOwner(seed.workspace().getAccountLogin() + "/standing");
-        repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                seed.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
         long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         // A login is unique per provider, and a test that keeps earlier rows may call this more than once.
         var author = users.saveAndFlush(TestUserFactory.createUser(authorId, "author-" + authorId, provider));
@@ -85,6 +73,26 @@ public class MonitoredPullRequestData {
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(author.getNativeId().toString());
         identities.saveAndFlush(identity);
+        return pullRequest(seed, provider, author);
+    }
+
+    /** {@code seed} on an open pull request of a monitored repository of {@code provider}, with no connection. */
+    ReviewIntegrationData.Scenario pullRequest(
+            ReviewIntegrationData.Scenario seed, IdentityProvider provider, @Nullable User author) {
+        var repository = new Repository();
+        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        repository.setProvider(provider);
+        repository.setName("standing");
+        repository.setNameWithOwner(seed.workspace().getAccountLogin() + "/standing");
+        repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
+        repository.setDefaultBranch("main");
+        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository.setPushedAt(Instant.now());
+        repository.setCreatedAt(Instant.now());
+        repository.setUpdatedAt(Instant.now());
+        repository = repositories.saveAndFlush(repository);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                seed.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProvider(provider);
