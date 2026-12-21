@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -57,16 +56,14 @@ public class GitLabProjectProcessor {
      *
      * @param project      the GitLab project GraphQL response
      * @param organizationId the parent organization (nullable for user-owned projects)
+     * @param providerId the GitLab instance that was asked
      * @param read the snapshot taken before asking GitLab
      * @return the persisted Repository entity, or null if the response is invalid
      */
     @Transactional
     @Nullable
     public Result processGraphQlResponse(
-            @Nullable GitLabProjectResponse project,
-            @Nullable Long organizationId,
-            IdentityProvider provider,
-            ReadersRead read) {
+            @Nullable GitLabProjectResponse project, @Nullable Long organizationId, long providerId, ReadersRead read) {
         Objects.requireNonNull(read);
         if (project == null || project.id() == null || project.fullPath() == null || project.webUrl() == null) {
             log.warn("Skipped project processing: reason=nullOrMissingFields");
@@ -81,7 +78,6 @@ public class GitLabProjectProcessor {
             return null;
         }
 
-        long providerId = Objects.requireNonNull(provider.getId());
         Repository.Visibility visibility = mapVisibility(project.visibility());
         if (nativeId != read.repositoryNativeId() || providerId != read.providerId()) {
             return null;

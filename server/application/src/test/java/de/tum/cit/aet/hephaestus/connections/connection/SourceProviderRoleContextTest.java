@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.AccountProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRegistration;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.identity.AccountProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,7 +29,9 @@ class SourceProviderRoleContextTest {
                         SourceProviderNamespaces.class,
                         AccountProviderRegistry.class)
                 .withBean(ScmIdentityLookup.class, () -> mock(ScmIdentityLookup.class))
-                .withBean(IdentityProviderLookup.WorkspaceSources.class, () -> mock(IdentityProviderLookup.WorkspaceSources.class))
+                .withBean(
+                        IdentityProviderLookup.WorkspaceSources.class,
+                        () -> mock(IdentityProviderLookup.WorkspaceSources.class))
                 .withBean(IdentityProviderRepository.class, () -> mock(IdentityProviderRepository.class))
                 .withBean(PersonDataCopyFence.class, () -> mock(PersonDataCopyFence.class))
                 .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server)

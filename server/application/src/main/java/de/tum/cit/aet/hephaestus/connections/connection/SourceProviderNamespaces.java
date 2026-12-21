@@ -6,10 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,14 +43,6 @@ public class SourceProviderNamespaces {
     @Transactional(readOnly = true)
     public Optional<IdentityProvider> findForMirror(IdentityProviderType type, String serverUrl) {
         return providers.findByTypeAndServerUrl(type, serverUrl);
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isMirrorProvider(long providerId, IdentityProviderType type, String serverUrl) {
-        return providers
-                .findByTypeAndServerUrl(type, serverUrl)
-                .filter(provider -> Objects.equals(provider.getId(), providerId))
-                .isPresent();
     }
 
     /** Existing provider aggregate for a mirror write already bound to its provider id. */

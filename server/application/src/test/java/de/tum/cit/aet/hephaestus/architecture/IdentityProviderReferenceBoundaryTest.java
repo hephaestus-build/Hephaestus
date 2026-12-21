@@ -16,10 +16,7 @@ class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
                 prefix + "github.organization.GitHubOrganizationProcessor",
                 prefix + "github.label.GitHubLabelProcessor",
                 prefix + "github.team.GitHubTeamMessageHandler",
-                prefix + "github.sync.GitHubDataSyncService",
                 prefix + "gitlab.organization.GitLabGroupProcessor",
-                prefix + "gitlab.organization.GitLabGroupSyncService",
-                prefix + "gitlab.repository.GitLabProjectSyncService",
                 prefix + "gitlab.workspace.GitLabWorkspaceLinkService",
                 prefix + "gitlab.team.GitLabSubgroupMessageHandler");
         Set<String> actual = classes.stream()

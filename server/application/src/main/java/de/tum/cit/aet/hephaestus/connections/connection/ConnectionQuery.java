@@ -37,8 +37,7 @@ public class ConnectionQuery
     public boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin) {
         return connections.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
                 .filter(connection -> connection.kind() == kind)
-                .anyMatch(connection -> connection.config().sourceOrigin(kind)
-                        .equals(Optional.of(origin)));
+                .anyMatch(connection -> connection.config().sourceOrigin(kind).equals(Optional.of(origin)));
     }
 
     @Override

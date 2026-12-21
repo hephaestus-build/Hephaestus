@@ -15,7 +15,8 @@ class ConnectionConfigSourceTest {
         String recorded = "https://GIT.example.test:443/";
         var config = new ConnectionConfig.GitHubPatConfig(null, recorded, Set.of());
 
-        assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl()).isEqualTo(recorded);
+        assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl())
+                .isEqualTo(recorded);
         assertThat(config.sourceOrigin(IntegrationKind.GITHUB)).contains("https://git.example.test");
     }
 
@@ -24,6 +25,7 @@ class ConnectionConfigSourceTest {
         var slack = new ConnectionConfig.SlackConfig("T1", null, null, Set.of());
 
         assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
-        assertThat(new ConnectionConfig.FigmaConfig().sourceNamespace(IntegrationKind.FIGMA)).isEmpty();
+        assertThat(new ConnectionConfig.FigmaConfig().sourceNamespace(IntegrationKind.FIGMA))
+                .isEmpty();
     }
 }

@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -61,8 +61,7 @@ public sealed interface ConnectionConfig
 
     /** The canonical origin of the provider namespace recorded for this connection. */
     default Optional<String> sourceOrigin(IntegrationKind kind) {
-        return sourceNamespace(kind)
-                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+        return sourceNamespace(kind).flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
     }
 
     /** Figma has no provider installation or workspace sync streams. */

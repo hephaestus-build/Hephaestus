@@ -65,7 +65,8 @@ public class ManualRepositoryMonitorService {
             throw new RepositoryManagementNotAllowedException(slug);
         }
         // GitHub is asked only on github.com; a token for another server is never sent there to vouch for it.
-        if (initialConfig.sourceNamespace(IntegrationKind.GITHUB)
+        if (initialConfig
+                .sourceNamespace(IntegrationKind.GITHUB)
                 .filter(namespace -> GITHUB_SERVER_URL.equals(namespace.serverUrl()))
                 .isEmpty()) {
             throw new RepositoryOriginNotSupportedException(slug);

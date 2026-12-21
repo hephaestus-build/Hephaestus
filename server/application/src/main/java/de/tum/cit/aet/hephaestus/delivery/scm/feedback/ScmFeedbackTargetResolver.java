@@ -42,7 +42,9 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         var connection = connections
                 .findActive(target.item().workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
-        return connection.getConfig().sourceNamespace(provider)
+        return connection
+                .getConfig()
+                .sourceNamespace(provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM origin is unavailable"))
                 .serverUrl();
     }

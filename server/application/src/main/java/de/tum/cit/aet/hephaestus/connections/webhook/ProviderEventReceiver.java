@@ -231,7 +231,8 @@ public class ProviderEventReceiver {
                 }
                 String source = kind == IntegrationKind.GITHUB
                         ? PersonSourceNamespace.GITHUB_DEFAULT_URL
-                        : configured.sourceNamespace(kind)
+                        : configured
+                                .sourceNamespace(kind)
                                 .orElseThrow(() ->
                                         new IllegalStateException("An active connection requires its source namespace"))
                                 .serverUrl();
@@ -263,7 +264,9 @@ public class ProviderEventReceiver {
             IntegrationKind kind, Connection connection, long workspaceId, Map<String, String> headers) {
         return switch (kind) {
             case GITHUB ->
-                connection.getConfig().sourceOrigin(kind)
+                connection
+                                .getConfig()
+                                .sourceOrigin(kind)
                                 .filter(PersonSourceNamespace.GITHUB_DEFAULT_URL::equals)
                                 .isPresent()
                         && switch (connection.getConfig()) {
