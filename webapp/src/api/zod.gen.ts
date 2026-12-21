@@ -16,6 +16,11 @@ export const zAccountStatus = z.string();
 
 export const zAccountType = z.enum(["ORG", "USER"]);
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zActionKind = z.string();
+
 export const zActivityBreakdown = z.object({
 	approvals: z
 		.int()
@@ -282,6 +287,7 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_UPDATED",
 	"LOGIN_PROVIDER_DELETED",
 	"SILENT_MODE_CHANGED",
+	"RESTORE_CHECKS_STOPPED",
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_ACTIVITY_CHANGED",
@@ -4472,6 +4478,19 @@ export const zResourceCounts = z.object({
 });
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zRestoreBarrierState = z.string();
+
+export const zRestoreChecksStopped = z.object({
+	stillPending: z.int(),
+	stopped: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
  * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
  * and whether they dismissed the notice for this restore.
  */
@@ -4479,6 +4498,46 @@ export const zRestoreNotice = z.object({
 	dismissed: z.boolean(),
 	restorePoint: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zRestoreOutcome = z.string();
+
+export const zRestoreOutcomeCount = z.object({
+	outcome: zRestoreOutcome,
+	sends: z.int(),
+});
+
+/**
+ * One send that the barrier marked. A personal workspace shows no slug: its slug can name its person.
+ */
+export const zRestoreSend = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	kind: zActionKind,
+	outcome: zRestoreOutcome,
+	reason: z.string().optional(),
+	workspaceSlug: z.string().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoRestoreSend = z.object({
+	content: z.array(zRestoreSend),
+	nextCursor: z.string().optional(),
+});
+
+export const zRestoreBarrier = z.object({
+	counts: z.array(zRestoreOutcomeCount),
+	heldSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	liftCounts: z.array(zRestoreOutcomeCount).optional(),
+	liftedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	sends: zCursorPageDtoRestoreSend,
+	someNotListed: z.boolean(),
+	state: zRestoreBarrierState,
 });
 
 export const zResultCoverage = z.object({

@@ -103,6 +103,8 @@ tags:
   name: Provenance
 - description: Instance-admin research disclosures and downstream removal receipts
   name: Research
+- description: "The sends that a database restore held, and their checks"
+  name: Restore Barrier
 - description: Current user's Slack privacy preferences
   name: Slack User Preferences
 - description: Per-workspace Slack channel consent + activation
@@ -3455,6 +3457,74 @@ paths:
       summary: Attest removal of participant keys from retained research copies
       tags:
       - Research
+  /admin/restore-barrier:
+    get:
+      operationId: adminGetRestoreBarrier
+      parameters:
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 200
+          maximum: 200
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreBarrier"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the restore barrier and the sends it marked
+      tags:
+      - Restore Barrier
+  /admin/restore-barrier/stop-checks:
+    post:
+      description: |-
+        Ends each pending check as unproven: its send never goes out. A call that ends nothing writes no audit row,
+         because nothing changed.
+      operationId: adminStopRestoreChecks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreChecksStopped"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End the pending restore checks as unproven
+      tags:
+      - Restore Barrier
   /admin/settings:
     get:
       operationId: adminGetInstanceSettings
@@ -21933,6 +22003,26 @@ components:
       enum:
       - ORG
       - USER
+    ActionKind:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - EMAIL
+      - FILE_ISSUE
+      - DELIVER_FEEDBACK
+      - EDIT_FEEDBACK
+      - RETRACT_FEEDBACK
+      - RESOLVE_FEEDBACK_THREAD
+      - SLACK_POST
+      - SLACK_NOTICE
+      - MENTOR_EFFECT
+      - SLACK_JOIN
+      - SLACK_CONSENT
+      - PUBLISH_REPORT
+      - CLEANUP_ISSUE
+      - TRANSFER_ISSUE
+      - SLACK_REPLY_DELETE
     ActivityAction:
       type: object
       description: How often one kind of activity happened on a piece of work
@@ -22619,6 +22709,7 @@ components:
       - LOGIN_PROVIDER_UPDATED
       - LOGIN_PROVIDER_DELETED
       - SILENT_MODE_CHANGED
+      - RESTORE_CHECKS_STOPPED
       - OPERATOR_STATEMENT_CHANGED
       - PERSON_DATA_NAMESPACE_REMEDIED
       - PUBLIC_ACTIVITY_CHANGED
@@ -25306,6 +25397,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicActivityWork"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTORestoreSend:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/RestoreSend"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -33916,6 +34020,57 @@ components:
       - pending
       - stale
       - total
+    RestoreBarrier:
+      type: object
+      properties:
+        counts:
+          type: array
+          items:
+            $ref: "#/components/schemas/RestoreOutcomeCount"
+        heldSince:
+          type: string
+          format: date-time
+        liftCounts:
+          type: array
+          description: The counts when the barrier lifted
+          items:
+            $ref: "#/components/schemas/RestoreOutcomeCount"
+        liftedAt:
+          type: string
+          format: date-time
+        sends:
+          $ref: "#/components/schemas/CursorPageDTORestoreSend"
+        someNotListed:
+          type: boolean
+          description: Some sends that the barrier counted at its lift are no longer
+            listed
+        state:
+          $ref: "#/components/schemas/RestoreBarrierState"
+      required:
+      - counts
+      - sends
+      - someNotListed
+      - state
+    RestoreBarrierState:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - NONE
+      - UP
+      - LIFTED
+    RestoreChecksStopped:
+      type: object
+      properties:
+        stillPending:
+          type: integer
+          format: int64
+        stopped:
+          type: integer
+          format: int32
+      required:
+      - stillPending
+      - stopped
     RestoreNotice:
       type: object
       description: |-
@@ -33934,6 +34089,55 @@ components:
       - dismissed
       - restorePoint
       - restoredAt
+    RestoreOutcome:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - PENDING
+      - FOUND
+      - LOCATED
+      - ABSENT
+      - REPEATS
+      - SUPPRESSED
+      - UNPROVEN
+      - NOT_DECODED
+    RestoreOutcomeCount:
+      type: object
+      properties:
+        outcome:
+          $ref: "#/components/schemas/RestoreOutcome"
+        sends:
+          type: integer
+          format: int64
+      required:
+      - outcome
+      - sends
+    RestoreSend:
+      type: object
+      description: "One send that the barrier marked. A personal workspace shows no\
+        \ slug: its slug can name its person."
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ActionKind"
+        outcome:
+          $ref: "#/components/schemas/RestoreOutcome"
+        reason:
+          type: string
+          description: "A reason code, such as checks-stopped"
+        workspaceSlug:
+          type: string
+      required:
+      - createdAt
+      - id
+      - kind
+      - outcome
     ResultCoverage:
       discriminator:
         propertyName: source

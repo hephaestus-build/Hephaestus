@@ -103,6 +103,9 @@ import type {
 	AdminGetReleaseData,
 	AdminGetReleaseErrors,
 	AdminGetReleaseResponses,
+	AdminGetRestoreBarrierData,
+	AdminGetRestoreBarrierErrors,
+	AdminGetRestoreBarrierResponses,
 	AdminListAuthEventsData,
 	AdminListAuthEventsErrors,
 	AdminListAuthEventsResponses,
@@ -154,6 +157,9 @@ import type {
 	AdminSendTestEmailData,
 	AdminSendTestEmailErrors,
 	AdminSendTestEmailResponses,
+	AdminStopRestoreChecksData,
+	AdminStopRestoreChecksErrors,
+	AdminStopRestoreChecksResponses,
 	AdminTriageProductFeedbackData,
 	AdminTriageProductFeedbackErrors,
 	AdminTriageProductFeedbackResponses,
@@ -3547,6 +3553,53 @@ export const recordResearchRemovals = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Get the restore barrier and the sends it marked
+ */
+export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetRestoreBarrierData, ThrowOnError>,
+): RequestResult<AdminGetRestoreBarrierResponses, AdminGetRestoreBarrierErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetRestoreBarrierResponses,
+		AdminGetRestoreBarrierErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/restore-barrier",
+		...options,
+	});
+
+/**
+ * End the pending restore checks as unproven
+ *
+ * Ends each pending check as unproven: its send never goes out. A call that ends nothing writes no audit row,
+ * because nothing changed.
+ */
+export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminStopRestoreChecksData, ThrowOnError>,
+): RequestResult<AdminStopRestoreChecksResponses, AdminStopRestoreChecksErrors, ThrowOnError> =>
+	(options?.client ?? client).post<
+		AdminStopRestoreChecksResponses,
+		AdminStopRestoreChecksErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/restore-barrier/stop-checks",
+		...options,
 	});
 
 /**

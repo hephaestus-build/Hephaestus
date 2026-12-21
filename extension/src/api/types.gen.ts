@@ -45,6 +45,11 @@ export type AccountStatus = string;
 export type AccountType = "ORG" | "USER";
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ActionKind = string;
+
+/**
  * How often one kind of activity happened on a piece of work
  */
 export type ActivityAction = {
@@ -442,6 +447,7 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_UPDATED"
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
+	| "RESTORE_CHECKS_STOPPED"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
@@ -2160,6 +2166,17 @@ export type CursorPageDtoGitLabProject = {
  */
 export type CursorPageDtoPublicActivityWork = {
 	content: Array<PublicActivityWork>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoRestoreSend = {
+	content: Array<RestoreSend>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -7102,6 +7119,32 @@ export type ResourceCounts = {
 	total: number;
 };
 
+export type RestoreBarrier = {
+	counts: Array<RestoreOutcomeCount>;
+	heldSince?: string;
+	/**
+	 * The counts when the barrier lifted
+	 */
+	liftCounts?: Array<RestoreOutcomeCount>;
+	liftedAt?: string;
+	sends: CursorPageDtoRestoreSend;
+	/**
+	 * Some sends that the barrier counted at its lift are no longer listed
+	 */
+	someNotListed: boolean;
+	state: RestoreBarrierState;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type RestoreBarrierState = string;
+
+export type RestoreChecksStopped = {
+	stillPending: number;
+	stopped: number;
+};
+
 /**
  * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
  * and whether they dismissed the notice for this restore.
@@ -7110,6 +7153,31 @@ export type RestoreNotice = {
 	dismissed: boolean;
 	restorePoint: string;
 	restoredAt: string;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type RestoreOutcome = string;
+
+export type RestoreOutcomeCount = {
+	outcome: RestoreOutcome;
+	sends: number;
+};
+
+/**
+ * One send that the barrier marked. A personal workspace shows no slug: its slug can name its person.
+ */
+export type RestoreSend = {
+	createdAt: string;
+	id: string;
+	kind: ActionKind;
+	outcome: RestoreOutcome;
+	/**
+	 * A reason code, such as checks-stopped
+	 */
+	reason?: string;
+	workspaceSlug?: string;
 };
 
 export type ResultCoverage = {
@@ -14630,6 +14698,71 @@ export type RecordResearchRemovalsResponses = {
 
 export type RecordResearchRemovalsResponse =
 	RecordResearchRemovalsResponses[keyof RecordResearchRemovalsResponses];
+
+export type AdminGetRestoreBarrierData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/restore-barrier";
+};
+
+export type AdminGetRestoreBarrierErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetRestoreBarrierError =
+	AdminGetRestoreBarrierErrors[keyof AdminGetRestoreBarrierErrors];
+
+export type AdminGetRestoreBarrierResponses = {
+	/**
+	 * OK
+	 */
+	200: RestoreBarrier;
+};
+
+export type AdminGetRestoreBarrierResponse =
+	AdminGetRestoreBarrierResponses[keyof AdminGetRestoreBarrierResponses];
+
+export type AdminStopRestoreChecksData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/restore-barrier/stop-checks";
+};
+
+export type AdminStopRestoreChecksErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminStopRestoreChecksError =
+	AdminStopRestoreChecksErrors[keyof AdminStopRestoreChecksErrors];
+
+export type AdminStopRestoreChecksResponses = {
+	/**
+	 * OK
+	 */
+	200: RestoreChecksStopped;
+};
+
+export type AdminStopRestoreChecksResponse =
+	AdminStopRestoreChecksResponses[keyof AdminStopRestoreChecksResponses];
 
 export type AdminGetInstanceSettingsData = {
 	body?: never;
