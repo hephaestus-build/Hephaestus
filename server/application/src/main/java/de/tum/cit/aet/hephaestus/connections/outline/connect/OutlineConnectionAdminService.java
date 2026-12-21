@@ -114,6 +114,7 @@ public class OutlineConnectionAdminService {
      * accepted at all, and {@code apiKeys.list} — when the token may see its own key — adds the name,
      * expiry and last-use Outline keeps for it. A rejected token yields {@code accepted=false} rather
      * than an error: "your token no longer works" is exactly the answer the admin card came to ask.
+     * An outage or a rate limit says nothing about the token, so it stays an error.
      */
     public OutlineTokenStatusDTO tokenStatus(long workspaceId) {
         Connection connection = requireActiveConnection(workspaceId);
@@ -129,10 +130,18 @@ public class OutlineConnectionAdminService {
         try {
             apiClient.validateToken(serverUrl, token);
         } catch (OutlineApiException e) {
+            if (!refusesToken(e)) {
+                throw e;
+            }
             log.debug("outline.admin: token probe rejected for workspaceId={}: {}", workspaceId, e.toString());
             return new OutlineTokenStatusDTO(false, null, null, null, null);
         }
         return acceptedTokenStatus(workspaceId, serverUrl, token);
+    }
+
+    private static boolean refusesToken(OutlineApiException e) {
+        return e.getCause() instanceof WebClientResponseException wire
+                && (wire.getStatusCode().value() == 401 || wire.getStatusCode().value() == 403);
     }
 
     /** The state of a key that Outline accepts, with the metadata that Outline lets the key read about itself. */
