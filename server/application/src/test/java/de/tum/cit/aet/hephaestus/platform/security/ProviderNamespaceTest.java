@@ -22,8 +22,7 @@ class ProviderNamespaceTest extends BaseUnitTest {
         "OUTLINE, https://wiki.example.org, https://wiki.example.org:443, true",
         "GITLAB, https://gitlab.example.org, https://gitlab.example.com, false",
     })
-    void shouldCompareStoredProviderNamespaces(
-            String type, String serverUrl, String otherServerUrl, boolean same) {
+    void shouldCompareStoredProviderNamespaces(String type, String serverUrl, String otherServerUrl, boolean same) {
         assertThat(ProviderNamespace.same(type, serverUrl, otherServerUrl)).isEqualTo(same);
     }
 

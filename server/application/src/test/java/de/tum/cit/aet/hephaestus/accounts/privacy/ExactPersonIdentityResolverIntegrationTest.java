@@ -497,9 +497,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var bare = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
 
         assertThatThrownBy(() -> resolver.resolve(null, List.of(identity(first, "42", null))))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("multiple paths");
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("multiple paths");
         assertThatThrownBy(() -> resolver.accountFor(identity(bare, "42", null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("multiple paths");
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("multiple paths");
     }
 
     @Test

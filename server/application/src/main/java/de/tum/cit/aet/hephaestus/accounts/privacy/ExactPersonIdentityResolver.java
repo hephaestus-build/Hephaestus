@@ -175,8 +175,10 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                             && ProviderNamespace.same(selected.type(), selected.serverUrl(), candidate.serverUrl()))
                     .toList();
             // The second pass must never expand a legacy login origin to two unrelated GitLab paths.
-            if (aliases.stream().anyMatch(alias -> aliases.stream()
-                    .anyMatch(other -> !ProviderNamespace.same(selected.type(), alias.serverUrl(), other.serverUrl())))) {
+            if (aliases.stream()
+                    .anyMatch(alias -> aliases.stream()
+                            .anyMatch(other ->
+                                    !ProviderNamespace.same(selected.type(), alias.serverUrl(), other.serverUrl())))) {
                 throw conflict("The login origin matches multiple paths. Check the stored provider URLs.");
             }
             for (var alias : aliases) {

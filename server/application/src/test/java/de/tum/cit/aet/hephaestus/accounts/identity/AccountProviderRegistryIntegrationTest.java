@@ -51,7 +51,8 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var old = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/other"));
 
         assertThat(resolver.findProviderId("GITLAB", origin)).isEmpty();
-        assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(old.getId()), 7L)).isFalse();
+        assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(old.getId()), 7L))
+                .isFalse();
     }
 
     @Test
@@ -104,8 +105,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://" + host + ":443/"));
         long id = Objects.requireNonNull(provider.getId());
-        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/"))
-                .contains(id);
+        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/")).contains(id);
         assertThat(resolver.findProviderId("GITHUB", "https://" + host)).isEmpty();
         assertThat(resolver.resolveProviderId("GITLAB", "https://" + host)).isEqualTo(id);
         assertThat(resolver.providerServerUrl(id)).isEqualTo("https://" + host);

@@ -26,7 +26,8 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
         return providers
                 .findViewByTypeAndServerUrl(type, origin)
                 .or(() -> providers.findViewsByType(type).stream()
-                        .filter(provider -> type.sourceOrigin(provider.serverUrl()).equals(Optional.of(origin)))
+                        .filter(provider ->
+                                type.sourceOrigin(provider.serverUrl()).equals(Optional.of(origin)))
                         .findFirst());
     }
 

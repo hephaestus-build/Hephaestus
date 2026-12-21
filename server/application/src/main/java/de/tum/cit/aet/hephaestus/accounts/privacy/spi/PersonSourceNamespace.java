@@ -12,7 +12,9 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
 
     public PersonSourceNamespace {
         if (!Set.of("GITHUB", "GITLAB", "SLACK", "OUTLINE").contains(providerType)
-                || IdentityProviderType.valueOf(providerType).sourceOrigin(serverUrl).isEmpty())
+                || IdentityProviderType.valueOf(providerType)
+                        .sourceOrigin(serverUrl)
+                        .isEmpty())
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
     }
 

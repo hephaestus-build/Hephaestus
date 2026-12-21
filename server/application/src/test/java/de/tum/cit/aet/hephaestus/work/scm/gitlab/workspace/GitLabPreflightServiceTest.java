@@ -135,27 +135,32 @@ class GitLabPreflightServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAskForTheExactSubgroupAsOneEncodedGroupPath() {
-        var client = WebClient.builder().exchangeFunction(request -> {
-            assertThat(request.url().getRawPath()).isEqualTo("/api/v4/groups/team%2Fsub");
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .body("""
+        var client = WebClient.builder()
+                .exchangeFunction(request -> {
+                    assertThat(request.url().getRawPath()).isEqualTo("/api/v4/groups/team%2Fsub");
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                            .body("""
                             {"id":42,"name":"Subgroup","full_path":"team/sub"}
                             """)
-                    .build());
-        }).build();
+                            .build());
+                })
+                .build();
         lenient().doReturn(client).when(endpoints).clientFor(anyString());
 
         assertThat(preflightService.resolveAccountId("token", null, "team/sub")).isEqualTo(42L);
     }
 
     @ParameterizedTest
-    @EnumSource(value = HttpStatus.class, names = {"NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN"})
+    @EnumSource(
+            value = HttpStatus.class,
+            names = {"NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN"})
     void shouldRefuseAPersonalNamespaceOrARefusedTokenWhenGitLabReturnsNoGroup(HttpStatus response) {
         mockGetRequestThrows(status(response));
 
         assertThatThrownBy(() -> preflightService.resolveAccountId("token", null, "alex"))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
     }
 
@@ -164,7 +169,8 @@ class GitLabPreflightServiceTest extends BaseUnitTest {
         mockGetRequestThrows(new IllegalStateException("Connection refused"));
 
         assertThatThrownBy(() -> preflightService.resolveAccountId("token", null, "team"))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
     }
 

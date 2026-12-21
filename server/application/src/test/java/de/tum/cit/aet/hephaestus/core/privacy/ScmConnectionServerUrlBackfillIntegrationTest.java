@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Set;
 import javax.sql.DataSource;
 import liquibase.database.core.PostgresDatabase;
-import liquibase.exception.CustomChangeException;
 import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.CustomChangeException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,7 +67,9 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldRefuseAConfiguredPathBeforeWritingAnyConnection() {
         databaseTestUtils.cleanDatabase();
-        long id = connection("backfill-path", IntegrationKind.GITLAB,
+        long id = connection(
+                "backfill-path",
+                IntegrationKind.GITLAB,
                 new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
         forgetUrl(id);
 

@@ -39,10 +39,16 @@ class GitLabWorkspaceInstanceTest {
         var instance = new GitLabWorkspaceInstance(List.of(provider(IntegrationKind.GITLAB, url)));
 
         assertThat(instance.require("HTTPS://GitLab.example.com:8443/")).isEqualTo(url);
-        for (String invalid : List.of(url + "/other", url + "/%2F", url + "//", url + "?next=/other",
-                url + "#other", "https://gitlab.example.com")) {
+        for (String invalid : List.of(
+                url + "/other",
+                url + "/%2F",
+                url + "//",
+                url + "?next=/other",
+                url + "#other",
+                "https://gitlab.example.com")) {
             assertThatThrownBy(() -> instance.require(invalid))
-                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
                             refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         }
     }

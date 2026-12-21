@@ -1,7 +1,7 @@
-#### 🔴 Check GitLab server addresses before the upgrade
+#### 🔴 Stop every role before the GitLab workspace check
 
 - **When:** before the window, in the window
-- **Action:** Check the GitLab addresses below. Stop the old servers and take a database backup before the upgrade.
+- **Action:** Check the GitLab addresses below. Stop every role and take a database backup before the upgrade.
 
 Use one GitLab instance per install. Check `GITLAB_DEFAULT_SERVER_URL`, its fallback `GITLAB_OAUTH_BASE_URL` and the Helm value `config.gitlab.oauthBaseUrl`. Use the host and optional port, for example `https://gitlab.example.com:8443`. A final slash is valid. Give the migration the same address as the server when connections need a default.
 

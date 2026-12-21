@@ -31,9 +31,8 @@ public class ScmConnectionServerUrlBackfillChange implements CustomTaskChange {
     }
 
     ScmConnectionServerUrlBackfillChange(@Nullable String configuredGitLab) {
-        this.configuredGitLab = configuredGitLab == null || configuredGitLab.isBlank()
-                ? "https://gitlab.com"
-                : configuredGitLab.trim();
+        this.configuredGitLab =
+                configuredGitLab == null || configuredGitLab.isBlank() ? "https://gitlab.com" : configuredGitLab.trim();
     }
 
     @Override
@@ -45,7 +44,12 @@ public class ScmConnectionServerUrlBackfillChange implements CustomTaskChange {
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection.getUnderlyingConnection(), true));
         try {
             store(jdbc, "GITHUB", PersonSourceNamespace.GITHUB_DEFAULT_URL);
-            store(jdbc, "GITLAB", configuredGitLab.endsWith("/") ? configuredGitLab.substring(0, configuredGitLab.length() - 1) : configuredGitLab);
+            store(
+                    jdbc,
+                    "GITLAB",
+                    configuredGitLab.endsWith("/")
+                            ? configuredGitLab.substring(0, configuredGitLab.length() - 1)
+                            : configuredGitLab);
         } catch (RuntimeException exception) {
             throw new CustomChangeException("Connection server URLs could not be stored", exception);
         }

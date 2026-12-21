@@ -38,8 +38,11 @@ public final class ScmOrigin {
             if (uri.getScheme() == null || uri.getHost() == null) {
                 return Optional.empty();
             }
-            if (requireRoot && (uri.getRawUserInfo() != null || uri.getRawQuery() != null
-                    || uri.getRawFragment() != null || !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath())))) {
+            if (requireRoot
+                    && (uri.getRawUserInfo() != null
+                            || uri.getRawQuery() != null
+                            || uri.getRawFragment() != null
+                            || !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath())))) {
                 return Optional.empty();
             }
             String scheme = uri.getScheme().toLowerCase(Locale.ROOT);

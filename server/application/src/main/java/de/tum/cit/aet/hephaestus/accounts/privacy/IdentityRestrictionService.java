@@ -268,7 +268,8 @@ public class IdentityRestrictionService
         if (accountIds.isEmpty()) return Set.of();
         // Restrictions already cover each alias. Joining back through every provider on the same host
         // would let a bare login origin connect two different legacy GitLab paths.
-        return Set.copyOf(new NamedParameterJdbcTemplate(jdbc).queryForList("""
+        return Set.copyOf(
+                new NamedParameterJdbcTemplate(jdbc).queryForList("""
             SELECT DISTINCT a.id
             FROM account a
             LEFT JOIN identity i ON i.account_id=a.id
