@@ -333,7 +333,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .findActive(scope, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        connectionService.storePersonalToken(scope, IntegrationKind.GITLAB, new BearerToken("refused", null));
+        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("refused", null), null);
         var before =
                 provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, Objects.requireNonNull(source.getId()));
         attention.report(connection, scope, Problem.CREDENTIAL_EXPIRING, false);
@@ -354,7 +354,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
 
-        connectionService.storePersonalToken(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null));
+        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());

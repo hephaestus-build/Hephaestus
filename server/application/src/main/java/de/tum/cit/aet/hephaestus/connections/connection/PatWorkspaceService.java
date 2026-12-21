@@ -123,7 +123,7 @@ public class PatWorkspaceService {
                             () -> new IllegalStateException(
                                     "This workspace has no connection to GitHub or GitLab. Connect one before you replace its token."));
             BearerTokenReplacement rotation = connectionService
-                    .storePersonalToken(workspaceId, kind, new BearerToken(token, null))
+                    .rotateBearerToken(workspaceId, kind, new BearerToken(token, null), null)
                     .orElseThrow(
                             () -> new IllegalStateException(
                                     "This workspace has no active connection to update. Connect GitHub or GitLab, then try again."));

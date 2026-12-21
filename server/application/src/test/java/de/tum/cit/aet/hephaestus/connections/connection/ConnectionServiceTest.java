@@ -772,7 +772,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         when(connectionRepository.findActive(7L, IntegrationKind.GITHUB)).thenReturn(Optional.of(app));
 
         assertThatThrownBy(() ->
-                        service.storePersonalToken(7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null)))
+                        service.rotateBearerToken(7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null))
                 .isInstanceOf(ConnectionModeConflictException.class)
                 .hasMessageContaining("App installation");
         verify(connectionRepository, never()).save(any());

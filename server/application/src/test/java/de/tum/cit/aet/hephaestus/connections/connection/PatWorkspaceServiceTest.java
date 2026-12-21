@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -138,7 +139,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(workspaceQueries.holdsSlug(7L, "acme")).thenReturn(true);
         when(connectionService.findActiveProviderKind(7L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connectionService.storePersonalToken(eq(7L), eq(IntegrationKind.GITHUB), any(BearerToken.class)))
+        when(connectionService.rotateBearerToken(eq(7L), eq(IntegrationKind.GITHUB), any(BearerToken.class), isNull()))
                 .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
         WorkspaceDTO replaced = mock(WorkspaceDTO.class);
         when(workspaceQueries.findWorkspaceDTO(7L, "acme")).thenReturn(Optional.of(replaced));
@@ -171,7 +172,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 .hasMessage(
                         "This workspace has no connection to GitHub or GitLab. Connect one before you replace its token.");
 
-        verify(connectionService, never()).storePersonalToken(any(Long.class), any(), any());
+        verify(connectionService, never()).rotateBearerToken(any(Long.class), any(), any(), any());
         verifyNoInteractions(configAudit);
         verify(transactionManager).rollback(any());
     }
@@ -189,7 +190,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 .isInstanceOf(EntityNotFoundException.class);
 
         verify(connectionService, never()).findActiveProviderKind(any(Long.class));
-        verify(connectionService, never()).storePersonalToken(any(Long.class), any(), any());
+        verify(connectionService, never()).rotateBearerToken(any(Long.class), any(), any(), any());
         verifyNoInteractions(configAudit);
         verify(transactionManager).rollback(any());
     }
