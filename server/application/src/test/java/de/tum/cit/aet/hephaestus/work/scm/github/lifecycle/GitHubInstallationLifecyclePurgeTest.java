@@ -389,8 +389,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.of(workspace));
         lenient().when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
         lenient()
-                .when(connections.findReferenced(new IntegrationRef(
-                        IntegrationKind.GITHUB, workspace.getId(), Long.toString(INSTALLATION_ID))))
+                .when(connections.findReferenced(
+                        new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), Long.toString(INSTALLATION_ID))))
                 .thenReturn(Optional.of(new ConnectionQueries.ConnectionView(
                         1L,
                         IntegrationKind.GITHUB,

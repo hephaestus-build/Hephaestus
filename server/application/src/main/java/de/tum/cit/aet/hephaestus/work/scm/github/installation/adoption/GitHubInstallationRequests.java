@@ -67,8 +67,7 @@ public class GitHubInstallationRequests {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean awaitsPerson(long workspaceId, long installationId) {
         return connections
-                .findReferenced(
-                        new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
+                .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
                 .filter(connection -> !connection.state().admitsAutomaticBind())
                 .isPresent();
     }

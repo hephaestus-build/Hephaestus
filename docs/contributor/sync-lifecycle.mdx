@@ -205,6 +205,17 @@ The sync-job pruner keeps the newest runs of each connection.
 The replay guard reads the audit rows. After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 
+### A disconnected GitHub installation waits for a person
+
+GitHub can still list an installation after an admin disconnected or suspended its connection.
+The state of the connection decides what the next server start or installation event does.
+Only a pending or active connection binds automatically. The other states wait for a person to connect again.
+`IntegrationState#admitsAutomaticBind` owns this rule. The audit rows record what happened and do not decide it.
+
+Reports from GitHub about an installation that waits change nothing, with one exception.
+If GitHub paused the workspace before the admin ended the connection, GitHub's unsuspend event or the next server start still releases that pause.
+An active GitHub connection of the workspace owns the pause instead.
+
 ### A redelivered or older payload changes nothing
 
 A provider can deliver a webhook again, even hours later.
