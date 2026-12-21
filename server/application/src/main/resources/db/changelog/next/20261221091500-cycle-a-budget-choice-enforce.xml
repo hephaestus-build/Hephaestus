@@ -1,21 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797844500000-1" author="hephaestus">
-        <comment>From this release, a budget that nobody chose refuses paid model calls. Each budget that is still empty was made by a release that did not refuse them, so it gets a choice and no workspace stops at the upgrade. A shared-model budget takes the instance default for new workspaces: its amount, or no limit as a person's choice. Without a default, and for each own-provider cap, it keeps no limit, marked as not chosen by a person. A chosen budget stays as it is. A second run fills only budgets that are still empty.</comment>
+        <comment>
+            Existing workspaces keep their budgets. Each empty budget keeps no limit, even if the instance has a
+            default for new workspaces. Rollback does nothing. The UPGRADE marks stay, and the previous release
+            reads them as no limit.
+        </comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-WITH new_workspace_default AS (
-    SELECT (SELECT new_workspace_monthly_llm_budget_usd FROM public.instance_llm_settings WHERE id = 1) AS amount_usd,
-           coalesce((SELECT new_workspace_llm_budget_unlimited FROM public.instance_llm_settings WHERE id = 1), FALSE)
-               AS unlimited)
 UPDATE public.workspace
-SET monthly_llm_budget_usd = new_workspace_default.amount_usd,
-    monthly_llm_budget_unlimited_origin = CASE
-        WHEN new_workspace_default.amount_usd IS NOT NULL THEN NULL
-        WHEN new_workspace_default.unlimited THEN 'ADMIN'
-        ELSE 'UPGRADE'
-    END
-FROM new_workspace_default
+SET monthly_llm_budget_unlimited_origin = 'UPGRADE'
 WHERE monthly_llm_budget_usd IS NULL AND monthly_llm_budget_unlimited_origin IS NULL;
 UPDATE public.workspace
 SET monthly_byo_llm_budget_unlimited_origin = 'UPGRADE'

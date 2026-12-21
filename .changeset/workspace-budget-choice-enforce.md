@@ -2,4 +2,6 @@
 "hephaestus": minor
 ---
 
-A budget that nobody chose now stops the model calls that it pays for. Reviews wait, and a conversation answer says who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap. A model with no metered API cost still runs, and **Test tool choice** still tests a model. The upgrade fills each budget that is still empty, so no workspace stops. A shared-model budget takes the default for new workspaces, if you set one. Every other empty budget gets **No limit (not chosen by a person)**. During the rolling upgrade, a workspace that the previous release creates stays **Not chosen** until an admin chooses.
+Paid model calls now wait until an admin chooses the budget that pays for them. Reviews wait, and Hephaestus tells you in a conversation who can choose the budget. An instance admin chooses the shared-model budget. A workspace admin chooses the provider cap. Models with no metered API cost and **Test tool choice** still work.
+
+The upgrade keeps existing choices and gives each empty budget **No limit (not chosen by a person)**. The instance default applies only to new workspaces. During a rolling upgrade, the previous release can create a workspace after the migration. Paid calls on any budget that still shows **Not chosen** wait for an admin to choose it.

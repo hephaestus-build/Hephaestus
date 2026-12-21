@@ -389,11 +389,11 @@ Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a che
 The proxy maps that hold to its `BUDGET` refusal.
 A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
 
-The refusal names who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap.
-The upgrade fills each budget that is still `NOT_CHOSEN`.
-The shared-model budget takes the instance default, if there is one.
-Every other such budget gets `UPGRADE`.
-A workspace that the previous release creates after that stays `NOT_CHOSEN` until a person chooses.
+An instance admin chooses the shared-model budget. A workspace admin chooses the provider cap.
+The upgrade writes `UPGRADE` for each budget that is still `NOT_CHOSEN`.
+The instance default applies only when Hephaestus creates a workspace.
+During a rolling upgrade, the previous release can create a workspace after the migration.
+The new release enforces any budget that still has the state `NOT_CHOSEN`.
 
 ## Where the words are enforced
 

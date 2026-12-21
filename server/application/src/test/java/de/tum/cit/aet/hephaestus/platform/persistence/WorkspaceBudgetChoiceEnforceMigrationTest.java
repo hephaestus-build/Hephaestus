@@ -9,11 +9,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * From this release a budget that nobody chose refuses paid calls. The upgrade gives each budget that is still empty a
- * choice, so no workspace stops: the instance default for a shared-model budget, otherwise no limit that no person
- * chose. A chosen budget stays.
- */
+/** The upgrade keeps each existing budget, including an empty budget that previously allowed unlimited spend. */
 @Tag("database")
 class WorkspaceBudgetChoiceEnforceMigrationTest {
     private static final String CHANGELOG = "-cycle-a-budget-choice-enforce.xml";
@@ -24,26 +20,17 @@ class WorkspaceBudgetChoiceEnforceMigrationTest {
             + " || coalesce(monthly_byo_llm_budget_unlimited_origin, '-')"
             + " FROM workspace WHERE id BETWEEN 979711 AND 979715 ORDER BY id";
 
-    /**
-     * Workspaces of the previous release, which the roll of its upgrade can still create: both budgets empty, a
-     * person's no limit beside an empty cap, two amounts with zero, and the two origins. A second run, as after a run
-     * that stopped before Liquibase recorded it, fills only a workspace that is still empty.
-     */
-    @ParameterizedTest(name = "default {0}")
-    @CsvSource({
-        "'NULL, FALSE', -/UPGRADE",
-        "'40.00, FALSE', 40.00/-",
-        "'NULL, TRUE', -/ADMIN",
-    })
-    void shouldGiveEachEmptyBudgetAChoiceAndKeepEachChosenOne(String defaultValues, String emptyShared)
+    /** A second run fills only budgets that are still empty, even if the instance default changed. */
+    @ParameterizedTest(name = "default amount {0}, unlimited {1}")
+    @CsvSource({"NULL, FALSE", "0.00, FALSE", "40.00, FALSE", "NULL, TRUE"})
+    void shouldKeepEmptyBudgetsUnlimitedWhenAnExistingWorkspaceUpgrades(String amount, boolean unlimited)
             throws Exception {
         var owner = database("budget_choice_enforce_");
         PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
-        String[] values = defaultValues.split(", ");
         PracticeMigrationFixture.execute(
                 owner,
-                "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = " + values[0]
-                        + ", new_workspace_llm_budget_unlimited = " + values[1] + " WHERE id = 1");
+                "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = " + amount
+                        + ", new_workspace_llm_budget_unlimited = " + unlimited + " WHERE id = 1");
         PracticeMigrationFixture.execute(
                 owner,
                 insert(979711, "NULL", "NULL", "NULL", "NULL")
@@ -55,7 +42,7 @@ class WorkspaceBudgetChoiceEnforceMigrationTest {
 
         assertThat(PracticeMigrationFixture.column(owner, BUDGETS))
                 .containsExactly(
-                        "979711=" + emptyShared + ":-/UPGRADE",
+                        "979711=-/UPGRADE:-/UPGRADE",
                         "979712=-/ADMIN:-/UPGRADE",
                         "979713=30.00/-:0.00/-",
                         "979714=-/UPGRADE:-/ADMIN");
@@ -70,11 +57,11 @@ class WorkspaceBudgetChoiceEnforceMigrationTest {
 
         assertThat(PracticeMigrationFixture.column(owner, BUDGETS))
                 .containsExactly(
-                        "979711=" + emptyShared + ":-/UPGRADE",
+                        "979711=-/UPGRADE:-/UPGRADE",
                         "979712=-/ADMIN:-/UPGRADE",
                         "979713=30.00/-:0.00/-",
                         "979714=-/UPGRADE:-/ADMIN",
-                        "979715=7.00/-:-/UPGRADE");
+                        "979715=-/UPGRADE:-/UPGRADE");
     }
 
     /** A suspended team workspace, so no job of the upgraded release works on it. */

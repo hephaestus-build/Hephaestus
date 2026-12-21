@@ -245,11 +245,13 @@ Without a default, a new workspace has no shared-model budget, and its row shows
 The provider cap of a new workspace has no default.
 It shows **Not chosen** until a workspace admin chooses it.
 
-The upgrade to this release keeps every budget working.
-Each amount stays, including $0, and a budget that was empty keeps no limit.
-Such a budget shows **No limit (not chosen by a person)**, and its row offers **Choose budget**.
+The upgrade keeps every amount, including $0, and every explicit choice of **No limit**.
+It does not apply the instance default to existing workspaces.
+Each empty shared-model budget and provider cap keeps **No limit (not chosen by a person)**.
 Save an amount, or select **No limit** to confirm it.
-During the rolling upgrade, a workspace that the previous release creates stays **Not chosen**, and its model calls wait until an admin chooses.
+
+During a rolling upgrade, the previous release can create a workspace after the migration.
+Paid calls for a budget that still shows **Not chosen** wait until an admin chooses it.
 
 The API changes in the same way.
 Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.
