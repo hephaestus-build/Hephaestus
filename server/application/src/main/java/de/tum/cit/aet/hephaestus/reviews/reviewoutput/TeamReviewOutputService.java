@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
+import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -49,6 +50,7 @@ public class TeamReviewOutputService {
     private final ResultRepository results;
     private final ReviewResultQueryService presentation;
     private final ReviewContentStates contentStates;
+    private final PracticeReviewDigest reviewDigests;
 
     /**
      * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
@@ -141,12 +143,18 @@ public class TeamReviewOutputService {
         var prior = observations(workspaceId, baselineId);
         if (current.isEmpty()) return notComparable;
         Map<UUID, UUID> comparablePrior = new HashMap<>();
-        for (var resultId : current)
-            results.findPreviousComparable(workspaceId, resultId)
+        var currentResults = results.findByWorkspaceIdAndIdIn(workspaceId, current);
+        var keys = reviewDigests.keysOf(
+                workspaceId, currentResults.stream().map(Result::getPracticeId).collect(Collectors.toSet()));
+        for (var result : currentResults) {
+            var version = result.getPracticeVersionId();
+            if (version == null) continue;
+            results.findPreviousComparable(workspaceId, result.getId(), keys.alike(List.of(version)))
                     .filter(previous -> prior.contains(previous.getId())
                             && !previous.isMigratedHistory()
                             && previous.isAdmissibleProof())
-                    .ifPresent(previous -> comparablePrior.put(resultId, previous.getId()));
+                    .ifPresent(previous -> comparablePrior.put(result.getId(), previous.getId()));
+        }
         if (comparablePrior.isEmpty()) return notComparable;
         var changes =
                 output.findChanges(workspaceId, comparablePrior.keySet(), Set.copyOf(comparablePrior.values())).stream()

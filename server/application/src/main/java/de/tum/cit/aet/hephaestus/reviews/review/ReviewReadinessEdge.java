@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -47,6 +48,7 @@ class ReviewReadinessEdge {
     private final ResultRepository results;
     private final ResultFreshness freshness;
     private final ReviewRuntimeQuery runtime;
+    private final PracticeReviewDigest reviewDigests;
 
     /**
      * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
@@ -123,11 +125,17 @@ class ReviewReadinessEdge {
         if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
             return selected;
         var current = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspaceId, itemId).stream()
-                .filter(result -> currentness.get(result.getId()) == Currentness.CURRENT)
-                .map(Result::getPracticeVersionId)
-                .collect(Collectors.toSet());
+                .filter(result ->
+                        currentness.get(result.getId()) == Currentness.CURRENT && result.getPracticeVersionId() != null)
+                .toList();
+        // A current result of a version that asks for the same review still answers the current version.
+        var reviewed = reviewDigests
+                .keysOf(workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
+                .alike(current.stream()
+                        .map(result -> Objects.requireNonNull(result.getPracticeVersionId()))
+                        .toList());
         var pending = selected.stream()
-                .filter(p -> !current.contains(p.current().id()))
+                .filter(p -> !reviewed.contains(p.current().id()))
                 .toList();
         if (pending.isEmpty())
             throw new ReviewRequestRejected(

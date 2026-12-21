@@ -200,7 +200,7 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
                         candidate.getWorkspaceId(),
                         reader.getId(),
                         candidate.getPracticeId(),
-                        Objects.requireNonNull(candidate.getPracticeVersionId()),
+                        List.of(Objects.requireNonNull(candidate.getPracticeVersionId())),
                         candidate.getItemId(),
                         Objects.requireNonNull(reader.getItemVersion()),
                         candidate.getDeveloperId())

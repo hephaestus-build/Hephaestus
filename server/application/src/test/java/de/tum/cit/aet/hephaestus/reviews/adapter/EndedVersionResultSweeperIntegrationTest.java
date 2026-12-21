@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -514,7 +515,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                         candidate.getWorkspaceId(),
                         review,
                         candidate.getPracticeId(),
-                        Objects.requireNonNull(candidate.getPracticeVersionId()),
+                        List.of(Objects.requireNonNull(candidate.getPracticeVersionId())),
                         candidate.getItemId(),
                         version,
                         candidate.getDeveloperId())

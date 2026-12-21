@@ -61,6 +61,17 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     record PreviousDefinition(long currentVersionId, JsonNode definition, String reviewDigest) {}
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$ReviewDigestRow(
+            v.id, v.practice.id, v.reviewDigest)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds
+        """)
+    List<ReviewDigestRow> findReviewDigests(long workspaceId, Collection<Long> practiceIds);
+
+    record ReviewDigestRow(
+            long versionId, long practiceId, @Nullable String reviewDigest) {}
+
     @Modifying
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(Long workspaceId);

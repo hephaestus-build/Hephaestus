@@ -329,7 +329,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /**
      * The result that a newer item review's result compares its problems with: the newest earlier result of the same
-     * practice version, item, developer and lineage, measured with the same model method. It is the comparability that reuse
+     * practice, item, developer and lineage, of a version that asks for the same review ({@code alikeVersionIds},
+     * from {@code PracticeReviewKeys}), measured with the same model method. It is the comparability that reuse
      * requires, without its currentness: a push ends the earlier claim, and the comparison is about that version. A
      * result that a newer one outranked was never the previous decision, and a result with an active incorrect mark is
      * no basis. A comparison never crosses a team boundary, as reuse does not (ADR 0167 decision 3).
@@ -344,7 +345,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         JOIN review prior_review ON prior_review.id=r.review_id AND prior_review.workspace_id=r.workspace_id
         JOIN review requested_review ON requested_review.id=n.review_id AND requested_review.workspace_id=r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.practice_id = n.practice_id AND r.item_id = n.item_id
-          AND r.practice_version_id = n.practice_version_id AND r.id <> n.id
+          AND r.practice_version_id IN (:alikeVersionIds) AND r.id <> n.id
           AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
           AND r.lineage_setup_id IS NOT DISTINCT FROM n.lineage_setup_id
           AND prior_review.kind = 'ITEM' AND prior_review.origin <> 'TRIAL'
@@ -360,7 +361,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         ORDER BY prior_review.ordered_at DESC, r.recorded_at DESC, r.id DESC
         LIMIT 1
         """, nativeQuery = true)
-    Optional<Result> findPreviousComparable(@Param("workspaceId") long workspaceId, @Param("resultId") UUID resultId);
+    Optional<Result> findPreviousComparable(
+            @Param("workspaceId") long workspaceId,
+            @Param("resultId") UUID resultId,
+            @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
 
     @Query(value = """
         SELECT r.* FROM result r
@@ -371,7 +375,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         JOIN review prior_review ON prior_review.id=r.review_id AND prior_review.workspace_id=r.workspace_id
         JOIN review requested_review ON requested_review.id=:reviewId AND requested_review.workspace_id=r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.practice_id = :practiceId AND r.item_id = :itemId
-          AND r.practice_version_id = :practiceVersionId
+          AND r.practice_version_id IN (:alikeVersionIds)
           AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND r.lineage_setup_id IS NOT DISTINCT FROM requested_review.lineage_setup_id
           AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM'
@@ -390,7 +394,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
             @Param("practiceId") long practiceId,
-            @Param("practiceVersionId") long practiceVersionId,
+            @Param("alikeVersionIds") Collection<Long> alikeVersionIds,
             @Param("itemId") long itemId,
             @Param("itemVersion") String itemVersion,
             @Param("developerId") @Nullable Long developerId);
