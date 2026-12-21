@@ -582,6 +582,11 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipUnpinnedMigratedResultsBeforePagingHistory(@Autowired ResultHistoryRepository history) {
         var pinned = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
+        // A practice holds one open result per item and person (uk_result_current): the newer result replaced it.
+        historical(
+                "UPDATE result SET ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                pinned.getWorkspaceId(),
+                pinned.getId());
         var legacy = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         long workspace = legacy.getWorkspaceId();
         migrated(legacy, Objects.requireNonNull(legacy.getEvidence()).toString());
