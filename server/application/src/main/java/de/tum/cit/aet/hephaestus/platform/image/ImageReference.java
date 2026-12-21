@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.image;
+package de.tum.cit.aet.hephaestus.platform.image;
 
 import java.util.regex.Pattern;
 

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.conversation.support;
+package de.tum.cit.aet.hephaestus.mentor.conversation.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

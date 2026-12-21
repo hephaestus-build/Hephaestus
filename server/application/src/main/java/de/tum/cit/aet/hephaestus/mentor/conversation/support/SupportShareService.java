@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.conversation.support;
+package de.tum.cit.aet.hephaestus.mentor.conversation.support;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory.AccountView;

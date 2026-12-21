@@ -314,6 +314,7 @@
 		"mentor.practices.spi": "mentor.spi",
 		"mentor.practices.weeklydigest": "mentor.weeklydigest",
 		"observability": "platform.logging",
+		"operations.conversation.support": "mentor.conversation.support",
 		"operations.core.configuration": "operations.configuration",
 		"operations.core.release": "operations.release",
 		"operations.core.release.kubernetes": "operations.release.kubernetes",

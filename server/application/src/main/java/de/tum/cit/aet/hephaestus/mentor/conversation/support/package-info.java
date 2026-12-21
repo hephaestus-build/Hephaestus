@@ -4,4 +4,4 @@
  * every read renders the turn from its current rows. A deleted, erased or changed message is then never shown.
  */
 @org.jspecify.annotations.NullMarked
-package de.tum.cit.aet.hephaestus.operations.conversation.support;
+package de.tum.cit.aet.hephaestus.mentor.conversation.support;
