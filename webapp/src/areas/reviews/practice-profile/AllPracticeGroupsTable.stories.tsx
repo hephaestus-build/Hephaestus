@@ -4,7 +4,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import type { GroupRef } from "@/api/types.gen";
 
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
-import { SortedPracticeGroupsTable } from "@/stories/practice-profile-levels";
+import { groupSentencesOf, SortedPracticeGroupsTable } from "@/stories/practice-profile-levels";
 import {
 	groups,
 	groupStandings,
@@ -18,7 +18,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { withProvider } from "@/stories/decorators";
 import { AllPracticeGroupsTable } from "./AllPracticeGroupsTable";
-import { composeOverview } from "./compose-overview";
 
 const meta = preview.meta({
 	decorators: [withProvider("GITHUB")],
@@ -28,7 +27,7 @@ const meta = preview.meta({
 		groups,
 		standings: groupStandings,
 		practicesByGroup,
-		sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
+		sentences: groupSentencesOf(OVERVIEW_FIXTURE),
 		sort: DEFAULT_PRACTICE_GROUP_SORT,
 		onSortChange: fn(),
 		onOpenGroup: fn(),
@@ -162,7 +161,7 @@ export const ManyEvents = meta.story({
  * "the group" rather than repeating the name the row already carries.
  */
 export const OneBulletPerMove = meta.story({
-	args: { sentences: composeOverview(SHARED_TRANSITION_OVERVIEW).groupSentences },
+	args: { sentences: groupSentencesOf(SHARED_TRANSITION_OVERVIEW) },
 	play: async ({ args, canvas }) => {
 		const cell = canvas.getByText("Packaging work for review").closest("td");
 		if (!cell) {

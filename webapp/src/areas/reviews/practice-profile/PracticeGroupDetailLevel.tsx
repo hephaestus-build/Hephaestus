@@ -44,9 +44,7 @@ import {
 	practiceNoStandingYetReason,
 	splitFoldedPractices,
 } from "./practice-folds";
-import type { PracticePattern } from "./practice-pattern";
 import { GroupWithoutPractices, LevelLead, NoSuchGroup } from "./practice-profile-blocks";
-import { PracticePatternLine } from "./PracticePatternLine";
 
 export interface PracticeGroupDetailLevelProps {
 	nested?: boolean;
@@ -69,8 +67,11 @@ export interface PracticeGroupDetailLevelProps {
 	error?: unknown;
 	onRetry?: () => void;
 	pending: boolean;
-	/** Each practice's pattern from its open card, keyed by slug, as a label beside its name. */
-	patterns?: Record<string, PracticePattern | undefined>;
+	/**
+	 * The label beside a practice's name, on the line of its standing, such as the pattern of its
+	 * open card; nothing for a practice without one. A folded row shows none.
+	 */
+	practiceLabel?: (practiceSlug: string) => ReactNode;
 }
 
 // A group can hold practices that only people review, which never reach this table, so the words
@@ -80,8 +81,6 @@ const NO_PRACTICES_YET = {
 	title: "No reviewed practices yet",
 	description: "Practices in this group appear here once reviews of your work check them.",
 };
-
-const NO_PATTERNS: Record<string, PracticePattern | undefined> = {};
 
 const practiceCountLabel = (n: number) =>
 	capitalise(`${count(n, "practice", "practices")} in this group`);
@@ -173,7 +172,7 @@ export function PracticeGroupDetailLevel({
 	error,
 	onRetry,
 	pending,
-	patterns = NO_PATTERNS,
+	practiceLabel,
 }: PracticeGroupDetailLevelProps) {
 	const practiceCount = practices?.length ?? 0;
 	// A group with no practices has no standing to name and nothing to count.
@@ -197,10 +196,10 @@ export function PracticeGroupDetailLevel({
 			(practice) => practice.standing,
 			(left, right) => left.name.localeCompare(right.name),
 		);
-	// A folded practice shows as any practice without data: its standing alone, no pattern and no
+	// A folded practice shows as any practice without data: its standing alone, no label and no
 	// sentence of what moved.
 	const renderPracticeRow = (practice: PracticeStanding, folded = false) => {
-		const pattern = folded ? undefined : patterns[practice.slug];
+		const label = folded ? undefined : practiceLabel?.(practice.slug);
 		const sentences = folded ? undefined : practiceSentences[practice.slug];
 		return (
 			<PracticeTableRow
@@ -226,15 +225,15 @@ export function PracticeGroupDetailLevel({
 				)}
 				<SubjectCell
 					badge={
-						pattern ? (
-							// The pattern on the first line of the row, beside the name and level with
+						label === undefined || label === null ? (
+							<PracticePill name={practice.name} group={rowMark} />
+						) : (
+							// The label on the first line of the row, beside the name and level with
 							// the standing, so the two columns open on the same fact.
 							<span className="flex flex-wrap items-center gap-2">
 								<PracticePill name={practice.name} group={rowMark} />
-								<PracticePatternLine pattern={pattern} />
+								{label}
 							</span>
-						) : (
-							<PracticePill name={practice.name} group={rowMark} />
 						)
 					}
 					sentences={sentences}

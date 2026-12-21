@@ -9,7 +9,7 @@ import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-sta
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
-import { PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
+import { groupLevelExample, PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
 import { groups, groupStandings, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 
 import {
@@ -34,8 +34,8 @@ import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
 /**
  * The drawer the Practice profile opens from its `detail` stack. The page's load state reaches
  * every level it draws, so a level never shows a standing the page has not got. The route draws
- * the "All practice groups" table and the two review levels; these stories open neither review
- * level, whose own stories show them.
+ * the "All practice groups" table, the group's level and the two review levels; these stories open
+ * neither review level, whose own stories show them.
  */
 const meta = preview.meta({
 	component: PracticeGroupDetailDrawer,
@@ -50,6 +50,7 @@ const meta = preview.meta({
 		},
 		detailStack: [{ kind: "practice-group", id: packagingGroup.slug }],
 		allPracticeGroups: <PracticeGroupsTableExample />,
+		groupLevel: groupLevelExample,
 		onClose: fn(),
 		onOpenPractice: fn(),
 		groups,
