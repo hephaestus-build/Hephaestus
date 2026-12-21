@@ -11,7 +11,12 @@ import type { StatusDefs } from "@/components/common/status-def";
 import type { Purse } from "./purse-defs";
 
 /** The last two are the budget choices that no person made (`llm-cost-vocabulary.mdx` Rule 12). */
-export type CapState = "PAUSED" | "NEAR" | "UNPRICED" | "NOT_CHOSEN" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON";
+export type CapState =
+	| "PAUSED"
+	| "NEAR"
+	| "UNPRICED"
+	| "NOT_CHOSEN"
+	| "NO_LIMIT_NOT_CHOSEN_BY_PERSON";
 
 function capStateDefs(limit: "budget" | "cap", chooser: string): StatusDefs<CapState> {
 	return {
