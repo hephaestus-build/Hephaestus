@@ -695,6 +695,35 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStoreTheSubgroupReportedOnTheAdmittedConnection() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        String path = GROUP + "/confirmed";
+        doReturn(Optional.of(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/" + SUBGROUP_ID,
+                        path,
+                        "Confirmed",
+                        null,
+                        SERVER_URL + "/" + path,
+                        "private",
+                        null)))
+                .when(teamSyncService)
+                .fetchGroup(connected.getId(), SUBGROUP_ID);
+        deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-created");
+        awaitAcknowledged();
+
+        var provider = identityProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
+                .orElseThrow();
+        var stored = teamRepository
+                .findByNativeIdAndProviderId(SUBGROUP_ID, Objects.requireNonNull(provider.getId()))
+                .orElseThrow();
+        assertThat(stored.getName()).isEqualTo("Confirmed");
+        assertThat(stored.getSlug()).isEqualTo("confirmed");
+        assertThat(stored.getOrganization()).isEqualTo(GROUP);
+    }
+
+    @Test
     void shouldNotLetAConnectedPathCarryAnotherWorkspacesProjectId() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();

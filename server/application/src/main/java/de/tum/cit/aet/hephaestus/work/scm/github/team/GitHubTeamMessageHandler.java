@@ -2,28 +2,30 @@ package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -54,7 +56,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
 
     private final GitHubTeamProcessor teamProcessor;
     private final ScopeIdResolver scopeIdResolver;
-    private final SourceProviderNamespaces providerNamespaces;
+    private final IdentityProviderLookup providers;
     private final TeamRepository teamRepository;
     private final RepositoryRepository repositoryRepository;
     private final TeamRepositoryPermissionRepository permissionRepository;
@@ -64,7 +66,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
     GitHubTeamMessageHandler(
             GitHubTeamProcessor teamProcessor,
             ScopeIdResolver scopeIdResolver,
-            SourceProviderNamespaces providerNamespaces,
+            IdentityProviderLookup providers,
             TeamRepository teamRepository,
             RepositoryRepository repositoryRepository,
             TeamRepositoryPermissionRepository permissionRepository,
@@ -80,7 +82,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
                 transactionTemplate);
         this.teamProcessor = teamProcessor;
         this.scopeIdResolver = scopeIdResolver;
-        this.providerNamespaces = providerNamespaces;
+        this.providers = providers;
         this.teamRepository = teamRepository;
         this.repositoryRepository = repositoryRepository;
         this.permissionRepository = permissionRepository;
@@ -95,7 +97,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
 
     @Override
     protected void handleEvent(GitHubTeamEventDTO event) {
-        routeTeamEvent(event);
+        throw new IllegalStateException("A team event reads GitHub before its write transaction; dispatch it");
     }
 
     /**
@@ -108,7 +110,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
      */
     void dispatchTeamEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
         if (!isRepositoryAccessEvent(event)) {
-            once.accept(() -> routeTeamEvent(event));
+            dispatchOrganizationEvent(event, once);
             return;
         }
         Optional<String> role = confirmedRepositoryRole(event);
@@ -121,7 +123,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             log.debug("Left team repository access to the reconciliation: action={}", event.action());
             return;
         }
-        once.accept(() -> grantRepositoryAccess(event, role.get()));
+        once.accept(() -> handleAddedToRepository(event, gitHubProviderId(), role.get()));
     }
 
     private static boolean isRepositoryAccessEvent(GitHubTeamEventDTO event) {
@@ -140,6 +142,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
         var repoRef = event.repository();
         String orgLogin = event.organization() != null ? event.organization().login() : null;
         if (teamDto == null
+                || teamDto.id() == null
                 || teamDto.slug() == null
                 || orgLogin == null
                 || repoRef == null
@@ -147,6 +150,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             log.warn("Received team repository event with missing data: action={}", event.action());
             return Optional.empty();
         }
+        long teamId = teamDto.id();
         String[] ownerAndName = repoRef.fullName().split("/", 2);
         Optional<Long> scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin);
         if (ownerAndName.length != 2 || scopeId.isEmpty() || !accessReader.isReadable(scopeId.get())) {
@@ -154,8 +158,9 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             return Optional.empty();
         }
         try {
-            return accessReader.teamRepositoryRole(
-                    scopeId.get(), orgLogin, teamDto.slug(), ownerAndName[0], ownerAndName[1]);
+            return accessReader
+                    .teamRepositoryRole(scopeId.get(), orgLogin, teamDto.slug(), ownerAndName[0], ownerAndName[1])
+                    .filter(role -> accessReader.teamMatches(scopeId.get(), orgLogin, teamDto.slug(), teamId));
         } catch (RuntimeException readFailed) {
             if (event.actionType() != GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) throw readFailed;
             log.warn(
@@ -165,20 +170,14 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
         }
     }
 
-    private void grantRepositoryAccess(GitHubTeamEventDTO event, String role) {
-        IdentityProvider gitHubProvider = providerNamespaces
-                .findForMirror(IdentityProviderType.GITHUB, "https://github.com")
+    private long gitHubProviderId() {
+        return providers
+                .findId(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow(() -> new IllegalStateException("GitHub provider not configured"));
-        handleAddedToRepository(event, gitHubProvider, role);
     }
 
-    /**
-     * Shared routing for every team action, regardless of subject tier. Package-visible so the
-     * {@code repository.team} sibling handler ({@link GitHubTeamRepositoryMessageHandler}) can reuse the
-     * exact same dispatch for the {@code added_to_repository}/{@code removed_from_repository} deliveries
-     * that arrive on the repository tier.
-     */
-    void routeTeamEvent(GitHubTeamEventDTO event) {
+    /** A delayed creation or edit must not take a slug back from its new holder. */
+    private void dispatchOrganizationEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
         var teamDto = event.team();
 
         if (teamDto == null || teamDto.id() == null) {
@@ -192,10 +191,11 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
+        long teamId = teamDto.id();
         log.debug(
                 "Received team event: action={}, teamNativeId={}, organizationNativeId={}",
                 event.action(),
-                teamDto.id(),
+                teamId,
                 (event.organization() == null ? null : event.organization().id()));
 
         Long scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin).orElse(null);
@@ -205,23 +205,33 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
                     (event.organization() == null ? null : event.organization().id()));
             return;
         }
-        IdentityProvider gitHubProvider = providerNamespaces
-                .findForMirror(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow(() -> new IllegalStateException("GitHub provider not configured"));
-        ProcessingContext context = ProcessingContext.forWebhook(scopeId, gitHubProvider, event.action());
+        EventContext context = new EventContext(
+                UUID.randomUUID(),
+                Instant.now(),
+                scopeId,
+                null,
+                DataSource.WEBHOOK,
+                event.action(),
+                UUID.randomUUID().toString(),
+                IdentityProviderType.GITHUB);
 
         switch (event.actionType()) {
-            case GitHubEventAction.Team.DELETED -> teamProcessor.delete(teamDto.id(), context);
-            case GitHubEventAction.Team.CREATED, GitHubEventAction.Team.EDITED ->
-                teamProcessor.process(teamDto, orgLogin, context);
-            case GitHubEventAction.Team.ADDED_TO_REPOSITORY, GitHubEventAction.Team.REMOVED_FROM_REPOSITORY ->
-                throw new IllegalStateException(
-                        "A team repository event reads GitHub before its write transaction; dispatch it");
+            case GitHubEventAction.Team.DELETED ->
+                once.accept(() -> teamProcessor.delete(teamId, gitHubProviderId(), context));
+            case GitHubEventAction.Team.CREATED, GitHubEventAction.Team.EDITED -> {
+                if (teamDto.slug() != null
+                        && accessReader.isReadable(scopeId)
+                        && accessReader.teamMatches(scopeId, orgLogin, teamDto.slug(), teamId)) {
+                    once.accept(() -> teamProcessor.process(teamDto, orgLogin, gitHubProviderId(), context));
+                } else {
+                    log.debug("Left team change to reconciliation: reason=teamNotConfirmed, action={}", event.action());
+                }
+            }
             default -> log.debug("Skipped team event: reason=unhandledAction, action={}", event.action());
         }
     }
 
-    private void handleAddedToRepository(GitHubTeamEventDTO event, IdentityProvider provider, String role) {
+    private void handleAddedToRepository(GitHubTeamEventDTO event, long providerId, String role) {
         var repoRef = event.repository();
         var teamDto = event.team();
 
@@ -230,12 +240,15 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
-        Long providerId = Objects.requireNonNull(provider.getId());
-
-        var teamOpt = teamRepository.findByNativeIdAndProviderId(Objects.requireNonNull(teamDto.id()), providerId);
+        var teamOpt = teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(
+                Objects.requireNonNull(teamDto.id()), providerId, teamDto.slug());
         if (teamOpt.isEmpty()) {
+            // A role for another team at this slug cannot keep the original team's reader proof alive.
+            if (event.actionType() == GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) {
+                readerRemovals.teamAccessRemoved(repoRef.id());
+            }
             log.debug(
-                    "Skipped added_to_repository: reason=teamNotFound, teamNativeId={}, teamName={}",
+                    "Skipped added_to_repository: reason=teamBindingNotFound, teamNativeId={}, teamName={}",
                     teamDto.id(),
                     sanitizeForLog(teamDto.name()));
             return;

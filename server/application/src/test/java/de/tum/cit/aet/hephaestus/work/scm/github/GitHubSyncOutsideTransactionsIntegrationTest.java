@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -423,6 +425,68 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"neither", "members", "repositories"})
+    void shouldAcceptAdditionalTeamPagesOnlyForTheListedTeam(String changedPage) {
+        Organization organization = organization();
+        String slug = "paged-team-" + repositoryId;
+        long teamId = 7_500_000L + gitHubId;
+        boolean sameTeam = "neither".equals(changedPage);
+        long replacementId = teamId + 1;
+        String existing = "existing-" + repositoryId;
+        if (!sameTeam) {
+            // The mirror has already recorded the new holder of the slug with its own grants.
+            serve(teamListing(
+                    organization,
+                    slug,
+                    replacementId,
+                    Map.of(existing, 8_200_000L + gitHubId),
+                    false,
+                    List.of(repositoryNativeId),
+                    false));
+            assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                    .isEqualTo(1);
+        }
+        long memberPageId = "members".equals(changedPage) ? replacementId : teamId;
+        long repositoryPageId = "repositories".equals(changedPage) ? replacementId : teamId;
+        serve(teamListing(organization, slug, teamId, Map.of(), true, List.of(), true));
+        serve("""
+                {"data":{%s,"organization":{"team":{"__typename":"Team","databaseId":%d,
+                "members":{"totalCount":1,"pageInfo":{"hasNextPage":false,"endCursor":null},
+                "edges":[{"role":"MEMBER","node":{"id":"U_page","databaseId":%d,"login":"page-%d",
+                "avatarUrl":"https://avatars.example.com/u","name":"A member","email":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}}
+                """.formatted(RATE_LIMIT, memberPageId, 8_100_000L + gitHubId, repositoryId));
+        serve("""
+                {"data":{%s,"organization":{"team":{"__typename":"Team","databaseId":%d,
+                "repositories":{"totalCount":1,"pageInfo":{"hasNextPage":false,"endCursor":null},
+                "edges":[{"permission":"WRITE","node":{"__typename":"Repository","id":"R_%d","databaseId":%d,
+                "name":"repo","nameWithOwner":"outside/repo"}}]}}}}}
+                """.formatted(RATE_LIMIT, repositoryPageId, repositoryNativeId, repositoryNativeId));
+
+        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                .isEqualTo(sameTeam ? 1 : 0);
+
+        // A mismatched page must abort before even checking whether a rate-limit wait is needed.
+        verify(clients, times("members".equals(changedPage) ? 2 : 3)).isRateLimitCritical(workspaceId);
+        long stored = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM team WHERE organization = ? AND slug = ?", Long.class, organization.getLogin(), slug));
+        assertThat(jdbc.queryForList(
+                        "SELECT native_id FROM team WHERE organization = ?", Long.class, organization.getLogin()))
+                .containsExactly(sameTeam ? teamId : replacementId);
+        assertThat(jdbc.queryForList("""
+                        SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                        WHERE tm.team_id = ?
+                        """, String.class, stored))
+                .containsExactly(sameTeam ? "page-" + repositoryId : existing);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_repository_permission WHERE team_id = ? AND repository_id = ?",
+                        Long.class,
+                        stored,
+                        repositoryId))
+                .isEqualTo(1L);
+    }
+
     /**
      * A stale membership that another transaction deletes first, as the erasure sweep can, does not roll back the team
      * sync: the sync still commits its other writes.
@@ -553,10 +617,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 organization, slug, 7_500_000L + gitHubId, members, moreMembers, repositoryNativeIds, moreRepositories);
     }
 
-    /**
-     * One team listing page as above, for the team with GitHub id {@code teamDatabaseId}. The team's name is its slug:
-     * GitHub resolves a team by its name first, so two teams with one name would be one row.
-     */
+    /** One team listing page as above, for the team with GitHub id {@code teamDatabaseId}. */
     private String teamListing(
             Organization organization,
             String slug,
