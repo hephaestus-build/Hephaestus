@@ -375,9 +375,10 @@ Each of the two budgets is one of four states, which the reports give as `LlmBud
 An empty amount alone is not "no limit". The budget request takes either an amount or `"unlimited": true`, and refuses anything else with 422 `budget-choice-required`.
 Only the upgrade writes `UPGRADE`, for each budget that was empty before it. A person's choice writes `ADMIN`.
 A new workspace starts with `NOT_CHOSEN` for both budgets.
+
 An amount wins over an origin.
 The previous release writes only the amount, so during an upgrade or after a rollback a row can hold both.
-Thus, the database checks only the origin's values, not the pair.
+The database checks only the origin's values, not the pair.
 
 ## Where the words are enforced
 
