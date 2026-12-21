@@ -94,6 +94,24 @@ describe("workspace AI usage route", () => {
 		expect(capField().getAttribute("aria-invalid")).toBeNull();
 	});
 
+	it("sends the workspace admin's No limit as unlimited, never as an empty amount", async () => {
+		const bodies: unknown[] = [];
+		const changeCap = await renderUsageRoute();
+		server.use(
+			http.put("*/workspaces/:workspaceSlug/llm/budget", async ({ request }) => {
+				bodies.push(await request.json());
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+
+		fireEvent.click(changeCap);
+		const dialog = await screen.findByRole("dialog", { name: "Set your provider cap" });
+		fireEvent.click(within(dialog).getByRole("button", { name: "No limit" }));
+
+		await screen.findByText("No limit saved. New calls resume within a minute.");
+		expect(bodies).toStrictEqual([{ unlimited: true }]);
+	});
+
 	it("offers a provider cap for a connected provider before its first call", async () => {
 		mockReport({
 			...REPORT,

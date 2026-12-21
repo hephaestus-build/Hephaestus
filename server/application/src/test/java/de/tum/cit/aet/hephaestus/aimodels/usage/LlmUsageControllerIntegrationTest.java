@@ -42,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
@@ -72,6 +73,9 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private WorkspaceLlmModelRepository workspaceLlmModelRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private static final YearMonth CURRENT = YearMonth.now(ZoneOffset.UTC);
     private static final YearMonth PREVIOUS = CURRENT.minusMonths(1);
@@ -647,6 +651,49 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(stored.getMonthlyByoLlmBudgetUsd()).isEqualByComparingTo("9.00");
         assertThat(stored.getMonthlyByoLlmBudgetUnlimitedOrigin()).isNull();
+    }
+
+    @Test
+    @WithAdminUser
+    void anAmountWithUnlimitedFalseIsAnAmountAndReplacesAPersonsNoLimit() {
+        Workspace workspace = setupWorkspaceWithAdmin("op-amount-unlimited-false");
+        workspace.chooseOwnProviderLlmBudget(null);
+        workspaceRepository.save(workspace);
+
+        webTestClient
+                .put()
+                .uri("/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"monthlyBudgetUsd\": \"7.50\", \"unlimited\": false}")
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(stored.getMonthlyByoLlmBudgetUsd()).isEqualByComparingTo("7.50");
+        assertThat(stored.getMonthlyByoLlmBudgetUnlimitedOrigin()).isNull();
+    }
+
+    /**
+     * The previous release writes only the amount, so during the upgrade and after a rollback a budget can hold an
+     * amount beside the origin of an earlier no limit. The amount wins.
+     */
+    @Test
+    @WithAdminUser
+    void anAmountBesideALeftoverOriginReadsAsALimit() {
+        Workspace workspace = setupWorkspaceWithAdmin("budget-leftover-origin");
+        jdbc.update(
+                "UPDATE workspace SET monthly_llm_budget_usd = 12.00, monthly_llm_budget_unlimited_origin = 'UPGRADE',"
+                        + " monthly_byo_llm_budget_usd = 3.00, monthly_byo_llm_budget_unlimited_origin = 'ADMIN'"
+                        + " WHERE id = ?",
+                workspace.getId());
+
+        WorkspaceLlmUsageReportDTO report = reportFor(workspace, CURRENT);
+        assertThat(report.instanceMonthlyBudgetUsd()).isEqualByComparingTo("12.00");
+        assertThat(report.instanceBudgetChoice()).isEqualTo(LlmBudgetChoice.LIMIT);
+        assertThat(report.ownProviderMonthlyBudgetUsd()).isEqualByComparingTo("3.00");
+        assertThat(report.ownProviderBudgetChoice()).isEqualTo(LlmBudgetChoice.LIMIT);
     }
 
     @Test

@@ -225,13 +225,11 @@ Each workspace has two monthly budgets for each UTC calendar month. They are nev
 - **Provider cap**: caps the workspace's spend on its own provider. A workspace admin sets it, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 
 Each budget is a choice: a monthly amount, or **No limit**.
-A new workspace has no choice for either budget yet.
 To choose, open the budget's dialog and save an amount, or select **No limit**.
 To stop shared-model spend in the middle of a month, set the budget to $0.
 
-The upgrade to this release keeps every amount, including $0.
-A budget that was empty before the upgrade becomes **No limit (not chosen by a person)**, so its work continues.
-Open each such budget and save an amount, or select **No limit** to confirm it.
+The upgrade to this release keeps every budget working.
+Each amount stays, including $0, and a budget that was empty keeps no limit.
 
 The API changes in the same way.
 Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.

@@ -27,7 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("database")
 class WorkspaceBudgetChoiceMigrationTest {
     private static final String CHANGELOG = "-cycle-a-budget-choice.xml";
-    private static final String CONVERSION = "'1797834754395-2'";
+    private static final String CHANGE_SETS = "'1797834754395-1', '1797834754395-2', '1797834754395-3'";
 
     /**
      * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later
@@ -54,27 +54,34 @@ class WorkspaceBudgetChoiceMigrationTest {
         PracticeMigrationFixture.execute(owner, seed("workspace-budget-choice.seed.sql"));
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        // A second run of the conversion, as after a run that stopped before Liquibase recorded it, changes nothing.
-        PracticeMigrationFixture.execute(owner, "DELETE FROM databasechangelog WHERE id IN (" + CONVERSION + ")");
+        // A second run of each change set, as after a run that stopped before Liquibase recorded it, changes nothing.
+        PracticeMigrationFixture.execute(owner, "DELETE FROM databasechangelog WHERE id IN (" + CHANGE_SETS + ")");
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 
         PracticeMigrationFixture.execute(owner, seed("workspace-budget-choice.expect.sql"));
     }
 
-    /** The database refuses an origin beside an amount, and an origin that the server cannot read. */
+    /**
+     * The database refuses an origin that the server cannot read. It accepts an amount beside an origin: the previous
+     * release, which runs beside this one during the upgrade and after a rollback, writes only the amount.
+     */
     @Test
-    void shouldRefuseAnOriginBesideAnAmountOrAnUnknownOrigin() throws Exception {
+    void shouldRefuseAnUnknownOriginAndAcceptThePreviousReleasesAmountBesideAnOrigin() throws Exception {
         var owner = database("budget_choice_check_");
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, seed("workspace-budget-choice.seed.sql"));
 
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
-                        owner, "UPDATE workspace SET monthly_llm_budget_unlimited_origin = 'ADMIN' WHERE id = 979612"))
-                .hasStackTraceContaining("ck_workspace_monthly_llm_budget_choice");
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+        // Both budgets of 979611 were empty, so the upgrade marked them; the previous release then sets amounts.
+        PracticeMigrationFixture.execute(
+                owner,
+                "UPDATE workspace SET monthly_llm_budget_usd = 12.00, monthly_byo_llm_budget_usd = 0.00"
+                        + " WHERE id = 979611");
+        assertThat(PracticeMigrationFixture.column(
                         owner,
-                        "UPDATE workspace SET monthly_byo_llm_budget_unlimited_origin = 'ADMIN' WHERE id = 979613"))
-                .hasStackTraceContaining("ck_workspace_monthly_byo_llm_budget_choice");
+                        "SELECT monthly_llm_budget_usd || '/' || monthly_llm_budget_unlimited_origin || ':'"
+                                + " || monthly_byo_llm_budget_usd || '/' || monthly_byo_llm_budget_unlimited_origin"
+                                + " FROM workspace WHERE id = 979611"))
+                .containsExactly("12.00/UPGRADE:0.00/UPGRADE");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         owner,
                         "UPDATE workspace SET monthly_llm_budget_unlimited_origin = 'DEFAULT' WHERE id = 979611"))
@@ -82,8 +89,9 @@ class WorkspaceBudgetChoiceMigrationTest {
         // A person's no limit and a new workspace without a choice are both allowed.
         PracticeMigrationFixture.execute(
                 owner,
-                "UPDATE workspace SET monthly_llm_budget_unlimited_origin = 'ADMIN',"
-                        + " monthly_byo_llm_budget_unlimited_origin = NULL WHERE id = 979611");
+                "UPDATE workspace SET monthly_llm_budget_usd = NULL, monthly_llm_budget_unlimited_origin = 'ADMIN',"
+                        + " monthly_byo_llm_budget_usd = NULL, monthly_byo_llm_budget_unlimited_origin = NULL"
+                        + " WHERE id = 979611");
         assertThat(PracticeMigrationFixture.column(
                         owner,
                         "SELECT monthly_llm_budget_unlimited_origin || '/' ||"

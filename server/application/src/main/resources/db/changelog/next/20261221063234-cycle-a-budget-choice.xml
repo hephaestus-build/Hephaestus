@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797834754395-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <columnExists tableName="workspace" columnName="monthly_llm_budget_unlimited_origin"/>
+                    <columnExists tableName="workspace" columnName="monthly_byo_llm_budget_unlimited_origin"/>
+                </and>
+            </not>
+        </preConditions>
         <comment>Each monthly budget of a workspace becomes a choice: an amount, or no limit. The new column says who chose no limit: ADMIN is a person, UPGRADE is this migration. A budget with neither an amount nor an origin has no choice yet.</comment>
         <addColumn tableName="workspace">
             <column name="monthly_llm_budget_unlimited_origin" type="VARCHAR(16)"/>
@@ -27,27 +35,31 @@ WHERE monthly_byo_llm_budget_usd IS NULL AND monthly_byo_llm_budget_unlimited_or
         </rollback>
     </changeSet>
     <changeSet id="1797834754395-3" author="hephaestus">
-        <comment>The database refuses an origin that the server cannot read, and an origin beside an amount. The workspace table is small, so the checks validate at once.</comment>
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <sqlCheck expectedResult="2"><![CDATA[
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conrelid = 'public.workspace'::regclass
+                      AND conname IN ('ck_workspace_monthly_llm_budget_unlimited_origin',
+                                      'ck_workspace_monthly_byo_llm_budget_unlimited_origin')
+                ]]></sqlCheck>
+            </not>
+        </preConditions>
+        <comment>The database refuses an origin that the server cannot read. It accepts an origin beside an amount: the previous release writes only the amount, and it runs beside this one during the upgrade and after a rollback. The server reads such a row as the amount. The workspace table is small, so the checks validate at once.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.workspace
     ADD CONSTRAINT ck_workspace_monthly_llm_budget_unlimited_origin
         CHECK (monthly_llm_budget_unlimited_origin IN ('ADMIN', 'UPGRADE')),
     ADD CONSTRAINT ck_workspace_monthly_byo_llm_budget_unlimited_origin
-        CHECK (monthly_byo_llm_budget_unlimited_origin IN ('ADMIN', 'UPGRADE')),
-    ADD CONSTRAINT ck_workspace_monthly_llm_budget_choice
-        CHECK (monthly_llm_budget_usd IS NULL OR monthly_llm_budget_unlimited_origin IS NULL),
-    ADD CONSTRAINT ck_workspace_monthly_byo_llm_budget_choice
-        CHECK (monthly_byo_llm_budget_usd IS NULL OR monthly_byo_llm_budget_unlimited_origin IS NULL);
+        CHECK (monthly_byo_llm_budget_unlimited_origin IN ('ADMIN', 'UPGRADE'));
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.workspace
     DROP CONSTRAINT ck_workspace_monthly_llm_budget_unlimited_origin,
-    DROP CONSTRAINT ck_workspace_monthly_byo_llm_budget_unlimited_origin,
-    DROP CONSTRAINT ck_workspace_monthly_llm_budget_choice,
-    DROP CONSTRAINT ck_workspace_monthly_byo_llm_budget_choice;
+    DROP CONSTRAINT ck_workspace_monthly_byo_llm_budget_unlimited_origin;
             ]]></sql>
         </rollback>
     </changeSet>
