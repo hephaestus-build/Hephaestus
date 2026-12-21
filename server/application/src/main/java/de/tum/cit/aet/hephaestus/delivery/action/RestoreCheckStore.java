@@ -34,6 +34,17 @@ public class RestoreCheckStore {
             int checks) {}
 
     private final RestoreBarrierRepository barrier;
+    private final RestoreBarrier restore;
+
+    /** Locks the lift the admin saw and records the actual marks. A failed audit rolls back the raise. */
+    @Transactional
+    public RestoreBarrier.Raised hold(
+            Instant heldSince, Instant liftedAt, ActionAdmission admission, Consumer<RestoreBarrier.Raised> audit) {
+        if (barrier.lockIfLifted(heldSince, liftedAt) != 1) throw new BarrierChanged();
+        var raised = restore.raise(admission);
+        audit.accept(raised);
+        return raised;
+    }
 
     /** Lifts the barrier when nothing is pending; true when this call lifted it. */
     @Transactional
@@ -69,7 +80,7 @@ public class RestoreCheckStore {
         return barrier.countPending(heldSince);
     }
 
-    /** The barrier that an instance admin stops the checks of is lifted or raised again. */
+    /** The barrier changed since the instance admin read it. */
     static final class BarrierChanged extends RuntimeException {
         private static final long serialVersionUID = 1L;
 

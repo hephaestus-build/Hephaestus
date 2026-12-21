@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.accounts.identity;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;

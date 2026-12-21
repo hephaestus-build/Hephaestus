@@ -8,12 +8,12 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
@@ -83,7 +83,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private ConnectionQueries connectionQueries;
 
     @Autowired
-    private SourceProviderNamespaces providerNamespaces;
+    private IdentityProviderLookup identityProviders;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -132,7 +132,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 persistUser("initial-owner"));
         first = monitoredRepository("initial-group/a", 901L);
         second = monitoredRepository("initial-group/b", 902L);
-        when(metadata.syncRepository(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(metadata.syncRepository(any(), any(), anyLong(), any(), any())).thenAnswer(invocation -> {
             String name = invocation.getArgument(1);
             confirm(observations, invocation.getArgument(4), false);
             return Optional.of(name.equals(first.getNameWithOwner()) ? first : second);
@@ -333,7 +333,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
         GitHubDataSyncService service = new GitHubDataSyncService(
                 properties,
-                providerNamespaces,
+                identityProviders,
                 syncTargets,
                 mock(OrganizationMembershipListener.class),
                 repositoryRepository,

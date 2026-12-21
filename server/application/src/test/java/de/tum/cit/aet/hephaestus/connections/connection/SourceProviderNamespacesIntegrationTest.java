@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -61,7 +62,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private ExactPersonIdentityResolver resolver;
+    private PersonIdentityResolver resolver;
 
     @Autowired
     private PersonDataService persons;

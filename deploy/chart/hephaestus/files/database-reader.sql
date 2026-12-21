@@ -8,8 +8,8 @@
 --
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
--- measure and the model connections that serve them. Six functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits and model calls, a script run's calls, a composition basis's size and a
+-- measure and the model connections that serve them. Functions of the schema diagnosis add narrow projections
+-- of the runner's timings, a job's limits and model calls, a script run's calls, composition times, a composition basis's size and a
 -- connection's host. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
 -- access ends on the given day. PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets
 -- a new verifier and a new last day, and grants the allowlist again.
@@ -77,7 +77,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hephaestus_reader;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hephaestus_reader;
 GRANT USAGE ON SCHEMA public TO hephaestus_reader;
 
--- Six projections that a column grant cannot narrow: of a JSON or URL column, or of some rows of a table. Each
+-- Projections that a column grant cannot narrow include protected rows, JSON fields and URL parts. Each
 -- function reads as hephaestus_owner, and returns only identifiers, numbers, booleans, times, closed codes that match
 -- diagnosis.code, and a host. A view would do the same, but PostgreSQL would then refuse a migration that drops or
 -- changes a column it reads; a function body records no such dependency, and fails only when it is called.
@@ -87,7 +87,7 @@ REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
 
 -- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
--- caller creates cannot stand in for one. Only hephaestus_reader may execute the six that read rows.
+-- caller creates cannot stand in for one. Only hephaestus_reader may execute the functions that read rows.
 -- A JSON string that is a closed code, or NULL: free text never matches.
 CREATE OR REPLACE FUNCTION diagnosis.code(value jsonb) RETURNS text
     LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
@@ -197,6 +197,20 @@ AS $function$
       AND e.started_at >= since
 $function$;
 
+-- The review and job times used to be readable columns. The owner now reads them for the diagnostic role.
+-- The reader has no grant on the protected table. A job with only a digest contributes no row.
+CREATE OR REPLACE FUNCTION diagnosis.review_composition_times()
+    RETURNS TABLE (workspace_id bigint, review_id uuid, job_id uuid, public_review_at timestamptz,
+                   practice_page_prepared_at timestamptz, conversation_prepared_at timestamptz)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT c.workspace_id, c.review_id, c.job_id, c.public_review_at,
+           c.practice_page_prepared_at, c.conversation_prepared_at
+    FROM public.composition_record c
+    WHERE c.public_review_at IS NOT NULL OR c.practice_page_prepared_at IS NOT NULL
+       OR c.conversation_prepared_at IS NOT NULL
+$function$;
+
 -- The size of each composition basis, by class of file (review_composition_basis.payload). The payload holds the
 -- captured work itself, so only sizes pass, never a path or a byte of content. A basis is sealed once its admission
 -- digest is set; until then it is the root copy, with the full manifest. Cited file texts are kept under
@@ -245,12 +259,14 @@ ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaest
 ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_script_run_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_composition_times() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_composition_basis_sizes() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
     diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
-    diagnosis.review_composition_basis_sizes(), diagnosis.model_connection_hosts() TO hephaestus_reader;
+    diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
+    diagnosis.model_connection_hosts() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -265,14 +281,13 @@ DECLARE
         "review_job": ["id", "review_id", "workspace_id", "run_id", "handed_off_run_id", "trace_id", "status",
             "processing_status", "cancellation_reason", "exit_code", "admission_attempt", "call_pool_id",
             "feedback_producer", "feedback_producer_reason", "submitted_at", "admitted_at", "started_at",
-            "execution_started_at", "completed_at", "conversation_prepared_at", "practice_page_prepared_at",
-            "scan_call_until"],
+            "execution_started_at", "completed_at", "scan_call_until"],
         "review_job_script_run": ["job_id", "attempt", "practice_id", "workspace_id", "practice_version_id", "status",
             "script_kind", "stop_reason", "finished_at", "duration_ms"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "setup_id", "lineage_setup_id", "requested_by_id", "request_key", "audience",
             "audience_team_id", "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
-            "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at", "public_review_at"],
+            "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at"],
         "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
             "items_listed", "listing_complete", "sealed_feedback_mode"],
         "review_item": ["review_id", "practice_id", "item_id", "workspace_id", "item_version", "state", "reason",
@@ -369,6 +384,7 @@ BEGIN
                             'diagnosis.review_job_limits(timestamptz)'::regprocedure,
                             'diagnosis.review_job_script_run_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
+                            'diagnosis.review_composition_times()'::regprocedure,
                             'diagnosis.review_composition_basis_sizes()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')

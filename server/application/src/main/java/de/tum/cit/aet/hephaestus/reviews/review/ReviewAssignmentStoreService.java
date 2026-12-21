@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -20,8 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.time.Clock;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -57,16 +56,10 @@ public class ReviewAssignmentStoreService
     private final ReviewItemCustody custodies;
 
     @Override
-    @Transactional
-    public boolean publicReviewed(long workspaceId, UUID reviewId, UUID jobId, int attempt, Instant acceptedAt) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReviewFence fence(long workspaceId, UUID reviewId, UUID jobId, int attempt) {
         var review = fence.lock(workspaceId, reviewId, jobId, attempt);
-        if (review.getKind() != ReviewKind.ITEM)
-            throw new IllegalArgumentException("Only an item review has a public composition.");
-        if (review.getPublicReviewAt() != null) return false;
-        if (acceptedAt.isBefore(review.getCreatedAt()))
-            throw new IllegalArgumentException("Public acceptance cannot precede the review request.");
-        review.setPublicReviewAt(acceptedAt.truncatedTo(ChronoUnit.MICROS));
-        return true;
+        return new ReviewFence(review.getKind(), review.getCreatedAt());
     }
 
     @Override

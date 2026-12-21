@@ -13,11 +13,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -72,7 +70,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
-    private static final Long TEST_PROVIDER_ID = 100L;
+    private static final long TEST_PROVIDER_ID = 100L;
 
     @Mock
     private GitLabGraphQlClientProvider graphQlClientProvider;
@@ -87,7 +85,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     private GitLabGroupProcessor groupProcessor;
 
     @Mock
-    private SourceProviderNamespaces providerNamespaces;
+    private IdentityProviderLookup identityProviders;
 
     @Mock
     private RepositoryObservationStore observations;
@@ -105,11 +103,9 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         originalConnection = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, TEST_PROVIDER_ID, "my-org");
-        IdentityProvider gitLabProvider = TestEntities.gitProvider(TEST_PROVIDER_ID, IdentityProviderType.GITLAB);
-        gitLabProvider.setServerUrl(gitLabProperties.defaultServerUrl());
         lenient()
-                .when(providerNamespaces.findForMirror(IdentityProviderType.GITLAB, "https://gitlab.com"))
-                .thenReturn(Optional.of(gitLabProvider));
+                .when(identityProviders.findId(IdentityProviderType.GITLAB, "https://gitlab.com"))
+                .thenReturn(Optional.of(TEST_PROVIDER_ID));
 
         // Default: responseHandler.handle() returns CONTINUE (valid response)
         lenient()
@@ -126,7 +122,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 projectProcessor,
                 groupProcessor,
                 gitLabProperties,
-                providerNamespaces,
+                identityProviders,
                 new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
                 clients,
@@ -172,6 +168,18 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         }));
     }
 
+    @Test
+    void shouldSkipThePublicCheckWhenTheMonitorBelongsToAnotherInstance() {
+        var other = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, 205L, "my-org");
+        var read = new GitLabProjectAdmission.ProjectRead(other, 11L, 42L, 7L);
+        var credential = new Credential(other.connectionId(), 1L, 1L);
+        var metadata = new ReadersRead(1L, 7L, 42L, other.providerId(), 1L, Instant.EPOCH, credential);
+
+        service.recheckPublicAccess(read, metadata);
+
+        verify(observations, never()).isPublic(anyLong());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRecheckPublicLossWithTheCurrentMonitorAndCredential(boolean rotated) {
@@ -180,9 +188,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         var current = rotated ? new Credential(originalConnection.connectionId(), 2L, 1L) : credential;
         var before = new ReadersRead(1L, 7L, 42L, TEST_PROVIDER_ID, 1L, Instant.EPOCH, credential);
         var after = new ReadersRead(1L, 7L, 42L, TEST_PROVIDER_ID, 2L, Instant.EPOCH, current);
-        when(providerNamespaces.isMirrorProvider(
-                        TEST_PROVIDER_ID, IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl()))
-                .thenReturn(true);
         when(observations.isPublic(11L)).thenReturn(true);
         when(observations.databaseTime()).thenReturn(Instant.EPOCH);
         when(projectAdmission.beginRepositoryReads(originalConnection))
@@ -345,7 +350,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             Repository repo = new Repository();
             repo.setId(123L);
             repo.setNameWithOwner("my-org/my-project");
-            when(projectProcessor.processGraphQlResponse(any(), any(), any(), any()))
+            when(projectProcessor.processGraphQlResponse(any(), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo));
 
             Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
@@ -355,7 +360,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             verify(graphQlClientProvider).acquirePermission();
             verify(graphQlClientProvider).recordSuccess();
             verify(groupProcessor).processId(groupData, TEST_PROVIDER_ID);
-            verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(org.getId()), any(), any());
+            verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(org.getId()), anyLong(), any());
         }
 
         @Test
@@ -378,14 +383,14 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
             Repository repo = new Repository();
             repo.setId(456L);
-            when(projectProcessor.processGraphQlResponse(any(), any(), any(), any()))
+            when(projectProcessor.processGraphQlResponse(any(), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo));
 
             Optional<Repository> result = service.syncProject(1L, "user/personal-project");
 
             assertThat(result).isPresent();
             verify(groupProcessor, never()).processId(any(), anyLong());
-            verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(null), any(), any());
+            verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(null), anyLong(), any());
         }
 
         @Test
@@ -395,7 +400,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             Optional<Repository> result = service.syncProject(1L, "non-existent/project");
 
             assertThat(result).isEmpty();
-            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), any(), any());
+            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
         }
 
         @Test
@@ -452,7 +457,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             Optional<Repository> result = service.syncProject(1L, "my-org/proj");
 
             assertThat(result).isEmpty();
-            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), any(), any());
+            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
         }
 
         @Test

@@ -11,11 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -126,11 +124,10 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var service = graphQlService(body, mock(RepositoryObservationStore.class), mock(OrganizationRepository.class));
 
         if ((errorType.equals("NOT_FOUND") || errorType.equals("FORBIDDEN")) && repositoryMissing) {
-            assertThatThrownBy(() -> service.syncRepository(
-                            7L, "course/project", new IdentityProvider(), null, unmonitoredRead()))
+            assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
                     .isInstanceOf(RepositoryNotFoundOnGitProviderException.class);
         } else {
-            assertThat(service.syncRepository(7L, "course/project", new IdentityProvider(), null, unmonitoredRead()))
+            assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
                     .isEmpty();
         }
     }
@@ -143,8 +140,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var service = graphQlService("""
                 {"data":{"repository":null},"errors":[{"type":"%s","path":["repository"],"message":"Synthetic access refusal"}]}
                 """.formatted(type), repositories, organizations);
-        assertThatThrownBy(() -> service.syncRepository(
-                        7L, "example/repository", new IdentityProvider(), null, unmonitoredRead()))
+        assertThatThrownBy(() -> service.syncRepository(7L, "example/repository", 100L, null, unmonitoredRead()))
                 .isInstanceOf(RepositoryNotFoundOnGitProviderException.class);
         verifyNoInteractions(repositories, organizations);
         assertThat(upstream.getRequestCount()).isEqualTo(1);
@@ -157,7 +153,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 """
                 {"data":{"repository":null},"errors":[{"type":"%s","path":["repository","defaultBranchRef"],"message":"Synthetic child refusal"}]}
                 """.formatted(type), mock(RepositoryObservationStore.class), mock(OrganizationRepository.class));
-        assertThat(service.syncRepository(7L, "example/repository", new IdentityProvider(), null, unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "example/repository", 100L, null, unmonitoredRead()))
                 .isEmpty();
     }
 
@@ -168,8 +164,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 """
                 {"data":null,"errors":[{"type":"%s","message":"Synthetic access refusal"}]}
                 """.formatted(type), mock(RepositoryObservationStore.class), mock(OrganizationRepository.class));
-        assertThatThrownBy(() -> service.syncRepository(
-                        7L, "example/repository", new IdentityProvider(), null, unmonitoredRead()))
+        assertThatThrownBy(() -> service.syncRepository(7L, "example/repository", 100L, null, unmonitoredRead()))
                 .isInstanceOf(RepositoryNotFoundOnGitProviderException.class);
     }
 
@@ -178,7 +173,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var service = graphQlService("""
                 {"data":{"repository":null},"errors":[{"type":"FORBIDDEN","path":["repository"],"message":"API rate limit exceeded"}]}
                 """, mock(RepositoryObservationStore.class), mock(OrganizationRepository.class));
-        assertThat(service.syncRepository(7L, "example/repository", new IdentityProvider(), null, unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "example/repository", 100L, null, unmonitoredRead()))
                 .isEmpty();
     }
 
@@ -191,7 +186,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                   {"type":"%s","path":["repository"],"message":"Synthetic refusal"},
                   {"type":"RATE_LIMITED","path":["repository","defaultBranchRef"],"message":null}]}
                 """.formatted(type), mock(RepositoryObservationStore.class), mock(OrganizationRepository.class));
-        assertThat(service.syncRepository(7L, "example/repository", new IdentityProvider(), null, unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "example/repository", 100L, null, unmonitoredRead()))
                 .isEmpty();
     }
 
@@ -202,8 +197,24 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                   {"type":"SOMETHING_NEW","path":["repository"],"message":"Synthetic root failure"},
                   {"type":"NOT_FOUND","path":["repository","defaultBranchRef"],"message":"Synthetic missing child"}]}
                 """, mock(RepositoryObservationStore.class), mock(OrganizationRepository.class));
-        assertThat(service.syncRepository(7L, "example/repository", new IdentityProvider(), null, unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "example/repository", 100L, null, unmonitoredRead()))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldRejectTheSameNativeIdWhenTheReadBelongsToAnotherProvider() {
+        var repositories = mock(RepositoryObservationStore.class);
+        var organizations = mock(OrganizationRepository.class);
+        var service = graphQlService("""
+                {"data":{"repository":{"databaseId":123,"name":"project","nameWithOwner":"course/project",
+                "url":"https://github.com/course/project","isPrivate":false,"isArchived":false,
+                "isDisabled":false,
+                "owner":{"__typename":"Organization","databaseId":33,"login":"course"}}}}
+                """, repositories, organizations);
+
+        assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 101L, 123L, unmonitoredRead()))
+                .isInstanceOf(StaleRepositoryMetadataException.class);
+        verifyNoInteractions(repositories, organizations);
     }
 
     @Test
@@ -217,9 +228,8 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 "isDisabled":false,
                 "owner":{"__typename":"Organization","databaseId":33,"login":"course"}}}}
                 """, repositories, organizations);
-        var provider = TestEntities.gitProvider(100L, IdentityProviderType.GITHUB);
 
-        assertThat(service.syncRepository(7L, "course/project", provider, 123L, unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isPresent();
 
         var observation = ArgumentCaptor.forClass(RepositoryObservationStore.Observation.class);
@@ -239,9 +249,8 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 "isDisabled":false,
                 "owner":{"__typename":"Organization","databaseId":33,"login":"course"}}}}
                 """, repositories, organizations);
-        var provider = TestEntities.gitProvider(100L, IdentityProviderType.GITHUB);
 
-        assertThatThrownBy(() -> service.syncRepository(7L, "course/project", provider, 123L, unmonitoredRead()))
+        assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -254,12 +263,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 "owner":{"__typename":"Organization","databaseId":33,"login":"course"}}}}
                 """, repositories, organizations);
 
-        assertThatThrownBy(() -> service.syncRepository(
-                        7L,
-                        "course/project",
-                        TestEntities.gitProvider(100L, IdentityProviderType.GITHUB),
-                        123L,
-                        unmonitoredRead()))
+        assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isInstanceOf(RepositoryIdentityMismatchException.class);
         verifyNoInteractions(repositories, organizations);
     }
@@ -290,12 +294,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 "owner":{"__typename":"Organization","databaseId":33,"login":"course"}}}}
                 """, repositories, organizations, List.of(filter), List.of(targets));
 
-        assertThat(service.syncRepository(
-                        7L,
-                        "course/old-reports",
-                        TestEntities.gitProvider(100L, IdentityProviderType.GITHUB),
-                        123L,
-                        unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "course/old-reports", 100L, 123L, unmonitoredRead()))
                 .isEmpty();
 
         verifyNoInteractions(repositories, organizations);
@@ -384,12 +383,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var service = syncService(
                 clients, coordinator, repositories, organizations, WebClient.create(), VirtualTimeScheduler.create());
 
-        assertThat(service.syncRepository(
-                        7L,
-                        "course/project",
-                        TestEntities.gitProvider(100L, IdentityProviderType.GITHUB),
-                        123L,
-                        unmonitoredRead()))
+        assertThat(service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isEmpty();
 
         var asked = ArgumentCaptor.forClass(GraphQlClassificationContext.class);
@@ -424,12 +418,8 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var clock = VirtualTimeScheduler.create();
         var service = syncService(clients, coordinator, repositories, organizations, webClient, clock);
 
-        var synced = CompletableFuture.supplyAsync(() -> service.syncRepository(
-                7L,
-                "course/project",
-                TestEntities.gitProvider(100L, IdentityProviderType.GITHUB),
-                123L,
-                unmonitoredRead()));
+        var synced = CompletableFuture.supplyAsync(
+                () -> service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()));
         // The exchange is under way: only the virtual clock can end it now. The waits keep a broken test from hanging.
         assertThat(requested.await(1, TimeUnit.MINUTES)).isTrue();
         clock.advanceTimeBy(Duration.ofSeconds(2));
@@ -449,11 +439,10 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var organizations = mock(OrganizationRepository.class);
         var service = graphQlService(HttpStatus.valueOf(status), "{}", repositories, organizations);
         if (status == 429) {
-            assertThat(service.syncRepository(7L, "course/project", new IdentityProvider(), null, unmonitoredRead()))
+            assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
                     .isEmpty();
         } else {
-            assertThatThrownBy(() -> service.syncRepository(
-                            7L, "course/project", new IdentityProvider(), null, unmonitoredRead()))
+            assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
                     .isInstanceOf(RepositoryNotFoundOnGitProviderException.class);
         }
         assertThat(upstream.getRequestCount()).isEqualTo(1);

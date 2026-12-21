@@ -449,6 +449,7 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
 	| "RESTORE_CHECKS_STOPPED"
+	| "RESTORE_HOLD_RAISED"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
@@ -3158,6 +3159,17 @@ export type GroupRef = {
 };
 
 export type GuidanceSource = "RULE_BASED";
+
+export type HoldRestoreSendsRequest = {
+	/**
+	 * The heldSince string as read
+	 */
+	heldSince: string;
+	/**
+	 * The liftedAt string as read, or null while held
+	 */
+	liftedAt?: string;
+};
 
 export type HostCoverage = Omit<ResultCoverage, "source"> & {
 	complete?: boolean;
@@ -7122,12 +7134,18 @@ export type ResourceCounts = {
 
 export type RestoreBarrier = {
 	counts: Array<RestoreOutcomeCount>;
-	heldSince?: Date;
+	/**
+	 * When the barrier was raised, to the microsecond. It names the barrier: send it back as read. A date type that keeps milliseconds only changes it.
+	 */
+	heldSince?: string;
 	/**
 	 * The counts when the barrier lifted
 	 */
 	liftCounts?: Array<RestoreOutcomeCount>;
-	liftedAt?: Date;
+	/**
+	 * When the barrier lifted, to the microsecond. Send it back as read.
+	 */
+	liftedAt?: string;
 	sends: CursorPageDtoRestoreSend;
 	/**
 	 * Some sends that the barrier counted at its lift are no longer listed
@@ -7144,6 +7162,11 @@ export type RestoreBarrierState = string;
 export type RestoreChecksStopped = {
 	stillPending: number;
 	stopped: number;
+};
+
+export type RestoreHoldRaised = {
+	heldSince: string;
+	marked: number;
 };
 
 /**
@@ -9024,9 +9047,9 @@ export type StateDimension = {
 
 export type StopRestoreChecksRequest = {
 	/**
-	 * The heldSince of the barrier whose checks to stop, as read
+	 * The heldSince of the barrier whose checks to stop, unchanged as read
 	 */
-	heldSince: Date;
+	heldSince: string;
 };
 
 /**
@@ -14774,6 +14797,45 @@ export type AdminGetRestoreBarrierResponses = {
 
 export type AdminGetRestoreBarrierResponse =
 	AdminGetRestoreBarrierResponses[keyof AdminGetRestoreBarrierResponses];
+
+export type AdminHoldRestoreSendsData = {
+	body: HoldRestoreSendsRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/restore-barrier/hold";
+};
+
+export type AdminHoldRestoreSendsErrors = {
+	/**
+	 * The hold is still up, or the barrier changed
+	 */
+	409: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and no new hold started
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminHoldRestoreSendsError =
+	AdminHoldRestoreSendsErrors[keyof AdminHoldRestoreSendsErrors];
+
+export type AdminHoldRestoreSendsResponses = {
+	/**
+	 * The new hold and the count of marked sends
+	 */
+	200: RestoreHoldRaised;
+};
+
+export type AdminHoldRestoreSendsResponse =
+	AdminHoldRestoreSendsResponses[keyof AdminHoldRestoreSendsResponses];
 
 export type AdminStopRestoreChecksData = {
 	body: StopRestoreChecksRequest;

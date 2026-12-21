@@ -16,13 +16,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
@@ -161,7 +161,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitLabProperties gitLabProperties;
 
     @Autowired
-    private SourceProviderNamespaces providerNamespaces;
+    private IdentityProviderLookup identityProviders;
 
     private final GitLabGroupSyncService groups = mock(GitLabGroupSyncService.class);
     private final GitLabIssueSyncService issues = mock(GitLabIssueSyncService.class);
@@ -599,7 +599,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 groupProcessor,
                 projectProcessor,
                 gitLabProperties,
-                providerNamespaces,
+                identityProviders,
                 projectAdmission);
         trigger = triggerWith(syncTargetProvider, discoveryConfig);
         doThrow(new GitLabSyncException("Project refresh failed"))
@@ -617,8 +617,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void stalePrivateProjectAnswerKeepsTheNewerRename() {
-        var provider = first.getProvider();
-        long providerId = Objects.requireNonNull(provider.getId());
+        long providerId = Objects.requireNonNull(first.getProvider().getId());
         long nativeId = first.getNativeId();
         var older = syncTargetProvider
                 .beginRepositoryReads(workspace.getId(), providerId)
@@ -641,10 +640,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         null,
                         new GitLabProjectResponse.RepositoryInfo("release")),
                 null,
-                provider,
+                providerId,
                 newer);
 
-        projectProcessor.processGraphQlResponse(projectMetadata("private"), null, provider, older);
+        projectProcessor.processGraphQlResponse(projectMetadata("private"), null, providerId, older);
 
         var repository = repositoryRepository.findById(first.getId()).orElseThrow();
         assertThat(repository.getNameWithOwner()).isEqualTo(renamed);
@@ -654,8 +653,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void staleDuplicateDirectListingKeepsTheNewerRename() {
-        var source = first.getProvider();
-        long providerId = Objects.requireNonNull(source.getId());
+        long providerId = Objects.requireNonNull(first.getProvider().getId());
         long nativeId = first.getNativeId();
         String renamed = first.getNameWithOwner() + "-renamed";
         var transport = mock(GitLabGraphQlClientProvider.class);
@@ -682,7 +680,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                             null,
                             new GitLabProjectResponse.RepositoryInfo("release")),
                     null,
-                    source,
+                    providerId,
                     newer);
             return Mono.just(projectListing("private"));
         }));
@@ -692,7 +690,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 groupProcessor,
                 projectProcessor,
                 gitLabProperties,
-                providerNamespaces,
+                identityProviders,
                 projectAdmission);
 
         var result =
@@ -707,13 +705,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void publishFirstProject() {
-        var provider = first.getProvider();
+        long providerId = Objects.requireNonNull(first.getProvider().getId());
         var read = syncTargetProvider.beginReadersProof(
-                workspace.getId(),
-                monitor(first).getId(),
-                first.getNativeId(),
-                Objects.requireNonNull(provider.getId()));
-        assertThat(projectProcessor.processGraphQlResponse(projectMetadata("public"), null, provider, read))
+                workspace.getId(), monitor(first).getId(), first.getNativeId(), providerId);
+        assertThat(projectProcessor.processGraphQlResponse(projectMetadata("public"), null, providerId, read))
                 .isNotNull();
     }
 
@@ -798,7 +793,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             var metadata = mock(GitLabProjectResponse.class);
             when(projects.fetchProjectById(anyLong(), eq(repository.getNativeId())))
                     .thenReturn(Optional.of(metadata));
-            when(projects.persistProject(eq(metadata), any(), any()))
+            when(projects.persistProject(eq(metadata), anyLong(), any()))
                     .thenAnswer(invocation -> repositoryRepository.findById(repository.getId()));
         }
         var repositorySync = new GitLabRepositorySync(

@@ -570,7 +570,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         var siblingMetadata = mock(GitLabProjectResponse.class);
         when(projectSyncService.fetchProjectById(WORKSPACE_ID, sibling.getNativeId()))
                 .thenReturn(Optional.of(siblingMetadata));
-        when(projectSyncService.persistProject(eq(siblingMetadata), eq(sibling.getProvider()), any()))
+        when(projectSyncService.persistProject(eq(siblingMetadata), eq(1L), any()))
                 .thenReturn(Optional.of(sibling));
         when(issueSync.syncIssues(eq(WORKSPACE_ID), any(), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
@@ -699,8 +699,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 ? fetch.thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"))
                 : fetch.thenReturn(Optional.empty());
         fetch.thenReturn(Optional.of(metadata));
-        when(projectSyncService.persistProject(metadata, project.getProvider(), fresh))
-                .thenReturn(Optional.of(project));
+        when(projectSyncService.persistProject(metadata, 1L, fresh)).thenReturn(Optional.of(project));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -710,7 +709,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
-        verify(projectSyncService).persistProject(metadata, project.getProvider(), fresh);
+        verify(projectSyncService).persistProject(metadata, 1L, fresh);
         verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), isNull(), any());
         verify(syncTargetProvider, times(1)).recordRepositoryLoss(any());
         verify(projectSyncService, times(1)).recheckPublicAccess(any(), any());
@@ -853,11 +852,10 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         project.setNativeId(123L);
         var metadata = mock(GitLabProjectResponse.class);
         when(projectSyncService.fetchProjectById(WORKSPACE_ID, 123L)).thenReturn(Optional.of(metadata));
-        when(projectSyncService.persistProject(eq(metadata), eq(project.getProvider()), any()))
-                .thenAnswer(invocation -> {
-                    project.setNameWithOwner("course/renamed");
-                    return Optional.of(project);
-                });
+        when(projectSyncService.persistProject(eq(metadata), eq(1L), any())).thenAnswer(invocation -> {
+            project.setNameWithOwner("course/renamed");
+            return Optional.of(project);
+        });
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
         verify(syncTargetProvider).reconcileSyncTargetIdentity(77L, 123L, "course/renamed");
         verify(repositoryRepository, never()).delete(any());
@@ -967,7 +965,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         var readers = new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 2L, Instant.EPOCH, null);
         when(syncTargetProvider.beginReadersProof(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L))
                 .thenReturn(metadata, readers);
-        when(projectSyncService.persistProject(any(), any(), eq(metadata))).thenReturn(Optional.of(project));
+        when(projectSyncService.persistProject(any(), eq(1L), eq(metadata))).thenReturn(Optional.of(project));
         when(collaborators.syncCollaboratorsForRepository(eq(WORKSPACE_ID), eq(project), any()))
                 .thenReturn(SyncResult.completed(1));
         when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
@@ -1091,13 +1089,13 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(session));
         when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID)).thenReturn(List.of(target));
-        project.setProvider(TestEntities.gitProvider(100L, IdentityProviderType.GITLAB));
+        project.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
         var metadata = mock(GitLabProjectResponse.class);
         lenient()
                 .when(projectSyncService.fetchProjectById(WORKSPACE_ID, PROJECT_NATIVE_ID))
                 .thenReturn(Optional.of(metadata));
         lenient()
-                .when(projectSyncService.persistProject(eq(metadata), eq(project.getProvider()), any()))
+                .when(projectSyncService.persistProject(eq(metadata), eq(1L), any()))
                 .thenReturn(Optional.of(project));
         return project;
     }

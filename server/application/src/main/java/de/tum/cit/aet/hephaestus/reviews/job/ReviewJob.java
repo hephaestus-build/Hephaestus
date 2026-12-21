@@ -210,15 +210,6 @@ public class ReviewJob {
     @Column(name = "cancellation_reason", length = 32)
     private @Nullable ReviewJobCancellationReason cancellationReason;
 
-    @Column(name = "conversation_prepared_at")
-    private @Nullable Instant conversationPreparedAt;
-
-    @Column(name = "practice_page_prepared_at")
-    private @Nullable Instant practicePagePreparedAt;
-
-    @Column(name = "public_review_digest", length = 64)
-    private @Nullable String publicReviewDigest;
-
     @Column(name = "admission_attempt")
     private @Nullable Integer admissionAttempt;
 

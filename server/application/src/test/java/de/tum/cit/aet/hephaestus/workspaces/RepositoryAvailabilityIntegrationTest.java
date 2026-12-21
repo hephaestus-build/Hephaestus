@@ -93,7 +93,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         provider.recordRepositoryLoss(stale);
         var lost = reload(monitor);
 
-        assertThat(gitLabProjects.processGraphQlResponse(project, null, source, stale))
+        assertThat(gitLabProjects.processGraphQlResponse(project, null, providerId, stale))
                 .isNotNull();
         var afterStale = reload(monitor);
         assertThat(afterStale.getUnavailableSince()).isEqualTo(lost.getUnavailableSince());
@@ -101,7 +101,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(afterStale.getRepositoryVisibilityConfirmedAt()).isNull();
 
         var fresh = provider.beginReadersProof(scope, id, nativeId, providerId);
-        assertThat(gitLabProjects.processGraphQlResponse(project, null, source, fresh))
+        assertThat(gitLabProjects.processGraphQlResponse(project, null, providerId, fresh))
                 .isNotNull();
         var recovered = reload(monitor);
         assertThat(recovered.getUnavailableSince()).isNull();

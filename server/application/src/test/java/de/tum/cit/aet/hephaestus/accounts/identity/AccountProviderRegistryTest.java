@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.identity.connect;
+package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,11 +17,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
-class RegistrationToGitProviderResolverTest {
+class AccountProviderRegistryTest {
 
     private IdentityProviderLookup providers;
     private ScmIdentityLookup users;
-    private RegistrationToGitProviderResolver resolver;
+    private AccountProviderRegistry resolver;
     private IdentityProviderLookup.Registration namespaces;
     private IdentityProviderLookup.WorkspaceSources connections;
 
@@ -31,7 +31,7 @@ class RegistrationToGitProviderResolverTest {
         users = mock(ScmIdentityLookup.class);
         namespaces = mock(IdentityProviderLookup.Registration.class);
         connections = mock(IdentityProviderLookup.WorkspaceSources.class);
-        resolver = new RegistrationToGitProviderResolver(providers, users, connections, namespaces);
+        resolver = new AccountProviderRegistry(providers, users, connections, namespaces);
     }
 
     @Test

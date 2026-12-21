@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -305,8 +304,8 @@ public class Connection {
 
     public void setConfig(ConnectionConfig config) {
         if (instanceKey != null && kind != null && this.config != null) {
-            var previous = PersonSourceNamespace.from(kind.name(), SourceProviderNamespaces.configuredUrl(this.config));
-            var next = PersonSourceNamespace.from(kind.name(), SourceProviderNamespaces.configuredUrl(config));
+            var previous = this.config.sourceNamespace(kind);
+            var next = config.sourceNamespace(kind);
             if (previous.isPresent()
                     && next.isPresent()
                     && !ScmOrigin.of(previous.orElseThrow().serverUrl())

@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.connections.identity.connect;
+package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -28,9 +26,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class RegistrationToGitProviderResolverIntegrationTest extends BaseIntegrationTest {
+class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private RegistrationToGitProviderResolver resolver;
+    private AccountProviderRegistry resolver;
 
     @Autowired
     private IdentityProviderRepository providers;

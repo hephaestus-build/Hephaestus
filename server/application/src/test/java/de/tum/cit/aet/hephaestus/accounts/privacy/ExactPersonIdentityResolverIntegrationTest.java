@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,10 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest.State;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -51,6 +47,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
@@ -233,7 +230,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
         personData.run(snapshot.request().getId());
         var receipt = personData.get(snapshot.request().getId()).request();
-        assertThat(receipt.getState()).isEqualTo(State.COMPLETE);
+        assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         Map<String, Long> completed = PersonDataStoreReceipt.counts(new ObjectMapper(), receipt.getCompletedJson());
         assertThat(completed.keySet()).containsExactlyInAnyOrderElementsOf(exportedStores);
         assertThat(receipt.getScopeJson()).isNull();
@@ -467,7 +464,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         personData.run(request.request().getId());
         assertThat(personData.get(request.request().getId()).request().getState())
-                .isEqualTo(State.COMPLETE);
+                .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).doesNotStartWith("erased:");
         jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", 995206L);
         jdbc.update("DELETE FROM git_commit WHERE id=?", 995206L);
@@ -618,6 +615,18 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> resolver.resolve(null, List.of(identity(slack, subject, null))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("native Slack workspace id");
+    }
+
+    @Test
+    @Transactional
+    void shouldRejectATeamOnAnotherSlackInstanceEvenWithAnExactSubject() {
+        var other = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.SLACK, "https://" + UUID.randomUUID() + ".example.test"));
+        var identity = identity(other, "U42", "T1");
+
+        assertThatThrownBy(() -> resolver.accountFor(identity))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("configured https://slack.com provider instance");
     }
 
     @Test

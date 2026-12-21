@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Objects;
@@ -42,10 +40,7 @@ public class ConnectionQuery
     public boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin) {
         return connections.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
                 .filter(connection -> connection.kind() == kind)
-                .anyMatch(connection -> PersonSourceNamespace.from(
-                                kind.name(), SourceProviderNamespaces.configuredUrl(connection.config()))
-                        .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()))
-                        .equals(Optional.of(origin)));
+                .anyMatch(connection -> connection.config().sourceOrigin(kind).equals(Optional.of(origin)));
     }
 
     @Override

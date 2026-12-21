@@ -61,6 +61,58 @@ function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
 	return entry?.kind === "GITLAB" && !entry.connected && entry.connectionState === "UNINSTALLED";
 }
 
+function readRefused(state: { status: string; error: unknown } | undefined) {
+	return state?.status === "error" && !queryErrorIsRetryable(state.error);
+}
+
+function afterTokenReplacement(problem: IntegrationCatalogEntry["attentionProblem"]) {
+	return problem === "CREDENTIAL_REVOKED" || problem === "CREDENTIAL_EXPIRING"
+		? undefined
+		: problem;
+}
+
+function useScmCredentialMetadata(
+	workspaceSlug: string,
+	entry: IntegrationCatalogEntry | undefined,
+) {
+	const connectionQueryOptions = readOptions({
+		path: { workspaceSlug, id: entry?.connectionId ?? -1 },
+	});
+	const readsGitLabDetail =
+		entry?.kind === "GITLAB" && entry.connected && entry.connectionId != null;
+	const connectionQuery = useQuery({
+		...connectionQueryOptions,
+		enabled: readsGitLabDetail,
+		refetchInterval: 60_000,
+	});
+	useQueryReadRefusal(
+		connectionQueryOptions.queryKey,
+		connectionQuery.isError,
+		connectionQuery.error,
+	);
+	// A disabled query can still contain a previous result. GitLab detail also owns a cleared warning.
+	const gitLabDetail =
+		readsGitLabDetail && (!connectionQuery.isError || refreshRetryable(connectionQuery))
+			? connectionQuery.data
+			: undefined;
+	const attentionProblem =
+		entry?.kind === "GITHUB" && entry.connected && !entry.appInstallation
+			? entry.attentionProblem
+			: gitLabDetail?.attentionProblem;
+
+	return {
+		queryKey: connectionQueryOptions.queryKey,
+		webhookFailure: gitLabDetail?.webhookFailure,
+		token: {
+			tokenExpiresAt: gitLabDetail?.tokenExpiresAt,
+			tokenExpiryCheckedAt: gitLabDetail?.tokenExpiryCheckedAt,
+			attentionProblem,
+			isLoadingTokenMetadata: connectionQuery.isLoading,
+			tokenMetadataError: readsGitLabDetail ? connectionQuery.error : null,
+		},
+	};
+}
+
 export function useScmIntegration(
 	workspaceSlug: string,
 	onJobReceived?: ConnectionSyncOptions["onJobReceived"],
@@ -90,14 +142,7 @@ export function useScmIntegration(
 	const repairConnectionId = entry?.connectionId;
 	const connectionId = hasConnection ? entry.connectionId : undefined;
 
-	const connectionQueryOptions = readOptions({
-		path: { workspaceSlug, id: repairConnectionId ?? -1 },
-	});
-	const connectionQuery = useQuery({
-		...connectionQueryOptions,
-		enabled: kind === "GITLAB" && connectionId != null,
-		refetchInterval: 60_000,
-	});
+	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
 
 	const sync = useConnectionSync({
 		workspaceSlug,
@@ -217,8 +262,14 @@ export function useScmIntegration(
 	const invalidateConnection = async () =>
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: workspaceQueryOptions.queryKey }),
-			queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey }),
-			queryClient.invalidateQueries({ queryKey: connectionQueryOptions.queryKey }),
+			queryClient.invalidateQueries({
+				queryKey: catalogQueryOptions.queryKey,
+				predicate: (query) => !readRefused(query.state),
+			}),
+			queryClient.invalidateQueries({
+				queryKey: metadata.queryKey,
+				predicate: (query) => !readRefused(query.state),
+			}),
 			queryClient.invalidateQueries({ queryKey: onboardingQueryKey }),
 			// The list carries the workspace's provider, which names the missing part in Get started.
 			queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
@@ -227,7 +278,53 @@ export function useScmIntegration(
 	const replaceToken = useMutation({
 		...updateTokenMutation(),
 		gcTime: 0,
-		onSuccess: async () => {
+		onMutate: () => ({
+			entry,
+			catalogKey: catalogQueryOptions.queryKey,
+			detailKey: metadata.queryKey,
+		}),
+		onSuccess: async (_stored, _variables, before) => {
+			const { entry: previous, catalogKey, detailKey } = before;
+			// Only reads started after confirmation can establish facts about the replacement.
+			// Invalidation alone can reuse a pending first read that has no cached data.
+			await Promise.all([
+				queryClient.cancelQueries({ queryKey: catalogKey, exact: true }),
+				queryClient.cancelQueries({ queryKey: detailKey, exact: true }),
+			]);
+			const catalogState = queryClient.getQueryState(catalogKey);
+			const detailState = queryClient.getQueryState(detailKey);
+			if (previous?.connectionId != null && !readRefused(catalogState)) {
+				queryClient.setQueryData(catalogKey, (entries) =>
+					entries?.map((row) =>
+						row.kind === previous.kind &&
+						row.connectionId === previous.connectionId &&
+						row.connected &&
+						!row.appInstallation
+							? {
+									...row,
+									credentialsUnreadableSince: undefined,
+									attentionProblem: afterTokenReplacement(row.attentionProblem),
+								}
+							: row,
+					),
+				);
+			}
+			const current = detailState?.data;
+			if (
+				previous?.kind === "GITLAB" &&
+				current &&
+				!readRefused(detailState) &&
+				current.id === previous.connectionId &&
+				current.kind === previous.kind
+			) {
+				queryClient.setQueryData(detailKey, {
+					...current,
+					credentialsUnreadableSince: undefined,
+					attentionProblem: afterTokenReplacement(current.attentionProblem),
+					tokenExpiresAt: undefined,
+					tokenExpiryCheckedAt: undefined,
+				});
+			}
 			await invalidateConnection();
 			sync.invalidateSyncActivity();
 			toast.success("Personal access token replaced");
@@ -300,15 +397,11 @@ export function useScmIntegration(
 		syncHeaderRetry: sync.headerRetry,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
-		webhookFailure: connectionQuery.data?.webhookFailure,
+		webhookFailure: metadata.webhookFailure,
 		tokenSettingsProps: {
 			providerLabel: label,
 			reconnect: canReconnectGitLab,
-			tokenExpiresAt: connectionQuery.data?.tokenExpiresAt,
-			tokenExpiryCheckedAt: connectionQuery.data?.tokenExpiryCheckedAt,
-			attentionProblem: connectionQuery.data?.attentionProblem,
-			isLoadingTokenMetadata: connectionQuery.isLoading,
-			tokenMetadataError: connectionQuery.error,
+			...metadata.token,
 			pending: tokenWrite.isPending,
 			error: tokenWrite.error,
 			onSave: handleReplaceToken,

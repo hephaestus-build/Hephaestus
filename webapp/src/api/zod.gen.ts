@@ -289,6 +289,7 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_DELETED",
 	"SILENT_MODE_CHANGED",
 	"RESTORE_CHECKS_STOPPED",
+	"RESTORE_HOLD_RAISED",
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_ACTIVITY_CHANGED",
@@ -1639,6 +1640,11 @@ export const zGroupRef = z.object({
 });
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
+
+export const zHoldRestoreSendsRequest = z.object({
+	heldSince: z.string(),
+	liftedAt: z.string().optional(),
+});
 
 /**
  * The review, with the item of the team that a host opens it under.
@@ -4491,6 +4497,14 @@ export const zRestoreChecksStopped = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zRestoreHoldRaised = z.object({
+	heldSince: z.string(),
+	marked: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
 /**
  * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
  * and whether they dismissed the notice for this restore.
@@ -4533,9 +4547,9 @@ export const zCursorPageDtoRestoreSend = z.object({
 
 export const zRestoreBarrier = z.object({
 	counts: z.array(zRestoreOutcomeCount),
-	heldSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	heldSince: z.string().optional(),
 	liftCounts: z.array(zRestoreOutcomeCount).optional(),
-	liftedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	liftedAt: z.string().optional(),
 	sends: zCursorPageDtoRestoreSend,
 	someNotListed: z.boolean(),
 	state: zRestoreBarrierState,
@@ -6433,7 +6447,7 @@ export const zStateBasis = zClaimBasis.and(
 );
 
 export const zStopRestoreChecksRequest = z.object({
-	heldSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	heldSince: z.string(),
 });
 
 /**
