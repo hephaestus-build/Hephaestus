@@ -268,7 +268,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
     class Hold {
         private static final Instant DECEMBER = Instant.parse("2026-12-20T12:00:00Z");
 
-        private LlmBudgetHold hold(@Nullable UsageFundingSource purse, @Nullable String boundUsd) {
+        private LlmBudgetHold hold(UsageFundingSource purse, @Nullable String boundUsd) {
             return budgetService.hold(
                     WORKSPACE_ID,
                     UsageSourceType.REVIEW_JOB,
@@ -383,7 +383,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
         void shouldTakeNoLockForAWorkspaceThatIsGone() {
             when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.empty());
 
-            assertThat(hold(null, "0.10")).isEqualTo(LlmBudgetHold.FITS);
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
             verify(usageRepository, never()).lockPurse(anyLong());
         }
 
@@ -393,7 +393,6 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             caps(null, "1.00");
 
             assertThat(hold(UsageFundingSource.WORKSPACE, null)).isEqualTo(LlmBudgetHold.UNBOUNDED);
-            assertThat(hold(null, null)).isEqualTo(LlmBudgetHold.UNBOUNDED);
             verify(usageRepository, never()).lockPurse(anyLong());
         }
 
@@ -406,13 +405,14 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             assertThat(hold(UsageFundingSource.INSTANCE, "0.50")).isEqualTo(LlmBudgetHold.EXHAUSTED);
         }
 
-        /** An unattributable call is held against both caps and takes the more final verdict. */
+        /** A purse's own unknown spend makes it unverifiable; the other purse's never does. */
         @Test
-        void shouldHoldAnUnattributableCallAgainstBothCaps() {
+        void shouldJudgeOnlyTheUnknownSpendOfThePurseThatPays() {
             caps("1.00", "1.00");
-            spend("0.90", "0.80", false, "0.10", "0", true);
+            spend("0.10", "0", false, "0.10", "0", true);
 
-            assertThat(hold(null, "0.30")).isEqualTo(LlmBudgetHold.UNVERIFIABLE);
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.30")).isEqualTo(LlmBudgetHold.FITS);
+            assertThat(hold(UsageFundingSource.WORKSPACE, "0.30")).isEqualTo(LlmBudgetHold.UNVERIFIABLE);
         }
 
         @Test

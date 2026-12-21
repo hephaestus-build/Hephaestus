@@ -78,24 +78,21 @@ public class LlmBudgetService implements RunModelBudgets {
      * <p>Call it last, after every row lock that the call's path takes, and immediately before the row's insert.
      *
      * @param source the call's source; never a person's own call, which its dispatch grant holds on the personal purse
-     * @param purse who pays; {@code null} means unattributable, and such a call is held against both caps
+     * @param purse the funding source of the row that the call opens, so the row counts where it was held
      * @param boundUsd the most the call can cost; {@code null} when nothing bounds it
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudgetHold hold(
-            long workspaceId,
-            UsageSourceType source,
-            @Nullable UsageFundingSource purse,
-            @Nullable BigDecimal boundUsd) {
+            long workspaceId, UsageSourceType source, UsageFundingSource purse, @Nullable BigDecimal boundUsd) {
         if (source == UsageSourceType.PERSONAL_CONVERSATION)
             throw new IllegalArgumentException("A personal call is held by its dispatch grant, never by a workspace");
         // The caps are read before the lock, so an uncapped purse never waits for it. An administrator edits a cap
         // without this lock, so a read after the lock would not order the edit with the hold either.
         var caps = workspaceQueries.llmBudgets(workspaceId).orElse(null);
         if (caps == null) return LlmBudgetHold.FITS;
-        BigDecimal instanceCap = purse == UsageFundingSource.WORKSPACE ? null : caps.instanceBudgetUsd();
-        BigDecimal ownProviderCap = purse == UsageFundingSource.INSTANCE ? null : caps.ownProviderBudgetUsd();
-        if (instanceCap == null && ownProviderCap == null) return LlmBudgetHold.FITS;
+        BigDecimal capUsd =
+                purse == UsageFundingSource.INSTANCE ? caps.instanceBudgetUsd() : caps.ownProviderBudgetUsd();
+        if (capUsd == null) return LlmBudgetHold.FITS;
         if (boundUsd == null) return LlmBudgetHold.UNBOUNDED;
 
         usageRepository.lockPurse(workspaceId);
@@ -106,22 +103,19 @@ public class LlmBudgetService implements RunModelBudgets {
         // it started, so it sees the row of the hold that released the lock. REPEATABLE READ would read the snapshot
         // of the transaction's first statement, before the lock, and two holds would both fit into the same headroom.
         var spend = usageRepository.purseSpend(workspaceId, month.from(), month.to());
-        LlmBudgetHold verdict = LlmBudgetHold.FITS;
-        if (instanceCap != null)
-            verdict = verdict.or(judge(
-                    spend.getInstanceUsd(),
-                    spend.getInstanceOpenUsd(),
-                    spend.getInstanceUnknown(),
-                    instanceCap,
-                    boundUsd));
-        if (ownProviderCap != null)
-            verdict = verdict.or(judge(
-                    spend.getOwnProviderUsd(),
-                    spend.getOwnProviderOpenUsd(),
-                    spend.getOwnProviderUnknown(),
-                    ownProviderCap,
-                    boundUsd));
-        return verdict;
+        return purse == UsageFundingSource.INSTANCE
+                ? judge(
+                        spend.getInstanceUsd(),
+                        spend.getInstanceOpenUsd(),
+                        spend.getInstanceUnknown(),
+                        capUsd,
+                        boundUsd)
+                : judge(
+                        spend.getOwnProviderUsd(),
+                        spend.getOwnProviderOpenUsd(),
+                        spend.getOwnProviderUnknown(),
+                        capUsd,
+                        boundUsd);
     }
 
     /**
