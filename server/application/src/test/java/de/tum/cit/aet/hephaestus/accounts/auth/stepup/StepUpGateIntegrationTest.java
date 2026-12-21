@@ -11,7 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -61,6 +64,9 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private IssuedJwtRepository issuedJwtRepository;
+
+    @Autowired
+    private WorkspaceLlmConnectionRepository connectionRepository;
 
     @Test
     void shouldAskAStaleSessionToConfirmAccessBeforeItSignsOutEveryOtherSession() {
@@ -346,6 +352,79 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .filteredOn(event -> event.getEventType() == AuthEvent.EventType.PRACTICE_REPOSITORY_CHANGE)
                 .hasSize(3)
                 .allSatisfy(event -> assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE));
+    }
+
+    /**
+     * A stale session must not store or replace a workspace's own provider key: the connection decides where the
+     * workspace's code and questions are sent. The same admin, signed in recently, connects the provider.
+     */
+    @Test
+    void aStaleAdminIsAskedToConfirmAccessBeforeStoringOrReplacingTheWorkspaceProviderKey() {
+        Workspace workspace = workspace("stale-provider-key");
+        Account admin = persistUser("Stale Admin Kai");
+        join(workspace, admin, Membership.WorkspaceRole.ADMIN);
+        String root = "/workspaces/stale-provider-key/llm/connections";
+        Map<String, String> connect = Map.of(
+                "slug", "own-provider",
+                "displayName", "Own provider",
+                "baseUrl", LlmCatalogTestFixtures.PUBLIC_BASE_URL,
+                "apiProtocol", "openai-completions",
+                "apiKey", "sk-first-key-1111");
+
+        webTestClient
+                .post()
+                .uri(root)
+                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .bodyValue(connect)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
+
+        webTestClient
+                .post()
+                .uri(root)
+                .headers(h -> h.setBearerAuth(tokenFor(admin, Instant.now())))
+                .bodyValue(connect)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+        long connectionId = persistedId(connectionRepository
+                .findByWorkspaceIdAndSlug(workspace.getId(), "own-provider")
+                .orElseThrow()
+                .getId());
+        String storedKey = sealedKey(connectionId);
+        assertThat(storedKey).isNotNull();
+
+        webTestClient
+                .patch()
+                .uri(root + "/{id}", connectionId)
+                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .bodyValue(Map.of("displayName", "Replaced provider", "apiKey", "sk-other-key-2222"))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+        assertThat(connectionRepository.findById(connectionId))
+                .get()
+                .extracting(WorkspaceLlmConnection::getDisplayName)
+                .isEqualTo("Own provider");
+        assertThat(sealedKey(connectionId)).isEqualTo(storedKey);
+        assertThat(authEventRepository.findByAccountSince(
+                        persistedId(admin.getId()), Instant.now().minusSeconds(60)))
+                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_LLM_CONNECTION_CHANGE)
+                .hasSize(2)
+                .allSatisfy(event -> {
+                    assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE);
+                    assertThat(event.getFailureReason()).isEqualTo(StepUpRequiredException.CODE);
+                });
     }
 
     @Test
@@ -733,6 +812,11 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), persistedId(account.getId()))
                 .orElseThrow()
                 .getRole();
+    }
+
+    private @Nullable String sealedKey(long connectionId) {
+        return jdbc.queryForObject(
+                "SELECT api_key FROM workspace_llm_connection WHERE id = ?", String.class, connectionId);
     }
 
     private Instant staleSignIn() {
