@@ -1,18 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797858000000-1" author="hephaestus">
-        <preConditions onFail="HALT" onFailMessage="A feedback copy from the old composer still needs readback. Let the previous release finish the readback before you upgrade.">
-            <sqlCheck expectedResult="0"><![CDATA[
-SELECT count(*) FROM public.feedback_copy c
-JOIN public.feedback f ON (f.workspace_id, f.id) = (c.workspace_id, c.feedback_id)
-JOIN public.review r ON (r.workspace_id, r.id) = (f.workspace_id, f.review_id)
-WHERE r.feedback_producer = 'LEGACY' AND c.posted_at IS NULL AND c.edited_ref IS NULL
-  AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
-  AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
-  AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)
-            ]]></sqlCheck>
-        </preConditions>
-        <comment>End the old composer and retain its runs and feedback as history. Settlement keeps the admitted results of an interrupted job. A leased run has a running job.</comment>
+        <comment>End the old composer and retain its runs and feedback as history. A copy that still needs readback stays as it is: the server continues the readback. Settlement keeps the admitted results of an interrupted job. A leased run has a running job.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 -- The registry deletes a notification after delivery. Neither listener can run after this upgrade.
@@ -48,8 +37,12 @@ UPDATE public.review_job j SET status = 'FAILED', completed_at = e.ended_at,
     error_message = 'The upgrade ended the old feedback composer.'
 FROM ended e WHERE (j.workspace_id, j.run_id) = (e.workspace_id, e.id) AND j.status IN ('QUEUED', 'RUNNING');
 
-UPDATE public.review SET feedback_producer = 'OBSERVATIONS' WHERE feedback_producer = 'LEGACY';
-UPDATE public.review_job SET feedback_producer = 'OBSERVATIONS' WHERE feedback_producer = 'LEGACY';
+-- An earlier upgrade gave LEGACY to every existing review and job. Before a seal, that value is no choice.
+UPDATE public.review SET feedback_producer =
+    CASE WHEN sealed_at IS NULL AND completed_at IS NULL THEN NULL ELSE 'OBSERVATIONS' END
+WHERE feedback_producer = 'LEGACY';
+UPDATE public.review_job SET feedback_producer = CASE WHEN admission_digest IS NULL THEN NULL ELSE 'OBSERVATIONS' END
+WHERE feedback_producer = 'LEGACY';
 UPDATE public.review_job SET feedback_producer_reason = 'PINNED_BEFORE_MENTOR'
 WHERE feedback_producer_reason IN ('GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE');
 

@@ -96,24 +96,24 @@ class ReviewStageTelemetryTest extends BaseUnitTest {
     void shouldRecordAStageOnceAsAChildSpanOfTheExecution() {
         Span execution = tracer.nextSpan().name("practice_review.execute").start();
         try (Tracer.SpanInScope ignored = tracer.withSpan(execution)) {
-            var composition = stages.start(ReviewStageTelemetry.Stage.COMPOSITION);
+            var capture = stages.start(ReviewStageTelemetry.Stage.CAPTURE);
             assertThat(tracer.currentSpan()).isNotEqualTo(execution);
-            composition.end(ReviewStageTelemetry.Outcome.HANDED_ON);
-            composition.end(ReviewStageTelemetry.Outcome.OK);
+            capture.end(ReviewStageTelemetry.Outcome.AUTHORITY_CHANGED);
+            capture.end(ReviewStageTelemetry.Outcome.OK);
             assertThat(tracer.currentSpan()).isEqualTo(execution);
         } finally {
             execution.end();
         }
 
-        assertThat(timer("composition", "handed_on").count()).isEqualTo(1);
-        assertThat(timer("composition", "ok").count()).isZero();
+        assertThat(timer("capture", "authority_changed").count()).isEqualTo(1);
+        assertThat(timer("capture", "ok").count()).isZero();
         var span = finished.stream()
-                .filter(data -> data.getName().equals("practice_review.composition"))
+                .filter(data -> data.getName().equals("practice_review.capture"))
                 .findFirst()
                 .orElseThrow();
         assertThat(span.getParentSpanId()).isEqualTo(execution.context().spanId());
         assertThat(span.getAttributes().get(AttributeKey.stringKey("hephaestus.review.stage.outcome")))
-                .isEqualTo("handed_on");
+                .isEqualTo("authority_changed");
     }
 
     @Test

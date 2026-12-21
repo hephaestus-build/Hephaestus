@@ -87,11 +87,9 @@ existing execution metric.
 
 `agent_job_feedback_producer_total` counts each seal of an item review once, after the seal commits.
 A seal whose submitted version ended counts too, even for a scan or a trial: as the review's own producer with `inherited`, or as `observations`.
-`producer` is `legacy`, `mentor`, `work_place`, `team` or `observations`.
+`producer` is `mentor`, `work_place`, `team` or `observations`.
 `reason` says why the seal chose it:
 
-- `gate_closed` and `not_selected`: with `legacy`, the review never went to the mentor. No seal records them now. Older series keep them.
-- `unsupported_route`: with `legacy`, a route that an earlier release did not give to the mentor. No seal records it now.
 - `about_another_role`: with `observations`, no practice of the review is about its person. A practice is about another role, such as the person who merged. The review records only its observations.
 - `owner_bound`: the mentor took the review.
 - `inherited`: an earlier seal of the same review chose the producer.
@@ -100,7 +98,7 @@ A seal whose submitted version ended counts too, even for a scan or a trial: as 
 - Other reasons name the author check that refused the mentor, or the team rule.
 
 A review job holds no producer before its seal, so its `feedback_producer` column is empty until the seal writes it.
-A job from before this change can hold `LEGACY` with no reason. That job never sealed, or it sealed on a server that did not know the pin.
+Series from an earlier release can also show the producer `legacy`, with the reason `gate_closed`, `not_selected` or `unsupported_route`. That composer no longer exists.
 
 `agent_job_work_place_handoff_total` counts each seal of an item review. A trial is not counted. A second seal of a review whose copy was written counts as `already_written`:
 
@@ -120,19 +118,15 @@ A job from before this change can hold `LEGACY` with no reason. That job never s
 | --- | --- | --- |
 | `capture` | The start of the evidence capture | The inputs of every practice are ready |
 | `sandbox` | The launch of the sandbox that runs the practice sessions | Its result |
-| `composition` | The claim of the `review_compose` run in the review's sandbox | The run's end, or its hand-on to another attempt |
 
-Its `outcome` is `ok`, `failed`, `partial`, `handed_on` or `authority_changed`.
-`handed_on` means that composition stopped for a passing cause, and another attempt continues it.
+Its `outcome` is `ok`, `failed`, `partial` or `authority_changed`.
 `authority_changed` means that access to the workspace narrowed while the stage ran, and a recheck stopped it.
 
 A sandbox that exits with any other code than 0 or the partial-review code 78 is `failed`, also when it admitted results.
 A sandbox that left a practice without a result and staged the rest is `partial`. Another attempt can continue the review.
 A sandbox that had no room is not a sample: the attempt waits in the queue.
 
-A composition run that loses its lease is not a sample: the run reaper queues it again.
 The stages do not add up to the attempt.
-An attempt that resumes a composition has a `composition` sample, but no `capture` and no `sandbox` sample.
 The `capture` and `sandbox` stages are also spans, `practice_review.<stage>`, under the attempt's `practice_review.execute` span.
 
 The runner checks and admits results through three server routes.
@@ -444,7 +438,7 @@ All pools of workspaces' own models report under the one label `workspace-models
 `status` is `429`, `503`, or `529`. `cause` is `refusal` or `delay`.
 
 `band` is `interactive`, `batch`, or `background`: the [band](./runtime-roles#call-pools) of the call.
-A conversation call is `interactive`. A composition call and the calls of a requested or event review are `batch`.
+A conversation call is `interactive`. The calls of a requested or event review are `batch`.
 The calls of a scheduled or backfill review and product feedback are `background`.
 No series names a workspace, a workspace's model, a job or a turn.
 
@@ -499,8 +493,6 @@ A personal AI call whose conversation lost its lease counts as `attempt_ended`, 
 The proxy does not send it, and the run stops.
 The server log line `Refused a model call of team work` names the attempt.
 
-`not_composer_request` counts a request of a composition run that does not continue that composition's conversation.
-The composer never sends one, so any count is worth a look in the server log.
 A refusal at a budget cap also counts in `llm_budget_blocked_total`, with `surface="model_call"` and its `cap`.
 
 ## Review model tool choice metric

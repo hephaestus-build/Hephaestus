@@ -221,7 +221,7 @@ At a low limit, the fastest of only 4 calls often waits while the model reads it
 So a window has 8 samples at least.
 The baseline can still come from a short prompt, so a window of long prompts can read as a queue: a known limit.
 
-A call without a stream, gives no sample. It cannot raise a limit that first tokens watch.
+A call without a stream gives no sample. It cannot raise a limit that first tokens watch.
 A model that only such calls use learns from refusals only.
 A failed answer gives no sample either, as it can arrive at once even behind a queue.
 

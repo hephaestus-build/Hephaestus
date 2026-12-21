@@ -1442,7 +1442,9 @@ The next pass takes it up while the review's mentor work lives: two hours after 
 After that, intake records the event `EXPIRED`, and the mentor writes nothing for the review, on the work or on the page.
 
 The upgrade ends each open run of the old composer with `ENDED_BY_UPGRADE`.
-If a started write still needs readback, the migration stops before it changes the data.
+A copy whose first write is not confirmed stays as it is. The new release continues its readback, which does not depend on the producer.
+A review that has not sealed yet has no producer. Its seal chooses one, as for a new review.
+
 Feedback that the old composer wrote stays in the history. Export, erasure and retention still apply.
 
 ### The mentor's review call
@@ -1643,8 +1645,10 @@ A member who joins while the seal runs does not change its answer.
 
 If a review loses its lease, the server keeps the staged and admitted results.
 It settles the model calls of the lost attempt and queues the job again if a retry remains.
-After the retry limit, a review with admitted results has a limited number of attempts to seal them and withhold the remaining checks.
-A loss at the final limit ends the job as failed.
+A job whose results are already admitted completes at its next claim. It measures nothing again.
+
+After the retry limit, a job with staged results gets one more attempt. That attempt only seals them and withholds the remaining checks.
+If that attempt is lost too, the job fails.
 
 ### Positions after a push
 

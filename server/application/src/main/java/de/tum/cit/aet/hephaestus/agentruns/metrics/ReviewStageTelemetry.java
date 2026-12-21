@@ -18,10 +18,8 @@ import org.springframework.modulith.NamedInterface;
  * How long each stage of a review attempt takes: one timer with a bounded {@code stage} and {@code outcome}, and one
  * span per stage, a child of the span that is current when the stage starts.
  *
- * <p>The stages do not add up to the attempt. Composition includes its wait for a composition slot, and a resumed
- * attempt has no capture and no sandbox stage. Admission is the runner's requests to the server, which
- * {@code http.server.requests} already times by route. Each owner builds its own instance from the shared registry,
- * which hands both the same timers.
+ * <p>The stages do not add up to the attempt. Admission is the runner's requests to the server, which
+ * {@code http.server.requests} already times by route.
  */
 @NamedInterface(name = "stage-telemetry", propagate = false)
 public final class ReviewStageTelemetry {
@@ -50,9 +48,7 @@ public final class ReviewStageTelemetry {
         /** The evidence capture and the inputs of the practices, before the sandbox. */
         CAPTURE,
         /** The sandbox that runs the practice sessions, from its launch to its result. */
-        SANDBOX,
-        /** The composition of the feedback, from the claim of its run in the review's sandbox to the run's end. */
-        COMPOSITION;
+        SANDBOX;
 
         final String tag = name().toLowerCase(Locale.ROOT);
     }
@@ -63,8 +59,6 @@ public final class ReviewStageTelemetry {
         FAILED,
         /** The sandbox left a practice without a result and staged the rest; another attempt may continue it. */
         PARTIAL,
-        /** The composition stopped for a passing cause, and another attempt continues it. */
-        HANDED_ON,
         /** Access to the workspace narrowed while the stage ran, and a recheck stopped it (ADR 0134). */
         AUTHORITY_CHANGED;
 
@@ -90,18 +84,6 @@ public final class ReviewStageTelemetry {
             }
             timers.put(stage, byOutcome);
         }
-    }
-
-    /** Records a stage that spans requests, such as the run that composes a review, once it ended. */
-    public void record(Stage stage, Duration duration, Outcome outcome) {
-        Objects.requireNonNull(Objects.requireNonNull(timers.get(stage)).get(outcome))
-                .record(duration);
-        log.atInfo()
-                .addKeyValue("event.name", "practice_review.stage.ended")
-                .addKeyValue("review.stage.name", stage.tag)
-                .addKeyValue("review.stage.outcome", outcome.tag)
-                .addKeyValue("duration.ms", duration.toMillis())
-                .log("Review stage ended");
     }
 
     /** Starts a stage on this thread. End it on the same thread. */

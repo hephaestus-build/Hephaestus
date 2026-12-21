@@ -299,7 +299,7 @@ pool = inbox handlers + 3 × reviews at once + 2 × long-load preparations
 | HTTP and control reserve | 4 | Fixed |
 
 The three connections of a review capture are its capture lease, a session lock and a transaction.
-A composition that withholds what is open holds the lock while it records the withholding.
+An attempt that withholds what is open holds the lock while it records the withholding.
 
 The result is 21 for `dev.yaml`, 42 for `small.yaml`, 39 on one host, and 63 for `cluster.yaml`.
 An explicit `server.databasePool.maximumPoolSize` must hold the derived count. The chart refuses a smaller one.
