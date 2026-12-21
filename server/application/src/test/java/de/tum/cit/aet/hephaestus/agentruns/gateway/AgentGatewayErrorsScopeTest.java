@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.UnmarkedSandboxMethodRoute;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
@@ -123,7 +122,6 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
                 .contains(
                         AgentRunController.class,
                         AgentNextController.class,
-                        CompositionController.class,
                         ConversationTurnController.class,
                         TurnContextController.class,
                         ReviewSandboxController.class,

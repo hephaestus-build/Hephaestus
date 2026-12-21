@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.job;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -23,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The work-place handoff of one sealed pull or merge request review (ADR 0121): the scoped copy that the composer of its
- * work place may read, and the producer that composes its copy on the work. The seal writes it in its own transaction,
+ * work place may read. The seal writes it in its own transaction,
  * once per review, and nothing changes it.
  *
  * <p>The payload copies the review's public results and the parts of the work they cite, so it is person data. It is
@@ -48,14 +46,6 @@ import tools.jackson.databind.JsonNode;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class WorkPlaceHandoffRow {
 
-    /** Who composes the copy on the work of a review. It is decided at the seal and never changes. */
-    public enum Producer {
-        /** The review's own {@code REVIEW_COMPOSE} run. */
-        LEGACY,
-        /** A composer turn on the work place. */
-        COMPOSER
-    }
-
     @Id
     @Column(name = "id", nullable = false)
     private UUID id;
@@ -75,10 +65,6 @@ public class WorkPlaceHandoffRow {
     /** The reviewed head, or null when the review pinned no version. */
     @Column(name = "item_version", length = 1024)
     private @Nullable String itemVersion;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "producer", nullable = false, length = 16)
-    private Producer producer;
 
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)

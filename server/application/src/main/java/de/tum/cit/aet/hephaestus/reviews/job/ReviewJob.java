@@ -36,8 +36,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 @Entity
 @RawObservationAccess
@@ -90,7 +88,7 @@ public class ReviewJob {
     private ReviewJobStatus status = ReviewJobStatus.QUEUED;
 
     /**
-     * The run that leases this job. A job's run changes only when ended work goes on ({@code resumeFeedbackRepair}).
+     * The run that leases this job.
      */
     @RawObservationAccess.Metadata
     @Column(name = "run_id", nullable = false)
@@ -98,9 +96,7 @@ public class ReviewJob {
 
     /**
      * The producer of the review's outcomes, copied from the review's pin when this job seals (ADR 0160). Null until a
-     * seal chooses it, and for ever on a job that hands off to no producer, such as a trial. A row from before the
-     * column could be null holds LEGACY, and holds no reason when its server did not know the pin. Decide what runs
-     * with {@link #isLegacyProducer()}; report a choice only from a non-null value.
+     * seal chooses it. A trial has no producer.
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "feedback_producer", length = 16)
@@ -110,11 +106,6 @@ public class ReviewJob {
     @Enumerated(EnumType.STRING)
     @Column(name = "feedback_producer_reason", length = 32)
     private @Nullable FeedbackProducerReason feedbackProducerReason;
-
-    /** Whether the legacy composition acts on this job: no seal has chosen a producer yet, or the seal chose LEGACY. */
-    public boolean isLegacyProducer() {
-        return feedbackProducer == null || feedbackProducer == FeedbackProducer.LEGACY;
-    }
 
     /**
      * The model pool that last admitted this job's measurement. The pool counts its running measurements when it decides
@@ -131,9 +122,7 @@ public class ReviewJob {
     private @Nullable Instant admittedAt;
 
     /**
-     * The measuring run that handed this job on to its composition ({@link ReviewRunKind#continueToCompose}), kept as the
-     * job's history and deleted with it. {@link ReviewJobRepository#handOffToRun} is its only writer, and the database
-     * keeps it write-once.
+     * The measuring run of a job that used the old composer. Retained for usage history.
      */
     @Setter(AccessLevel.NONE)
     @Column(name = "handed_off_run_id", insertable = false, updatable = false)
@@ -281,21 +270,6 @@ public class ReviewJob {
         return spentAttempts;
     }
 
-    /** Keeps the admitted results when composition cannot record all its decisions. */
-    public void markCompositionUnrecorded() {
-        var terminal =
-                output instanceof ObjectNode existing ? existing.deepCopy() : JsonNodeFactory.instance.objectNode();
-        terminal.put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name());
-        output = terminal;
-    }
-
-    public boolean compositionUnrecorded() {
-        return output != null
-                && RefusalOutcome.COMPOSITION_UNCONFIRMED
-                        .name()
-                        .equals(output.path("outcome").asString());
-    }
-
     public AgentRunRef run() {
         return new AgentRunRef(runId, workspaceId);
     }
@@ -313,8 +287,7 @@ public class ReviewJob {
     }
 
     /**
-     * An admitted attempt that composes nothing and lost its run before it recorded its end. Its seal was its last step,
-     * so the job completes, and settlement runs as after a composition.
+     * A job that lost its run after the seal has no more work. It only needs settlement.
      */
     public void completeHandedOff(Instant at) {
         if (status == ReviewJobStatus.QUEUED) {

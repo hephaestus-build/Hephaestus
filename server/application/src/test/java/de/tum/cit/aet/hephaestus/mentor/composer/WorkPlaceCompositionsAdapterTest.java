@@ -55,6 +55,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -136,8 +138,7 @@ class WorkPlaceCompositionsAdapterTest {
     void shouldReadNoWorkPlaceFromAnotherJobsHandoff() {
         var handoff = mock(WorkPlaceHandoffRow.class);
         when(handoff.getJobId()).thenReturn(UUID.randomUUID());
-        when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
-                        eq(WORKSPACE), eq(REVIEW), eq(WorkPlaceHandoffRow.Producer.COMPOSER), any()))
+        when(handoffs.findByWorkspaceIdAndReviewIdAndExpiresAtAfter(eq(WORKSPACE), eq(REVIEW), any()))
                 .thenReturn(Optional.of(handoff));
         when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
 
@@ -427,8 +428,7 @@ class WorkPlaceCompositionsAdapterTest {
         when(row.getJobId()).thenReturn(JOB);
         when(row.getPayload()).thenReturn(scoped.payload());
         when(row.getPayloadDigest()).thenReturn(scoped.digest());
-        when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
-                        eq(WORKSPACE), eq(REVIEW), eq(WorkPlaceHandoffRow.Producer.COMPOSER), any()))
+        when(handoffs.findByWorkspaceIdAndReviewIdAndExpiresAtAfter(eq(WORKSPACE), eq(REVIEW), any()))
                 .thenReturn(Optional.of(row));
         when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
         when(jobs.databaseClock()).thenReturn(CUTOFF);
@@ -457,7 +457,7 @@ class WorkPlaceCompositionsAdapterTest {
     }
 
     private static WorkPlaceScope.Sealed sealed() throws IOException {
-        var basis = ComposerReplay.basis(ComposerReplay.load("pull-request-published"));
+        var basis = WorkPlaceFixtures.pullRequest();
         byte[] request = FeedbackCompositionInputs.request(
                         ReviewKind.ITEM,
                         ReviewOrigin.REQUEST,
@@ -467,20 +467,17 @@ class WorkPlaceCompositionsAdapterTest {
                 .orElseThrow();
         var forms = new ArrayList<String>();
         MAPPER.readTree(request).path("onWorkCopyForms").forEach(form -> forms.add(form.asString()));
-        return WorkPlaceShadowComparisonTest.sealed(basis.inputs(), basis.admission(), forms);
+        return WorkPlaceFixtures.sealed(basis.inputs(), basis.admission(), forms);
     }
 
     private static PublicFeedbackSnapshot snapshot() throws IOException {
-        var basis = ComposerReplay.basis(ComposerReplay.load("pull-request-published"));
+        var basis = WorkPlaceFixtures.pullRequest();
         return MAPPER.treeToValue(Objects.requireNonNull(basis.history()), PublicFeedbackSnapshot.class);
     }
 
     /** The scenario's first {@code check_package}: a note on the dropped failure and a summary on the reason. */
     private static JsonNode raisingBoth() throws IOException {
-        return ComposerReplay.load("pull-request-published")
-                .path("responses")
-                .get(0)
-                .path("arguments");
+        return MAPPER.readTree(Files.readAllBytes(Path.of("src/test/resources/agent/work-place-draft.json")));
     }
 
     /**
@@ -519,9 +516,8 @@ class WorkPlaceCompositionsAdapterTest {
     void shouldIndexTheReadOnTheCapturesReceiptWhereverTheHandoffListsIt() throws IOException {
         var capture = new WorkPlaceScope.Copy(UUID.fromString("5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"), 1);
         var staged = new WorkPlaceScope.Copy(UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"), 0);
-        var replay = ComposerReplay.basis(new JsonMapper().readTree("{\"scenario\": \"pull-request\"}"));
-        var base = WorkPlaceShadowComparisonTest.sealed(
-                replay.inputs(), replay.admission(), List.of("FILE_NOTE", "LINE_NOTE"));
+        var replay = WorkPlaceFixtures.pullRequest();
+        var base = WorkPlaceFixtures.sealed(replay.inputs(), replay.admission(), List.of("FILE_NOTE", "LINE_NOTE"));
         var everyPractice = new HashMap<String, List<WorkPlaceScope.Copy>>();
         base.results()
                 .forEach(result -> everyPractice.put(result.path("practiceSlug").asString(), List.of(staged)));
@@ -544,8 +540,7 @@ class WorkPlaceCompositionsAdapterTest {
         when(handoff.getJobId()).thenReturn(JOB);
         when(handoff.getPayload()).thenReturn(scoped.payload());
         when(handoff.getPayloadDigest()).thenReturn(scoped.digest());
-        when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
-                        eq(WORKSPACE), eq(REVIEW), eq(WorkPlaceHandoffRow.Producer.COMPOSER), any()))
+        when(handoffs.findByWorkspaceIdAndReviewIdAndExpiresAtAfter(eq(WORKSPACE), eq(REVIEW), any()))
                 .thenReturn(Optional.of(handoff));
         var job = new ReviewJob();
         job.setId(JOB);

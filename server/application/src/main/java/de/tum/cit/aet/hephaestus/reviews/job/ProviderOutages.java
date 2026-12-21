@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Review attempts that a model provider outage stopped. An outage is not the review's fault, so such an attempt goes
  * back to the queue with the backoff of its number and spends no retry. A measurement waits at most the outage window
- * from its first admission by its model pool. A composition keeps its run and the run's creation deadline, which bounds it. Past
+ * from its first admission by its model pool. Past
  * its bound, the review ends as provider-unavailable and makes no claim about the work. Each requeue counts under its
  * cause, so a sustained outage stays visible.
  */
@@ -65,28 +65,6 @@ public class ProviderOutages {
     }
 
     /**
-     * Hands on a composition that left a destination open for a passing cause. Only a hand-on for a provider failure
-     * whose newest failed call shows an outage continues free, on a fresh run with a fresh work deadline; a deadline,
-     * routing or capacity hand-on, or an answered failure, spends a retry ({@link ReviewRunKind#retryComposition}). The
-     * outage window from its first admission bounds the free hand-ons, as it bounds a measurement: past it, the
-     * review ends now as provider-unavailable.
-     *
-     * @param providerFailure whether the server closed the attempt for a provider failure
-     * @return whether the attempt still held its job
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean handOnComposition(ReviewJob job, AgentRunFence claim, boolean providerFailure) {
-        UUID jobId = job.getId();
-        var outage = providerFailure ? outageOf(claim) : null;
-        if (outage == null) return reviewRuns.retryComposition(jobId, claim, AgentRuns.Charge.SPEND, null);
-        if (!withinWindow(job)) return reviewRuns.endProviderUnavailable(jobId, claim);
-        Duration wait = compositionBackoff(job, claim);
-        if (!reviewRuns.retryComposition(jobId, claim, AgentRuns.Charge.FREE, wait)) return false;
-        counted(jobId, claim, outage, wait);
-        return true;
-    }
-
-    /**
      * The outage that the claim's newest failed model call shows; null when none failed or the call was answered.
      */
     public @Nullable ProviderOutage outageOf(AgentRunFence claim) {
@@ -96,16 +74,6 @@ public class ProviderOutages {
     /** The retry backoff of the attempt's number: no retry is spent, so the spent count would not grow it. */
     private static Duration backoff(AgentRunFence claim) {
         return AgentRuns.backoff(ReviewRunKind.attempt(claim.epoch()) + 1);
-    }
-
-    /**
-     * The backoff of the composition's own attempt number, counted from the measuring attempt that admitted its
-     * results: the measurement's attempts must not use up the composition's short window.
-     */
-    private static Duration compositionBackoff(ReviewJob job, AgentRunFence claim) {
-        Integer admitted = job.getAdmissionAttempt();
-        int own = ReviewRunKind.attempt(claim.epoch()) - (admitted == null ? 0 : admitted);
-        return AgentRuns.backoff(Math.max(1, own));
     }
 
     /**

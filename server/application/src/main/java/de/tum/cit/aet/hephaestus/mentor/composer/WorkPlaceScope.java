@@ -34,7 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
  * the work place reads. The private brief, the developer's problem history and the private composition files never
  * enter.
  *
- * <p>The scope is a copy, made once at the seal from inputs that the legacy composition could compose from, so it
+ * <p>The scope is a copy, made once at the seal from the verified inputs, so it
  * outlives the review's sandbox and its basis. Its digest covers every byte it keeps, its {@code publicEligible} flags
  * too, in a canonical form, so that a store that orders object keys its own way returns a copy that still matches.
  * Every result it keeps is public at the seal. A later change of a practice's feedback mode is a destination rule that
@@ -54,7 +54,7 @@ public final class WorkPlaceScope {
     /**
      * What the seal hands over, read in its transaction.
      *
-     * @param basis the sealed composition inputs, as the legacy composition restores them
+     * @param basis the sealed composition inputs
      * @param results the admitted results as the server projects them, in its order
      * @param capturedSources the source kinds of the sealing job's own capture
      * @param assignedPractices the practices about the author that the review assigned, by slug

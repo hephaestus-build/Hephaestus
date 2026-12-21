@@ -136,12 +136,12 @@ void test("a run is handed to its kind with its claim's headers, and the driver 
 	let seen: Parameters<KindRunner>[0] | undefined;
 	const calls = await driveOnce(
 		{
-			REVIEW_COMPOSE: async (run) => {
+			REVIEW: async (run) => {
 				seen = run;
 				return { leaseLost: false, outcome: "completed" };
 			},
 		},
-		gateway({ runs: [assignment("REVIEW_COMPOSE")] }),
+		gateway({ runs: [assignment("REVIEW")] }),
 	);
 
 	assert.ok(seen !== undefined);
@@ -158,10 +158,10 @@ void test("a run is handed to its kind with its claim's headers, and the driver 
 });
 
 void test("the driver keeps the lease while the kind works", async () => {
-	const fake = gateway({ runs: [assignment("REVIEW_COMPOSE")] });
+	const fake = gateway({ runs: [assignment("REVIEW")] });
 	await driveOnce(
 		{
-			REVIEW_COMPOSE: async () => {
+			REVIEW: async () => {
 				// The kind works until the lease was renewed twice.
 				await once(fake.renewed, "renewed");
 				await once(fake.renewed, "renewed");
@@ -178,8 +178,8 @@ void test("the driver keeps the lease while the kind works", async () => {
 for (const status of [409, 404, 401]) {
 	void test(`a renewal answered ${String(status)} aborts the kind, and the driver sends no end`, async () => {
 		const calls = await driveOnce(
-			{ REVIEW_COMPOSE: untilAborted },
-			gateway({ runs: [assignment("REVIEW_COMPOSE")], renewal: () => status }),
+			{ REVIEW: untilAborted },
+			gateway({ runs: [assignment("REVIEW")], renewal: () => status }),
 		);
 
 		assert.deepEqual(ends(calls), []);
@@ -190,10 +190,10 @@ for (const failure of ["fail", "hang"] as const) {
 	void test(`renewals that ${failure} lose the lease at its end, and the driver sends no end`, async () => {
 		const started = Date.now();
 		const calls = await driveOnce(
-			{ REVIEW_COMPOSE: untilAborted },
+			{ REVIEW: untilAborted },
 			// The driver counts the lease as lost two seconds before its end on the gateway's clock.
 			gateway({
-				runs: [assignment("REVIEW_COMPOSE", { leaseMs: 2300 })],
+				runs: [assignment("REVIEW", { leaseMs: 2300 })],
 				renewal: () => failure,
 			}),
 			50,
@@ -272,13 +272,13 @@ void test("the run's deadline stops the kind, and the driver leaves the run to t
 	let aborted = false;
 	const calls = await driveOnce(
 		{
-			REVIEW_COMPOSE: async ({ signal }) => {
+			REVIEW: async ({ signal }) => {
 				await once(signal, "abort");
 				aborted = true;
 				return { leaseLost: false, outcome: "completed" };
 			},
 		},
-		gateway({ runs: [assignment("REVIEW_COMPOSE", { deadline })] }),
+		gateway({ runs: [assignment("REVIEW", { deadline })] }),
 		1000,
 	);
 
@@ -288,8 +288,8 @@ void test("the run's deadline stops the kind, and the driver leaves the run to t
 
 void test("a runner's hand-on cause reaches the server with its end", async () => {
 	const calls = await driveOnce(
-		{ REVIEW_COMPOSE: async () => ({ leaseLost: false, outcome: "handed_on", cause: "PROVIDER" }) },
-		gateway({ runs: [assignment("REVIEW_COMPOSE")] }),
+		{ REVIEW: async () => ({ leaseLost: false, outcome: "handed_on", cause: "PROVIDER" }) },
+		gateway({ runs: [assignment("REVIEW")] }),
 	);
 
 	assert.deepEqual(ends(calls), [JSON.stringify({ outcome: "handed_on", cause: "PROVIDER" })]);
@@ -302,7 +302,7 @@ void test("a run of a kind that this sandbox does not run, or whose kind fails, 
 				throw new Error("the model broke");
 			},
 		},
-		gateway({ runs: [assignment("REVIEW_COMPOSE"), assignment("TURN")] }),
+		gateway({ runs: [assignment("REVIEW"), assignment("TURN")] }),
 	);
 
 	assert.deepEqual(ends(calls), [
@@ -312,14 +312,14 @@ void test("a run of a kind that this sandbox does not run, or whose kind fails, 
 });
 
 void test("a run that finishes as the sandbox stops is still ended, and the driver pulls no more", async () => {
-	const fake = gateway({ runs: [assignment("REVIEW_COMPOSE"), assignment("REVIEW_COMPOSE")] });
+	const fake = gateway({ runs: [assignment("REVIEW"), assignment("REVIEW")] });
 	const stop = new AbortController();
 	let aborted = false;
 	await drive({
 		gatewayUrl: GATEWAY,
 		token: "sandbox-token",
 		kinds: {
-			REVIEW_COMPOSE: async ({ signal }) => {
+			REVIEW: async ({ signal }) => {
 				stop.abort();
 				aborted = signal.aborted;
 				return { leaseLost: false, outcome: "completed" };
@@ -488,12 +488,12 @@ void test("no kind starts before the sandbox's policy holds", async () => {
 	}, 30);
 	await driveOnce(
 		{
-			REVIEW_COMPOSE: async () => {
+			REVIEW: async () => {
 				events.push("kind");
 				return { leaseLost: false, outcome: "completed" };
 			},
 		},
-		gateway({ runs: [assignment("REVIEW_COMPOSE")] }),
+		gateway({ runs: [assignment("REVIEW")] }),
 		5,
 		isolation,
 	);
@@ -503,12 +503,12 @@ void test("no kind starts before the sandbox's policy holds", async () => {
 
 void test("a sandbox whose policy did not hold runs no kind, ends its run as unisolated, and pulls no more", async () => {
 	let ran = false;
-	const fake = gateway({ runs: [assignment("REVIEW_COMPOSE"), assignment("REVIEW_COMPOSE")] });
+	const fake = gateway({ runs: [assignment("REVIEW"), assignment("REVIEW")] });
 	await drive({
 		gatewayUrl: GATEWAY,
 		token: "sandbox-token",
 		kinds: {
-			REVIEW_COMPOSE: async () => {
+			REVIEW: async () => {
 				ran = true;
 				return { leaseLost: false, outcome: "completed" };
 			},

@@ -479,7 +479,7 @@ Provider events wait in the PostgreSQL inbox. A server leases each event, syncs 
 An eligible review becomes a `REVIEW` run in the run queue ([Agent runs](./agent-runs.mdx)).
 
 A server with `AGENT_ENABLED` starts the review's sandbox.
-The sandbox pulls the `REVIEW` run through the gateway, then the `REVIEW_COMPOSE` run that writes the feedback.
+The sandbox pulls the `REVIEW` run through the gateway. The seal sends eligible results to the mentor.
 Admission checks every result before composition and delivery, and missing required capture produces no result.
 [Agent runs § A review in its sandbox](./agent-runs.mdx#a-review-in-its-sandbox) gives the execution and retry boundaries.
 

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PrivateProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedResultDTO;
@@ -501,12 +500,7 @@ class PracticeRunnerLiveLlmTest {
                     submitted.attempt(),
                     ProvenanceDigest.sha256Hex(MAPPER.writeValueAsBytes(request)),
                     rows,
-                    List.of(),
-                    null,
-                    null,
-                    null,
-                    false,
-                    new PrivateProgressDTO(List.of(), 0, 0)));
+                    List.of()));
         }
 
         private static String outcomeOf(JsonNode candidate) {

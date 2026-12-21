@@ -416,37 +416,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldKeepAReplacedClaimWithoutCallsWhenTheNewClaimCallsBetweenTheReads() {
-        var workspace = workspace("claim-between-reads");
-        var review = UUID.randomUUID();
-        review(workspace, review);
-        var job = composition(workspace, review);
-
-        var usage = usageWhen(workspace, review, () -> {
-            // A run takes its next claim only after a requeue.
-            jdbc.update(
-                    "UPDATE agent_run SET state = 'QUEUED', leased_until = NULL"
-                            + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
-                    job);
-            jdbc.update(
-                    "UPDATE agent_run SET state = 'LEASED', lease_epoch = lease_epoch + 1,"
-                            + " leased_until = now() + interval '10 minutes'"
-                            + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
-                    job);
-            ledger.saveAndFlush(composerCall(workspace, review, job, 1));
-        });
-
-        assertThat(usage.attempts())
-                .as("the claim that was current at the first read, and the measured one that replaced it")
-                .containsExactly(composed(job, 0, 0, 0, 0), composed(job, 1, 1, 10, 5));
-        assertThat(usage.calls()).isEqualTo(1);
-        assertThat(usage.costUsd()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(runtime.usage(workspace.getId(), review).attempts())
-                .as("the next read knows only the current claim")
-                .containsExactly(composed(job, 1, 1, 10, 5));
-    }
-
-    @Test
     void shouldNotShowTheStartedCompositionOfAnotherWorkspace() {
         var workspace = workspace("claims-own");
         var other = workspace("claims-other");
@@ -477,19 +446,18 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         return Objects.requireNonNull(reader.execute(status -> adapter.usage(workspace.getId(), review)));
     }
 
-    /** A job whose composition run is at its first claim. */
+    /** A job whose historical composition ended on its first claim. */
     private UUID composition(Workspace workspace, UUID review) {
         var job = UUID.randomUUID();
         jdbc.update("""
                 WITH run AS (
                   INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
-                      leased_until, available_at, created_at, started_at)
-                  VALUES (gen_random_uuid(), ?, 'REVIEW_COMPOSE', 'BATCH', ?, 'LEASED', 0, 1,
-                      now() + interval '10 minutes', now(), now(), now())
+                    ended_at, stop_reason, available_at, created_at, started_at)
+                  VALUES (gen_random_uuid(), ?, 'REVIEW_COMPOSE', 'BATCH', ?, 'ENDED', 0, 1, now(), 'COMPLETED', now(), now(), now())
                   RETURNING id)
                 INSERT INTO review_job(id, review_id, workspace_id, run_id, submitted_at, status, started_at, trace_id,
-                    input, config_snapshot)
-                SELECT ?, ?, ?, run.id, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
+                    input, config_snapshot, completed_at)
+                SELECT ?, ?, ?, run.id, now(), 'COMPLETED', now(), 'trace', '{}', '{}', now() FROM run
                 """, workspace.getId(), "review:" + review, job, review, workspace.getId());
         return job;
     }

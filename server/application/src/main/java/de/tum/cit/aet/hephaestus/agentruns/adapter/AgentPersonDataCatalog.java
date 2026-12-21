@@ -87,7 +87,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "work_place_handoff",
                         "work_place_handoff",
                         "t.job_id IN (" + SELECTED_JOBS + ")",
-                        "id,workspace_id,review_id,job_id,item_id,producer,payload_digest,expires_at,created_at",
+                        "id,workspace_id,review_id,job_id,item_id,payload_digest,expires_at,created_at",
                         "id,workspace_id",
                         "",
                         -83),

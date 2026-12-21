@@ -8,8 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
@@ -17,27 +15,15 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.composer.ComposerConversations;
-import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
@@ -66,7 +52,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -94,13 +79,9 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -116,7 +97,6 @@ import tools.jackson.databind.node.ObjectNode;
 class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionIntegrationTest {
 
     private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
-    private static final LlmApiProtocol COMPLETIONS = LlmApiProtocol.OPENAI_COMPLETIONS;
     private static final SourceKind SOURCE = new SourceKind("scm.pull-request.core");
     private static final String CAPTURED = "a".repeat(64);
 
@@ -128,8 +108,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             "review_job",
             "review_composition_basis",
             "result",
-            "agent_run",
-            "composer_transcript_part");
+            "agent_run");
 
     @Autowired
     private ApplicationContext beans;
@@ -144,13 +123,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     private ReviewPracticeRepository pinnedPractices;
 
     @Autowired
-    private ComposerTranscript transcript;
-
-    @Autowired
     private AgentRuns runs;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -183,7 +156,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     @BeforeEach
     void startTheGateway() {
         sandboxes = SandboxOwnerFixtures.owner(beans, issuer, runs);
-        var controller = new LlmProxyController(provider, transcript, mock(ProxyAccounting.class), json);
+        var controller = new LlmProxyController(provider);
         var results = new ResultAdmissionController(
                 beans.getBean(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
@@ -195,7 +168,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             var factory = context.getBeanFactory();
             factory.registerSingleton("llmProxyController", controller);
             factory.registerSingleton("resultAdmissionController", results);
-            factory.registerSingleton("composeRuns", new ComposeRuns());
             factory.registerSingleton("sandboxGatewaySessions", new SandboxGatewaySessions());
             factory.registerSingleton("agentSandboxes", sandboxes);
             factory.registerSingleton("agentRuns", runs);
@@ -300,57 +272,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         assertThat(TenancyViolations.count(meters)).isEqualTo(refused);
     }
 
-    @Test
-    void shouldServeAndReplayTheComposersAnswerOfTheSandboxsWorkspaceAndLeaveTheOtherWorkspaceAlone() throws Exception {
-        long workspace = data.scenario().workspace().getId();
-        long other = data.scenario().workspace().getId();
-        String subject = "review:" + UUID.randomUUID();
-        var own = composing(workspace, subject);
-        var foreign = composing(other, subject);
-        JsonNode first = ComposerConversations.conversation(COMPLETIONS).getFirst();
-        byte[] request = bytes(first.get("request"));
-        byte[] answer = bytes(first.get("answer"));
-        ObjectNode foreignAnswer = (ObjectNode) first.get("answer").deepCopy();
-        foreignAnswer.put("system_fingerprint", "another-workspace");
-        var session = ComposerConversations.session(COMPLETIONS, "Compose the review.");
-        // The same conversation of the same subject in another workspace, already served there with its own answer.
-        transactions.executeWithoutResult(status -> {
-            transcript.issued(own.fence(), session);
-            transcript.issued(foreign.fence(), session);
-        });
-        var forward = (CallTranscript.Forward)
-                transcript.check(other, foreign.runId(), foreign.epoch(), COMPLETIONS, request);
-        transactions.executeWithoutResult(status ->
-                transcript.served(other, foreign.runId(), foreign.epoch(), COMPLETIONS, forward, bytes(foreignAnswer)));
-        var live = sandboxes.ensure(workspace, subject, AgentSandboxKind.REVIEW);
-        String token = issuer.issueForSandbox(
-                live.id(), workspace, subject, Instant.now().plusSeconds(600));
-        doReturn(ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(answer))
-                .when(provider)
-                .proxy(any(), any(), any(), any(), any());
-        var before = rows(other);
-        double refused = TenancyViolations.count(meters);
-
-        var served = model(token, own, request);
-        // The composer lost the answer and sends the conversation again: it gets the answer this claim was served.
-        var replayed = model(token, own, request);
-
-        assertThat(served.statusCode()).isEqualTo(200);
-        assertThat(served.body()).isEqualTo(answer);
-        assertThat(replayed.statusCode()).isEqualTo(200);
-        assertThat(replayed.body()).isEqualTo(answer);
-        verify(provider, times(1)).proxy(any(), any(), any(), any(), any());
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM composer_transcript_part"
-                                + " WHERE workspace_id = ? AND run_id = ? AND kind = 'SERVED'",
-                        Long.class,
-                        workspace,
-                        own.runId()))
-                .isOne();
-        assertThat(rows(other)).isEqualTo(before);
-        assertThat(TenancyViolations.count(meters)).isEqualTo(refused);
-    }
-
     /** The scenario's pending review with its job running at attempt 0, as the runtime reports it. */
     private Attempt attempt(ReviewIntegrationData.Scenario scenario) {
         var pending = admissions.pending(
@@ -405,15 +326,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 .read(eq(item), anySet(), any(), any());
     }
 
-    /** A leased {@code review_compose} run of the subject in the workspace. */
-    private AgentRunLease composing(long workspaceId, String subject) {
-        transactions.executeWithoutResult(
-                status -> runs.enqueue(workspaceId, AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BATCH, subject, null));
-        return Objects.requireNonNull(transactions.execute(
-                        status -> runs.claimSubject(workspaceId, subject, Set.of(AgentRunKind.REVIEW_COMPOSE))))
-                .orElseThrow();
-    }
-
     private String practiceStatus(Attempt attempt) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT status FROM review_practice WHERE workspace_id = ? AND review_id = ? AND practice_id = ?",
@@ -465,65 +377,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-
-    private HttpResponse<byte[]> model(String token, AgentRunLease run, byte[] body) throws Exception {
-        var request = HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + port + "/internal/llm" + COMPLETIONS.upstreamPath()))
-                .timeout(Duration.ofSeconds(30))
-                .header("Authorization", "Bearer " + token)
-                .header(SandboxRunArgumentResolver.RUN_HEADER, run.runId().toString())
-                .header(SandboxRunArgumentResolver.EPOCH_HEADER, Integer.toString(run.epoch()))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-                .build();
-        return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-    }
-
-    private static byte[] bytes(JsonNode node) {
-        return node.toString().getBytes(StandardCharsets.UTF_8);
-    }
-
-    /**
-     * The composer's run as the gateway resolves it: the sandbox token names the workspace and subject, and the run in
-     * the headers resolves only within them. The attempt is the run's own claim.
-     */
-    private static final class ComposeRuns implements SandboxRunKind {
-        @Override
-        public AgentRunKind kind() {
-            return AgentRunKind.REVIEW_COMPOSE;
-        }
-
-        @Override
-        public AgentSandboxKind sandbox() {
-            return AgentSandboxKind.REVIEW;
-        }
-
-        @Override
-        public boolean claimed(AgentSandboxes.LiveSandbox sandbox, AgentRunLease lease) {
-            return true;
-        }
-
-        @Override
-        public Optional<ProxyAttempt> attempt(SandboxRun run) {
-            return Optional.of(new ProxyAttempt(
-                    ProxyAttempt.Caller.REVIEW,
-                    run.fence().runId(),
-                    run.fence().workspaceId(),
-                    run.fence().epoch(),
-                    run.fence().runId(),
-                    Instant.now().plus(Duration.ofMinutes(10))));
-        }
-
-        @Override
-        public JsonNode context(SandboxRun run) {
-            return JsonNodeFactory.instance.objectNode();
-        }
-
-        @Override
-        public boolean end(SandboxRun run, Outcome outcome) {
-            return false;
-        }
     }
 
     /** Not a configuration class, so the test context does not load it as its own. */

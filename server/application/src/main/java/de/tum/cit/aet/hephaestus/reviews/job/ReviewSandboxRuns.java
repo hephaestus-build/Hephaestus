@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import java.io.IOException;
@@ -108,16 +107,10 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         return AgentSandboxKind.REVIEW;
     }
 
-    /** An admitted review measures nothing again: its claim hands it on to the run that composes it. */
     @Override
     public boolean claimed(AgentSandboxes.LiveSandbox sandbox, AgentRunLease lease) {
         var fence = lease.fence();
-        var started = claims.claimLeased(fence);
-        if (started.isEmpty()
-                || !ResultAdmissionService.isContinuation(started.get().job())) return started.isPresent();
-        if (reviewRuns.continueToCompose(started.get().job().getId(), fence).isEmpty())
-            throw new IllegalStateException("The claimed attempt lost its job under its lock");
-        return false;
+        return claims.claimLeased(fence).isPresent();
     }
 
     /** No model call before the attempt's execution started: its work deadline counts from there. */

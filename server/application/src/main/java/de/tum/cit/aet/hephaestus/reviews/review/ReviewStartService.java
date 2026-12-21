@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -35,7 +34,6 @@ public class ReviewStartService implements ReviewStart {
     private final PracticeItemOptions itemOptions;
     private final ItemEventService events;
     private final Clock clock;
-    private final ReviewFeedbackRepairs repairs;
     private final ReviewFreshness membership;
     private final ReviewClosure closure;
     private final ReviewItemRepository memberships;
@@ -58,16 +56,6 @@ public class ReviewStartService implements ReviewStart {
     public void requeue(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         review.requeue();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean compose(long workspaceId, UUID reviewId) {
-        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (!review.getStatus().isTerminal()) return startLocked(review);
-        return (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL)
-                && !review.isCancelRequested()
-                && repairs.pending(workspaceId, reviewId);
     }
 
     // A person's request stays. Only a newer waiting occasion with changed readable sources replaces an event review.

@@ -5658,7 +5658,7 @@ export type PracticeItemTypeOption = {
 	applicabilitySources: Array<ReadSourceOption>;
 	events: Array<ItemEventOption>;
 	/**
-	 * Whether feedback can appear on the reviewed work itself, for a practice about the author of the work. Otherwise its feedback goes only to the developer's practice page and conversation.
+	 * Whether a practice about the author can give feedback on the reviewed work.
 	 */
 	feedbackOnWork: boolean;
 	kind: string;

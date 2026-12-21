@@ -57,7 +57,7 @@ class WorkPlaceScopeTest {
     void shouldKeepNothingPrivateOnAnyFixture() throws Exception {
         var fixtures = new ArrayList<WorkPlaceScope.Sealed>();
         for (var scenario : CompositionEvalCases.load())
-            fixtures.add(WorkPlaceShadowComparisonTest.sealed(scenario.inputs(), scenario.response(), FORMS));
+            fixtures.add(WorkPlaceFixtures.sealed(scenario.inputs(), scenario.response(), FORMS));
         fixtures.add(pullRequest());
         for (var sealed : fixtures) {
             var scoped = WorkPlaceScope.of(sealed).orElseThrow();
@@ -282,9 +282,9 @@ class WorkPlaceScopeTest {
     /** The golden pull request: its retained inputs and its admission answer. */
     private static WorkPlaceScope.Sealed pullRequest() {
         try {
-            var basis = ComposerReplay.basis(MAPPER.readTree("{\"scenario\": \"pull-request\"}"));
+            var basis = WorkPlaceFixtures.pullRequest();
             Map<String, byte[]> inputs = basis.inputs();
-            return WorkPlaceShadowComparisonTest.sealed(inputs, basis.admission(), FORMS);
+            return WorkPlaceFixtures.sealed(inputs, basis.admission(), FORMS);
         } catch (IOException failed) {
             throw new UncheckedIOException(failed);
         }

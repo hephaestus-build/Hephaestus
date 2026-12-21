@@ -142,7 +142,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("mentor.feedback.CardCommandReverseIntegrationTest", "review-preparation-receipt"),
             assignment("mentor.feedback.CardReadStatesIntegrationTest", "feedback-card-evidence"),
             assignment("mentor.feedback.FeedbackHistoryQueryIntegrationTest", "review-feedbackhistoryquery"),
-            assignment("mentor.feedback.FeedbackPrivateHistoryIntegrationTest", "review-privatehistory"),
             assignment("mentor.feedback.FeedbackReviewControllerIntegrationTest", "review-feedbackreviewcontroller"),
             assignment("reviews.groupdetail.PracticeGroupReviewHistoryIntegrationTest", "review-evidence"),
             assignment("reviews.reviewoutput.ReviewResultListVisibilityIntegrationTest", "review-evidence"),
@@ -432,7 +431,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "accounts.auth.clientsession.ClientSessionMigratedSchemaTest",
             "platform.schema.ProductionSchemaContractIntegrationTest",
             "work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest",
-            "mentor.feedback.FeedbackPrivateHistoryIntegrationTest",
             "testconfig.BaseIntegrationTest",
             "testconfig.RealAuthIntegrationTest");
 
@@ -572,7 +570,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "mentor.feedback.CardCommandPostExactIntegrationTest",
             "mentor.feedback.CardCommandReverseIntegrationTest",
             "mentor.feedback.FeedbackHistoryQueryIntegrationTest",
-            "mentor.feedback.FeedbackPrivateHistoryIntegrationTest",
             "mentor.feedback.FeedbackReviewControllerIntegrationTest",
             "reviews.groupdetail.PracticeGroupReviewHistoryIntegrationTest",
             "reviews.reviewoutput.ReviewResultListVisibilityIntegrationTest",

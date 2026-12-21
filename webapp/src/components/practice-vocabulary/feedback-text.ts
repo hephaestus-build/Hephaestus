@@ -44,9 +44,7 @@ export function work(ref: ItemRef): FeedbackTextSegment {
 
 /**
  * How a piece of work is named in a body: the provider's number after its sigil, "#418" or "!421".
- * `feedback-composer.md` writes the number the provider gave the work and nothing else, so the
- * sigil the composer writes is "#"; the "!" a GitLab label carries is matched too, since a label is
- * what a reference is compared against.
+ * Match both sigils because the provider label can use either one.
  */
 const WORK_REFERENCE = /[#!]\d+/gu;
 

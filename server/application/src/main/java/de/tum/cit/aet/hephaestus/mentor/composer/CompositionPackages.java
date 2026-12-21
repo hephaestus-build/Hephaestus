@@ -12,15 +12,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
-/**
- * The preparation requests one composition sends: the review on the work as one public package, each private piece as
- * its own package, and a withholding for each destination no decision was composed for.
- */
+/** Builds the checked package for a copy on the work. */
 final class CompositionPackages {
     private CompositionPackages() {}
 
@@ -75,108 +70,12 @@ final class CompositionPackages {
         return request(composition, true, publicationContext);
     }
 
-    static FeedbackPackage piece(
-            PrivateFeedback.Piece piece,
-            List<PrivateFeedback.PreparedTarget> preparedTargets,
-            @Nullable String primaryResultId) {
-        boolean quiet = !piece.delivers();
-        boolean card = piece.destination().equals("PRACTICE_PAGE") && !quiet;
-        var destination = FeedbackDestination.valueOf(piece.destination());
-        String replaces = piece.action().equals("SUPERSEDE")
-                ? preparedTargets.stream()
-                        .filter(target -> target.threadKey().equals(piece.supersedesThreadKey())
-                                && target.destination().equals(piece.destination())
-                                && target.practiceSlug().equals(piece.practiceSlug()))
-                        .map(PrivateFeedback.PreparedTarget::feedbackId)
-                        .findFirst()
-                        .orElse(null)
-                : null;
-        var composed = new ComposedFeedback(
-                destination,
-                distinct(piece.basedOn()),
-                quiet || card ? null : piece.feedbackBody(),
-                List.of(),
-                quiet ? FeedbackStopReason.COMPOSER_WITHHELD : null,
-                new FeedbackCompositionTrace(
-                        quiet
-                                ? List.of()
-                                : List.of(new CopySupport(
-                                        destination == FeedbackDestination.CONVERSATION
-                                                ? FeedbackCopyKind.CHAT_TURN
-                                                : FeedbackCopyKind.SUMMARY,
-                                        0,
-                                        support(piece.basedOn()))),
-                        quiet
-                                ? List.of(new QuietDecision(
-                                        support(piece.basedOn()),
-                                        piece.withholdReason() == null ? "BELOW_BAR" : piece.withholdReason(),
-                                        piece.witnessIds() == null ? List.of() : piece.witnessIds()))
-                                : List.of(),
-                        replaces == null ? null : UUID.fromString(replaces),
-                        primaryResultId == null ? null : UUID.fromString(primaryResultId)),
-                card && piece.title() != null && piece.body() != null && piece.nextStep() != null
-                        ? new ComposedFeedback.Page(piece.title(), piece.body(), piece.nextStep())
-                        : null);
-        return request(List.of(composed), false, null);
-    }
-
-    /** A destination no decision was composed for: withheld on these results, with the reason recorded. */
-    static FeedbackPackage withheld(FeedbackDestination destination, FeedbackStopReason reason, List<UUID> resultIds) {
-        return withheldBatch(destination, reason, List.of(resultIds));
-    }
-
-    static FeedbackPackage withheldBatch(
-            FeedbackDestination destination, FeedbackStopReason reason, List<List<UUID>> bases) {
-        return request(
-                bases.stream().map(ids -> withholding(destination, reason, ids)).toList(),
-                destination == FeedbackDestination.ON_WORK,
-                null);
-    }
-
-    static FeedbackPackage withPrivateWithholdings(
-            FeedbackPackage authored, FeedbackDestination destination, List<List<UUID>> bases) {
-        if (bases.isEmpty()) return authored;
-        var composition = new ArrayList<>(authored.composition());
-        var cited = Set.copyOf(authored.basisResultIds());
-        bases.stream()
-                .filter(ids -> ids.stream().noneMatch(cited::contains))
-                .forEach(ids -> composition.add(withholding(destination, FeedbackStopReason.NOTHING_NEW, ids)));
-        return request(composition, false, null);
-    }
-
-    private static ComposedFeedback withholding(
-            FeedbackDestination destination, FeedbackStopReason reason, List<UUID> resultIds) {
-        var support = resultIds.stream().map(id -> new Support(id, null)).toList();
-        return new ComposedFeedback(
-                destination,
-                resultIds,
-                null,
-                List.of(),
-                reason,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new QuietDecision(support, QuietDecision.NOT_COMPOSED, List.of())),
-                        null,
-                        destination == FeedbackDestination.ON_WORK ? null : resultIds.getFirst()),
-                null);
-    }
-
     private static FeedbackPackage request(
             List<ComposedFeedback> composition, boolean publicComposition, @Nullable String publicationContext) {
         var basis = new LinkedHashSet<UUID>();
         composition.forEach(piece -> basis.addAll(piece.resultIds()));
         return new FeedbackPackage(
                 List.copyOf(basis), composition, publicComposition, publicComposition ? publicationContext : null);
-    }
-
-    static FeedbackPackage pieces(
-            List<PrivateFeedback.Piece> pieces,
-            List<PrivateFeedback.PreparedTarget> targets,
-            Function<PrivateFeedback.Piece, @Nullable String> primary) {
-        var composition = new ArrayList<ComposedFeedback>();
-        pieces.forEach(piece ->
-                composition.addAll(piece(piece, targets, primary.apply(piece)).composition()));
-        return request(composition, false, null);
     }
 
     private static List<UUID> distinct(List<Evidence.Ref> refs) {

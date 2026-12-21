@@ -2,14 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextCheck;
-import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -18,22 +11,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -43,10 +30,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The labelled composition cases of {@code scripts/feedback-eval/compositions.json}, each rendered by main's review
- * composer: the opening turn and the check_package tool that {@link ComposerTurns#reviewTurn} renders, and
- * the acceptance check of {@link ReviewOnWork#read}. Each case becomes a scenario in the layout of the golden
- * pull-request scenario. {@code docs/contributor/feedback-quality-evals.mdx} owns the use.
+ * The labelled composition cases as the mentor reads them through the work-place handoff.
  */
 final class CompositionEvalCases {
     static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -73,7 +57,7 @@ final class CompositionEvalCases {
 
     /** The composer's system prompt for the review on the work. */
     static String system() {
-        return ComposerPrompts.reviewSystem();
+        return ComposerPrompts.reviewSystem() + WorkPlaceComposer.WORK_CALL;
     }
 
     /** One model request: the case's opening turn and its check_package tool. */
@@ -92,12 +76,16 @@ final class CompositionEvalCases {
     record Scenario(
             String id,
             JsonNode item,
-            ReviewCompositionTurn turn,
+            WorkPlaceComposer.Session session,
             Map<String, String> ids,
             Map<String, String> back,
             Map<String, byte[]> inputs,
             JsonNode response,
             JsonNode history) {
+        ReviewCompositionTurn turn() {
+            return session.turn();
+        }
+
         JsonNode toModel(JsonNode review) {
             return rename(review, ids);
         }
@@ -122,48 +110,11 @@ final class CompositionEvalCases {
         }
     }
 
-    /**
-     * Main's verdict on a review: whether preparation accepts it, its reasons, and the tool answer that the composer
-     * sends back to the model when it refuses.
-     */
-    record Checked(
-            boolean accepted,
-            List<String> errors,
-            @Nullable String correction,
-            @Nullable String rule) {}
+    record Checked(boolean accepted, List<String> errors) {}
 
-    /** {@link ReviewOnWork#read}, then the text policy that preparation applies, as the composer answers each. */
     static Checked check(Scenario scenario, JsonNode review) {
-        var read = ReviewOnWork.read(
-                review,
-                scenario.turn().restable(),
-                scenario.turn().lineNotes(),
-                scenario.turn().witnesses());
-        var composed = read.review();
-        if (composed == null)
-            return new Checked(
-                    false,
-                    read.errors(),
-                    "review refused, nothing was stored:\n"
-                            + String.join(
-                                    "\n",
-                                    read.errors().stream()
-                                            .map(error -> "- " + error)
-                                            .toList()),
-                    null);
-        var texts = new LinkedHashMap<String, String>();
-        var summary = composed.summary();
-        if (summary != null) texts.put("summary", summary.body());
-        for (int index = 0; index < composed.inline().size(); index++)
-            texts.put("notes[" + index + "]", composed.inline().get(index).body());
-        var refused = FeedbackTextCheck.refusal(texts, quotes(scenario.response()), Set.of());
-        if (refused == null) return new Checked(true, List.of(), null, null);
-        String reason = CompositionSessions.textRefusal(refused);
-        return new Checked(
-                false,
-                List.of("text: " + reason),
-                "review refused, nothing was stored: " + reason + "\nSend the whole review again.",
-                refused.rule());
+        var check = WorkPlaceComposer.check(scenario.session(), review);
+        return new Checked(check.draft() != null, check.errors());
     }
 
     static ObjectNode checkRun(JsonNode run, Map<String, Scenario> scenarios) {
@@ -192,161 +143,6 @@ final class CompositionEvalCases {
         }
         return file;
     }
-
-    // ---------------------------------------------------------------- the composer loop
-
-    /**
-     * The review on the work of a case as the composer's server side reads it: the item supports every copy form, and
-     * no private destination has anything eligible, so only the review on the work composes.
-     */
-    static ComposerReplay.Basis basis(Scenario scenario, @Nullable ReasoningEffort effort, int maxOutputTokens) {
-        return new ComposerReplay.Basis(
-                scenario.inputs(),
-                scenario.response(),
-                scenario.history(),
-                Set.of(CopyCapability.values()),
-                false,
-                Map.of(),
-                effort,
-                maxOutputTokens);
-    }
-
-    /** The review on the work of the eval case with this id, as a replay case names it. */
-    static ComposerReplay.Basis basis(String caseId) throws IOException {
-        try {
-            var scenario = load().stream()
-                    .filter(candidate -> candidate.id().equals(caseId))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("No composition eval case " + caseId));
-            return basis(scenario, null, 4_000);
-        } catch (IOException | RuntimeException failed) {
-            throw failed;
-        } catch (Exception failed) {
-            throw new IOException(failed);
-        }
-    }
-
-    /**
-     * A private case as the composer's server side reads it: the item supports only the case's destination, and the
-     * review on the work was decided earlier, so only that destination composes.
-     */
-    static ComposerReplay.Basis basis(PrivateScenario scenario, @Nullable ReasoningEffort effort, int maxOutputTokens) {
-        return new ComposerReplay.Basis(
-                scenario.inputs(),
-                scenario.response(),
-                null,
-                Set.of(CopyCapability.valueOf(scenario.destination())),
-                true,
-                Map.of(),
-                effort,
-                maxOutputTokens);
-    }
-
-    /** One check_package call of a composition and the server's answer to it; null when no answer was read back. */
-    private record CheckCall(JsonNode arguments, @Nullable String result) {}
-
-    /**
-     * Composes one case with the composer loop that production runs, the Node {@code review_compose} loop over the real
-     * composer sessions, and grades what it decided for {@code destination}. A case is accepted when the loop
-     * published a draft that the server checked; its review is that draft, or else the last one it checked. The eval
-     * stops at preparation, before approval and delivery.
-     *
-     * @param output maps the model's review back to the case's own ids
-     */
-    static ObjectNode compose(
-            String id,
-            ComposerReplay.Basis basis,
-            FeedbackDestination destination,
-            UnaryOperator<JsonNode> output,
-            Function<byte[], ModelAnswer> model)
-            throws IOException, InterruptedException {
-        var requests = new ArrayList<JsonNode>();
-        var answers = new ArrayList<JsonNode>();
-        long started = System.nanoTime();
-        // An eval never sends a failed request again: one provider failure is one recorded call and the case's
-        // failure, so that the endpoint's health cannot pass as the model's.
-        var outcome = ComposerReplay.node(
-                basis,
-                body -> {
-                    requests.add(MAPPER.readTree(body));
-                    var answer = model.apply(body);
-                    answers.add(answer.status() == 200 ? MAPPER.readTree(answer.body()) : JSON.nullNode());
-                    return answer;
-                },
-                false);
-        var results = new HashMap<String, String>();
-        for (JsonNode request : requests)
-            for (JsonNode message : request.path("messages"))
-                if ("tool".equals(message.path("role").asString()))
-                    results.put(
-                            message.path("tool_call_id").asString(),
-                            message.path("content").asString());
-        var checks = new ArrayList<CheckCall>();
-        for (JsonNode answer : answers)
-            for (JsonNode call : answer.path("choices").path(0).path("message").path("tool_calls"))
-                if ("check_package".equals(call.path("function").path("name").asString()))
-                    checks.add(new CheckCall(
-                            MAPPER.readTree(
-                                    call.path("function").path("arguments").asString()),
-                            results.get(call.path("id").asString())));
-        String published = outcome.decisions().stream()
-                .filter(decision -> decision.destination() == destination && decision.published())
-                .map(CompositionToolTrace.Decision::draftId)
-                .filter(Objects::nonNull)
-                .reduce((earlier, later) -> later)
-                .orElse(null);
-        CheckCall last = checks.isEmpty() ? null : checks.getLast();
-        CheckCall shown = published == null
-                ? last
-                : checks.stream()
-                        .filter(check -> published.equals(checkedDraft(check.result())))
-                        .findFirst()
-                        .orElse(last);
-        boolean accepted = published != null;
-
-        var entry = JSON.objectNode().put("id", id);
-        entry.put("calls", answers.size());
-        entry.put("elapsedMs", Duration.ofNanos(System.nanoTime() - started).toMillis());
-        String failure = accepted ? null : failure(outcome);
-        if (failure != null) entry.put("failure", failure);
-        else entry.putNull("failure");
-        if (checks.isEmpty()) entry.putNull("firstAccepted");
-        else entry.put("firstAccepted", checkedDraft(checks.getFirst().result()) != null);
-        entry.put("accepted", accepted);
-        entry.set("errors", strings(accepted || last == null ? List.of() : refusal(last.result())));
-        if (shown != null) entry.set("review", output.apply(ReviewOnWork.unwrapArguments(shown.arguments())));
-        else entry.putNull("review");
-        return entry;
-    }
-
-    /** The draft ID of a check the server accepted, or null for a refusal. */
-    private static @Nullable String checkedDraft(@Nullable String result) {
-        if (result == null || !result.startsWith("{")) return null;
-        JsonNode receipt = MAPPER.readTree(result);
-        return receipt.path("checked").asBoolean() ? receipt.path("draftId").asString(null) : null;
-    }
-
-    /** Why the server refused the last checked draft, one reason per line it listed. */
-    private static List<String> refusal(@Nullable String result) {
-        if (result == null) return List.of();
-        if (checkedDraft(result) != null) return List.of("checked, but not published");
-        var listed = result.lines()
-                .filter(line -> line.startsWith("- "))
-                .map(line -> line.substring(2))
-                .toList();
-        return listed.isEmpty() ? List.of(result) : listed;
-    }
-
-    /** Why the loop decided nothing: the cause that handed the attempt on, the review's stop, or no decision. */
-    private static String failure(ComposerReplay.Outcome outcome) {
-        if (outcome.handedOn() != null) return outcome.handedOn();
-        String stop = null;
-        for (JsonNode reviewStop : outcome.reviewStops())
-            if (!"COMPLETE".equals(reviewStop.asString())) stop = reviewStop.asString();
-        return Objects.requireNonNullElse(stop, "NO_DECISION");
-    }
-
-    // ---------------------------------------------------------------- the scenario
 
     private static Scenario scenario(JsonNode item, JsonNode catalog) throws Exception {
         String id = item.path("id").asString();
@@ -666,188 +462,12 @@ final class CompositionEvalCases {
         return new Scenario(id, item, render(files, admission, history), ids, back, files, admission, history);
     }
 
-    static List<PrivateScenario> privateScenarios(List<Scenario> scenarios) throws Exception {
-        var panel = MAPPER.readTree(Files.readAllBytes(Path.of("../../scripts/feedback-eval/private-cases.json")));
-        var result = new ArrayList<PrivateScenario>();
-        for (JsonNode sourceId : panel.path("sourceCases")) {
-            var scenario = scenarios.stream()
-                    .filter(each -> each.id().equals(sourceId.asString()))
-                    .findFirst()
-                    .orElseThrow();
-            for (JsonNode destination : panel.path("destinations")) {
-                for (JsonNode supportCount : panel.path("supportCounts")) {
-                    result.add(privateScenario(scenario, destination.asString(), supportCount.asInt()));
-                }
-            }
-        }
-        return result;
-    }
-
-    record PrivateScenario(
-            String id,
-            String sourceCase,
-            String destination,
-            Map<String, byte[]> inputs,
-            JsonNode response,
-            ComposerFiles files,
-            String turn,
-            ObjectNode toolParameters,
-            Admission admission,
-            PrivateFeedback.Request request,
-            Map<String, List<String>> routes) {
-        Checked check(JsonNode raw) {
-            var slugs = Evidence.notMetPractices(admission.results());
-            var draft = new PrivateFeedback.Draft(List.copyOf(slugs), request, admission, List.of(), Map.of(), routes);
-            var outcome = draft.call(raw);
-            var missing = PrivateFeedback.undecided(admission, draft.feedback, routes);
-            if (!draft.complete() || !missing.isEmpty()) {
-                String why = outcome.text() + "; undecided: " + missing;
-                return new Checked(false, List.of(why), why, null);
-            }
-            var texts = new LinkedHashMap<String, String>();
-            for (int i = 0; i < draft.feedback.size(); i++)
-                texts.put("feedback[" + i + "]", draft.feedback.get(i).feedbackBody());
-            var verified = destination.equals("PRACTICE_PAGE") ? supportedItems(response) : Set.<String>of();
-            var refused = FeedbackTextCheck.refusal(texts, quotes(response), verified);
-            if (refused == null) return new Checked(true, List.of(), null, null);
-            String why = CompositionSessions.textRefusal(refused);
-            return new Checked(false, List.of(why), why, refused.rule());
-        }
-    }
-
-    private static PrivateScenario privateScenario(Scenario scenario, String destination, int supportCount)
-            throws Exception {
-        var response = (ObjectNode) scenario.response().deepCopy();
-        var page = ((ObjectNode) response.path("practicePageSupport")).putArray("practices");
-        var conversation = ((ObjectNode) response.path("conversationEligibility")).putArray("results");
-        for (JsonNode admitted : response.path("admitted")) {
-            if (!admitted.path("outcome").asString().equals("NOT_MET")) continue;
-            var support = page.addObject()
-                    .put("practiceSlug", admitted.path("practiceSlug").asString())
-                    .put("decision", "ADMIT")
-                    .putArray("occurrences");
-            for (int i = 0; i < supportCount; i++) {
-                var occurrence = JSON.objectNode();
-                occurrence.put("resultId", admitted.path("resultId").asString());
-                occurrence.put("outcome", "NOT_MET");
-                occurrence.put("origin", "EVENT");
-                occurrence.set("summary", admitted.path("summary"));
-                occurrence.set("explanation", admitted.path("explanation"));
-                occurrence.set("evidence", admitted.path("evidence"));
-                occurrence.putNull("practiceVersionId");
-                occurrence.put("itemId", i == 0 ? "7" : "6");
-                occurrence.put("itemKind", "scm.pull_request");
-                occurrence.set("item", MAPPER.valueToTree(supportItem(scenario, i)));
-                occurrence.put("recordedAt", CAPTURED_AT);
-                if (i > 0)
-                    occurrence.put(
-                            "resultId",
-                            uuid(
-                                    scenario.id(),
-                                    "prior-" + admitted.path("resultId").asString()));
-                support.add(occurrence);
-            }
-            conversation
-                    .addObject()
-                    .put("resultId", admitted.path("resultId").asString())
-                    .put("decision", "ADMIT");
-        }
-        var state = Admission.of(response, Map.of());
-        var request = new PrivateFeedback.Request(Map.of(destination, 3), 2, List.of());
-        var envelope = JSON.objectNode().put("contractVersion", 3).put("minDistinctItems", 2);
-        envelope.putObject("destinations").putObject(destination).put("maxPieces", 3);
-        envelope.putArray("onWorkCopyForms");
-        var files = ComposerTurns.workspace(scenario.inputs(), json(envelope), state);
-        PrivateFeedback.stageHistory(state.privateHistory(), files);
-        var routes = PrivateFeedback.closeUnrouted(request, state, new ArrayList<>());
-        var captured = new CapturedWork(files, MAPPER);
-        var turn = ComposerTurns.privateTurn(files, captured, request, state, null, routes, List.of());
-        var slugs = Evidence.notMetPractices(state.results());
-        return new PrivateScenario(
-                scenario.id() + "/" + destination + "/" + supportCount,
-                scenario.id(),
-                destination,
-                scenario.inputs(),
-                response,
-                files,
-                turn,
-                PrivateFeedback.toolParameters(List.copyOf(slugs), request),
-                state,
-                request,
-                routes);
-    }
-
-    /**
-     * The count that preparation verifies for a practice page card: the distinct items of the practice's support
-     * occurrences, as {@code FeedbackDraftBuilder} reads them from the admitted rows and the support history.
-     */
-    private static Set<String> supportedItems(JsonNode response) {
-        var items = new HashSet<String>();
-        for (JsonNode practice : response.path("practicePageSupport").path("practices"))
-            for (JsonNode occurrence : practice.path("occurrences"))
-                items.add(occurrence.path("itemId").asString());
-        return items.isEmpty() ? Set.of() : Set.of(Integer.toString(items.size()));
-    }
-
-    /** The quotes of the admitted results and their problems, which supply a composed text's links and counts. */
-    static List<String> quotes(JsonNode admission) {
-        var quotes = new ArrayList<String>();
-        for (JsonNode admitted : admission.path("admitted")) {
-            for (JsonNode citation : admitted.path("evidence").path("citations"))
-                quotes.add(citation.path("quote").asString());
-            for (JsonNode problem : admitted.path("problems"))
-                for (JsonNode citation : problem.path("citations"))
-                    quotes.add(citation.path("quote").asString());
-        }
-        return quotes;
-    }
-
-    private static ItemRefDTO supportItem(Scenario scenario, int earlier) {
-        var work = scenario.item().path("work");
-        boolean gitlab = "gitlab".equals(scenario.item().path("provider").asString());
-        String container = work.path("repository").asString();
-        int number = work.path("number").asInt() - earlier;
-        String capturedUrl = MAPPER.readTree(
-                        Objects.requireNonNull(scenario.inputs().get("context/metadata.json")))
-                .path("pr_url")
-                .asString();
-        String url = capturedUrl.substring(0, capturedUrl.lastIndexOf('/') + 1) + number;
-        return new ItemRefDTO(
-                earlier == 0 ? "7" : "6",
-                "scm.pull_request",
-                null,
-                gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB,
-                (gitlab ? "!" : "#") + number,
-                (earlier == 0 ? "" : "Earlier ") + work.path("title").asString(),
-                url,
-                container,
-                null,
-                null);
-    }
-
-    /** The path the golden test drives, which is the path the composer drives from its inputs. */
-    private static ReviewCompositionTurn render(Map<String, byte[]> inputs, JsonNode response, JsonNode history)
-            throws IOException {
-        var decided = new HashSet<String>();
-        var state = Admission.of(response, Map.of("PRACTICE_PAGE", decided, "CONVERSATION", decided));
-        byte[] requestBytes = Objects.requireNonNull(inputs.get(SandboxLayout.FEEDBACK_COMPOSITION_PATH));
-        var request = PrivateFeedback.Request.of(MAPPER.readTree(requestBytes)).orElseThrow();
-        var files = ComposerTurns.workspace(inputs, requestBytes, state);
-        JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElseThrow();
-        JsonNode practiceIndex =
-                files.json(ComposerFiles.PRACTICE_INDEX, MAPPER).orElseThrow();
-        var notReached = ComposerTurns.notReached(practiceIndex, state);
-        var captured = new CapturedWork(files, MAPPER);
-        return ComposerTurns.reviewTurn(
-                files,
-                captured,
-                folderIndex,
-                practiceIndex,
-                state,
-                request,
-                history,
-                notReached,
-                PrimarySource.captured(files, folderIndex, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
+    private static WorkPlaceComposer.Session render(Map<String, byte[]> inputs, JsonNode response, JsonNode history) {
+        var forms = new ArrayList<String>();
+        MAPPER.readTree(inputs.get(SandboxLayout.FEEDBACK_COMPOSITION_PATH))
+                .path("onWorkCopyForms")
+                .forEach(form -> forms.add(form.asString()));
+        return WorkPlaceComposer.session(WorkPlaceFixtures.handoff(inputs, response, forms), history);
     }
 
     /**

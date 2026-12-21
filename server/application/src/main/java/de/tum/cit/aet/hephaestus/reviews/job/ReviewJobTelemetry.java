@@ -84,8 +84,6 @@ final class ReviewJobTelemetry {
     private final Tracer tracer;
     private final MeterRegistry registry;
     private final ReviewStageTelemetry stages;
-    // Both counters are registered at start, so an alert on a count that is still zero has a series to read.
-    private final Counter compositionUnconfirmed;
 
     private final Counter settlementFailures;
 
@@ -93,11 +91,6 @@ final class ReviewJobTelemetry {
         this.tracer = tracer;
         this.registry = registry;
         stages = new ReviewStageTelemetry(registry, tracer);
-        compositionUnconfirmed = Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
-                .description("Admitted reviews whose runs ended before they confirmed each destination")
-                .tag("cause", "retries_exhausted")
-                .tag("outcome", "unrecorded")
-                .register(registry);
         settlementFailures = Counter.builder(AgentMetrics.AGENT_REVIEW_SETTLEMENT_FAILURES)
                 .description("Ended review jobs that a settlement pass could not settle")
                 .register(registry);
@@ -220,22 +213,6 @@ final class ReviewJobTelemetry {
         if (createdAt == null) return Duration.ZERO;
         Duration age = Duration.between(createdAt, Instant.now());
         return age.isNegative() ? Duration.ZERO : age;
-    }
-
-    /**
-     * A composition whose review spent every attempt before it confirmed each destination: its results stay, and the
-     * review closes as Partial with {@code COMPOSITION_UNCONFIRMED}.
-     */
-    void compositionUnconfirmed(ReviewJob job, AgentRunFence claim) {
-        compositionUnconfirmed.increment();
-        log.atWarn()
-                .addKeyValue("event.name", "practice_review.composition.unconfirmed")
-                .addKeyValue(StructuredLogKeys.REVIEW_ID, job.getReviewId())
-                .addKeyValue(StructuredLogKeys.JOB_ID, job.getId())
-                .addKeyValue(StructuredLogKeys.RUN_ID, claim.runId())
-                .addKeyValue("composition.cause", "retries_exhausted")
-                .log(
-                        "A review's composition spent every attempt before it confirmed each destination; its results stay");
     }
 
     void settlementFailed() {

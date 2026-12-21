@@ -43,8 +43,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The work place of a sealed review, as the mentor's work call reads it: the work-place composer's session over the
- * review's live handoff, and the check of the model's answer. Each read of public history or admitted results runs as
- * the legacy composer's late reads run: under the sealed job's copy admission, and indexed before the result returns on
+ * review's live handoff, and the check of the model's answer. Each read of public history or admitted results runs
+ * under the sealed job's copy admission, and indexed before the result returns on
  * the receipt of the attempt that captured the handoff's inputs. That is the admitted attempt, unless a later attempt
  * sealed what an earlier one staged without capturing anything itself. The admitted results are still read under the
  * admitted attempt.
@@ -241,8 +241,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     /**
-     * Whether every receipt that the handoff's bytes came from still vouches for them, as the legacy composer checks the
-     * custody of its retained inputs: held, complete, and naming no person erased since.
+     * Whether every receipt that the handoff's bytes came from still vouches for them, with each copy held, complete, and naming no person erased since.
      */
     private boolean vouched(UUID jobId, long workspaceId, WorkPlaceScope.Receipts kept) {
         return kept.copies().stream()
@@ -318,8 +317,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
 
     /** The review's live handoff, only when the job that the event names wrote it: a later job's is not this seal's. */
     private @Nullable WorkPlaceHandoffRow handoff(SealedReviewRef review) {
-        return transactions.execute(status -> handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
-                        review.workspaceId(), review.reviewId(), WorkPlaceHandoffRow.Producer.COMPOSER, clock.instant())
+        return transactions.execute(status -> handoffs.findByWorkspaceIdAndReviewIdAndExpiresAtAfter(
+                        review.workspaceId(), review.reviewId(), clock.instant())
                 .filter(found -> found.getJobId().equals(review.jobId()))
                 .orElse(null));
     }

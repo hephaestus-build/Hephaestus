@@ -76,8 +76,6 @@ public class ResultAdmissionController {
     public AdmissionResponseDTO admitResults(
             @Valid @RequestBody SealResultsRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
-        // The answer reads the developer's earlier results and feedback: only while the run's authority still holds,
-        // and it reaches the sandbox only if it still held once they were read.
         AdmissionResponseDTO admitted;
         try {
             admitted = checked(

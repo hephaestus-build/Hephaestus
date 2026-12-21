@@ -43,11 +43,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionServic
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
@@ -115,11 +112,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -279,12 +274,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorReviewIntakePass intake;
-
-    @Autowired
-    private MentorAttempts attempts;
-
-    @Autowired
-    private MentorTeamAttempts teamAttempts;
 
     @Autowired
     private WorkspaceLocks workspaceLocks;
@@ -923,7 +912,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             // The earlier piece of work makes the pattern that the page's support admits. An earlier release pinned
             // it, so it has no request of its own.
             stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
-            pinLegacy(earlier);
+            pinObservations(earlier);
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
@@ -954,7 +943,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             // The earlier piece of work: sealed before the mentor took the workspace, so it has no request of its own.
             stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
-            pinLegacy(earlier);
+            pinObservations(earlier);
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
@@ -1002,7 +991,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             // The earlier piece of work: sealed before the mentor took the workspace, so it has no request of its own.
             stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
-            pinLegacy(earlier);
+            pinObservations(earlier);
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
@@ -1254,53 +1243,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             drain();
             assertThat(posts(review)).isEmpty();
         }
-    }
-
-    /**
-     * A review that an earlier release pinned LEGACY keeps its own composition after the upgrade: its feedback reaches the
-     * work once, and the Mentor gets no event, opens no request and calls no model.
-     */
-    @Test
-    void shouldLeaveAReviewThatAnEarlierReleasePinnedToItsOwnComposition() {
-        var on = new MentorReviewPass(
-                new MentorReviewProperties(true), intake, attempts, teamAttempts, places, new SimpleMeterRegistry());
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
-            UUID feedbackId = legacyDraft(review);
-            close(review);
-
-            on.run();
-            assertThat(runner.run(review.developerId())).isZero();
-            drain();
-            on.run();
-            drain();
-
-            assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
-            assertThat(posts(review))
-                    .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
-            assertThat(feedback(review)).singleElement().satisfies(row -> {
-                assertThat(row.id()).isEqualTo(feedbackId);
-                assertThat(row.state()).isEqualTo("DELIVERED");
-            });
-            assertThat(events(review)).isEmpty();
-            assertThat(requests(review)).isEmpty();
-            assertThat(asked).isEmpty();
-        }
-    }
-
-    /** A LEGACY piece of feedback: pinned before its seal, then composed by its own run. */
-    private UUID legacyDraft(ClaimedReview review) {
-        stage(review, request(review, notMetCandidate(SUMMARY)));
-        pinLegacy(review);
-        var admitted = seal(review);
-        assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
-        var context =
-                compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
-        return compositionAdmissions
-                .publishPackage(review.identity(), legacyComposition(admitted, context))
-                .pieces()
-                .getFirst()
-                .feedbackId();
     }
 
     /**
@@ -1636,7 +1578,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /** Which run follows the seal of each review, and so reads the author's earlier results. */
     private enum Reader {
         NONE,
-        LEGACY_COMPOSITION,
         MENTOR_WORK_CALL
     }
 
@@ -1654,10 +1595,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "NONE, BY_AN_ADMINISTRATOR",
-        "LEGACY_COMPOSITION, BY_AN_ADMINISTRATOR",
         "MENTOR_WORK_CALL, BY_AN_ADMINISTRATOR",
         "NONE, BY_THE_PERSON",
-        "LEGACY_COMPOSITION, BY_THE_PERSON",
         "MENTOR_WORK_CALL, BY_THE_PERSON"
     })
     void shouldKeepTheLaterResultsWhenAPersonWhomOnlyTheFirstReviewCopiedIsErased(Reader reader, Erasure erasure) {
@@ -1839,7 +1778,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     private void reviewedBy(Reader reader, ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
-        if (reader == Reader.LEGACY_COMPOSITION) pinLegacy(review);
         seal(review);
         close(review);
         if (reader != Reader.MENTOR_WORK_CALL) return;
@@ -2207,13 +2145,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         admission.stage(review.identity(), request);
     }
 
-    /**
-     * A review that a release before the mentor became the default pinned to LEGACY: every later seal of it inherits
-     * the pin, as the drain of ADR 0160 step 5 does.
-     */
-    private void pinLegacy(ClaimedReview review) {
+    /** A review whose pin the upgrade converted to observations. */
+    private void pinObservations(ClaimedReview review) {
         owner.update(
-                "UPDATE review SET feedback_producer = 'LEGACY' WHERE id = ? AND feedback_producer IS NULL",
+                "UPDATE review SET feedback_producer = 'OBSERVATIONS' WHERE id = ? AND feedback_producer IS NULL",
                 review.reviewId());
     }
 
@@ -2321,30 +2256,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         return ids;
     }
 
-    /** One summary on the work, composed by the LEGACY composer from the sealed result. */
-    private static FeedbackPackage legacyComposition(AdmissionResponseDTO admitted, @Nullable String context) {
-        var result = admitted.admitted().getFirst();
-        var support = List.of(new FeedbackCompositionTrace.Support(
-                result.resultId(), result.problems().getFirst().id()));
-        return new FeedbackPackage(
-                List.of(result.resultId()),
-                List.of(new ComposedFeedback(
-                        FeedbackDestination.ON_WORK,
-                        List.of(result.resultId()),
-                        SUMMARY,
-                        List.of(),
-                        null,
-                        new FeedbackCompositionTrace(
-                                List.of(new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.SUMMARY, 0, support)),
-                                List.of(),
-                                null,
-                                result.resultId()),
-                        null)),
-                true,
-                context);
-    }
-
-    /** The author withdraws consent to AI, or leaves the workspace. */
     private void revoke(ClaimedReview review, String revoked) {
         if (revoked.equals("consent"))
             jdbc.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", review.developerId());
@@ -2398,9 +2309,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     private int handoffs(ClaimedReview review) {
         return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(*) FROM work_place_handoff WHERE review_id = ? AND producer = 'COMPOSER'",
-                Integer.class,
-                review.reviewId()));
+                "SELECT count(*) FROM work_place_handoff WHERE review_id = ?", Integer.class, review.reviewId()));
     }
 
     private List<@Nullable String> events(ClaimedReview review) {

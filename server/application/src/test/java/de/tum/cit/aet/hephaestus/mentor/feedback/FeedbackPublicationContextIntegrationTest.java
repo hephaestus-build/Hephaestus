@@ -6,13 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
@@ -30,52 +25,25 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
-import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -85,7 +53,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -97,7 +64,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -107,9 +73,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -133,9 +96,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ResultMarkService marks;
-
-    @Autowired
-    ReviewJobRepository jobRows;
 
     @Test
     void shouldWithholdAPieceComposedBeforeAnotherReviewPostedOnTheSameWork() {
@@ -918,110 +878,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.PLANNED);
     }
 
-    @Test
-    void shouldRefuseTheIssuedContextWhenFeedbackIsDeliveredBetweenTheContextAndThePage() throws Exception {
-        var other = sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
-        String before = contextFor(reviewId, itemId);
-        var issued = new CountDownLatch(1);
-        var committed = new CountDownLatch(1);
-        var page = new ArrayList<FeedbackHistoryEntry>();
-        // A test-local delegate pauses the real read between issuing the context and reading the page.
-        var pausing = new FeedbackHistoryQuery() {
-            @Override
-            public List<FeedbackHistoryEntry> forDeveloper(long workspaceId, long developer, Instant since, int limit) {
-                return history.forDeveloper(workspaceId, developer, since, limit);
-            }
-
-            @Override
-            public Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developer) {
-                return history.find(workspaceId, feedbackId, developer);
-            }
-
-            @Override
-            public List<FeedbackHistoryEntry> deliveredOnWork(
-                    long workspaceId, long item, long developer, UUID excludedReview, int limit) {
-                var entries = history.deliveredOnWork(workspaceId, item, developer, excludedReview, limit);
-                page.addAll(entries);
-                return entries;
-            }
-
-            @Override
-            public Optional<PrivateFeedbackHistory> forPrivateComposition(
-                    long workspaceId,
-                    UUID reader,
-                    long developer,
-                    Collection<PrivateFeedbackHistory.Route> routes,
-                    int limit) {
-                return history.forPrivateComposition(workspaceId, reader, developer, routes, limit);
-            }
-
-            @Override
-            public Optional<FeedbackStopReason> publicationRefusal(
-                    long workspaceId, long item, UUID review, long developer, @Nullable String context) {
-                return history.publicationRefusal(workspaceId, item, review, developer, context);
-            }
-
-            @Override
-            public String publicationContext(long workspaceId, long item, UUID review, Collection<Long> developerIds) {
-                String context = history.publicationContext(workspaceId, item, review, developerIds);
-                issued.countDown();
-                await(committed);
-                return context;
-            }
-        };
-        var job = ownedAdmittedJob();
-        var service = admissionService(pausing);
-        var read = CompletableFuture.supplyAsync(() -> service.publicFeedbackHistory(
-                new ResultAdmissionService.AdmissionIdentity(job.getId(), workspace.getId(), 0, job.getRunId())));
-        try {
-            await(issued);
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                assertThat(copies.confirmPosted(
-                                workspace.getId(),
-                                other.getId(),
-                                FeedbackIds.copy(other.getId(), FeedbackCopyKind.SUMMARY, 0),
-                                AT.plusSeconds(5),
-                                "receipt-between-reads",
-                                "https://example.test/receipt",
-                                FeedbackCopyKind.SUMMARY.name(),
-                                null))
-                        .isEqualTo(1);
-                jdbc.update(
-                        "UPDATE feedback SET delivered_at=? WHERE workspace_id=? AND id=?",
-                        Timestamp.from(AT.plusSeconds(5)),
-                        workspace.getId(),
-                        other.getId());
-            });
-            committed.countDown();
-            var response = read.get(20, TimeUnit.SECONDS);
-            // The context was issued before the delivery and the page read after it, so the context is stale and
-            // never vouches for the delivered feedback: the fence refuses it as changed history.
-            assertThat(response.publicationContext()).isEqualTo(before);
-            assertThat(page)
-                    .filteredOn(entry -> entry.feedbackId().equals(other.getId()))
-                    .singleElement()
-                    .satisfies(entry -> assertThat(entry.deliveredAt()).isNotNull());
-            assertThat(history.publicationRefusal(
-                            workspace.getId(), itemId, reviewId, developerId, response.publicationContext()))
-                    .contains(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        } finally {
-            committed.countDown();
-            read.get(20, TimeUnit.SECONDS);
-        }
-    }
-
-    @Test
-    void shouldHoldOneConnectionWhenItReadsThePublicHistoryOfALockedAttempt() {
-        var job = ownedAdmittedJob();
-        var transactions = new PhysicalTransactions(transactionManager);
-
-        admissionService(history, transactions)
-                .publicFeedbackHistory(new ResultAdmissionService.AdmissionIdentity(
-                        job.getId(), workspace.getId(), 0, job.getRunId()));
-
-        assertThat(transactions.mostAtOnce()).isOne();
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @WithAdminUser
@@ -1403,135 +1259,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 workspace);
     }
 
-    /** A running attempt of the fixture review that admission accepted, stored with its run under a live lease. */
-    private ReviewJob ownedAdmittedJob() {
-        var job = RuntimeReviewTestData.job();
-        job.setWorkspaceId(workspace.getId());
-        job.setReviewId(reviewId);
-        job.setInput(new ReviewJobInput(
-                itemId,
-                List.of(new ReviewAssignmentId(
-                        reviewId,
-                        RuntimeReviewTestData.assignment(developerId, null).id().practiceId(),
-                        itemId))));
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        job.setStartedAt(AT);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("a".repeat(64));
-        return RuntimeJobTestData.save(new TransactionTemplate(transactionManager), jdbc, jobRows, job);
-    }
-
-    /**
-     * The production service on the stored job, with its own history snapshot; only the review's assignments, the run's
-     * lease and late-copy custody are stand-ins.
-     */
-    private CompositionAdmissions admissionService(FeedbackHistoryQuery query) {
-        return admissionService(query, transactionManager);
-    }
-
-    private CompositionAdmissions admissionService(FeedbackHistoryQuery query, PlatformTransactionManager manager) {
-        var base = RuntimeReviewTestData.assignment(developerId, null);
-        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
-        var assignment = new ReviewAssignmentSnapshot(
-                new ReviewAssignmentId(reviewId, base.id().practiceId(), itemId),
-                item,
-                base.version(),
-                developerId,
-                base.practiceSlug(),
-                base.practice());
-        var assignments = mock(ReviewJobAssignments.class);
-        // The service reads the stored job itself, so these answer for any copy of it.
-        when(assignments.review(any()))
-                .thenReturn(new ReviewSnapshot(
-                        reviewId,
-                        workspace.getId(),
-                        item,
-                        ReviewKind.ITEM,
-                        base.version(),
-                        ReviewOrigin.REQUEST,
-                        1,
-                        List.of(base.practice())));
-        when(assignments.load(any(ReviewJob.class))).thenReturn(List.of(assignment));
-        var files = mock(AttemptCopyReceipts.class);
-        when(files.indexLateRead(any(), any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-        var source = new PublicHistoryContentSource(
-                query, new HistoryCopies(mock(PersonDataCopyRecorder.class)), mock(RegisteredItemLabels.class), mapper);
-        var runs = mock(AgentRuns.class);
-        var proof = mock(AdmittedResultQuery.class);
-        var admission = new ResultAdmissionService(
-                jobRows,
-                proof,
-                assignments,
-                files,
-                mapper,
-                manager,
-                mock(ReviewWriteGuard.class),
-                mock(PracticeResultStaging.class),
-                runs);
-        return new CompositionAdmissions(
-                admission,
-                runs,
-                jobRows,
-                manager,
-                proof,
-                assignments,
-                mock(AdmittedResultProjectionService.class),
-                files,
-                source,
-                mock(FeedbackCompositionService.class));
-    }
-
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("Latch timed out");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
-        }
-    }
-
-    /** Counts the physical transactions, and so the pooled connections, that one thread holds at once. */
-    private static final class PhysicalTransactions implements PlatformTransactionManager {
-        private final PlatformTransactionManager delegate;
-        private final ThreadLocal<Integer> open = ThreadLocal.withInitial(() -> 0);
-        private final AtomicInteger most = new AtomicInteger();
-
-        PhysicalTransactions(PlatformTransactionManager delegate) {
-            this.delegate = delegate;
-        }
-
-        int mostAtOnce() {
-            return most.get();
-        }
-
-        @Override
-        public TransactionStatus getTransaction(@Nullable TransactionDefinition definition) {
-            TransactionStatus status = delegate.getTransaction(definition);
-            if (status.isNewTransaction()) {
-                open.set(open.get() + 1);
-                most.accumulateAndGet(open.get(), Math::max);
-            }
-            return status;
-        }
-
-        @Override
-        public void commit(TransactionStatus status) {
-            boolean physical = status.isNewTransaction();
-            try {
-                delegate.commit(status);
-            } finally {
-                if (physical) open.set(open.get() - 1);
-            }
-        }
-
-        @Override
-        public void rollback(TransactionStatus status) {
-            boolean physical = status.isNewTransaction();
-            try {
-                delegate.rollback(status);
-            } finally {
-                if (physical) open.set(open.get() - 1);
-            }
         }
     }
 }

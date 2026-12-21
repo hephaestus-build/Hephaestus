@@ -11,8 +11,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallLedger -> de.tum.cit.aet.hepha
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
@@ -29,7 +27,6 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptResults -> de.tum.cit.aet.hep
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTelemetry -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 
 # Connections still holds these meter names in connections.outline.metrics.OutlineMetrics. Move each name to the module that records it.

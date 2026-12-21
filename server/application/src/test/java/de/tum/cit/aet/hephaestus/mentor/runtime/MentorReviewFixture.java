@@ -136,9 +136,9 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         String copy = "{\"attempt\":0,\"copyId\":\"" + receipt + "\"}";
         String payload = "{\"capture\":" + copy + ",\"copies\":[" + copy + "],\"files\":{},\"version\":1}";
         owner.update(
-                "INSERT INTO work_place_handoff(id, workspace_id, review_id, job_id, item_id, producer, payload,"
+                "INSERT INTO work_place_handoff(id, workspace_id, review_id, job_id, item_id, payload,"
                         + " payload_digest, expires_at, created_at)"
-                        + " SELECT gen_random_uuid(), j.workspace_id, j.review_id, j.id, r.item_id, 'COMPOSER',"
+                        + " SELECT gen_random_uuid(), j.workspace_id, j.review_id, j.id, r.item_id,"
                         + " CAST(? AS jsonb), ?, now() + interval '2 hours', now()"
                         + " FROM review_job j JOIN review r ON r.id = j.review_id WHERE j.id = ?",
                 payload,

@@ -306,7 +306,9 @@ void test("with registered margins, an unchanged candidate is INCONCLUSIVE until
 void test("a code change whose arms run different models is INVALID, never decided", async () => {
 	const { codes, lines, verdict } = await replay((review) => review, {
 		candidateModel: "model-b",
-		changed: ["server/application/src/main/resources/agent/review-composer.ts"],
+		changed: [
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/WorkPlaceComposer.java",
+		],
 	});
 	assert.equal(codes[1], 1, lines.join("\n"));
 	assert.match(lines.join("\n"), /^INVALID: .*model\.composer/mu);
@@ -316,10 +318,10 @@ void test("a code change whose arms run different models is INVALID, never decid
 });
 
 // Whole paths, so that a package move can follow each file.
-const COMPOSITION_SESSIONS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/CompositionSessions.java";
-const COMPOSER_REQUESTS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ComposerRequests.java";
+const WORK_PLACE_COMPOSER =
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/WorkPlaceComposer.java";
+const REVIEW_ON_WORK =
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ReviewOnWork.java";
 
 void test("each changed path declares what it varies, and every change keeps the code trigger", () => {
 	const [prompt, other] = PROMPT_FILES;
@@ -336,18 +338,15 @@ void test("each changed path declares what it varies, and every change keeps the
 	});
 	// The model, the practice criteria and the loop are code: no factor of the configuration comes from them.
 	for (const code of [
-		"server/application/src/main/resources/agent/review-composer-model.ts",
-		COMPOSITION_SESSIONS,
-		COMPOSER_REQUESTS,
+		WORK_PLACE_COMPOSER,
+		REVIEW_ON_WORK,
 		"server/application/src/main/resources/practices/default-catalog.json",
-		"server/application/src/main/resources/agent/review-composer.ts",
-		"server/application/src/main/resources/agent/review-composer-gateway.ts",
 		"pnpm-lock.yaml",
 	]) {
 		assert.deepEqual(changeDeclaration([code]), { trigger: "code", varies: [] }, code);
 	}
 	// Several kinds of path declare their union.
-	assert.deepEqual(changeDeclaration([COMPOSITION_SESSIONS, GATE_FILE, other, prompt]), {
+	assert.deepEqual(changeDeclaration([WORK_PLACE_COMPOSER, GATE_FILE, other, prompt]), {
 		trigger: "code",
 		varies: [
 			"parameter.composer.maxOutputTokens",
@@ -539,7 +538,10 @@ void test("the script writes the verdict to the step output, with the exit statu
 	const output = path.join(dir, "github-output");
 	writeFileSync(output, "existing=1\n");
 	const changed = path.join(dir, "changed-paths");
-	writeFileSync(changed, "server/application/src/main/resources/agent/review-composer.ts\n");
+	writeFileSync(
+		changed,
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/WorkPlaceComposer.java\n",
+	);
 	const run = spawnSync(
 		process.execPath,
 		[

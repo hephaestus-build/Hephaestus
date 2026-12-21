@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,8 +34,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
                 new PiRuntimeFactory(mapper),
                 new PiResultParser(mapper, new SimpleMeterRegistry()),
                 new ReviewSandboxDefaults(IMAGE, 1),
-                new PracticeReviewProperties(
-                        false, 15, 5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
+                new PracticeReviewProperties(false, 15, 5, samplingTemperature, 12, 16000, 342_000));
     }
 
     @Test

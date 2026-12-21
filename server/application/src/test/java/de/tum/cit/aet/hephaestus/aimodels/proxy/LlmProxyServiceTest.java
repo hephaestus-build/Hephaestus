@@ -76,7 +76,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -1163,52 +1162,6 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
                     .isEqualTo(ProxyRefusal.NOT_STREAMED.name());
             assertThat(upstream.getRequestCount()).isZero();
-        }
-
-        @Test
-        @DisplayName(
-                "a composer stream that keeps sending runs many times past the idle bound and keeps its whole answer")
-        void aLongComposerStreamCompletesWithItsAnswer() throws Exception {
-            // Each piece comes 100 ms inside the idle bound; together they span many idle bounds.
-            List<String> pieces = new ArrayList<>();
-            pieces.add("data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"}}]}\n\n");
-            for (int step = 0; step < 12; step++)
-                pieces.add("data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"step " + step
-                        + ". \"}}]}\n\n");
-            pieces.add("data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,"
-                    + "\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"check_package\","
-                    + "\"arguments\":\"{}\"}}]}}]}\n\n");
-            pieces.add("data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n");
-            Sinks.Many<DataBuffer> provider = Sinks.many().unicast().onBackpressureBuffer();
-            var answer = new ComposerStreamAnswer(LlmApiProtocol.OPENAI_COMPLETIONS, OBJECT_MAPPER);
-            MockHttpServletResponse response;
-            try (VirtualCall call = new VirtualCall(streaming(provider.asFlux()), IDLE_ONLY)) {
-                call.start(streamingRouting(), answer);
-                for (String piece : pieces) {
-                    provider.emitNext(sse(piece), Sinks.EmitFailureHandler.FAIL_FAST);
-                    call.relayed();
-                    call.time.advanceTimeBy(CONVERSATION_IDLE.minusMillis(100));
-                }
-                provider.emitNext(sse("data: [DONE]\n\n"), Sinks.EmitFailureHandler.FAIL_FAST);
-                provider.emitComplete(Sinks.EmitFailureHandler.FAIL_FAST);
-                call.finished();
-                response = call.response;
-            }
-
-            assertThat(response.getContentAsString()).doesNotContain(ModelCallFailure.UPSTREAM_STALLED);
-            JsonNode message = Objects.requireNonNull(answer.answer())
-                    .path("choices")
-                    .path(0)
-                    .path("message");
-            assertThat(message.path("reasoning_content").asString())
-                    .startsWith("step 0. ")
-                    .endsWith("step 11. ");
-            assertThat(message.path("tool_calls")
-                            .path(0)
-                            .path("function")
-                            .path("name")
-                            .asString())
-                    .isEqualTo("check_package");
         }
 
         @Test

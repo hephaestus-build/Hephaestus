@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
@@ -35,7 +33,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -352,34 +349,6 @@ public class ResultAdmissionService {
             return once.get();
         }
     }
-
-    /**
-     * The job that a run drives and the identity its writes are fenced on, read under the run's current lease. The
-     * job's {@code run_id} is its current run, and its attempt is the claim's epoch less one, for either run kind.
-     *
-     * @throws StaleAttemptException when the run no longer holds its lease or drives no job
-     */
-    public Composing composing(AgentRunFence fence) {
-        UUID jobId = jobs.findIdByRun(fence.runId(), fence.workspaceId()).orElseThrow(StaleAttemptException::new);
-        var identity =
-                new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
-        var job = Objects.requireNonNull(transactions.execute(status -> ownedJob(identity)));
-        var deadline = runs.facts(new AgentRunRef(fence.runId(), fence.workspaceId()))
-                .map(AgentRunFacts::deadline)
-                .orElse(null);
-        return new Composing(job, identity, deadline);
-    }
-
-    /**
-     * A run's job, and the identity its writes are fenced on.
-     *
-     * @param deadline when the run ends whatever its lease; null for none
-     */
-    @NamedInterface(name = "admission", propagate = false)
-    public record Composing(
-            ReviewJob job,
-            AdmissionIdentity identity,
-            @Nullable Instant deadline) {}
 
     public ReviewJob ownedJob(AdmissionIdentity identity) {
         var retained = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);

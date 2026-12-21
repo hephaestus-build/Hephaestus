@@ -78,7 +78,6 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .reviewId(job.getReviewId())
                 .jobId(job.getId())
                 .itemId(7L)
-                .producer(WorkPlaceHandoffRow.Producer.LEGACY)
                 .payload(objectMapper.createObjectNode().put("version", 1))
                 .payloadDigest("d".repeat(64))
                 .expiresAt(Instant.now().plus(Duration.ofHours(1)))
@@ -186,7 +185,6 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .jobId(job.getId())
                 .itemId(7L)
                 .itemVersion("2222222222222222222222222222222222222222")
-                .producer(WorkPlaceHandoffRow.Producer.LEGACY)
                 .payload(objectMapper.createObjectNode().put("version", 1))
                 .payloadDigest("d".repeat(64))
                 .expiresAt(expiresAt)
@@ -232,7 +230,7 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @Transactional
-    void shouldAppendEachToolCallToTheTraceAndLeaveTheRetainedFilesAsTheyWere() {
+    void shouldReadAHistoricalToolTraceWithItsOriginalEvidence() {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-trace"));
         ReviewJob job = jobRepository.saveAndFlush(oldTerminalJob(workspace));
         var original = Map.of("context/work.md", "Original α\n".getBytes(StandardCharsets.UTF_8));
@@ -245,17 +243,11 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         var kept = basis(job, Instant.now().plus(Duration.ofHours(1)));
         kept.setPayload(payload);
         kept.setCopies(copies);
+        kept.setTools(objectMapper.readTree("[{\"callId\":\"check\"},{\"callId\":\"publish\"}]"));
         kept.setBasisDigest(ReviewCompositionBasis.digest(original));
         basisRepository.save(kept);
         var persistence = Objects.requireNonNull(entityManager);
         persistence.flush();
-        persistence.clear();
-
-        assertThat(basisRepository.findTrace(workspace.getId(), job.getId())).contains("[]");
-        assertThat(basisRepository.appendTool(workspace.getId(), job.getId(), "{\"callId\":\"check\"}"))
-                .isOne();
-        assertThat(basisRepository.appendTool(workspace.getId(), job.getId(), "{\"callId\":\"publish\"}"))
-                .isOne();
         persistence.clear();
 
         var reloaded = basisRepository
@@ -269,12 +261,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                         .findTrace(workspace.getId(), job.getId())
                         .orElseThrow()))
                 .isEqualTo(reloaded.getTools());
-        var custody =
-                basisRepository.findCustody(workspace.getId(), job.getId()).orElseThrow();
-        assertThat(custody.getBasisDigest()).isEqualTo(kept.getBasisDigest());
-        assertThat(custody.getCopyId()).isEqualTo(kept.getCopyId());
-        assertThat(custody.getAdmissionDigest()).isEqualTo(kept.getAdmissionDigest());
-        assertThat(objectMapper.readTree(custody.getCopies())).isEqualTo(copies);
+        assertThat(reloaded.getCopies()).isEqualTo(copies);
+        assertThat(reloaded.getBasisDigest()).isEqualTo(kept.getBasisDigest());
     }
 
     @Test

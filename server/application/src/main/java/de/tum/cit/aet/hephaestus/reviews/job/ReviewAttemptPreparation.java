@@ -117,10 +117,8 @@ public class ReviewAttemptPreparation {
 
     /**
      * @param spec null when nothing is left to measure, and the attempt sealed without its sandbox
-     * @param sealedStaged whether that seal admitted a result that an earlier attempt staged, whose feedback is then
-     *     composed
      */
-    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs, boolean sealedStaged) {}
+    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs) {}
 
     PreparedSandbox prepare(
             UUID jobId,
@@ -137,8 +135,8 @@ public class ReviewAttemptPreparation {
         // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
         // Staging kept the inputs that a staged result's composition reads.
         if (handler.endedEveryPractice(owned(jobId, fence))) {
-            boolean staged = completeWithoutExecution(owned(jobId, fence));
-            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
+            completeWithoutExecution(owned(jobId, fence));
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null));
         }
         var capture = jobTelemetry.stage(ReviewStageTelemetry.Stage.CAPTURE);
         PreparedJobInputs preparedInputs;
@@ -173,8 +171,8 @@ public class ReviewAttemptPreparation {
             if (report == null || report.decisions().stream().noneMatch(report::runs)) {
                 stage.set(PreparationFailure.Stage.PROVENANCE);
                 persistPreparedEvidence(jobId, fence, job.getWorkspaceId(), job.getAttempt(), preparedInputs);
-                boolean staged = completeWithoutExecution(owned(jobId, fence));
-                return new PreparedSandbox(null, preparedInputs, staged);
+                completeWithoutExecution(owned(jobId, fence));
+                return new PreparedSandbox(null, preparedInputs);
             }
             stage.set(PreparationFailure.Stage.CREDENTIAL);
             // Sandboxes access providers through the LLM proxy with an attempt-scoped credential.
@@ -238,7 +236,7 @@ public class ReviewAttemptPreparation {
             } else {
                 persistProvenanceDigests(jobId, fence, job.getAttempt(), preparedInputs, program, started);
             }
-            return new PreparedSandbox(sandboxSpec, preparedInputs, false);
+            return new PreparedSandbox(sandboxSpec, preparedInputs);
         } catch (RuntimeException exception) {
             preparedInputs.close();
             throw exception;
@@ -247,12 +245,10 @@ public class ReviewAttemptPreparation {
 
     /**
      * Input publication is decided before completion; a failure here is an ordinary preparation stop.
-     *
-     * @return whether the seal admitted a result that an earlier attempt staged
      */
-    private boolean completeWithoutExecution(ReviewJob job) {
+    private void completeWithoutExecution(ReviewJob job) {
         try {
-            return admission.sealUnmeasured(
+            admission.sealUnmeasured(
                     new ResultAdmissionService.AdmissionIdentity(
                             job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
                     SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));

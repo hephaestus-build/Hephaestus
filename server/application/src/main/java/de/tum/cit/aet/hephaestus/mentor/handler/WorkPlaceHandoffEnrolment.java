@@ -52,11 +52,10 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The seal's handoff to the work place of a pull or merge request (ADR 0121): in the seal's transaction, once per
- * review, it writes the scoped copy that the work place's composer may read. The legacy {@code REVIEW_COMPOSE} run stays
- * the producer of every copy on the work; the handoff records that, and nothing reads it to post.
+ * review, it writes the scoped copy that the work place's composer may read.
  *
  * <p>It listens to {@link ReviewSealed} in the seal's own transaction, so the handoff commits with the seal or not at
- * all. It reads what the seal just admitted and the inputs that the legacy composition would compose from, never the
+ * all. It reads what the seal just admitted and the retained inputs, never the
  * private read: the developer's earlier private feedback, page support and conversation routing stay out, so the
  * handoff is the same whatever they hold. An issue has no work place in 1.0, and a chat thread or a document gets no
  * copy on the work.
@@ -77,7 +76,7 @@ public class WorkPlaceHandoffEnrolment {
         INELIGIBLE("skipped", "ineligible_review"),
         /** The item takes no copy on the work. */
         NO_COPY_ON_THE_WORK("skipped", "no_copy_on_the_work"),
-        /** The legacy composition could not compose from the retained inputs either. */
+        /** The retained inputs cannot supply a handoff. */
         INPUTS_UNUSABLE("skipped", "inputs_unusable"),
         /** No public result is Not met, so the work place has nothing to say. */
         NOTHING_PUBLIC("skipped", "nothing_public"),
@@ -201,7 +200,6 @@ public class WorkPlaceHandoffEnrolment {
         try {
             inputs = continuation.retainedInputs(job);
         } catch (ReviewCompositionContinuation.InputsUnavailableException unusable) {
-            // The legacy composition cannot compose from these inputs either, so the work place gets nothing.
             return Built.skipped(Decision.INPUTS_UNUSABLE);
         }
         var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
@@ -270,11 +268,6 @@ public class WorkPlaceHandoffEnrolment {
                         .jobId(job.getId())
                         .itemId(review.item().itemId())
                         .itemVersion(version == null ? null : version.value())
-                        // A new producer leaves the copy on the work to a composer on the work place.
-                        .producer(
-                                job.isLegacyProducer()
-                                        ? WorkPlaceHandoffRow.Producer.LEGACY
-                                        : WorkPlaceHandoffRow.Producer.COMPOSER)
                         .payload(copy.payload())
                         .payloadDigest(copy.digest())
                         .expiresAt(copy.expiresAt())

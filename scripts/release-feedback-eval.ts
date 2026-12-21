@@ -14,7 +14,6 @@ import {
 	parseRunLabels,
 	type RunFile,
 	mechanicalCodes,
-	mechanicalTextCodes,
 } from "./feedback-eval/compositions.ts";
 import { wilson95 } from "./feedback-eval/statistics.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
@@ -61,53 +60,6 @@ for (const name of [
 }
 const set = parseCompositions(read("scripts/feedback-eval/compositions.json"));
 const publicIds = new Set(set.cases.map((item) => item.id));
-const panelSchema = {
-	type: "object",
-	additionalProperties: false,
-	required: ["version", "sourceCases", "destinations", "supportCounts", "expectedActions"],
-	properties: {
-		version: { const: 1 },
-		sourceCases: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string" } },
-		destinations: {
-			type: "array",
-			minItems: 1,
-			uniqueItems: true,
-			items: { enum: ["PRACTICE_PAGE", "CONVERSATION"] },
-		},
-		expectedActions: { type: "object", additionalProperties: { enum: ["NEW", "WITHHOLD"] } },
-		supportCounts: {
-			type: "array",
-			minItems: 1,
-			uniqueItems: true,
-			items: { type: "integer", minimum: 1 },
-		},
-	},
-};
-const validatePanel = new Ajv2020({ strict: true }).compile<{
-	version: 1;
-	sourceCases: string[];
-	destinations: string[];
-	supportCounts: number[];
-	expectedActions: Record<string, "NEW" | "WITHHOLD">;
-}>(panelSchema);
-const panel: unknown = read("scripts/feedback-eval/private-cases.json");
-if (!validatePanel(panel)) {
-	throw new Error("Invalid private composition panel");
-}
-if (panel.sourceCases.some((id) => !publicIds.has(id))) {
-	throw new Error("Private panel names an unknown source case");
-}
-const privateExpected = panel.sourceCases.flatMap((id) =>
-	panel.destinations.flatMap((destination) =>
-		panel.supportCounts.map((count) => `${id}/${destination}/${count}`),
-	),
-);
-if (
-	Object.keys(panel.expectedActions).length !== privateExpected.length ||
-	privateExpected.some((id) => panel.expectedActions[id] === undefined)
-) {
-	throw new Error("Private actions must label every panel case");
-}
 const occasionFile = path.resolve(output, "occasions.json");
 const validateOccasionPanel = new Ajv2020().compile<{ version: 1; cases: string[] }>({
 	type: "object",
@@ -202,7 +154,7 @@ if (!values["score-only"]) {
 	const saveExecution = () =>
 		writeFileSync(executionFile, `${JSON.stringify(execution, null, 2)}\n`);
 	saveExecution();
-	for (const caseId of [...set.cases.map((item) => item.id), ...privateExpected]) {
+	for (const caseId of publicIds) {
 		const result = spawnSync(
 			"./gradlew",
 			[":application:liveTest", "--tests", "CompositionEvalLiveTest", "--console=plain"],
@@ -291,9 +243,7 @@ const labelBinding =
 	labels.source === "ai-drafted" &&
 	labels.labeller?.rubricSha256 === rubricSha256 &&
 	labels.labeller.model !== (modelKnown ? model.id : null) &&
-	![...run.cases, ...(run.privateCases ?? [])].some(
-		(row) => row.servedModels?.includes(labels.labeller?.model ?? "") === true,
-	);
+	!run.cases.some((row) => row.servedModels?.includes(labels.labeller?.model ?? "") === true);
 const completed = (entry: { accepted: boolean; failure?: string | null } | undefined) =>
 	entry?.accepted === true && (entry.failure === undefined || entry.failure === null);
 const rate = (successes: number, total: number) => ({
@@ -316,142 +266,14 @@ const labelErrors = (labels?.labels ?? []).flatMap((label) => {
 		? [`${label.caseId}: label omits mechanical codes ${missing.join(", ")}`]
 		: [];
 });
-const privateOutputs = run.privateCases ?? [];
-const privateReview = new Ajv2020().compile<{
-	feedback: {
-		destination: string;
-		practiceSlug: string;
-		action: string;
-		body?: string;
-		nextStep?: string;
-		notes?: Record<string, string>;
-	}[];
-}>({
-	type: "object",
-	required: ["feedback"],
-	properties: {
-		feedback: {
-			type: "array",
-			minItems: 1,
-			items: {
-				type: "object",
-				required: ["destination", "practiceSlug", "action"],
-				properties: {
-					destination: { type: "string" },
-					practiceSlug: { type: "string" },
-					action: { enum: ["NEW", "SUPERSEDE", "WITHHOLD"] },
-					body: { type: "string" },
-					nextStep: { type: "string" },
-					notes: { type: "object", additionalProperties: { type: "string" } },
-				},
-			},
-		},
-	},
-});
-const privateCorrect = (id: string) => {
-	const entry = privateOutputs.find((row) => row.id === id);
-	if (!completed(entry) || !privateReview(entry?.review)) {
-		return false;
-	}
-	const [source, destination] = id.split("/");
-	const expected =
-		set.cases.find((row) => row.id === source)?.results.map((row) => row.practice) ?? [];
-	const pieces = entry.review.feedback;
-	return (
-		pieces.length === expected.length &&
-		expected.every(
-			(slug) =>
-				pieces.filter(
-					(piece) =>
-						piece.practiceSlug === slug &&
-						piece.destination === destination &&
-						piece.action === panel.expectedActions[id],
-				).length === 1,
-		)
-	);
-};
-for (const entry of privateOutputs) {
-	if (!privateReview(entry.review)) {
-		continue;
-	}
-	const texts = entry.review.feedback.flatMap((piece) => [
-		...(piece.body === undefined ? [] : [{ body: piece.body, target: 600 }]),
-		...(piece.nextStep === undefined ? [] : [{ body: piece.nextStep, target: 300 }]),
-		...Object.entries(piece.notes ?? {}).map(([field, body]) => ({
-			body,
-			target: field === "evidenceSummary" ? 600 : 300,
-		})),
-	]);
-	const codes = mechanicalTextCodes(texts);
-	const label = labels?.labels.find((row) => row.caseId === entry.id);
-	const omitted = codes.filter((code) => label?.codes.includes(code) !== true);
-	if (omitted.length > 0) {
-		labelErrors.push(`${entry.id}: label omits mechanical codes ${omitted.join(", ")}`);
-	}
-}
-const privateById = new Map(privateOutputs.map((entry) => [entry.id, entry]));
-const privateLabels =
-	labels?.labels.filter((label) => privateExpected.includes(label.caseId)) ?? [];
 const labelsById = new Map(labels?.labels.map((label) => [label.caseId, label]));
-const privateComplete =
-	privateById.size === privateOutputs.length &&
-	privateExpected.length === privateOutputs.length &&
-	privateExpected.every((id) => privateById.has(id));
-const privateProblems = [
-	...privateExpected
-		.filter((id) => !privateCorrect(id))
-		.map((id) => `${id}: private action differs from its expected decision`),
-	...(privateComplete ? [] : ["Missing, repeated or unknown private composition cases"]),
-	...(labels &&
+if (
+	labels &&
 	(labelsById.size !== labels.labels.length ||
-		labels.labels.some(
-			(label) => !publicIds.has(label.caseId) && !privateExpected.includes(label.caseId),
-		))
-		? ["Repeated or unknown output labels"]
-		: []),
-	...privateExpected.flatMap((id) => {
-		const entry = privateById.get(id);
-		const label = labelsById.get(id);
-		const findings: string[] = [];
-		if (!completed(entry)) {
-			findings.push(`${id}: private composition not accepted`);
-		}
-		if (label === undefined) {
-			findings.push(`${id}: missing private composition label`);
-		} else if (!label.good) {
-			findings.push(`${id}: ${label.codes.join(", ")}: ${label.why}`);
-		}
-		return findings;
-	}),
-];
-const privateRates = panel.destinations.map((destination) => {
-	const expected = privateExpected.filter((id) => id.includes(`/${destination}/`));
-	const rated = privateLabels.filter((label) => expected.includes(label.caseId));
-	const completeLabels =
-		privateComplete &&
-		labelErrors.length === 0 &&
-		labelBinding &&
-		rated.length === expected.length &&
-		labelsById.size === labels.labels.length &&
-		expected.every((id) => labelsById.has(id));
-	return {
-		destination,
-		decisionsCorrect: rate(expected.filter(privateCorrect).length, expected.length),
-		accepted: rate(expected.filter((id) => completed(privateById.get(id))).length, expected.length),
-		good: completeLabels
-			? rate(
-					rated.filter((label) => label.good && completed(privateById.get(label.caseId))).length,
-					expected.length,
-				)
-			: null,
-		trustFailure: completeLabels
-			? rate(
-					rated.filter((label) => label.codes.some((code) => code.startsWith("T"))).length,
-					expected.length,
-				)
-			: null,
-	};
-});
+		labels.labels.some((label) => !publicIds.has(label.caseId)))
+) {
+	labelErrors.push("Repeated or unknown output labels");
+}
 const validateOccasions = new Ajv2020().compile<{
 	version: 1;
 	commit: string;
@@ -554,12 +376,12 @@ const executionProblems = (key: "compositions" | "occasions", expected: string[]
 		: [`${key}: missing or failed live execution evidence`];
 };
 const problems = [
-	...[...run.cases, ...privateOutputs]
+	...run.cases
 		.filter(
 			(row) => completed(row) && (row.servedModels === undefined || row.servedModels.length !== 1),
 		)
 		.map((row) => `${row.id}: missing or mixed served model identities`),
-	...(new Set([...run.cases, ...privateOutputs].flatMap((row) => row.servedModels ?? [])).size === 1
+	...(new Set(run.cases.flatMap((row) => row.servedModels ?? [])).size === 1
 		? []
 		: ["Composition responses used different served models"]),
 	...(execution?.commit === commit ? [] : ["Missing or mismatched execution commit"]),
@@ -571,11 +393,10 @@ const problems = [
 	execution.model.endpointSha256 === model.endpointSha256
 		? []
 		: ["Composition model differs from execution evidence"]),
-	...executionProblems("compositions", [...publicIds, ...privateExpected]),
+	...executionProblems("compositions", [...publicIds]),
 	...executionProblems("occasions", occasionPanel.cases),
 	...(modelKnown ? [] : ["Missing live model identity or settings"]),
 	...occasionProblems,
-	...privateProblems,
 	...labelErrors,
 	...(run.commit === commit ? [] : ["Run commit does not match the checked-out commit"]),
 
@@ -620,7 +441,6 @@ const result = {
 	execution,
 	runSha256,
 	corpusSha256: digest("scripts/feedback-eval/compositions.json"),
-	privatePanelSha256: digest("scripts/feedback-eval/private-cases.json"),
 	occasionPanelSha256: digest("scripts/feedback-eval/occasion-cases.json"),
 	occasionResultsSha256: existsSync(occasionFile) ? digest(occasionFile) : null,
 	labels: {
@@ -631,14 +451,14 @@ const result = {
 	},
 	status: problems.length > 0 ? "findings" : "no-findings-on-panel",
 	coverage: {
-		measured: [
-			"on-work/github",
-			"on-work/gitlab",
+		measured: ["on-work/github", "on-work/gitlab", "assessment-occasion"],
+		unmeasured: [
 			"practice-page-composition",
 			"conversation-notes",
-			"assessment-occasion",
+			"conversation-app-answer",
+			"conversation-slack-answer",
+			"provider-delivery",
 		],
-		unmeasured: ["conversation-app-answer", "conversation-slack-answer", "provider-delivery"],
 	},
 	intervalMethod:
 		"Wilson 95% binomial reference intervals on this fixed synthetic panel with AI-drafted labels. Cases are selected and may be correlated; these are not deployment confidence bounds or a release approval.",
@@ -682,7 +502,6 @@ const result = {
 		),
 	},
 	report,
-	privateRates,
 	occasions: {
 		source: "ai-drafted",
 		model: occasionData.model ?? null,

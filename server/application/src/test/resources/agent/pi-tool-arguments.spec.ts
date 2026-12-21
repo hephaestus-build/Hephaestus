@@ -278,7 +278,7 @@ void test("arguments that are not one result object become an empty object, whic
 void test("review prompts and bundled practices do not require write or edit tools", () => {
 	for (const path of [
 		"agent/pi-orchestrator.md",
-		"agent/feedback-composer.md",
+		"agent/review-composer.md",
 		"practices/default-catalog.json",
 	]) {
 		const text = readFileSync(new URL(`../../../main/resources/${path}`, import.meta.url), "utf8");

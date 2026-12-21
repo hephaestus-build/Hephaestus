@@ -7,7 +7,7 @@ import org.springframework.modulith.NamedInterface;
 public enum AgentRunKind {
     /** A review's measurement: its practices checked against the captured work. */
     REVIEW,
-    /** A review's composition: the feedback written from its admitted results, after its measurement ended. */
+    /** History only. The upgrade ends the retired composer runs. */
     REVIEW_COMPOSE,
     /** A turn that answers one question in a conversation ({@code TurnRunKind}); its subject is the conversation. */
     TURN,

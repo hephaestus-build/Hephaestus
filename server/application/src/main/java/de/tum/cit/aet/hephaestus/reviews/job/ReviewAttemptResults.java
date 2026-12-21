@@ -48,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * What a review attempt's measurement comes to, once its sandbox sent its result: the attempt ends with its outcome,
- * is handed on to the run that composes its admitted results, or goes back to the queue for another attempt. Each
+ * or goes back to the queue for another attempt. Each
  * write is fenced on the attempt's run, so a claim that lost its run writes nothing.
  */
 @Component
@@ -197,23 +197,8 @@ public class ReviewAttemptResults {
                 return null;
             }
         }
-        // The sandbox has ended. A review that admitted results keeps what this attempt measured and is handed on to
-        // the run that composes its feedback in the review's sandbox.
-        ReviewJob measured;
-        try {
-            measured = preparation.owned(jobId, fence);
-        } catch (ResultAdmissionService.StaleAttemptException lost) {
-            return null;
-        }
-        if (ResultAdmissionService.isAdmitted(measured) && reviewRuns.composes(measured)) {
-            boolean handedOn =
-                    outputs.handOnToCompose(jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result));
-            if (unprepared) workspaceUnprepared(job, handedOn ? "STAGED_KEPT" : "OWNERSHIP_LOST");
-            return null;
-        }
-
         ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result);
-        if (terminalStatus != null) forgetCompositionInputs(job);
+        if (terminalStatus != null) terminal.forgetCompositionInputs(job);
         if (unprepared) workspaceUnprepared(job, terminalStatus == null ? "OWNERSHIP_LOST" : terminalStatus.name());
         return terminalStatus;
     }
@@ -230,45 +215,14 @@ public class ReviewAttemptResults {
                 result);
     }
 
-    /**
-     * Hands on an attempt that measured nothing, whose seal took results that an earlier attempt staged, to the run
-     * that composes their feedback, as {@link #measured} does for an admitted attempt. The caller asks only after such
-     * a seal: an attempt whose seal admitted only its own results, such as Does not apply, completes directly.
-     *
-     * @return false when the seal admitted no result, or the attempt no longer holds its job
-     */
-    boolean handOnUnmeasured(UUID jobId, AgentRunFence fence) {
-        ReviewJob sealed;
-        try {
-            sealed = preparation.owned(jobId, fence);
-        } catch (ResultAdmissionService.StaleAttemptException lost) {
-            return false;
-        }
-        return admission.admittedResults(sealed)
-                && reviewRuns.composes(sealed)
-                && outputs.handOnToCompose(jobId, fence, null);
-    }
-
-    /**
-     * Completes an attempt that had nothing left to measure, without its sandbox. When its seal admitted results that
-     * an earlier attempt staged, their feedback is composed first ({@link #handOnUnmeasured}).
-     *
-     * @param sealedStaged whether the attempt's seal admitted a result that an earlier attempt staged
-     */
-    void endUnmeasured(UUID jobId, AgentRunFence fence, boolean sealedStaged) {
-        if (!sealedStaged || !handOnUnmeasured(jobId, fence))
-            transactionTemplate.executeWithoutResult(status -> {
-                if (terminal.transition(jobId, fence, ReviewJobStatus.COMPLETED, Instant.now(), null) > 0)
-                    jobRepository.findById(jobId).ifPresent(completed -> {
-                        completed.setProcessingStatus(ProcessingStatus.PENDING);
-                        jobRepository.saveAndFlush(completed);
-                    });
-            });
-    }
-
-    /** Its feedback is decided: no attempt reads the retained inputs again. The retention sweep removes what this leaves. */
-    private void forgetCompositionInputs(ReviewJob job) {
-        terminal.forgetCompositionInputs(job);
+    void endUnmeasured(UUID jobId, AgentRunFence fence) {
+        ReviewJob completed = transactionTemplate.execute(status -> {
+            if (terminal.transition(jobId, fence, ReviewJobStatus.COMPLETED, Instant.now(), null) == 0) return null;
+            var job = jobRepository.findById(jobId).orElseThrow();
+            job.setProcessingStatus(ProcessingStatus.PENDING);
+            return jobRepository.saveAndFlush(job);
+        });
+        if (completed != null) terminal.forgetCompositionInputs(completed);
     }
 
     private static @Nullable RequeueCause unreachableReason(int exitCode) {
@@ -315,7 +269,7 @@ public class ReviewAttemptResults {
 
     private void refuse(ReviewJob job, AgentRunFence fence, RefusedExecution refusal, String reason) {
         // What earlier attempts staged is sealed and composed; the open practices keep the refusal's reason.
-        if (keptStaged(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
+        keepStaged(job, ReviewStopReason.EVIDENCE_TOO_LARGE);
         JsonNode output = objectMapper.valueToTree(refusal);
         Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, output));
         if (refused != null && refused > 0) ReviewRefusalRecorder.record(meterRegistry, "execution", reason);
@@ -367,10 +321,7 @@ public class ReviewAttemptResults {
             if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "REQUEUED");
             return;
         }
-        if (keptStaged(job, fence, unmeasured(preparation))) {
-            if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "STAGED_KEPT");
-            return;
-        }
+        keepStaged(job, unmeasured(preparation));
         Integer failed = transactionTemplate.execute(status -> {
             int updated = terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), message);
             if (updated > 0 && preparation != null)
@@ -387,17 +338,9 @@ public class ReviewAttemptResults {
                     job, preparation, failed != null && failed > 0 ? ReviewJobStatus.FAILED.name() : "OWNERSHIP_LOST");
     }
 
-    /**
-     * An attempt that stops before it measures keeps what earlier attempts staged, as the end of a sandbox does: it seals
-     * them, withholds each open practice for {@code reason}, and hands the job on to the run that composes their
-     * feedback. Staging kept the inputs that this composition reads, so the seal reads nothing of this attempt. A seal
-     * that cannot run, or admits no result, leaves the job to its terminal path. A seal that ran marks the job admitted,
-     * so its review then closes partial, not failed.
-     *
-     * @return whether the job was handed on to composition
-     */
-    private boolean keptStaged(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
-        if (ResultAdmissionService.isAdmitted(job) || !admission.hasStaged(job)) return false;
+    /** Seal earlier results before recording the failure of this attempt. */
+    private void keepStaged(ReviewJob job, ReviewStopReason reason) {
+        if (ResultAdmissionService.isAdmitted(job) || !admission.hasStaged(job)) return;
         try {
             admission.finishInterrupted(
                     new ResultAdmissionService.AdmissionIdentity(
@@ -408,9 +351,7 @@ public class ReviewAttemptResults {
                     "Staged results stay unsealed after the attempt stopped before measuring: jobId={}, failure={}",
                     job.getId(),
                     failure.getClass().getSimpleName());
-            return false;
         }
-        return handOnUnmeasured(job.getId(), fence);
     }
 
     /**

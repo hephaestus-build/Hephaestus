@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -17,47 +16,11 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
 
     Optional<ReviewCompositionBasis> findByWorkspaceIdAndJobId(long workspaceId, UUID jobId);
 
-    /** What vouches for a job's retained inputs, without the files. */
-    interface Custody {
-        UUID getCopyId();
-
-        int getAdmissionAttempt();
-
-        @Nullable
-        String getAdmissionDigest();
-
-        int getBasisVersion();
-
-        String getBasisDigest();
-
-        Instant getExpiresAt();
-
-        /** The {@code copies} column, as JSON text: the staged captures that the inputs also hold. */
-        String getCopies();
-    }
-
-    /** {@link Custody} of a job's retained inputs. A composition checks it on every call, so it reads no file. */
-    @Query(value = """
-        SELECT copy_id AS "copyId", admission_attempt AS "admissionAttempt", admission_digest AS "admissionDigest",
-               basis_version AS "basisVersion", basis_digest AS "basisDigest", expires_at AS "expiresAt",
-               CAST(copies AS text) AS "copies"
-          FROM review_composition_basis WHERE workspace_id = :workspaceId AND job_id = :jobId
-        """, nativeQuery = true)
-    Optional<Custody> findCustody(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
-
     /** The tool trace of a job's compositions, as JSON text. */
     @Query(value = """
         SELECT CAST(tools AS text) FROM review_composition_basis WHERE workspace_id = :workspaceId AND job_id = :jobId
         """, nativeQuery = true)
     Optional<String> findTrace(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
-
-    /** Appends one entry to the tool trace; the retained files stay as they are. */
-    @Modifying(flushAutomatically = true)
-    @Query(value = """
-        UPDATE review_composition_basis SET tools = tools || jsonb_build_array(CAST(:entry AS jsonb))
-         WHERE workspace_id = :workspaceId AND job_id = :jobId
-        """, nativeQuery = true)
-    int appendTool(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("entry") String entry);
 
     @Modifying
     @Query("DELETE FROM ReviewCompositionBasis b WHERE b.workspaceId = :workspaceId AND b.jobId = :jobId")

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797858000000-1" author="hephaestus">
+        <preConditions onFail="HALT" onFailMessage="A feedback copy from the old composer still needs readback. Let the previous release finish the readback before you upgrade.">
+            <sqlCheck expectedResult="0"><![CDATA[
+SELECT count(*) FROM public.feedback_copy c
+JOIN public.feedback f ON (f.workspace_id, f.id) = (c.workspace_id, c.feedback_id)
+JOIN public.review r ON (r.workspace_id, r.id) = (f.workspace_id, f.review_id)
+WHERE r.feedback_producer = 'LEGACY' AND c.posted_at IS NULL AND c.edited_ref IS NULL
+  AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
+  AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
+  AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)
+            ]]></sqlCheck>
+        </preConditions>
+        <comment>End the old composer and retain its runs and feedback as history. Settlement keeps the admitted results of an interrupted job. A leased run has a running job.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.agent_run DROP CONSTRAINT ck_agent_run_stop_reason,
+    ADD CONSTRAINT ck_agent_run_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN
+        ('COMPLETED', 'HANDED_OFF', 'FAILED', 'CANCELLED', 'ATTEMPTS_EXHAUSTED', 'NOT_STARTED',
+         'DEADLINE', 'AUTHORITY_CHANGED', 'ENDED_BY_UPGRADE')),
+    ADD CONSTRAINT ck_agent_run_composer_ended CHECK (kind <> 'REVIEW_COMPOSE' OR state = 'ENDED') NOT VALID;
+
+ALTER TABLE public.review ALTER COLUMN feedback_producer DROP DEFAULT;
+ALTER TABLE public.review_job ALTER COLUMN feedback_producer DROP DEFAULT,
+    DROP CONSTRAINT ck_review_job_feedback_producer_reason;
+ALTER TABLE public.work_place_handoff DROP COLUMN producer;
+
+WITH ended AS (
+    UPDATE public.agent_run SET state = 'ENDED', leased_until = NULL, hold_reason = NULL,
+        deferred_until = NULL, ended_at = clock_timestamp(), stop_reason = 'ENDED_BY_UPGRADE'
+    WHERE kind = 'REVIEW_COMPOSE' AND state IN ('QUEUED', 'LEASED')
+    RETURNING workspace_id, id, ended_at
+)
+UPDATE public.review_job j SET status = 'FAILED', completed_at = e.ended_at,
+    output = coalesce(j.output, '{}'::jsonb) || '{"outcome":"COMPOSITION_UNCONFIRMED"}'::jsonb,
+    error_message = 'The upgrade ended the old feedback composer.'
+FROM ended e WHERE (j.workspace_id, j.run_id) = (e.workspace_id, e.id) AND j.status IN ('QUEUED', 'RUNNING');
+
+UPDATE public.review SET feedback_producer = 'OBSERVATIONS' WHERE feedback_producer = 'LEGACY';
+UPDATE public.review_job SET feedback_producer = 'OBSERVATIONS' WHERE feedback_producer = 'LEGACY';
+UPDATE public.review_job SET feedback_producer_reason = 'PINNED_BEFORE_MENTOR'
+WHERE feedback_producer_reason IN ('GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE');
+
+SET CONSTRAINTS ALL IMMEDIATE;
+ALTER TABLE public.agent_run VALIDATE CONSTRAINT ck_agent_run_composer_ended;
+ALTER TABLE public.review DROP CONSTRAINT ck_review_feedback_producer,
+    ADD CONSTRAINT ck_review_feedback_producer CHECK (feedback_producer IN ('MENTOR', 'WORK_PLACE', 'TEAM', 'OBSERVATIONS'));
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer,
+    ADD CONSTRAINT ck_review_job_feedback_producer CHECK (feedback_producer IN ('MENTOR', 'WORK_PLACE', 'TEAM', 'OBSERVATIONS')),
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason CHECK (feedback_producer_reason IN
+        ('INHERITED', 'PINNED_BEFORE_MENTOR', 'ABOUT_ANOTHER_ROLE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS',
+         'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH',
+         'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED',
+         'NO_CURRENT_TEAM', 'TEAM_BOUND', 'SCAN', 'BACKFILL', 'NO_FEEDBACK_ROUTE'));
+        ]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup. The old producer choices cannot be recovered.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -4,12 +4,6 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmConnectionRequestDTO;
@@ -24,9 +18,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
-import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -38,7 +29,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -54,12 +44,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * The agent runtime of a review test, short of the sandbox container: a stub model provider behind the real proxy, a
- * priced review model bound in a workspace, and a composer that decides nothing. Import it with {@link Sandbox}, which
+ * priced review model bound in a workspace. Import it with {@link Sandbox}, which
  * registers {@link ReviewSandboxStub} as the sandbox claims. The provider lives as long as the context.
  */
 @TestComponent
@@ -100,10 +89,6 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     private final WorkspaceLlmConnectionService connections;
     private final WorkspaceLlmModelService models;
     private final ModelAssignmentService bindings;
-    private final AgentRuns agentRuns;
-    private final ReviewComposeSandboxKind composeKind;
-    private final CompositionClosing compositionClosing;
-    private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
     private final ReviewSandboxStub sandbox;
     private final SandboxDispatcher dispatcher;
@@ -198,35 +183,6 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     /**
-     * Runs each queued composition of the review as its review sandbox's loop would, with a model that decides nothing:
-     * the run withholds what is open and ends, so the review can end.
-     */
-    void composeQueued(UUID reviewId) {
-        var queued = jdbc.queryForList(
-                "SELECT r.workspace_id, r.concurrency_key FROM agent_run r JOIN review_job j ON j.run_id = r.id"
-                        + " WHERE j.review_id = ? AND r.kind = 'REVIEW_COMPOSE' AND r.state = 'QUEUED'",
-                reviewId);
-        for (var row : queued) {
-            long workspaceId = ((Number) Objects.requireNonNull(row.get("workspace_id"))).longValue();
-            String subject = (String) Objects.requireNonNull(row.get("concurrency_key"));
-            var sandbox =
-                    new AgentSandboxes.LiveSandbox(UUID.randomUUID(), workspaceId, subject, AgentSandboxKind.REVIEW);
-            // The lease and the claim commit together, as the gateway's next does.
-            var run = transactions.execute(status -> agentRuns
-                    .claimSubject(workspaceId, subject, Set.of(AgentRunKind.REVIEW_COMPOSE))
-                    .filter(lease -> composeKind.claimed(sandbox, lease))
-                    .map(lease -> new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt()))
-                    .orElse(null));
-            if (run == null) continue;
-            var prepared = composeKind.prepare(run);
-            var composing = prepared.composing();
-            if (!prepared.decision().withheld())
-                compositionClosing.withholdOpen(composing.job(), composing.identity(), CompositionStop.NO_DECISION);
-            transactions.executeWithoutResult(status -> composeKind.end(run, SandboxRunKind.Outcome.COMPLETED));
-        }
-    }
-
-    /**
      * Runs the review of a team's version to its end, with a model that meets its practice and cites these lines of the
      * version, in this order.
      */
@@ -246,7 +202,6 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                     .until(() -> {
                         dispatcher.dispatch();
                         sandbox.drive();
-                        composeQueued(reviewId);
                         ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
                         completion.tick();
                         // A practice withheld at its start is final before the review that held it ends.

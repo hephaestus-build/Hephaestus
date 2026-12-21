@@ -4,7 +4,6 @@ every controller <- PracticesControllerAdvice -2147483648, ReviewScopeController
 AgentNextController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 AgentRunController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 CheckInController <- CheckInControllerAdvice -2147483648
-CompositionController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ConversationController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationEntryController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationLiveController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648

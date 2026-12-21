@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
-import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -96,65 +93,6 @@ class ReviewOnWorkRepeatsTest {
                         new ReviewOnWork.Repeat("inline #1", List.of("p1"), null, note, EARLIER));
     }
 
-    /**
-     * The mirror of the provider holds no thread for the earlier note, so whether a person resolved it is unknown: the
-     * receipt says the note raised the problem, never that it still raises it.
-     */
-    @Test
-    void shouldSayTheEarlierNoteRaisedTheProblemWhenItsThreadStateIsUnknown() {
-        var history = history();
-        copy(entry(history, false), "POSTED", false, cite("handles-errors", DROPPED));
-        var draft = draft();
-        note(draft, "p1", 0, FIRST);
-        var read = ReviewOnWork.read(draft, RESULTS, true, Map.of());
-
-        var receipt = MAPPER.readTree(CompositionSessions.checkedReceipt(
-                "draft-1",
-                ReviewOnWork.repeats(Objects.requireNonNull(read.review()), earlierNotes(history), RESULTS)));
-
-        assertThat(receipt.path("repeats")
-                        .get(0)
-                        .path("earlierNote")
-                        .path("link")
-                        .asString())
-                .isEqualTo(WORK_URL + "#discussion_r1");
-        assertThat(receipt.path("repeats")
-                        .get(0)
-                        .path("earlierNote")
-                        .path("thread")
-                        .asString())
-                .isEqualTo("UNKNOWN");
-        assertThat(receipt.path("next").asString())
-                .contains("an earlier note on this work raised")
-                .contains("whether a person resolved that note's thread is not known")
-                .doesNotContain("was open")
-                .doesNotContain("still raises");
-    }
-
-    @Test
-    void shouldSayTheEarlierNotesThreadWasOpenWhenTheMirrorHeldItOpen() {
-        var history = history();
-        copy(entry(history, false), "POSTED", false, cite("handles-errors", DROPPED), "OPEN");
-        var draft = draft();
-        note(draft, "p1", 0, FIRST);
-        var read = ReviewOnWork.read(draft, RESULTS, true, Map.of());
-
-        var receipt = MAPPER.readTree(CompositionSessions.checkedReceipt(
-                "draft-1",
-                ReviewOnWork.repeats(Objects.requireNonNull(read.review()), earlierNotes(history), RESULTS)));
-
-        assertThat(receipt.path("repeats")
-                        .get(0)
-                        .path("earlierNote")
-                        .path("thread")
-                        .asString())
-                .isEqualTo("OPEN");
-        assertThat(receipt.path("next").asString())
-                .contains("that note's thread was open in Hephaestus's mirror of the provider when this was read")
-                .doesNotContain("not known")
-                .doesNotContain("still raises");
-    }
-
     @Test
     void shouldNotCountAnEarlierNoteWhoseThreadTheMirrorHoldsAsResolved() {
         var history = history();
@@ -168,80 +106,6 @@ class ReviewOnWorkRepeatsTest {
         assertThat(earlier).isEmpty();
         assertThat(ReviewOnWork.repeats(Objects.requireNonNull(read.review()), earlier, RESULTS))
                 .isEmpty();
-    }
-
-    /**
-     * The readback names a later note on the work that cites the same problem by its place, link and opening words,
-     * says that it raised the problem, and leaves the state as it is.
-     */
-    @Test
-    void shouldShowAReadbackRepeatWithTheOtherNotesOpeningWordsAndNoClaimThatItStillRaisesTheProblem() {
-        var copy = UUID.randomUUID();
-        var problem = UUID.randomUUID();
-        var status = new FeedbackRepairStatus(
-                UUID.randomUUID(),
-                FeedbackRepairStatus.State.READBACK,
-                0,
-                List.of(),
-                List.of(new FeedbackRepairStatus.Repeat(
-                        copy,
-                        List.of(problem),
-                        new FeedbackRepairStatus.OtherNote(
-                                "src/App.java",
-                                15,
-                                15,
-                                WORK_URL + "#discussion_r9",
-                                EARLIER + " " + "x".repeat(200),
-                                NoteThreadState.UNKNOWN))));
-
-        var shown = MAPPER.readTree(CompositionSessions.readbackText(MAPPER, status));
-
-        assertThat(shown.path("state").asString()).isEqualTo("READBACK");
-        var repeat = shown.path("repeats").get(0);
-        assertThat(repeat.path("copyId").asString()).isEqualTo(copy.toString());
-        assertThat(repeat.path("otherNote").path("link").asString()).isEqualTo(WORK_URL + "#discussion_r9");
-        assertThat(repeat.path("otherNote").has("body")).isFalse();
-        assertThat(repeat.path("otherNote").path("quote").asString())
-                .startsWith(EARLIER)
-                .endsWith("…");
-        assertThat(repeat.path("otherNote").path("thread").asString()).isEqualTo("UNKNOWN");
-        assertThat(shown.path("repeatsNext").asString())
-                .contains("another note on this work raised")
-                .contains("whether a person resolved that note's thread is not known")
-                .contains("edit_own")
-                .doesNotContain("still raises");
-    }
-
-    @Test
-    void shouldSayInTheReadbackThatTheOtherNotesThreadWasOpenWhenTheMirrorHeldItOpen() {
-        var status = new FeedbackRepairStatus(
-                UUID.randomUUID(),
-                FeedbackRepairStatus.State.READBACK,
-                0,
-                List.of(),
-                List.of(new FeedbackRepairStatus.Repeat(
-                        UUID.randomUUID(),
-                        List.of(UUID.randomUUID()),
-                        new FeedbackRepairStatus.OtherNote(
-                                "src/App.java", 15, 15, WORK_URL + "#discussion_r9", EARLIER, NoteThreadState.OPEN))));
-
-        var shown = MAPPER.readTree(CompositionSessions.readbackText(MAPPER, status));
-
-        assertThat(shown.path("repeats").get(0).path("otherNote").path("thread").asString())
-                .isEqualTo("OPEN");
-        assertThat(shown.path("repeatsNext").asString())
-                .contains("that note's thread was open in Hephaestus's mirror of the provider")
-                .doesNotContain("not known");
-    }
-
-    @Test
-    void shouldShowAReadbackWithoutRepeatsAsBefore() {
-        var status = new FeedbackRepairStatus(UUID.randomUUID(), FeedbackRepairStatus.State.READBACK, 0, List.of());
-
-        var shown = MAPPER.readTree(CompositionSessions.readbackText(MAPPER, status));
-
-        assertThat(shown.has("repeats")).isFalse();
-        assertThat(shown.has("repeatsNext")).isFalse();
     }
 
     @Test

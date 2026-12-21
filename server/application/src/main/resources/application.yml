@@ -640,9 +640,6 @@ hephaestus:
         practice-model-calls: ${PRACTICE_REVIEW_PRACTICE_MODEL_CALLS:36}
         practice-output-tokens: ${PRACTICE_REVIEW_PRACTICE_OUTPUT_TOKENS:48000}
         practice-input-tokens: ${PRACTICE_REVIEW_PRACTICE_INPUT_TOKENS:342000}
-        # How long the server may compose a review's feedback after its sandbox ends. The stale-job sweep
-        # bounds it as well.
-        composition-timeout: ${PRACTICE_REVIEW_COMPOSITION_TIMEOUT:10m}
         # Fleet-wide limits on review batches (ReviewBatchProperties). max-window and
         # max-items are the spend guard rails: a batch wider than either is refused at preflight,
         # before anything is confirmed and before anything is paid for.

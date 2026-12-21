@@ -16,36 +16,21 @@ import { capturedLines, runRunner, stagePractices } from "./program-host-runner.
 const CHILD = "PI_SESSION_DISPATCH_CHILD";
 
 /**
- * The one run kind that keeps its own model client: the composer's proxy fence checks each request against that
- * client's conversation until the publication cutover retires the kind (CF-18). It is named by its kind, so a model
- * session built by any other kind's runner fails.
- */
-const OWN_CLIENT_UNTIL_CUTOVER = "REVIEW_COMPOSE";
-
-/**
- * What a kind's runner built: sessions through the factory, Pi sessions past it, and model sessions of its own.
+ * Sessions through the factory and Pi sessions built outside it.
  */
 interface Use {
 	outsideFactory?: number;
 	factory: number;
 	direct: number;
-	modelSession: number;
 }
 
 /** Why a kind's use breaks the rule, or null. */
 function breach(kind: string, use: Use): string | null {
-	// The exemption covers the composer's own model client only: no kind builds a Pi session past the factory.
 	if (use.direct > 0) {
 		return `${kind} built a Pi session past the factory`;
 	}
-	if (kind === OWN_CLIENT_UNTIL_CUTOVER) {
-		return null;
-	}
 	if (kind === "DRAFT_REPORT" && (use.outsideFactory ?? 0) > 0) {
 		return `${kind} called the model outside its Pi session`;
-	}
-	if (use.modelSession > 0) {
-		return `${kind} built a model session of its own`;
 	}
 	return use.factory === 0 ? `${kind} opened no session through the factory` : null;
 }
@@ -82,7 +67,6 @@ async function stagedReview(
 		assert.ok(isSessionUse(sessions), exit.stderr);
 		return {
 			...sessions,
-			modelSession: capturedLines(cwd, "model-sessions").length,
 			asked: capturedLines(cwd, "model-asked").length,
 		};
 	} finally {
@@ -113,17 +97,6 @@ if (process.env[CHILD] === undefined) {
 			},
 		);
 		assert.equal(child.status, 0, `${child.stdout}\n${child.stderr}`);
-	});
-
-	void test("the composer's exemption covers its own model client, not a Pi session past the factory", () => {
-		assert.equal(
-			breach(OWN_CLIENT_UNTIL_CUTOVER, { factory: 0, direct: 0, modelSession: 1 }),
-			null,
-		);
-		assert.match(
-			breach(OWN_CLIENT_UNTIL_CUTOVER, { factory: 0, direct: 1, modelSession: 1 }) ?? "",
-			/past the factory/u,
-		);
 	});
 
 	for (const model of ["answers", "refuses"] as const) {
@@ -212,24 +185,12 @@ async function dispatch(): Promise<void> {
 		},
 	});
 
-	let modelSessions = 0;
-	const composerModel = await import("../../../main/resources/agent/review-composer-model.ts");
-	class RecordedModelSession extends composerModel.ModelSession {
-		constructor(...args: ConstructorParameters<typeof composerModel.ModelSession>) {
-			super(...args);
-			modelSessions += 1;
-		}
-	}
-	mock.module(new URL("review-composer-model.ts", AGENT).href, {
-		exports: { ...composerModel, ModelSession: RecordedModelSession },
-	});
-
 	const { KINDS } = await import("../../../main/resources/agent/driver-kinds.ts");
 	const { measureReview } = await import("../../../main/resources/agent/review-measure.ts");
 	const { contextOf } = await import("./turn-worker.ts");
 
 	/**
-	 * Runs a kind's runner against a gateway that serves its context, a composition with nothing to compose, and a
+	 * Runs a kind's runner against a gateway that serves its context and a
 	 * model that refuses each call, so a turn ends after its session's first request.
 	 */
 	const failures = {
@@ -257,7 +218,6 @@ async function dispatch(): Promise<void> {
 	): Promise<Use & { asked: number; outsideFactory: number; outcome: unknown }> {
 		built = [];
 		fromFactory = new WeakSet();
-		modelSessions = 0;
 		let asked = 0;
 		let outsideFactory = 0;
 		const claim = new AbortController();
@@ -339,7 +299,6 @@ async function dispatch(): Promise<void> {
 			return {
 				factory: factorySessions,
 				direct: built.length - factorySessions,
-				modelSession: modelSessions,
 				asked,
 				outsideFactory,
 				outcome,
@@ -370,17 +329,14 @@ async function dispatch(): Promise<void> {
 		]);
 		assert.deepEqual(measured.outcome, { leaseLost: false, outcome: "completed" });
 		// The measurement builds no session at all: the staged review runner opens its sessions in its own process.
-		assert.deepEqual([measured.factory, measured.direct, measured.modelSession], [0, 0, 0]);
+		assert.deepEqual([measured.factory, measured.direct], [0, 0]);
 	});
 
 	for (const [kind, runner] of inProcess) {
 		void test(`the registry's ${kind} runner keeps the factory rule`, async () => {
 			const measured = await measure(kind, runner);
 			assert.equal(breach(kind, measured), null);
-			if (kind !== OWN_CLIENT_UNTIL_CUTOVER) {
-				// The factory's session asked the model, so the run went on past it.
-				assert.ok(measured.asked > 0, `${kind} asked the model nothing`);
-			}
+			assert.ok(measured.asked > 0, `${kind} asked the model nothing`);
 		});
 	}
 
@@ -418,29 +374,6 @@ async function dispatch(): Promise<void> {
 		});
 		assert.equal(measured.factory, 1);
 		assert.match(breach("DRAFT_REPORT", measured) ?? "", /outside its Pi session/u);
-	});
-
-	/** A runner that imports the composer's model client when it runs and builds one, as a kind's own loop would. */
-	const ownLoop: KindRunner = async () => {
-		const { ModelSession } = await import("../../../main/resources/agent/review-composer-model.ts");
-		const own = new ModelSession(
-			async () => ({ status: 200, body: "", refusal: null }),
-			{
-				protocol: "openai-completions",
-				modelId: "m",
-				reasoningEffort: null,
-				maxOutputTokens: 1,
-				temperature: null,
-			},
-			"system",
-			[],
-		);
-		assert.ok(own instanceof composerModel.ModelSession);
-		return { leaseLost: false, outcome: "completed" };
-	};
-
-	void test("a runner that builds a model session of its own breaks the rule", async () => {
-		assert.match(breach("TURN", await measure("TURN", ownLoop)) ?? "", /model session of its own/u);
 	});
 
 	/** Builds a Pi session past the factory, in the spec's own folders. */

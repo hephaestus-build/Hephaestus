@@ -7,13 +7,11 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * An attempt that was replaced after the gateway authenticated its call gets the same answer as one the filter refuses:
@@ -25,8 +23,7 @@ class AttemptEndedRefusalTest extends BaseUnitTest {
     void shouldAnswerAModelCallOfAnAttemptLostAfterAuthenticationWithTheAttemptEndedText() throws Exception {
         var proxy = mock(LlmProxyService.class);
         when(proxy.proxy(any(), any(), any(), any(), any())).thenThrow(ProxyRoutingService.attemptEnded());
-        var gateway = MockMvcBuilders.standaloneSetup(new LlmProxyController(
-                        proxy, mock(CallTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
+        var gateway = MockMvcBuilders.standaloneSetup(new LlmProxyController(proxy))
                 .setControllerAdvice(new GlobalControllerAdvice())
                 .build();
 

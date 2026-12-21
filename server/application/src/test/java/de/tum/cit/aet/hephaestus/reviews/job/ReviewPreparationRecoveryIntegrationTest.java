@@ -259,16 +259,10 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         var received = replacement.receive(run, new ByteArrayInputStream(body), digest);
         replacement.measured(
                 run, new SandboxResult(0, received.files(), "", false, Duration.ZERO), received.receivedAt());
-        var composing = jobs.findById(job.getId()).orElseThrow();
-        assertThat(composing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(composing.getRunId()).isNotEqualTo(fence.runId());
-        assertThat(jdbc.queryForObject(
-                        "SELECT kind FROM agent_run WHERE id=? AND workspace_id=?",
-                        String.class,
-                        composing.getRunId(),
-                        job.getWorkspaceId()))
-                .isEqualTo("REVIEW_COMPOSE");
-        assertThat(Objects.requireNonNull(composing.getOutput())
+        var completed = jobs.findById(job.getId()).orElseThrow();
+        assertThat(completed.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+        assertThat(completed.getRunId()).isEqualTo(fence.runId());
+        assertThat(Objects.requireNonNull(completed.getOutput())
                         .path("runnerFinished")
                         .asBoolean())
                 .isTrue();
@@ -399,7 +393,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 context.getBean(AgentRunAuthority.class),
                 context.getBean(RunModelAdmission.class));
         var reviewRuns = context.getBean(ReviewRunKind.class);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
+        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class));
         var meters = new SimpleMeterRegistry();
         var results = new ReviewAttemptResults(
                 jobs,
@@ -412,7 +406,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 new ReviewAttemptOutputs(
                         jobs,
                         terminal,
-                        reviewRuns,
                         mock(PracticeScriptRunRecorder.class),
                         transactions,
                         mapper,

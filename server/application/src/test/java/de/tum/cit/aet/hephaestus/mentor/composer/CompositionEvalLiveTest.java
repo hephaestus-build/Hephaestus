@@ -7,29 +7,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
-import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Composes every labelled composition case with a live model through the composer that production runs: the Node
- * {@code review_compose} loop ({@code review-composer.ts}) over the real composer sessions, which render its prompts,
- * check each draft and accept its publication ({@link CompositionEvalCases#compose}). It writes each case's published
- * review, or its last checked one, to {@code COMPOSITION_EVAL_CHECKED} after each case. A rerun with the same model
- * settings and requests resumes from that file. The eval stops at preparation, before approval and delivery. The test
- * asserts nothing about semantic quality: the release-eval script scores the file against the labels.
- */
+/** Evaluates one work-place draft per case. The release script scores the checked reviews. */
 @LiveLlmTest
 class CompositionEvalLiveTest {
 
@@ -43,28 +37,7 @@ class CompositionEvalLiveTest {
                 Objects.requireNonNullElse(System.getenv("COMPOSITION_EVAL_MAX_OUTPUT_TOKENS"), "32768"));
         var reasoning = ReasoningEffort.valueOf(effort);
         var transport = new LiveChatTransport(creds);
-        var sourceScenarios = CompositionEvalCases.load();
-        var scenarios = new ArrayList<LiveCase>();
-        for (var scenario : sourceScenarios)
-            scenarios.add(new LiveCase(
-                    scenario.id(),
-                    scenario.turn().text(),
-                    scenario.turn().toolParameters(),
-                    ReviewOnWork.TOOL_DESCRIPTION,
-                    CompositionEvalCases.system(),
-                    CompositionEvalCases.basis(scenario, reasoning, maxTokens),
-                    FeedbackDestination.ON_WORK,
-                    scenario::fromModel));
-        for (var scenario : CompositionEvalCases.privateScenarios(sourceScenarios))
-            scenarios.add(new LiveCase(
-                    scenario.id(),
-                    scenario.turn(),
-                    scenario.toolParameters(),
-                    PrivateFeedback.TOOL_DESCRIPTION,
-                    ComposerPrompts.sharedStyle() + "\n\n" + ComposerPrompts.prompt("feedback-composer.md"),
-                    CompositionEvalCases.basis(scenario, reasoning, maxTokens),
-                    FeedbackDestination.valueOf(scenario.destination()),
-                    UnaryOperator.identity()));
+        var scenarios = CompositionEvalCases.load();
         String only = System.getenv("COMPOSITION_EVAL_CASES");
 
         var model = JSON.objectNode()
@@ -85,9 +58,8 @@ class CompositionEvalLiveTest {
         var file = JSON.objectNode().put("version", 1).put("commit", commit);
         file.set("model", model);
         file.put("requestsSha256", requests);
-        file.put("runner", "CompositionEvalLiveTest (the review_compose Node loop, OPENAI_COMPLETIONS)");
+        file.put("runner", "CompositionEvalLiveTest (WorkPlaceComposer, OPENAI_COMPLETIONS)");
         var cases = file.putArray("cases");
-        var privateCases = file.putArray("privateCases");
         var done = new HashSet<String>();
         Path existing = Path.of(checkedFile);
         if (Files.exists(existing)) {
@@ -102,7 +74,6 @@ class CompositionEvalLiveTest {
                     .isEqualTo(requests);
             var earlierCases = new ArrayList<JsonNode>();
             earlier.path("cases").forEach(earlierCases::add);
-            earlier.path("privateCases").forEach(earlierCases::add);
             for (JsonNode entry : earlierCases) {
                 // An endpoint failure measures the endpoint, not the model, so the rerun composes that case again.
                 var failure = entry.path("failure");
@@ -111,7 +82,7 @@ class CompositionEvalLiveTest {
                         && (only == null
                                 || List.of(only.split(",", -1))
                                         .contains(entry.path("id").asString()))) continue;
-                (entry.path("id").asString().contains("/") ? privateCases : cases).add(entry);
+                cases.add(entry);
                 done.add(entry.path("id").asString());
             }
         }
@@ -119,28 +90,22 @@ class CompositionEvalLiveTest {
             if (only != null && !List.of(only.split(",", -1)).contains(scenario.id())) continue;
             if (done.contains(scenario.id())) continue;
             transport.startCase();
-            var entry = CompositionEvalCases.compose(
-                    scenario.id(),
-                    scenario.basis(),
-                    scenario.destination(),
-                    scenario.output(),
-                    transport.answering(creds.model(), new ArrayList<>()));
+            var entry = compose(scenario, transport, creds.model(), reasoning, maxTokens);
             // Every HTTP request counts toward the gate's call ceiling.
             entry.put("requests", transport.requests());
             entry.set(
                     "servedModels",
                     CompositionEvalCases.strings(
                             transport.servedModels().stream().sorted().toList()));
-            (scenario.id().contains("/") ? privateCases : cases).add(entry);
+            cases.add(entry);
             CompositionEvalCases.write(checkedFile, file);
         }
         var selected = scenarios.stream()
                 .filter(scenario -> only == null || List.of(only.split(",", -1)).contains(scenario.id()))
-                .map(LiveCase::id)
+                .map(CompositionEvalCases.Scenario::id)
                 .toList();
         var completed = new ArrayList<JsonNode>();
         cases.forEach(completed::add);
-        privateCases.forEach(completed::add);
         completed.removeIf(entry -> !selected.contains(entry.path("id").asString()));
         assertThat(completed).hasSize(selected.size());
         assertThat(completed).isNotEmpty().allSatisfy(entry -> {
@@ -153,30 +118,70 @@ class CompositionEvalLiveTest {
         });
     }
 
-    /**
-     * One eval case: what its first request renders, for the digest that guards a resumed file, and what the composer
-     * loop composes it from.
-     */
-    private record LiveCase(
-            String id,
-            String turn,
-            ObjectNode parameters,
-            String description,
-            String system,
-            ComposerReplay.Basis basis,
-            FeedbackDestination destination,
-            UnaryOperator<JsonNode> output) {}
+    private static ObjectNode compose(
+            CompositionEvalCases.Scenario scenario,
+            LiveChatTransport transport,
+            String model,
+            ReasoningEffort effort,
+            int maxTokens) {
+        var request = JSON.objectNode()
+                .put("model", model)
+                .put("max_completion_tokens", maxTokens)
+                .put("reasoning_effort", effort.name().toLowerCase(Locale.ROOT))
+                .put("tool_choice", "required");
+        var messages = request.putArray("messages");
+        messages.addObject()
+                .put("role", "system")
+                .put("content", scenario.session().system());
+        messages.addObject()
+                .put("role", "user")
+                .put("content", scenario.session().input());
+        var tool = scenario.session().tools().getFirst();
+        request.putArray("tools")
+                .addObject()
+                .put("type", "function")
+                .putObject("function")
+                .put("name", tool.name())
+                .put("description", tool.description())
+                .set("parameters", tool.parameters());
+        long started = System.nanoTime();
+        var answer = transport.call(MAPPER.writeValueAsBytes(request));
+        var entry = JSON.objectNode()
+                .put("id", scenario.id())
+                .put("calls", 1)
+                .put("elapsedMs", Duration.ofNanos(System.nanoTime() - started).toMillis());
+        entry.put("accepted", false).putNull("firstAccepted").putNull("review").putArray("errors");
+        if (answer.status() != 200) return entry.put("failure", "PROVIDER");
+        var calls = MAPPER.readTree(answer.body())
+                .path("choices")
+                .path(0)
+                .path("message")
+                .path("tool_calls");
+        var call = calls.path(0).path("function");
+        if (calls.size() != 1 || !tool.name().equals(call.path("name").asString("")))
+            return entry.put("failure", "NO_DECISION");
+        JsonNode arguments;
+        try {
+            arguments = MAPPER.readTree(call.path("arguments").asString(""));
+        } catch (JacksonException invalid) {
+            return entry.put("failure", "NO_DECISION");
+        }
+        if (!arguments.isObject()) return entry.put("failure", "NO_DECISION");
+        var checked = CompositionEvalCases.check(scenario, arguments);
+        entry.put("accepted", checked.accepted()).put("firstAccepted", checked.accepted());
+        if (checked.accepted()) entry.putNull("failure");
+        else entry.put("failure", "NO_DECISION");
+        entry.set("errors", CompositionEvalCases.strings(checked.errors()));
+        entry.set("review", scenario.fromModel(ReviewOnWork.unwrapArguments(arguments)));
+        return entry;
+    }
 
     /** One digest over every rendered request, so a resumed file belongs to the same prompts, criteria and cases. */
-    private static String requestsDigest(List<LiveCase> scenarios) throws Exception {
+    private static String requestsDigest(List<CompositionEvalCases.Scenario> scenarios) throws Exception {
         var digest = MessageDigest.getInstance("SHA-256");
         for (var scenario : scenarios) {
-            var request = JSON.objectNode()
-                    .put("id", scenario.id())
-                    .put("system", scenario.system())
-                    .put("turn", scenario.turn())
-                    .put("description", scenario.description());
-            request.set("parameters", scenario.parameters());
+            var request = CompositionEvalCases.request(scenario)
+                    .put("system", scenario.session().system());
             digest.update(request.toString().getBytes(StandardCharsets.UTF_8));
         }
         return HexFormat.of().formatHex(digest.digest());

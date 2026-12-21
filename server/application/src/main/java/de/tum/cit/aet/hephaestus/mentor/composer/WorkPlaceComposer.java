@@ -25,10 +25,9 @@ final class WorkPlaceComposer {
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    /** The mentor makes one call. Its commit takes the place of the legacy composer's second tool call. */
+    /** The mentor makes one call. */
     static final String WORK_CALL = """
 
-            These instructions replace the publication steps above for this turn.
             Call check_package once with the complete draft and stop.
             When the schema offers editOf, use a listed feedback id to correct your earlier words on this work.
             Keep every copy in order and at its original position. Change only the words.
@@ -82,7 +81,7 @@ final class WorkPlaceComposer {
     }
 
     /**
-     * The session of a handoff without the problems that the developer answered, as the legacy plan leaves them out
+     * The session of a handoff without the problems that the developer answered
      * ({@link AdmittedResults#withoutAnswered}). A check of this session refuses a draft that cites one, as it refuses
      * any citation outside the session.
      *

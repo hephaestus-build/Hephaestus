@@ -99,10 +99,9 @@ public class Review {
 
     /**
      * The producer of the review's outcomes, which its first seal pins (ADR 0160). A new review starts without one. A
-     * review that a server before the pin wrote takes the column default, LEGACY. Only the pin writes it.
+     * review keeps that pin across jobs.
      */
     @Enumerated(EnumType.STRING)
-    @ColumnDefault("'LEGACY'")
     @Column(name = "feedback_producer", length = 16, updatable = false)
     @Setter(AccessLevel.NONE)
     private @Nullable FeedbackProducer feedbackProducer;

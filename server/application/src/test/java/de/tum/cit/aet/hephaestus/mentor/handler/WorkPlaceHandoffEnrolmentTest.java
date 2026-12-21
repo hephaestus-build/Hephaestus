@@ -147,12 +147,10 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
         verify(admitted).forAttempt(1, job.getReviewId(), job.getId(), 0);
     }
 
-    @ParameterizedTest
-    @CsvSource({"LEGACY, LEGACY", "WORK_PLACE, COMPOSER"})
-    void shouldKeepOnlyAssignedCopiesAndRespectTheirExpiry(
-            FeedbackProducer producer, WorkPlaceHandoffRow.Producer expected) {
+    @Test
+    void shouldKeepOnlyAssignedCopiesAndRespectTheirExpiry() {
         findings(true);
-        job.setFeedbackProducer(producer);
+        job.setFeedbackProducer(FeedbackProducer.WORK_PLACE);
         job.setCapture(mapper.createObjectNode());
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.load(job)).thenReturn(List.of(assignment));
@@ -177,7 +175,6 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
         verify(handoffs).insertOnce(row.capture());
         var saved = row.getValue();
         assertThat(saved.getReviewId()).isEqualTo(job.getReviewId());
-        assertThat(saved.getProducer()).isEqualTo(expected);
         assertThat(saved.getExpiresAt()).isEqualTo(expiry);
         assertThat(saved.getPayload().path("copies").size()).isEqualTo(2);
         assertThat(saved.getPayload().at("/results/0/practiceSlug").asString()).isEqualTo("clear-names");

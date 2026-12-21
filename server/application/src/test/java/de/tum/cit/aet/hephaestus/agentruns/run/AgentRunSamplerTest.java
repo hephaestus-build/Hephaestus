@@ -49,7 +49,7 @@ class AgentRunSamplerTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         row("REVIEW", "BATCH", "QUEUED", null, 5, 3, 900),
                         row("REVIEW", "BATCH", "QUEUED", "BUDGET", 2, 0, 0),
-                        row("REVIEW_COMPOSE", "BACKGROUND", "QUEUED", "SANDBOX_ROOM", 1, 0, 0),
+                        row("REVIEW", "BACKGROUND", "QUEUED", "SANDBOX_ROOM", 1, 0, 0),
                         row("TURN", "INTERACTIVE", "LEASED", null, 4, 0, 0)));
 
         sampler.sample();
@@ -58,7 +58,7 @@ class AgentRunSamplerTest extends BaseUnitTest {
                 .isEqualTo(5);
         assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BATCH, "queued", "budget"))
                 .isEqualTo(2);
-        assertThat(runs(AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BACKGROUND, "queued", "sandbox_room"))
+        assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BACKGROUND, "queued", "sandbox_room"))
                 .isEqualTo(1);
         assertThat(runs(AgentRunKind.TURN, AgentRunBand.INTERACTIVE, "leased", "none"))
                 .isEqualTo(4);

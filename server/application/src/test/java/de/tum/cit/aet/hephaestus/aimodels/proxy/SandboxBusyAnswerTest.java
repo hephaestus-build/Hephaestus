@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrors;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
@@ -26,7 +25,6 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * A write that waited past the pool's lock bound answers a sandbox {@code 503}, which the runner retries: never a
@@ -41,8 +39,7 @@ class SandboxBusyAnswerTest extends BaseUnitTest {
         var proxy = mock(LlmProxyService.class);
         when(proxy.proxy(any(), any(), any(), any(), any())).thenThrow(LOCK_TIMEOUT);
 
-        var response = gateway(new LlmProxyController(
-                        proxy, mock(CallTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
+        var response = gateway(new LlmProxyController(proxy))
                 .perform(post("/internal/llm/responses")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))

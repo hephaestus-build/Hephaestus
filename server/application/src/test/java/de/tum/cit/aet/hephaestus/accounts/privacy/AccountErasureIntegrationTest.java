@@ -1843,9 +1843,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     private void keepWorkPlaceHandoff(DerivedConversation derived) {
         jdbc.update("""
-            INSERT INTO work_place_handoff(id,workspace_id,review_id,job_id,item_id,producer,payload,payload_digest,
+            INSERT INTO work_place_handoff(id,workspace_id,review_id,job_id,item_id,payload,payload_digest,
                 expires_at,created_at)
-            SELECT ?,j.workspace_id,j.review_id,j.id,r.item_id,'LEGACY',
+            SELECT ?,j.workspace_id,j.review_id,j.id,r.item_id,
                 '{"files":{"record":"WORK-PLACE-HANDOFF-CANARY"}}'::jsonb,?,
                 CURRENT_TIMESTAMP + INTERVAL '1 hour',CURRENT_TIMESTAMP
             FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)

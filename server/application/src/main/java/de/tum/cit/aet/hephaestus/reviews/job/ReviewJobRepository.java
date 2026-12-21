@@ -19,7 +19,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -140,17 +139,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     @Query(CALL + "WHERE j.runId = :runId AND j.workspaceId = :workspaceId")
     Optional<ReviewJobCall> findCallByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
-
-    /** The composition claim that the run's job stored in its capture, read without the rest of the capture. */
-    @NativeQuery("""
-        SELECT j.id, (j.capture -> 'compositionClaim')::text
-        FROM review_job j
-        WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
-        """)
-    Optional<CompositionClaim> findCompositionClaimByRun(
-            @Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
-
-    record CompositionClaim(UUID id, @Nullable String claim) {}
 
     /** A job blocks a purge until it ends and settlement marks it DONE or FAILED. */
     @Query("SELECT CASE WHEN COUNT(j) > 0 THEN true ELSE false END FROM ReviewJob j "
@@ -463,16 +451,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         return lockQueuedIdByRun(runId, workspaceId).flatMap(this::findById);
     }
 
-    /** The job that a run drives, unlocked: a fenced write then takes the job's locks in their order. */
-    @Query("SELECT j.id FROM ReviewJob j WHERE j.runId = :runId AND j.workspaceId = :workspaceId")
-    Optional<UUID> findIdByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
-
-    /** The review locked before finding a completed job whose composition can resume. */
-    @Query(value = """
-            SELECT r.id FROM review r WHERE r.workspace_id=:workspaceId AND r.id=:reviewId FOR UPDATE
-            """, nativeQuery = true)
-    Optional<UUID> lockParentByReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
     /** The parent of a run's job, locked before the job, as every writer of the review and its job takes them. */
     @WorkspaceAgnostic("Run-based lock; the run carries its workspace")
     @Query(value = """
@@ -556,24 +534,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     int markExecutionStarted(
             @Param("id") UUID id, @Param("runId") UUID runId, @Param("attempt") int attempt, @Param("now") Instant now);
 
-    /** Records only this run's descriptor; unrelated capture fields remain unchanged. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(
-            value = "UPDATE review_job j SET capture=jsonb_set(COALESCE(j.capture,'{}'::jsonb),"
-                    + "'{compositionClaim}',CAST(:snapshot AS jsonb)) FROM agent_run r"
-                    + " WHERE j.id=:id AND j.workspace_id=:workspaceId AND j.run_id=:runId AND j.status='RUNNING'"
-                    + " AND r.id=:runId AND r.workspace_id=:workspaceId AND " + ReviewRunKind.ATTEMPT_OF_RUN
-                    + "=:attempt"
-                    + " AND r.state='LEASED' AND r.lease_epoch=:epoch AND r.leased_until>clock_timestamp()",
-            nativeQuery = true)
-    int saveCompositionClaim(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("runId") UUID runId,
-            @Param("attempt") int attempt,
-            @Param("epoch") int epoch,
-            @Param("snapshot") String snapshot);
-
     @WorkspaceAgnostic("ID-based refusal transition; job ID + owner from worker-local execution context")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE ReviewJob j SET j.status = 'FAILED', j.completedAt = :now, j.output = :output "
@@ -601,19 +561,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("error") String error,
             @Param("output") JsonNode output);
 
-    /** Ends an admitted attempt whose decisions nothing confirmed. Its output tells settlement why; its results stay. */
-    @WorkspaceAgnostic("ID-based fenced terminal write; caller locks the run and its job")
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE ReviewJob j SET j.status = 'FAILED', j.completedAt = :now, j.output = :output "
-            + "WHERE j.id = :id AND j.runId = :runId AND j.attempt = :attempt "
-            + "AND j.admissionDigest IS NOT NULL AND j.status IN ('RUNNING', 'QUEUED')")
-    int failCompositionUnconfirmed(
-            @Param("id") UUID id,
-            @Param("runId") UUID runId,
-            @Param("attempt") int attempt,
-            @Param("now") Instant now,
-            @Param("output") JsonNode output);
-
     /** The current database time, including time spent waiting for a row lock in this transaction. */
     @WorkspaceAgnostic("Reads the database clock for attempt leases")
     @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
@@ -623,43 +570,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @WorkspaceAgnostic("Reads the database clock")
     @Query(value = "SELECT now()", nativeQuery = true)
     Instant databaseNow();
-
-    /**
-     * The ended composition that delivery proof can resume, while its original, unerased capsule is retained: the
-     * completed job, locked, with the run it ended on.
-     */
-    interface Resumable {
-        UUID getId();
-
-        UUID getRunId();
-
-        int getEpoch();
-    }
-
-    @Query(value = """
-        SELECT j.id, j.run_id AS "runId", r.lease_epoch AS epoch FROM review_job j JOIN agent_run r ON r.id=j.run_id
-        WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId AND j.status='COMPLETED' AND j.admission_digest IS NOT NULL
-          AND COALESCE(j.feedback_producer,'LEGACY')='LEGACY' AND r.attempt<=:maxRetries
-          AND EXISTS(SELECT 1 FROM review_composition_basis b WHERE b.workspace_id=j.workspace_id AND b.job_id=j.id
-            AND b.expires_at>clock_timestamp())
-          AND EXISTS(SELECT 1 FROM feedback f WHERE f.workspace_id=j.workspace_id AND f.review_id=j.review_id
-            AND f.destination='ON_WORK' AND jsonb_exists(f.composition,'readback') AND NOT jsonb_exists(f.composition,'stop')
-            AND NOT EXISTS(SELECT 1 FROM feedback newer WHERE newer.workspace_id=f.workspace_id AND newer.replaces_id=f.id))
-        FOR UPDATE OF j
-        """, nativeQuery = true)
-    Optional<Resumable> lockResumableComposition(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("maxRetries") int maxRetries);
-
-    /** Queues the resumed composition on the run that continues the ended one. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = """
-        UPDATE review_job SET status='QUEUED', run_id=:runId, started_at=NULL, completed_at=NULL,
-          execution_started_at=NULL
-        WHERE id=:id AND workspace_id=:workspaceId AND status='COMPLETED'
-        """, nativeQuery = true)
-    int queueOnRun(@Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("runId") UUID runId);
 
     /**
      * Hands the running attempt back to the queue, keeping what it admitted and staged; its run is requeued in the same
@@ -672,44 +582,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("UPDATE ReviewJob j SET j.status = 'QUEUED', j.startedAt = null, j.executionStartedAt = null"
             + " WHERE j.id = :id AND j.status = 'RUNNING' AND j.runId = :runId AND j.attempt = :attempt")
     int requeueRunning(@Param("id") UUID id, @Param("runId") UUID runId, @Param("attempt") int attempt);
-
-    /**
-     * Hands the running attempt's admitted job on to the run that composes it: the job waits on that run, keeping what
-     * it admitted and staged. The caller ended the attempt's run and queued the next in the same transaction.
-     *
-     * @return rows updated (0 or 1)
-     */
-    @WorkspaceAgnostic("ID-based fenced hand-on; the caller holds the attempt's run")
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE ReviewJob j SET j.status = 'QUEUED', j.runId = :nextRunId, j.startedAt = null,"
-            + " j.executionStartedAt = null"
-            + " WHERE j.id = :id AND j.status = 'RUNNING' AND j.runId = :runId AND j.attempt = :attempt")
-    int queueOnNextRun(
-            @Param("id") UUID id,
-            @Param("runId") UUID runId,
-            @Param("attempt") int attempt,
-            @Param("nextRunId") UUID nextRunId);
-
-    /**
-     * Hands the running attempt's admitted job on to the run that composes it, keeping the ended measuring run as the
-     * job's history. A job hands off once: a second hand-off finds the column set and updates nothing.
-     *
-     * @return rows updated (0 or 1)
-     */
-    @WorkspaceAgnostic("ID-based fenced hand-off; the caller holds the attempt's run")
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(
-            value = "UPDATE review_job SET status = 'QUEUED', run_id = :nextRunId, handed_off_run_id = :runId,"
-                    + " started_at = NULL, execution_started_at = NULL"
-                    + " WHERE id = :id AND status = 'RUNNING' AND run_id = :runId AND handed_off_run_id IS NULL"
-                    + " AND (SELECT " + ReviewRunKind.ATTEMPT_OF_RUN + " FROM agent_run r WHERE r.id = :runId)"
-                    + " = :attempt",
-            nativeQuery = true)
-    int handOffToRun(
-            @Param("id") UUID id,
-            @Param("runId") UUID runId,
-            @Param("attempt") int attempt,
-            @Param("nextRunId") UUID nextRunId);
 
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
             + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"

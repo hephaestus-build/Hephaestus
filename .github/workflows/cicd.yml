@@ -742,7 +742,6 @@ jobs:
               - 'server/application/src/main/resources/agent/sandbox-paths.ts'
               - 'server/application/src/main/resources/agent/review-measure.ts'
               - 'server/application/src/main/resources/agent/gateway-*.ts'
-              - 'server/application/src/main/resources/agent/review-composer*.ts'
               - 'server/application/src/main/resources/agent/turn.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/agent/context-folder.ts'
@@ -1056,7 +1055,6 @@ jobs:
             feedback-eval:
               - 'server/application/src/main/resources/agent/*.md'
               - 'server/application/src/main/resources/agent/conversation/**'
-              - 'server/application/src/main/resources/agent/review-composer*.ts'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/**'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/composer/**'
               - 'server/application/src/main/resources/practices/**'

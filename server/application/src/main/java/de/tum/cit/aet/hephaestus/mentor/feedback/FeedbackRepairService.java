@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
-public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepairs {
+public class FeedbackRepairService implements FeedbackRepair {
     private static final int MAX_EDITS = 3;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;

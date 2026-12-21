@@ -252,8 +252,6 @@ PracticeScriptRunDTO.durationMs
 PracticeScriptRunDTO.reviewModelCalls
 PracticeVersionDTO.number
 PracticesAcrossWorkspaceTilesDTO.yourPractices  # the reader's own practices
-PrivateProgressDTO.conversationDeliveries  # the reader's own deliveries
-PrivateProgressDTO.practicePageDeliveries  # the reader's own deliveries
 ProblemChangesDTO.absent
 ProblemChangesDTO.added
 ProblemChangesDTO.unchanged

@@ -105,7 +105,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One review of a real pull request, from its request to its admitted results and the run that composes them, with only the container and the
+ * One review of a real pull request, from its request to its admitted results, with only the container and the
  * model's judgement stubbed. The server requests the review's sandbox; the sandbox ({@link ReviewSandboxStub}) pulls its
  * run, which captures the work, and speaks the runner's protocol over the gateway with its own token; the review model
  * is a stub provider behind the real proxy. Between the capture and the first practice start the work may change, as it does on a live install.
@@ -1100,23 +1100,20 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * The only server crashes after the attempt staged its practice and before it sealed. The next attempt finds no
-     * open practice: it seals the staged result without a sandbox, and the result's feedback is composed.
+     * open practice: it seals the staged result without another measurement.
      */
     @Test
-    void shouldComposeWhatALostAttemptStagedWhenTheNextAttemptFindsNoOpenPractice() {
+    void shouldSealWhatALostAttemptStagedWhenTheNextAttemptFindsNoOpenPractice() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(runId -> {
-            pinLegacy(runId);
-            expireLease(runId);
-        });
+        sandbox.crashAfterNextStage(this::expireLease);
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertSealedWithoutMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
         assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
@@ -1124,11 +1121,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * As above, but the pull request moved on before the next attempt. The next attempt seals the staged result
-     * without capturing the work again, and composes its feedback from the inputs that staging kept: those of the
-     * version it measured. Nothing fails.
+     * without capturing the work again.
      */
     @Test
-    void shouldComposeWhatALostAttemptStagedWhenTheWorkMovedOnBeforeTheNextAttempt() {
+    void shouldSealWhatALostAttemptStagedWhenTheWorkMovedOnBeforeTheNextAttempt() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1137,16 +1133,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "UPDATE issue SET head_ref_oid = ? WHERE id = ?",
                     "c".repeat(40),
                     work.pull().getId());
-            pinLegacy(runId);
             expireLease(runId);
         });
 
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertSealedWithoutMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
-        // The composition completed from the inputs that staging kept; with nothing to repair, its end releases them.
+        // The handoff copied the staged inputs before the attempt released them.
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> assertThat(jdbc.queryForObject(
                                 "SELECT count(*) FROM review_composition_basis b JOIN review_job j ON j.id = b.job_id"
@@ -1242,7 +1237,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * result is still composed, and the other practice keeps its readiness reason.
      */
     @Test
-    void shouldComposeWhatALostAttemptStagedWhenCaptureReadinessWithholdsTheRest() {
+    void shouldSealWhatALostAttemptStagedWhenCaptureReadinessWithholdsTheRest() {
         var work = work(IdentityProviderType.GITHUB);
         discussionReadWhole(work, true);
         var first = wholeDiscussion(work, "reads-the-whole-discussion");
@@ -1250,7 +1245,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.prepare(() -> {});
         sandbox.crashAfterNextStage(runId -> {
             discussionReadWhole(work, false);
-            pinLegacy(runId);
             expireLease(runId);
         });
         int providerRequests = runtime.modelRequests();
@@ -1258,7 +1252,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, first, second);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertSealedWithoutMeasurement(reviewId, work);
         assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
                 .extracting(member -> member.get("state") + "/" + member.get("reason"))
                 .containsExactlyInAnyOrder("JUDGED/null", "WITHHELD/READINESS_REFUSED");
@@ -1372,17 +1366,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 work.pull().getId());
     }
 
-    /**
-     * The legacy composition that these recovery cases check reaches a pull request only through a review that an
-     * earlier release pinned LEGACY (ADR 0160), so the crashed attempt's review is pinned before its next seal.
-     */
-    private void pinLegacy(String runId) {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'LEGACY' WHERE feedback_producer IS NULL"
-                        + " AND id = (SELECT review_id FROM review_job WHERE run_id = ?::uuid)",
-                runId);
-    }
-
     /** The crashed attempt's lease expires, and the reaper queues its run again, due at once. */
     private void expireLease(String runId) {
         jdbc.update(
@@ -1395,18 +1378,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 runId);
     }
 
-    /**
-     * The attempt after the crash sealed the staged results without a sandbox and handed them on: its review run ended
-     * handed off, and the run that composed their feedback ended. No practice started again.
-     */
-    private void assertComposedWithoutMeasurement(UUID reviewId, Work work) {
+    /** The next attempt sealed the earlier results without starting another practice. */
+    private void assertSealedWithoutMeasurement(UUID reviewId, Work work) {
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
                                 + " WHERE workspace_id = ? ORDER BY created_at",
                         String.class,
                         work.workspace().getId()))
                 .as(sandbox.calls.toString())
-                .containsExactly("REVIEW/ENDED/HANDED_OFF", "REVIEW_COMPOSE/ENDED/COMPLETED");
+                .containsExactly("REVIEW/ENDED/COMPLETED");
         assertThat(sandbox.calls)
                 .as("the attempt after the crash stops at its preparation")
                 .anySatisfy(

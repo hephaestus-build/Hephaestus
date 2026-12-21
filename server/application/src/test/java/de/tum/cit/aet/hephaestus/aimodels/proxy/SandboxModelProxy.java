@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
@@ -92,7 +91,6 @@ public final class SandboxModelProxy {
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,
                 new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)));
-        return new LlmProxyController(
-                service, context.getBean(CallTranscript.class), accounting, context.getBean(ObjectMapper.class));
+        return new LlmProxyController(service);
     }
 }

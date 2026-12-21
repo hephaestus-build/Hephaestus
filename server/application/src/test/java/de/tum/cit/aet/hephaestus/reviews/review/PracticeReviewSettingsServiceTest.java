@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -58,7 +57,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     private WorkspaceContext context;
 
     private final PracticeReviewProperties reviewProperties =
-            new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
+            new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000);
 
     @BeforeEach
     void setUp() {

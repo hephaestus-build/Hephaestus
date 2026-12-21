@@ -275,7 +275,7 @@ public class PracticeResultStaging {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
             return;
         }
-        if (!job.isLegacyProducer()) dropHistory(basis);
+        dropHistory(basis);
         StagedEvidence.merge(
                 mapper,
                 basis,
@@ -297,18 +297,12 @@ public class PracticeResultStaging {
         }
         var copy = receipts.completeReceipt(identity).orElse(null);
         if (copy == null || !receipts.holdVouchingReceipt(identity, copy)) return;
-        var original = (job.isLegacyProducer()
-                        ? reads.originalCompositionInputs(identity)
-                        : reads.publicCompositionInputs(identity))
-                .orElse(null);
+        var original = reads.publicCompositionInputs(identity).orElse(null);
         if (original == null) return;
         storeCompositionInputs(job, copy, expiresAt, original);
     }
 
-    /**
-     * A producer other than LEGACY composes nothing from the staged history of earlier results, so the seal keeps none
-     * of it. The entries go by name, before the merge decodes the rest.
-     */
+    /** The handoff must never copy the history of earlier results. */
     private static void dropHistory(ReviewCompositionBasis basis) {
         if (!(basis.getPayload().path("files") instanceof ObjectNode files)) return;
         files.remove(files.propertyNames().stream()

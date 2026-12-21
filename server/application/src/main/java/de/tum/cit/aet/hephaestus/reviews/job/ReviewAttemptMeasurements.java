@@ -171,7 +171,7 @@ public class ReviewAttemptMeasurements {
                     SandboxSpec spec = prepared.spec();
                     if (spec == null) {
                         // Nothing is left to measure: the attempt completes without its sandbox.
-                        results.endUnmeasured(job.getId(), run.fence(), prepared.sealedStaged());
+                        results.endUnmeasured(job.getId(), run.fence());
                         custody.release(attempt);
                         throw new StaleRunException(run.fence());
                     }

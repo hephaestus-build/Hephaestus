@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
-import java.time.Duration;
-import org.hibernate.validator.constraints.time.DurationMin;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -27,8 +25,6 @@ import org.springframework.validation.annotation.Validated;
  * @param practiceInputTokens The input tokens that one practice gets in a review: what its model calls read anew,
  *                            uncached prompt and cache writes, without cache reads. It guards against a practice that
  *                            keeps rereading, not normal work.
- * @param compositionTimeout  the longest a review's composition run composes its feedback after the review is
- *                            measured. A destination still open then is withheld as not composed.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.practice-review")
@@ -40,5 +36,4 @@ public record PracticeReviewProperties(
         @Nullable @DecimalMin("0.0") @DecimalMax("2.0") Double samplingTemperature,
         @Min(1) @DefaultValue("36") int practiceModelCalls,
         @Min(1000) @DefaultValue("48000") int practiceOutputTokens,
-        @Min(10000) @DefaultValue("342000") int practiceInputTokens,
-        @DurationMin(minutes = 1) @DefaultValue("PT10M") Duration compositionTimeout) {}
+        @Min(10000) @DefaultValue("342000") int practiceInputTokens) {}

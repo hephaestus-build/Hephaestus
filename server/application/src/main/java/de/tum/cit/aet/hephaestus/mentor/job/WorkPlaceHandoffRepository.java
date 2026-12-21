@@ -13,8 +13,8 @@ import org.springframework.data.repository.query.Param;
 public interface WorkPlaceHandoffRepository extends Repository<WorkPlaceHandoffRow, UUID> {
 
     /** The review's handoff for its composer while it has not expired: the work place of a mentor's review. */
-    Optional<WorkPlaceHandoffRow> findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
-            long workspaceId, UUID reviewId, WorkPlaceHandoffRow.Producer producer, Instant now);
+    Optional<WorkPlaceHandoffRow> findByWorkspaceIdAndReviewIdAndExpiresAtAfter(
+            long workspaceId, UUID reviewId, Instant now);
 
     /** Whether the review already handed its work place a copy: another job of the review sealed it. */
     boolean existsByWorkspaceIdAndReviewId(long workspaceId, UUID reviewId);
@@ -29,10 +29,10 @@ public interface WorkPlaceHandoffRepository extends Repository<WorkPlaceHandoffR
      */
     @Modifying
     @Query(value = """
-            INSERT INTO work_place_handoff (id, workspace_id, review_id, job_id, item_id, item_version, producer,
+            INSERT INTO work_place_handoff (id, workspace_id, review_id, job_id, item_id, item_version,
               payload, payload_digest, expires_at, created_at)
             VALUES (:#{#h.id}, :#{#h.workspaceId}, :#{#h.reviewId}, :#{#h.jobId}, :#{#h.itemId},
-              CAST(:#{#h.itemVersion} AS VARCHAR), :#{#h.producer.name()}, CAST(:#{#h.payload.toString()} AS JSONB),
+              CAST(:#{#h.itemVersion} AS VARCHAR), CAST(:#{#h.payload.toString()} AS JSONB),
               :#{#h.payloadDigest}, :#{#h.expiresAt}, :#{#h.createdAt})
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)

@@ -251,7 +251,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         });
         verifyNoInteractions(results, reviewRuns, transactions, runs, workspaces);
         when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any()))
-                .thenReturn(new ReviewAttemptPreparation.PreparedSandbox(spec, inputs, false));
+                .thenReturn(new ReviewAttemptPreparation.PreparedSandbox(spec, inputs));
         runtime.context(run);
         var session = runtime.session(run);
         assertThat(archive).exists();

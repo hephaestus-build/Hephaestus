@@ -512,13 +512,6 @@ final class ReviewOnWork {
                     + "states, and no other: a result's resultId, or a problem's problemId for one located problem. "
                     + "One named by another body does not support this one. Then write the body from exactly these.";
 
-    /** The nudge a composer gets when it ends without the final call. */
-    static final String NUDGE =
-            "Everything this review may rest on is in this session. Check the complete draft now with check_package, then publish_package using the returned draftId: "
-                    + "first one decision for each NOT_MET result, RAISE or a withholding reason, then the complete summary and "
-                    + "any line notes, which speak about each raised result, itself or through its problems, and no withheld one. "
-                    + "No prose outside the calls.";
-
     private static ObjectNode idList(List<String> ids, String description) {
         var list = JSON.objectNode();
         list.put("type", "array");
@@ -753,7 +746,7 @@ final class ReviewOnWork {
                 + "- The summary: one comment on the work.\n"
                 + location + "\n"
                 + Evidence.notReachedNote(input.notReached())
-                + "Check the whole review with check_package, then publish_package using the returned draftId. It decides first: each NOT_MET result is RAISE, and a text speaks about it or its problems, or withheld with its reason, and no text speaks about it or its problems. Writing nothing for the work is a decision too: it is still a checked draft followed by publish_package.\n\n"
+                + "Check the whole review with check_package once. It decides first: each NOT_MET result is RAISE, and a text speaks about it or its problems, or withheld with its reason, and no text speaks about it or its problems. Writing nothing for the work is a decision too: it is still a checked draft.\n\n"
                 + WRITE_CONTRACT;
     }
 
@@ -1389,6 +1382,6 @@ final class ReviewOnWork {
                 : "## Undecided\nThe review leaves these NOT_MET results undecided: " + String.join(", ", undecided)
                         + ".";
         return owed
-                + "\nCheck the final review with check_package, then publish_package using the returned draftId. A review that says nothing is still a checked draft followed by publish_package. No prose outside the calls.";
+                + "\nCheck the final review with check_package once. A review that says nothing is still a checked draft. No prose outside the call.";
     }
 }

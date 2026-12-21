@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -93,7 +92,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ReviewSnapshot scan;
     private static final PracticeReviewProperties PRACTICE_REVIEW =
-            new PracticeReviewProperties(false, 15, 5, null, 36, 48_000, 342_000, Duration.ofMinutes(10));
+            new PracticeReviewProperties(false, 15, 5, null, 36, 48_000, 342_000);
     private final AttemptCallGuard guard = new AttemptCallGuard(
             CallOwnerFixtures.owners(
                     ReviewCallFixtures.limits(

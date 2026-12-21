@@ -11,7 +11,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The first turn of the review on the work, as a pure function of the work's captured record and its public results.
- * The legacy composition and the work-place composer render it alike. It takes no admission, request or private read:
+ * It takes no admission, request or private read:
  * every result it speaks about passes {@link ReviewOnWork#publicNotMet} or is a public qualification, and the history
  * it reads is Hephaestus's own earlier copies on this work.
  */

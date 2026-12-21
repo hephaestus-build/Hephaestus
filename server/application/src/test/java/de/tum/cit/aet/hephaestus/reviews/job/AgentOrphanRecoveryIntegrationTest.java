@@ -4,24 +4,17 @@ import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
@@ -38,7 +31,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -48,7 +40,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
@@ -58,23 +49,8 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -82,62 +58,37 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -148,7 +99,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.awaitility.Awaitility;
@@ -156,13 +106,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -203,12 +150,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AgentRuns agentRuns;
 
-    @Autowired
-    private ReviewJobLifecycleService lifecycle;
-
-    @Autowired
-    private PersonDataRegistry personData;
-
     /** The jobs each test worker holds, by the worker's name. */
     private final Map<String, List<UUID>> owned = new HashMap<>();
 
@@ -243,12 +184,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private PracticeRepository practiceRepository;
-
-    @Autowired
-    private PracticeVersionRepository practiceVersionRepository;
-
-    @Autowired
     private ResultRepository practiceResultRepository;
 
     @Autowired
@@ -267,12 +202,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReviewCompositionBasisRepository compositionBasisRepository;
 
     @Autowired
-    private CompositionAdmissions admissions;
-
-    @Autowired
-    private ReviewService reviews;
-
-    @Autowired
     private PiResultParser scriptReports;
 
     @Autowired
@@ -282,51 +211,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReviewJobAssignments assignments;
 
     @Autowired
-    private ReviewMethodVerifier methods;
-
-    @Autowired
-    private AccountRepository privateAccounts;
-
-    @Autowired
-    private IdentityRepository privateIdentities;
-
-    @Autowired
-    private MembershipRepository privateMemberships;
-
-    @Autowired
-    private ProblemRepository privateProblems;
-
-    @Autowired
-    private ResultProofMapper privateProof;
-
-    @Autowired
-    private FeedbackCompositionService privateComposition;
-
-    @Autowired
-    private ConnectionRepository privateConnections;
-
-    @Autowired
-    private RepositoryRepository privateRepositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository privateMonitors;
-
-    @Autowired
-    private PullRequestRepository privatePullRequests;
-
-    @Autowired
-    private ItemRepository privateItems;
-
-    @Autowired
     private ScmItemService privateItemSource;
-
-    @Autowired
-    private ScmItemSourceAccess privateSourceAccess;
 
     private Workspace workspace;
     private LlmModel instanceModel;
     private Practice practice;
-    private User developer;
 
     @BeforeEach
     void setUp() {
@@ -365,7 +254,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        developer = userRepository.save(TestUserFactory.createUser(100L, "developer", provider));
+        userRepository.save(TestUserFactory.createUser(100L, "developer", provider));
     }
 
     @Test
@@ -484,162 +373,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName(
-            "an orphan whose results were admitted and whose review retained no inputs is handed on with them kept,"
-                    + " after its practice changed")
-    void shouldHandOnALostAdmittedReviewThatRetainedNoInputsWithItsResultsKept() {
-        UUID jobId = runningJobOwnedBy("dead-replica-6", Instant.now().minus(Duration.ofMinutes(5)), 0);
-        Result observed = admitWithResult(jobId);
-        changePracticeDefinition();
-        expireLeasesOf("dead-replica-6");
-        ReviewJob before = jobRepository.findById(jobId).orElseThrow();
-
-        reaper.reap();
-
-        // The next attempt measures nothing: it withholds each destination still open, so no retry fails the review.
-        ReviewJob failed = jobRepository.findById(jobId).orElseThrow();
-        assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(failed.getAttempt()).isEqualTo(1);
-        assertThat(ResultAdmissionService.isContinuation(failed)).isTrue();
-        assertThat(failed.getInput()).isEqualTo(before.getInput());
-        assertThat(failed.getCapture()).isEqualTo(before.getCapture());
-        Result kept = practiceResultRepository.findById(observed.getId()).orElseThrow();
-        assertThat(kept.getReviewId()).isEqualTo(before.getReviewId());
-        Long originalVersionId = requireNonNull(observed.getPracticeVersionId());
-        assertThat(kept.getPracticeVersionId()).isEqualTo(originalVersionId);
-        assertThat(practiceVersionRepository
-                        .findById(originalVersionId)
-                        .orElseThrow()
-                        .getDefinition()
-                        .path("criteria")
-                        .asString())
-                .isEqualTo("The first definition");
-        var currentCriteria = transactionTemplate.execute(status -> practiceRepository
-                .findById(practice.getId())
-                .orElseThrow()
-                .getCurrentVersion()
-                .getDefinition()
-                .path("criteria")
-                .asString());
-        assertThat(currentCriteria).isEqualTo("The second definition");
-        assertThat(kept.getEvidence()).isEqualTo(observed.getEvidence());
-    }
-
-    @Test
-    @DisplayName(
-            "a lost admitted review whose original inputs are vouched for continues as one writer of its admission")
-    void shouldContinueALostAdmittedReviewUnderItsOriginalAdmissionAsANewAttempt() {
-        UUID jobId = runningJobOwnedBy("dead-replica-9", Instant.now().minus(Duration.ofMinutes(5)), 0);
-        Result observed = admitWithResult(jobId);
-        keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
-        spentBeforeItWasLost(jobId, 3);
-        expireLeasesOf("dead-replica-9");
-        ReviewJob before = jobRepository.findById(jobId).orElseThrow();
-
-        reaper.reap();
-
-        ReviewJob continuing = jobRepository.findById(jobId).orElseThrow();
-        assertThat(continuing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(continuing.getAttempt()).isEqualTo(1);
-        // The admission and the evidence it was verified against are the original attempt's, untouched.
-        assertThat(continuing.getInput()).isEqualTo(before.getInput());
-        assertThat(continuing.getCapture()).isEqualTo(before.getCapture());
-        assertThat(ResultAdmissionService.isContinuation(continuing)).isTrue();
-        assertThat(ResultAdmissionService.citationAttempt(continuing)).isZero();
-        assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
-        // The lost claim's open calls are settled as its own; the new attempt starts from nothing.
-        assertThat(usageCalls(jobId))
-                .containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
-        // The lost worker's own attempt is gone: its requeue matches nothing now.
-        Boolean staleRequeue = transactionTemplate.execute(s -> reviewRuns.requeue(
-                jobId, requireNonNull(lostFence.get(jobId)), AgentRuns.Charge.SPEND, Duration.ZERO, null));
-        assertThat(staleRequeue).isFalse();
-        fastForwardAvailableAt(jobId);
-        assertThat(eligibleForClaim(jobId)).isTrue();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(
-            strings = {
-                "erased receipt",
-                "receipt not indexing its copies",
-                "expired inputs",
-                "inputs from another admission",
-                "suppressed person"
-            })
-    @DisplayName(
-            "a lost admitted review whose original inputs cannot be continued is handed on, and its next attempt decides"
-                    + " what to withhold")
-    void shouldHandOnTheLostAdmittedReviewWhenItsOriginalInputsCannotBeContinued(String why) {
-        UUID jobId = runningJobOwnedBy("dead-replica-10", Instant.now().minus(Duration.ofMinutes(5)), 0);
-        admitWithResult(jobId);
-        Instant fresh = Instant.now().plus(Duration.ofHours(1));
-        switch (why) {
-            case "erased receipt" -> keepOriginalInputs(jobId, 0, "ERASED", "COMPLETE", fresh);
-            case "suppressed person" -> {
-                keepOriginalInputs(jobId, 0, "READY", "COMPLETE", fresh);
-                jdbc.update(
-                        "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES"
-                                + " (?,?,?,'','ERASED')",
-                        UUID.randomUUID(),
-                        requireNonNull(developer.getProvider()).getId(),
-                        "100");
-            }
-            case "receipt not indexing its copies" -> keepOriginalInputs(jobId, 0, "READY", "UNKNOWN", fresh);
-            case "expired inputs" ->
-                keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().minusSeconds(1));
-            case "inputs from another admission" -> {
-                keepOriginalInputs(jobId, 0, "READY", "COMPLETE", fresh);
-                jdbc.update(
-                        "UPDATE review_composition_basis SET admission_digest = ? WHERE job_id = ?",
-                        "another-admission-digest",
-                        jobId);
-            }
-            default -> throw new IllegalArgumentException("Unknown recovery case: " + why);
-        }
-        spentBeforeItWasLost(jobId, 2);
-        expireLeasesOf("dead-replica-10");
-
-        reaper.reap();
-
-        ReviewJob handedOn = jobRepository.findById(jobId).orElseThrow();
-        assertThat(handedOn.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(handedOn.getAttempt()).isEqualTo(1);
-        assertThat(ResultAdmissionService.isContinuation(handedOn)).isTrue();
-        assertThat(usageCalls(jobId)).containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
-    }
-
-    @Test
-    @DisplayName("an admitted review lost at the retry limit gets one more attempt, which only withholds what is open")
-    void shouldHandOnceMoreAnAdmittedReviewLostAtTheRetryLimit() {
-        UUID jobId = runningJobOwnedBy("dead-replica-11", Instant.now().minus(Duration.ofMinutes(5)), 5);
-        admitWithResult(jobId);
-        expireLeasesOf("dead-replica-11");
-
-        reaper.reap();
-
-        ReviewJob closing = jobRepository.findById(jobId).orElseThrow();
-        assertThat(closing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(closing.getAttempt()).isEqualTo(6);
-        assertThat(ResultAdmissionService.isContinuation(closing)).isTrue();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {6, 7})
-    @DisplayName("an admitted review lost after the retry limit gets further attempts that only withhold what is open")
-    void shouldHandOnAnAdmittedReviewWhoseWithholdingAttemptIsLost(int attempt) {
-        UUID jobId = runningJobOwnedBy("dead-replica-13", Instant.now().minus(Duration.ofMinutes(5)), attempt);
-        admitWithResult(jobId);
-        expireLeasesOf("dead-replica-13");
-
-        reaper.reap();
-
-        ReviewJob closing = jobRepository.findById(jobId).orElseThrow();
-        assertThat(closing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(closing.getAttempt()).isEqualTo(attempt + 1);
-    }
-
-    @Test
     @DisplayName("a review whose access narrows before it admits stops at its next source read, cancelled for it")
     void shouldCancelAReviewWhoseAccessNarrowedBeforeItMeasured() {
         UUID jobId = runningJobOwnedBy("narrowed-before", Instant.now(), 0);
@@ -713,39 +446,14 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 "UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?", workspace.getId());
     }
 
-    @Test
-    @DisplayName("an admitted review whose every attempt is lost closes as partial with its own reason, results kept")
-    void shouldCloseAnAdmittedReviewAsPartialWhenEveryAttemptIsLost() {
-        UUID jobId = runningJobOwnedBy("dead-replica-12", Instant.now().minus(Duration.ofMinutes(5)), 8);
-        Result observed = admitWithResult(jobId);
-        expireLeasesOf("dead-replica-12");
-        var unrecorded = meterRegistry.counter(
-                AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "retries_exhausted", "outcome", "unrecorded");
-        double unrecordedBefore = unrecorded.count();
-
-        reaper.reap();
-        settle();
-
-        ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(unrecorded.count() - unrecordedBefore).isEqualTo(1);
-        assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
-                .isEqualTo("PARTIAL/COMPOSITION_UNCONFIRMED");
-    }
-
     /** The seal of such a producer is the review's last step, so no destination was due after it (#5551). */
     @ParameterizedTest
-    @EnumSource(value = FeedbackProducer.class, names = "LEGACY", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(FeedbackProducer.class)
     void shouldCompleteAReviewThatLosesItsRunAfterASealThatComposesNothing(FeedbackProducer producer) {
         UUID jobId = runningJobOwnedBy("dead-replica-13", Instant.now().minus(Duration.ofMinutes(5)), 8);
         Result observed = admitWithResult(jobId);
         jdbc.update("UPDATE review_job SET feedback_producer=? WHERE id=?", producer.name(), jobId);
         expireLeasesOf("dead-replica-13");
-        var unrecorded = meterRegistry.counter(
-                AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "retries_exhausted", "outcome", "unrecorded");
-        double unrecordedBefore = unrecorded.count();
 
         reaper.reap();
         settle();
@@ -753,7 +461,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
         assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
-        assertThat(unrecorded.count()).isEqualTo(unrecordedBefore);
         assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||COALESCE(stop_reason,'-') FROM review WHERE id=?",
@@ -795,319 +502,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName(
-            "prepared private pieces decide their practices per destination, a not-composed withholding included, and"
-                    + " a replayed package stores nothing twice")
-    void shouldReadPrivateProgressPerDestinationAndReplayALostReceipt() {
-        TestUserFactory.ensureAccountForUser(privateAccounts, privateIdentities, developer);
-        long providerId = requireNonNull(requireNonNull(developer.getProvider()).getId());
-        long accountId = requireNonNull(privateIdentities
-                .findActiveByProviderSubject(providerId, "100", null)
-                .orElseThrow()
-                .getAccount()
-                .getId());
-        var member = new Membership();
-        member.setWorkspace(workspace);
-        member.setId(new Membership.Id(workspace.getId(), accountId));
-        member.setReviewSelected(true);
-        privateMemberships.saveAndFlush(member);
-        UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), 0, privateRecoveryWork());
-        Practice sibling = withPrivateRecoverySibling(jobId);
-        pinScriptAssignments(jobId);
-        Result carded = admitPrivateNegative(jobId, practice, accountId);
-        Result open = admitPrivateNegative(jobId, sibling, accountId);
-        acceptPublicReview(jobId);
-        assertThat(reviews.start(
-                        workspace.getId(),
-                        jobRepository.findById(jobId).orElseThrow().getReviewId()))
-                .isTrue();
-
-        UUID card =
-                preparePrivately(jobId, privateQuietDecision(FeedbackDestination.PRACTICE_PAGE, carded), carded, open);
-        // The same package again, as a resumed attempt would send it after the first answer was lost.
-        assertThat(preparePrivately(
-                        jobId, privateQuietDecision(FeedbackDestination.PRACTICE_PAGE, carded), carded, open))
-                .isEqualTo(card);
-        UUID notComposed = preparePrivately(jobId, notComposed(FeedbackDestination.CONVERSATION, open), carded, open);
-
-        var progress = admissions.privateProgress(jobRepository.findById(jobId).orElseThrow());
-        // The page card closes its practice on the page only; the conversation is still open for it.
-        assertThat(progress.decidedByDestination())
-                .containsOnly(
-                        Map.entry(FeedbackDestination.PRACTICE_PAGE, Set.of(carded.getId())),
-                        Map.entry(FeedbackDestination.CONVERSATION, Set.of(open.getId())));
-        assertThat(progress.practicePageDeliveries()).isZero();
-        assertThat(progress.conversationDeliveries()).isZero();
-        // Preparation re-decides each destination, so its own refusal may replace the composer's reason.
-        assertThat(jdbc.queryForList(
-                        "SELECT state FROM feedback WHERE workspace_id=? AND id IN (?,?)",
-                        String.class,
-                        workspace.getId(),
-                        card,
-                        notComposed))
-                .containsExactly("WITHHELD", "WITHHELD");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM feedback WHERE workspace_id=? AND id=?",
-                        Integer.class,
-                        workspace.getId(),
-                        card))
-                .isEqualTo(1);
-    }
-
-    private UUID preparePrivately(UUID jobId, ComposedFeedback piece, Result... admitted) {
-        var rows = Arrays.stream(admitted).map(privateProof::snapshot).toList();
-        var accepted = requireNonNull(transactionTemplate.execute(status -> {
-            ReviewJob owned = jobRepository.lockById(jobId).orElseThrow();
-            var receipt = privateComposition.prepare(
-                    owned,
-                    new FeedbackPackage(
-                            Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
-                    rows,
-                    new FeedbackCompositionService.Read(
-                            new FeedbackCompositionContext(null, null),
-                            List.of(),
-                            List.of(),
-                            null,
-                            Map.of(),
-                            null,
-                            null),
-                    Map.of(),
-                    false);
-            jobRepository.saveAndFlush(owned);
-            return receipt;
-        }));
-        return accepted.pieces().stream()
-                .map(PreparedFeedback::feedbackId)
-                .toList()
-                .getFirst();
-    }
-
-    private static ComposedFeedback notComposed(FeedbackDestination destination, Result result) {
-        return new ComposedFeedback(
-                destination,
-                List.of(result.getId()),
-                null,
-                List.of(),
-                FeedbackStopReason.NOT_COMPOSED,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new FeedbackCompositionTrace.QuietDecision(
-                                List.of(new FeedbackCompositionTrace.Support(result.getId(), null)),
-                                FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED,
-                                List.of())),
-                        null,
-                        result.getId()),
-                null);
-    }
-
-    private static ComposedFeedback privateQuietDecision(FeedbackDestination destination, Result result) {
-        return new ComposedFeedback(
-                destination,
-                List.of(result.getId()),
-                null,
-                List.of(),
-                FeedbackStopReason.COMPOSER_WITHHELD,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new FeedbackCompositionTrace.QuietDecision(
-                                List.of(new FeedbackCompositionTrace.Support(result.getId(), null)),
-                                "BELOW_BAR",
-                                List.of())),
-                        null,
-                        null),
-                null);
-    }
-
-    private ItemRef privateRecoveryWork() {
-        var provider = requireNonNull(developer.getProvider());
-        var now = Instant.now();
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "17",
-                new ConnectionConfig.GitHubAppConfig(17L, "private-recovery", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        privateConnections.saveAndFlush(connection);
-        var repository = new Repository();
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
-        repository.setName("private-recovery");
-        repository.setNameWithOwner("private-recovery/work");
-        repository.setHtmlUrl("https://github.com/private-recovery/work");
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(now);
-        repository.setCreatedAt(now);
-        repository.setUpdatedAt(now);
-        repository = privateRepositories.saveAndFlush(repository);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId());
-        privateMonitors.saveAndFlush(monitor);
-        var pull = new PullRequest();
-        pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
-        pull.setRepository(repository);
-        pull.setNumber(17);
-        pull.setTitle("Preserve failure context");
-        pull.setBody("verified quote");
-        pull.setState(Issue.State.OPEN);
-        pull.setAuthor(developer);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/17");
-        pull.setCreatedAt(now);
-        pull.setUpdatedAt(now);
-        pull.setHeadRefOid("a".repeat(40));
-        pull.setBaseRefOid("b".repeat(40));
-        pull.setHeadRefName("failure-context");
-        pull.setBaseRefName("main");
-        pull = privatePullRequests.saveAndFlush(pull);
-        var parent = new Item();
-        parent.setWorkspaceId(workspace.getId());
-        parent.setKind(ScmItemEvents.REPOSITORY);
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(now);
-        parent = privateItems.saveAndFlush(parent);
-        var item = new Item();
-        item.setWorkspaceId(workspace.getId());
-        item.setKind(ScmItemEvents.PULL_REQUEST);
-        item.setParentId(parent.getId());
-        item.setSourceId(pull.getId());
-        item.setCreatedAt(now);
-        item = privateItems.saveAndFlush(item);
-        var ref = new ItemRef(
-                workspace.getId(), item.getId(), item.getKind(), item.getSourceId(), item.getParentId(), null);
-        assertThat(privateRepositories.isMonitored(workspace.getId(), repository.getId()))
-                .isTrue();
-        assertThat(privateSourceAccess.permits(ref, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        return ref;
-    }
-
-    private Practice withPrivateRecoverySibling(UUID jobId) {
-        Practice sibling = runtimePracticeVersions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(),
-                "private-recovery-sibling",
-                new ItemKind("scm.pull_request"),
-                DefinitionTestFixtures.definition(
-                        new ItemKind("scm.pull_request"), "Private recovery sibling", "The sibling definition", null),
-                null,
-                0,
-                null));
-        transactionTemplate.executeWithoutResult(status -> {
-            ReviewJob job = jobRepository.findById(jobId).orElseThrow();
-            long itemId = job.getInput().itemId();
-            jdbc.update(
-                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)"
-                            + " VALUES (?,?,?,?,'READY','ITEM')",
-                    job.getReviewId(),
-                    workspace.getId(),
-                    sibling.getId(),
-                    sibling.getCurrentVersion().getId());
-            jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)"
-                            + " SELECT ?,?,?,?,item_version FROM review WHERE workspace_id=? AND id=?",
-                    job.getReviewId(),
-                    workspace.getId(),
-                    sibling.getId(),
-                    itemId,
-                    workspace.getId(),
-                    job.getReviewId());
-            job.setInput(new ReviewJobInput(
-                    itemId,
-                    List.of(
-                            new ReviewAssignmentId(job.getReviewId(), practice.getId(), itemId),
-                            new ReviewAssignmentId(job.getReviewId(), sibling.getId(), itemId))));
-            jobRepository.saveAndFlush(job);
-        });
-        return sibling;
-    }
-
-    private Result admitPrivateNegative(UUID jobId, Practice about, long accountId) {
-        return requireNonNull(transactionTemplate.execute(status -> {
-            ReviewJob job = jobRepository.findById(jobId).orElseThrow();
-            var evidence = AdmittedResultFixtures.evidence("scm.pull-request.core");
-            String version = requireNonNull(jdbc.queryForObject(
-                    "SELECT item_version FROM review WHERE workspace_id=? AND id=?",
-                    String.class,
-                    workspace.getId(),
-                    job.getReviewId()));
-            var row = practiceResultRepository.saveAndFlush(Result.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(job.getWorkspaceId())
-                    .reviewId(job.getReviewId())
-                    .practiceId(about.getId())
-                    .practiceVersionId(about.getCurrentVersion().getId())
-                    .itemId(job.getInput().itemId())
-                    .itemVersion(version)
-                    .developerId(accountId)
-                    .outcome(ResultOutcome.NOT_MET)
-                    .severity(Severity.MAJOR)
-                    .summary("Keep failure context")
-                    .explanation("The captured event loses its failure context.")
-                    .evidence(evidence)
-                    .evidenceVersion((short) 1)
-                    .coverage(
-                            objectMapper.readTree(
-                                    "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
-                    .recordedAt(Instant.now())
-                    .build());
-            privateProblems.saveAndFlush(Problem.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(job.getWorkspaceId())
-                    .resultId(row.getId())
-                    .position(0)
-                    .severity(Severity.MAJOR)
-                    .summary("Keep failure context")
-                    .explanation("The captured event loses its failure context.")
-                    .citations(evidence.path("citations"))
-                    .basis(objectMapper
-                            .createObjectNode()
-                            .put("type", "introduced")
-                            .put("head", 0)
-                            .put("explanation", "The captured change introduces the gap."))
-                    .build());
-            jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=?,"
-                            + " detail=jsonb_build_object('developerId',?,'admissionAttempt',0)"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    row.getId(),
-                    job.getId(),
-                    accountId,
-                    job.getWorkspaceId(),
-                    job.getReviewId(),
-                    about.getId(),
-                    job.getInput().itemId());
-            job.setAdmissionDigest("admitted-digest");
-            job.setAdmissionAttempt(0);
-            job.setCapture(objectMapper
-                    .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
-            jobRepository.saveAndFlush(job);
-            return row;
-        }));
-    }
-
-    @ParameterizedTest(name = "private piece prepared: {0}")
-    @ValueSource(booleans = {false, true})
-    @DisplayName("a lost admitted review with an accepted public review continues whatever private piece it prepared")
-    void shouldContinueALostAdmittedReviewWithAnAcceptedPublicReview(boolean privatePiece) {
-        UUID jobId = runningJobOwnedBy("dead-replica-11", Instant.now().minus(Duration.ofMinutes(5)), 0);
-        admitWithResult(jobId);
-        acceptPublicReview(jobId);
-        if (privatePiece) jdbc.update("UPDATE review_job SET practice_page_prepared_at = now() WHERE id = ?", jobId);
-        keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
-        expireLeasesOf("dead-replica-11");
-
-        reaper.reap();
-
-        // The new attempt's admission answer says which practices the prepared pieces decide; it composes the rest.
-        ReviewJob continuing = jobRepository.findById(jobId).orElseThrow();
-        assertThat(continuing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(continuing.getAttempt()).isEqualTo(1);
-        assertThat(continuing.getPublicReviewDigest()).isEqualTo("b".repeat(64));
-        assertThat(continuing.getPracticePagePreparedAt() != null).isEqualTo(privatePiece);
-    }
-
-    @Test
     @DisplayName("a timed-out run that admitted nothing ends timed out and drops its retained inputs")
     void shouldEndATimedOutRunAsTimedOutAndDropItsRetainedInputs() {
         int attempt = 0;
@@ -1131,170 +525,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
     }
 
-    @Test
-    void shouldLeaveTheJobUnlockedWhileItsCompositionHandoffWaitsForTheReview() throws Exception {
-        UUID jobId = runningJobOwnedBy("handoff-owner", Instant.now(), 0);
-        admitWithResult(jobId);
-        keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
-        ReviewJob running = jobRepository.findById(jobId).orElseThrow();
-        ReviewAttemptResults results = results();
-        var locked = new CountDownLatch(1);
-        var pool = Executors.newFixedThreadPool(2);
-        try {
-            var holder = pool.submit(() -> transactionTemplate.executeWithoutResult(tx -> {
-                jdbc.queryForObject(
-                        "SELECT id FROM review WHERE id=? AND workspace_id=? FOR NO KEY UPDATE",
-                        UUID.class,
-                        running.getReviewId(),
-                        running.getWorkspaceId());
-                locked.countDown();
-                awaitBlockedTransaction();
-                // A reaper that holds the review must still acquire its job; the handoff waits before locking it.
-                assertThat(jdbc.queryForObject(
-                                "SELECT id FROM review_job WHERE id=? AND workspace_id=? FOR UPDATE NOWAIT",
-                                UUID.class,
-                                jobId,
-                                running.getWorkspaceId()))
-                        .isEqualTo(jobId);
-            }));
-            var handoff = pool.submit(() -> {
-                assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
-                return results.measured(
-                        jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now());
-            });
-            holder.get(30, TimeUnit.SECONDS);
-            assertThat(handoff.get(30, TimeUnit.SECONDS)).isNull();
-        } finally {
-            pool.shutdownNow();
-            assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
-        }
-        ReviewJob waiting = jobRepository.findById(jobId).orElseThrow();
-        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, waiting.getRunId()))
-                .isEqualTo("REVIEW_COMPOSE");
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"public review not accepted", "expired inputs", "retry limit reached"})
-    @DisplayName("a timed-out run of an admitted review hands it on, and its composition run ends it timed out")
-    @ExtendWith(OutputCaptureExtension.class)
-    void shouldEndAnAdmittedTimedOutReviewTimedOutWhenItsCompositionEnds(String why, CapturedOutput output) {
-        int attempt = why.equals("retry limit reached") ? 5 : 0;
-        UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
-        admitWithResult(jobId);
-        if (!why.equals("public review not accepted")) acceptPublicReview(jobId);
-        keepOriginalInputs(
-                jobId,
-                attempt,
-                "READY",
-                "COMPLETE",
-                why.equals("expired inputs")
-                        ? Instant.now().minusSeconds(1)
-                        : Instant.now().plus(Duration.ofHours(1)));
-        spentBeforeItWasLost(jobId, 2);
-        ReviewJob running = jobRepository.findById(jobId).orElseThrow();
-
-        // The measuring attempt keeps what it measured and hands the review on to the run that composes it.
-        assertThat(results()
-                        .measured(jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now()))
-                .isNull();
-        ReviewJob waiting = jobRepository.findById(jobId).orElseThrow();
-        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, waiting.getRunId()))
-                .isEqualTo("REVIEW_COMPOSE");
-
-        // Its composition run, as its sandbox's pull and end drive it.
-        String subject = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT concurrency_key FROM agent_run WHERE id=?", String.class, waiting.getRunId()));
-        var claims = reviewClaims();
-        var terminal = SandboxReviewClaims.terminal(context);
-        var claimed = Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW_COMPOSE));
-            assertThat(lease).as("the composition run is due").isPresent();
-            return claims.claimLeased(lease.orElseThrow().fence());
-        }));
-        assertThat(claimed).as("the composition run's claim starts it").isPresent();
-        var fence = claimed.orElseThrow().fence();
-        Boolean completed = transactionTemplate.execute(status -> terminal.completeComposed(jobId, fence));
-        assertThat(completed).isTrue();
-
-        ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
-        assertThat(ended.getErrorMessage()).isEqualTo("The container timed out.");
-        // A timed-out composition is never resumed, so the release after its commit removes the inputs it kept (#5491).
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(
-                        () -> assertThat(compositionBasisRepository.findByWorkspaceIdAndJobId(workspace.getId(), jobId))
-                                .isEmpty());
-        assertThat(output).doesNotContain("Could not remove original composition inputs");
-        assertThat(usageCalls(jobId)).containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
-    }
-
     /**
-     * Erasure reaches a composer answer only through the job: it cancels the job, the job's cancel ends the run that the
-     * job points at, and that run's trigger clears the answer. So the job must point at its composition run once the
-     * measuring run handed the review on, or the answer would outlive the cancel.
-     */
-    @Test
-    @DisplayName("cancelling a job that handed off to its composition run clears the answer that run's claim kept")
-    void shouldClearTheComposerAnswerWhenTheJobThatHandedOffToItsCompositionRunIsCancelled() {
-        UUID jobId = runningJobOwnedBy("cancelled-owner", Instant.now(), 0);
-        admitWithResult(jobId);
-        acceptPublicReview(jobId);
-        keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
-        ReviewJob running = jobRepository.findById(jobId).orElseThrow();
-        assertThat(results()
-                        .measured(jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now()))
-                .isNull();
-        UUID composeRun = jobRepository.findById(jobId).orElseThrow().getRunId();
-        String subject = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, composeRun));
-        var claims = reviewClaims();
-        var claimed = Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW_COMPOSE));
-            return claims.claimLeased(lease.orElseThrow().fence());
-        }));
-        AgentRunFence fence = claimed.orElseThrow().fence();
-        assertThat(fence.runId()).as("the composition run holds the review").isEqualTo(composeRun);
-        jdbc.update(
-                "INSERT INTO composer_transcript_part (id, workspace_id, run_id, lease_epoch, kind, digest, answer)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, 'SERVED', 'conversation-1', ?)",
-                workspace.getId(),
-                fence.runId(),
-                fence.epoch(),
-                "{\"choices\":[]}".getBytes(StandardCharsets.UTF_8));
-
-        // Erasure selects the job's transcript through the composition run, which wrote the answer, not the measuring
-        // run.
-        var owner = personData.stores().stream()
-                .filter(store -> store.store().equals("composer_transcript_part"))
-                .findFirst()
-                .orElseThrow();
-        var selected = owner.select(
-                new PersonScope(null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(jobId)));
-        assertThat(jobRepository.findById(jobId).orElseThrow().getHandedOffRunId())
-                .as("the measuring run that handed the job on")
-                .isNotNull()
-                .isNotEqualTo(composeRun);
-        assertThat(selected.rows())
-                .hasSize(1)
-                .extracting(row -> row.columns().get("id"))
-                .containsExactlyElementsOf(jdbc.queryForList(
-                        "SELECT id::text FROM composer_transcript_part WHERE run_id=?", String.class, composeRun));
-
-        lifecycle.cancel(workspace.getId(), jobId);
-
-        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(jdbc.queryForObject(
-                        "SELECT answer IS NULL FROM composer_transcript_part WHERE run_id=? AND kind='SERVED'",
-                        Boolean.class,
-                        composeRun))
-                .as("the cancelled job's composition run keeps no answer")
-                .isTrue();
-    }
-
-    /**
-     * The claim of a review or composition run, as the review sandbox's kind makes it, for a developer who allows AI reviews. The
+     * The claim of a review run, as the review sandbox's kind makes it, for a developer who allows AI reviews. The
      * fixture freezes no assignment rows, so the claim reads the review's one assignment from a stub.
      */
     private ReviewJobClaimService reviewClaims() {
@@ -1335,7 +567,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         var agent = mock(PracticePiAdapter.class);
         when(agent.parseResult(TIMED_OUT)).thenReturn(new AgentResult(false, Map.of()));
         var telemetry = new ReviewJobTelemetry(meterRegistry, Tracer.NOOP);
-        var terminal = new ReviewJobTerminal(jobRepository, agentRuns, continuation, context);
+        var terminal = new ReviewJobTerminal(jobRepository, agentRuns, continuation);
         return new ReviewAttemptResults(
                 jobRepository,
                 mock(ResultAdmissionService.class),
@@ -1359,7 +591,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 new ReviewAttemptOutputs(
                         jobRepository,
                         terminal,
-                        reviewRuns,
                         new PracticeScriptRunRecorder(
                                 scriptReports, scriptRuns, meterRegistry, objectMapper, assignments),
                         transactionTemplate,
@@ -1497,23 +728,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("an admitted review that a drain stops is handed on as before, spending no retry")
-    void shouldHandOnADrainedAdmittedReviewWithoutCountingTheDrain() {
-        UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), 0);
-        admitWithResult(jobId);
-        acceptPublicReview(jobId);
-        keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
-
-        assertThat(drain(jobId)).isTrue();
-
-        ReviewJob handedOn = jobRepository.findById(jobId).orElseThrow();
-        assertThat(handedOn.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(handedOn.getAttempt()).isEqualTo(1);
-        assertThat(handedOn.spentAttempts()).isZero();
-        assertThat(ResultAdmissionService.isContinuation(handedOn)).isTrue();
-    }
-
-    @Test
     @DisplayName("the queue counts a review that waits for sandbox room as waiting, and only a budget hold as held")
     void shouldCountASandboxRoomHoldAsWaitingAndOnlyABudgetHoldAsHeld() {
         UUID room = runningJobOwnedBy("live-owner", Instant.now(), 0);
@@ -1597,7 +811,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob after = jobRepository.findById(jobId).orElseThrow();
         if (committed) {
-            // Admitted without retained inputs: handed on as a composition-only attempt.
+            // The next claim completes the job without another measurement.
             assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(after.getAttempt()).isEqualTo(1);
             assertThat(ResultAdmissionService.isContinuation(after)).isTrue();
@@ -1666,32 +880,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             + " ANY(pg_blocking_pids(pid)))",
                     Boolean.class,
                     holderPid));
-        });
-    }
-
-    private void pinScriptAssignments(UUID jobId) {
-        transactionTemplate.executeWithoutResult(status -> {
-            ReviewJob job = jobRepository.findById(jobId).orElseThrow();
-            var binding = modelAssignmentRepository
-                    .findByWorkspaceIdAndPurpose(workspace.getId(), ModelPurpose.PRACTICE_REVIEW)
-                    .getFirst();
-            var frozen = methods.freeze(RunModelPortFixtures.route(
-                    requireNonNull(workspace.getId()), binding, context.getBean(LlmModelResolver.class)));
-            var slots = List.of(new BoundModelSlot("review", ModelKind.CHAT, frozen));
-            String digest = requireNonNull(jdbc.queryForObject(
-                    "SELECT review_model_digest(CAST(? AS jsonb))",
-                    String.class,
-                    objectMapper.writeValueAsString(slots)));
-            jdbc.update(
-                    "UPDATE review_practice SET method=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
-                    objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)),
-                    workspace.getId(),
-                    job.getReviewId());
-            jdbc.update(
-                    "UPDATE review_item SET detail=jsonb_build_object('developerId',?) WHERE workspace_id=? AND review_id=?",
-                    developer.getId(),
-                    workspace.getId(),
-                    job.getReviewId());
         });
     }
 
@@ -1805,14 +993,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         'REVIEW_JOB', j.id, r.lease_epoch - 1, j.review_id, 'CHAT', 'PRICED', 'INSTANCE', 0, now(), now()
                     FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = ?
                     """, jobId);
-    }
-
-    private void changePracticeDefinition() {
-        var kind = practice.getKind();
-        runtimePracticeVersions.append(
-                practice,
-                DefinitionTestFixtures.definition(kind, "Updated standard", "The second definition", null),
-                null);
     }
 
     private UUID runningJobOwnedBy(String workerId, Instant startedAt, int attempt) {

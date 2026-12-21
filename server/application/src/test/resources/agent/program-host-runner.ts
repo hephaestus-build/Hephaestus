@@ -541,8 +541,7 @@ function modelAnswer(request: unknown, answers: unknown[]): string {
 
 /**
  * pi-session-dispatch.spec.ts runs the runner on the real SDK, so that every way to build a session is the real one. It
- * counts each Pi session where the SDK constructs it, which of them a call to the factory returned, and each model
- * session of the composer's. The counts are written as the process exits.
+ * counts each Pi session and checks which sessions the factory returned.
  */
 async function runOnRealSdk(cwd: string): Promise<void> {
 	mkdirSync(nodePath.join(cwd, "captured"), { recursive: true });
@@ -655,24 +654,6 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			},
 		},
 	});
-	const composerModel = await import("../../../main/resources/agent/review-composer-model.ts");
-	mock.module(
-		new URL("../../../main/resources/agent/review-composer-model.ts", import.meta.url).href,
-		{
-			exports: {
-				...composerModel,
-				ModelSession: new Proxy(composerModel.ModelSession, {
-					construct: (target, args, newTarget) => {
-						capture("model-sessions", true);
-						const made: unknown = Reflect.construct(target, args, newTarget);
-						assert.ok(typeof made === "object" && made !== null);
-						return made;
-					},
-				}),
-			},
-		},
-	);
-
 	const { deriveChangeView } = await import("../../../main/resources/agent/pi-change-view.ts");
 	deriveChangeView(cwd);
 	const { runReviewJob } = await import("../../../main/resources/agent/pi-runner.ts");

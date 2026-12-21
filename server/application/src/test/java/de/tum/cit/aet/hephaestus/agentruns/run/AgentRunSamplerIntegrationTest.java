@@ -61,7 +61,7 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
         // Held runs: not due, whatever their available_at says.
         AgentRunRef budget = enqueue(AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:budget");
         hold(budget, AgentRunHold.BUDGET);
-        AgentRunRef room = enqueue(AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BACKGROUND, "review:room");
+        AgentRunRef room = enqueue(AgentRunKind.REVIEW, AgentRunBand.BACKGROUND, "review:room");
         hold(room, AgentRunHold.SANDBOX_ROOM);
         // A turn that waits 30 seconds, and a turn that a sandbox holds.
         dueSince(enqueue(AgentRunKind.TURN, AgentRunBand.INTERACTIVE, "conversation:waits"), "30 seconds");
@@ -83,7 +83,7 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(3);
         assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BATCH, "queued", "budget"))
                 .isOne();
-        assertThat(runs(AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BACKGROUND, "queued", "sandbox_room"))
+        assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BACKGROUND, "queued", "sandbox_room"))
                 .isOne();
         assertThat(runs(AgentRunKind.TURN, AgentRunBand.INTERACTIVE, "queued", "none"))
                 .isOne();
@@ -98,7 +98,7 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
         assertThat(due(AgentRunKind.REVIEW, AgentRunBand.BATCH))
                 .as("the backoff and the budget hold are not due")
                 .isEqualTo(2);
-        assertThat(due(AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BACKGROUND))
+        assertThat(due(AgentRunKind.REVIEW, AgentRunBand.BACKGROUND))
                 .as("a sandbox room hold is not due")
                 .isZero();
         assertThat(due(AgentRunKind.TURN, AgentRunBand.INTERACTIVE)).isOne();
@@ -107,8 +107,7 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
                 .as("the older of the two due reviews")
                 .isBetween(600.0, 900.0);
         assertThat(oldestDue(AgentRunKind.TURN, AgentRunBand.INTERACTIVE)).isBetween(30.0, 300.0);
-        assertThat(oldestDue(AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BACKGROUND))
-                .isZero();
+        assertThat(oldestDue(AgentRunKind.REVIEW, AgentRunBand.BACKGROUND)).isZero();
         assertThat(oldestDue(AgentRunKind.REVIEW, AgentRunBand.INTERACTIVE)).isZero();
     }
 

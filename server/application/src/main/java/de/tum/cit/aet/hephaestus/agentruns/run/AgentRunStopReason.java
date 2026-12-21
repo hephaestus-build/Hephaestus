@@ -23,5 +23,7 @@ public enum AgentRunStopReason {
      * The authority it was requested under narrowed, and a boundary refused it (ADR 0134). It does not go on under the
      * old authority; new work is requested under the new one.
      */
-    AUTHORITY_CHANGED
+    AUTHORITY_CHANGED,
+    /** The upgrade ended the old composer before it finished. */
+    ENDED_BY_UPGRADE
 }

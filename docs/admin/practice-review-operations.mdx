@@ -158,8 +158,6 @@ The server exports these meters.
 | `agent.run.claim.wait` | By `kind` and `band`: the time from a run's `available_at` to its claim. A run that returns to the queue waits again from its new `available_at`. |
 | `agent.job.infra.retry.requeued` | Attempts that run again after a retryable failure, by `cause`: `preparation`, `sandbox`, `server_unreachable`, `provider_unreachable` or `rate_limited`. A requeue for `provider_unreachable` or `rate_limited` spends no retry. |
 | `agent.run.reaped` | Runs that the server took back. `kind=review,outcome=attempts_exhausted` counts reviews that failed because each attempt's holder stopped. |
-| `agent.job.composition.stopped` | Destinations whose feedback the server did not write, by `cause` and `outcome`. |
-| `agent.job.composition.inputs.read` | The time to read a composition's retained inputs from the database. Each server that serves a composition reads them once for it. |
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
 | `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |

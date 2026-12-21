@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** A job reports no producer before its seal chooses one, and acts as LEGACY until then (ADR 0160). */
+/** A job reports no producer before its seal chooses one (ADR 0160). */
 @Tag("unit")
 class ReviewJobProducerTest {
 
@@ -16,7 +16,6 @@ class ReviewJobProducerTest {
 
         assertThat(job.getFeedbackProducer()).isNull();
         assertThat(job.getFeedbackProducerReason()).isNull();
-        assertThat(job.isLegacyProducer()).as("an unsealed job acts as LEGACY").isTrue();
     }
 
     @Test
@@ -28,15 +27,5 @@ class ReviewJobProducerTest {
 
         assertThat(job.getFeedbackProducer()).isEqualTo(FeedbackProducer.MENTOR);
         assertThat(job.getFeedbackProducerReason()).isEqualTo(FeedbackProducerReason.OWNER_BOUND);
-        assertThat(job.isLegacyProducer()).isFalse();
-    }
-
-    @Test
-    void shouldActAsLegacyOnlyWhenTheSealChoseLegacyOrNone() {
-        var job = new ReviewJob();
-        for (var producer : FeedbackProducer.values()) {
-            job.setFeedbackProducer(producer);
-            assertThat(job.isLegacyProducer()).as(producer.name()).isEqualTo(producer == FeedbackProducer.LEGACY);
-        }
     }
 }

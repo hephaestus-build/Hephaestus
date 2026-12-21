@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.operations.conversation.support.OwnSupportShareController;
@@ -343,7 +342,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // proves a run of another workspace is no route on every run endpoint.
             AgentNextController.class,
             AgentRunController.class,
-            CompositionController.class,
             ReviewSandboxController.class,
             ConversationTurnController.class,
             TurnContextController.class,

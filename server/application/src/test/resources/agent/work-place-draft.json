@@ -1,0 +1,31 @@
+{
+  "decisions": [
+    {
+      "resultId": "30000000-0000-4000-8000-000000000001",
+      "disposition": "RAISE",
+      "newSince": "This is a catch that the change added after the earlier advice, not the one that advice named."
+    },
+    {
+      "resultId": "30000000-0000-4000-8000-000000000002",
+      "disposition": "RAISE"
+    }
+  ],
+  "inline": [
+    {
+      "basedOn": [
+        "40000000-0000-4000-8000-000000000001"
+      ],
+      "body": "This catch returns null and hides the IOException; record or rethrow it.",
+      "anchor": {
+        "problemId": "40000000-0000-4000-8000-000000000001",
+        "citationIndex": 0
+      }
+    }
+  ],
+  "summary": {
+    "basedOn": [
+      "30000000-0000-4000-8000-000000000002"
+    ],
+    "body": "The description should say why fetches now retry."
+  }
+}

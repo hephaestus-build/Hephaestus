@@ -1337,26 +1337,6 @@ tests:
         alertname: HephaestusReviewPreparationFailing
         exp_alerts: []
 
-  - name: a review with unconfirmed feedback fires, other composition stops do not
-    interval: 1m
-    input_series:
-      - series: 'agent_job_composition_stopped_total{job="hephaestus",instance="server:9090",cause="retries_exhausted",outcome="unrecorded"}'
-        values: "0 0 1x10"
-      - series: 'agent_job_composition_stopped_total{job="hephaestus",instance="server:9090",cause="deadline",outcome="withheld"}'
-        values: "0 5 9x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewFeedbackUnconfirmed
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusReviewFeedbackUnconfirmed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review closed as partial because every attempt ended before it confirmed where its feedback went
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: a failed work-place handoff fires, a skipped one does not
     interval: 1m
     input_series:
@@ -1431,13 +1411,6 @@ tests:
       - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="draft_report",band="background"}'
         values: "0+75x40"
       - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="draft_report",reason="locked"}'
-        values: "0x40"
-      # Compositions: 3 lost after their claims left the window. With no attempt to divide by, nothing fires.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review_compose",outcome="requeued"}'
-        values: "0 1 2 3x40"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="review_compose",band="background"}'
-        values: "10x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="review_compose",reason="locked"}'
         values: "0x40"
     alert_rule_test:
       - eval_time: 10m

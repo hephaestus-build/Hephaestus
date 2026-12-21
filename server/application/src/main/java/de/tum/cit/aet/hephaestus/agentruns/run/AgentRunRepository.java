@@ -451,7 +451,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
-                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END, attempt = attempt + :spent,
+                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline ELSE NULL END, attempt = attempt + :spent,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             """, nativeQuery = true)
@@ -478,7 +478,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      */
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
-                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END,
+                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline ELSE NULL END,
                    deferred_until = clock_timestamp() + make_interval(secs => :waitSeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             RETURNING kind AS kind, concurrency_key AS "concurrencyKey",
@@ -490,15 +490,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("epoch") int epoch,
             @Param("waitSeconds") long waitSeconds,
             @Param("hold") @Nullable String hold);
-
-    @Modifying
-    @Query(value = """
-            UPDATE agent_run SET started_at = clock_timestamp()
-            WHERE id = :runId AND workspace_id = :workspaceId AND lease_epoch = :epoch
-              AND kind IN ('REVIEW_COMPOSE', 'REVIEW') AND state = 'LEASED' AND leased_until > clock_timestamp()
-            """, nativeQuery = true)
-    int restartCompositionPlan(
-            @Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("epoch") int epoch);
 
     /**
      * A holder's end. It keeps the caller's persistence context: a holder ends its run with its domain row, and the

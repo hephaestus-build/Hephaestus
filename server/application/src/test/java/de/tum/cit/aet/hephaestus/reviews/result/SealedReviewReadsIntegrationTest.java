@@ -151,7 +151,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LEGACY", "MENTOR", "WORK_PLACE", "OBSERVATIONS"})
+    @ValueSource(strings = {"MENTOR", "WORK_PLACE", "OBSERVATIONS"})
     void shouldReturnNothingWhenTheTeamMentorDoesNotProduceTheReview(String producer) {
         UUID review = review(producer);
         link(result(review, null, false));
@@ -440,7 +440,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LEGACY", "WORK_PLACE", "OBSERVATIONS"})
+    @ValueSource(strings = {"WORK_PLACE", "OBSERVATIONS"})
     void shouldReturnNothingWhenThePersonsMentorDoesNotProduceTheReview(String producer) {
         Result owned = owned(ResultOutcome.MET, producer);
 

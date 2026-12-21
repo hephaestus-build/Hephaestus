@@ -553,7 +553,6 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 new ReviewAttemptOutputs(
                         jobs,
                         terminal,
-                        beans.getBean(ReviewRunKind.class),
                         mock(PracticeScriptRunRecorder.class),
                         transactions,
                         mapper,

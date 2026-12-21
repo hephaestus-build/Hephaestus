@@ -163,8 +163,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
                 .param("id", personal)
                 .update();
         UUID observations = review("OBSERVATIONS");
-        List<UUID> refused = List.of(
-                personal, review("LEGACY"), review("MENTOR"), review("WORK_PLACE"), review(null), UUID.randomUUID());
+        List<UUID> refused = List.of(personal, review("MENTOR"), review("WORK_PLACE"), review(null), UUID.randomUUID());
 
         for (UUID review : refused) {
             assertThatThrownBy(() -> record(port -> port.withheld(workspace, review, Cause.NOT_ADMITTED)))

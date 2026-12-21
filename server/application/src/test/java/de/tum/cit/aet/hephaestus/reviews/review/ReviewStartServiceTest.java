@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -142,7 +141,6 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 mock(PracticeItemOptions.class),
                 mock(ItemEventService.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                mock(ReviewFeedbackRepairs.class),
                 mock(ReviewFreshness.class),
                 mock(ReviewClosure.class),
                 mock(ReviewItemRepository.class),

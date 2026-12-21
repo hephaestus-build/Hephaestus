@@ -492,7 +492,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         sandboxes.authenticate(token(sandbox), ADDRESS);
 
         assertThat(sandboxes.lease(sandbox, Set.of(), lease -> true)).isEmpty();
-        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW_COMPOSE), lease -> true))
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.TURN), lease -> true))
                 .isEmpty();
         assertThat(runState(subject)).isEqualTo("QUEUED");
 

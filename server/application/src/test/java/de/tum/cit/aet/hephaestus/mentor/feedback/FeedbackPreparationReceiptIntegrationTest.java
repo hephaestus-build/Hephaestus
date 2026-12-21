@@ -53,7 +53,6 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
@@ -120,7 +119,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -547,88 +545,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             var at = AT.plusSeconds(60);
             assertThat(readBatch(answered, at)).containsExactlyElementsOf(readBatch(quiet, at));
         }
-    }
-
-    @Test
-    void shouldGiveAllAnsweredConversationSiblingsTheQuietBatchTimestamp() throws IOException {
-        var sibling = negativeResult();
-        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
-        var ids = List.of(supportingResult.getId(), sibling.getId());
-        var destination = FeedbackDestination.CONVERSATION;
-        var packages = FeedbackPackageFixtures.closeConversation(ids, Set.copyOf(ids), null);
-        assertThat(packages).hasSize(1);
-        var answered = compositionDrafts(packages.getFirst(), snapshots);
-        var quiet = compositionDrafts(FeedbackPackageFixtures.quietBatch(destination, ids), snapshots);
-        var now = AT.plusSeconds(60);
-        assertThat(readBatch(answered, now)).containsExactlyElementsOf(readBatch(quiet, now));
-    }
-
-    @Test
-    void shouldReadBothConversationPracticesAsNotComposedAfterRefusalWithOrWithoutAnAnswer() throws IOException {
-        var sibling = negativeResult();
-        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
-        var ids = List.of(supportingResult.getId(), sibling.getId());
-        var quiet = FeedbackPackageFixtures.closeConversation(ids, Set.of(), CompositionStop.MODEL_REFUSED);
-        var answered =
-                FeedbackPackageFixtures.closeConversation(ids, Set.of(ids.getFirst()), CompositionStop.MODEL_REFUSED);
-        doReturn(AT.plusSeconds(60)).when(clock).instant();
-        var first = refusedStaffReads(quiet, snapshots);
-        var second = refusedStaffReads(answered, snapshots);
-        assertThat(first).hasSize(2);
-        assertThat(second).containsExactlyElementsOf(first);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "PRACTICE_PAGE, NO_DECISION, false",
-        "PRACTICE_PAGE, NO_DECISION, true",
-        "CONVERSATION, NO_DECISION, false",
-        "CONVERSATION, NO_DECISION, true",
-        "PRACTICE_PAGE, UNEXPECTED, false",
-        "PRACTICE_PAGE, UNEXPECTED, true",
-        "CONVERSATION, UNEXPECTED, false",
-        "CONVERSATION, UNEXPECTED, true"
-    })
-    void shouldReadSilentOrUnconfirmedPrivateSessionsIdenticallyWithOrWithoutAnAnswer(
-            FeedbackDestination destination, CompositionStop cause, boolean lastAttempt) throws IOException {
-        var sibling = negativeResult();
-        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
-        var ids = List.of(supportingResult.getId(), sibling.getId());
-        when(resultVisibility.permitsHistory(
-                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
-                .thenReturn(Set.copyOf(ids));
-        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
-        var unanswered = FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(), cause, lastAttempt);
-        var answered =
-                FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(ids.getFirst()), cause, lastAttempt);
-
-        assertThat(answered.handedOn()).isEqualTo(unanswered.handedOn());
-        if (cause.passing() && !lastAttempt) {
-            assertThat(answered.handedOn()).isEqualTo(cause);
-            assertThat(unanswered.packages()).isEmpty();
-            assertThat(answered.packages()).isEmpty();
-        } else {
-            assertThat(answered.handedOn()).isNull();
-            doReturn(AT.plusSeconds(60)).when(clock).instant();
-            var expected = refusedStaffReads(unanswered.packages(), snapshots);
-            assertThat(expected).hasSize(2);
-            assertThat(refusedStaffReads(answered.packages(), snapshots)).containsExactlyElementsOf(expected);
-        }
-    }
-
-    private List<String> refusedStaffReads(List<FeedbackPackage> packages, List<AdmittedResultSnapshot> snapshots) {
-        return packages.stream()
-                .flatMap(batch -> compositionDrafts(batch, snapshots).stream())
-                .map(draft -> Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
-                    store.prepareAll(workspace.getId(), reviewId, List.of(draft));
-                    assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
-                    tx.setRollbackOnly();
-                    if (draft.destination() == FeedbackDestination.CONVERSATION) {
-                        return conversationNotFound(draft.id());
-                    }
-                    return mapper.writeValueAsString(staffReads.detail(workspace.getId(), draft.id()));
-                })))
-                .toList();
     }
 
     @ParameterizedTest
@@ -1341,7 +1257,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldRefuseTheMentorsPackageForAReviewThatItsSealDidNotCloseForTheMentor() {
         assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
                 .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
-        sealForMentor("LEGACY");
+        sealForMentor("OBSERVATIONS");
         assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
                 .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
         assertThat(feedback.findById(feedbackId)).isEmpty();

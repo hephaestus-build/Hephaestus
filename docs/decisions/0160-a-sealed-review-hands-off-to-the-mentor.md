@@ -434,12 +434,12 @@ It also replaces these statements:
    - The release is a stopped upgrade: every server stops before the new version starts. So no older server writes a pin or an intake route after the default changes. The release note names the stop.
    - Until step 5, a release that reverts the default writes `LEGACY` pins again for later seals. Before step 5, a pin that is already written never changes.
 8. **The contract removes `LEGACY`.**
-   - The drain horizon is reached when no release writes a `LEGACY` pin, the copy deadline of the last `LEGACY` seal passed ([ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md)), no `REVIEW_COMPOSE` run is queued, leased or running, no started write of a `LEGACY` copy waits for its readback, and no legacy conversation turn is open ([ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor)).
-   - The migration of step 5 checks every condition but the first. If one fails, the migration stops and changes nothing, and the upgrade stops before the server starts. The release note names this.
+   - *Amendment of 2026-12-21.* No release writes a new `LEGACY` pin. The upgrade ends each open `REVIEW_COMPOSE` run that sent nothing. It records `ENDED_BY_UPGRADE` for that run. The review keeps its results and gets no feedback.
+   - If a started write of a `LEGACY` copy waits for readback, the migration stops before it changes data. The upgrade stops before the server starts. The release note gives the operator the steps to take.
    - The migration rewrites each stored `LEGACY` pin to `OBSERVATIONS`. The choice of a review is still made once: a later seal of the review takes `OBSERVATIONS` and composes nothing new.
    - The jobs of such a review keep their recorded reasons as history. A reason that only `LEGACY` used becomes `PINNED_BEFORE_MENTOR`.
-   - The migration removes `LEGACY` from each check constraint and from each column default, for reviews and for conversation sources. A column that can then hold only one value is dropped.
-   - The release removes every `LEGACY` producer value: of the review, of the work-place handoff and of the conversation intake. It also removes the `REVIEW_COMPOSE` start, the legacy composition and its private practice-page and conversation sessions.
+   - The migration removes `LEGACY` from the check constraints and defaults of reviews and work-place handoffs. It drops a column if only one value remains.
+   - The release removes the `REVIEW_COMPOSE` start, the old composer and its private practice-page session. The last step of the [conversation change](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) removes `LEGACY` from conversation intake. Step 5 does not wait for open conversation turns.
    - Feedback that the legacy composition wrote stays as read-only history (decision 7 of § Advice on the Practice profile). Erasure, export and retention still cover it.
    - Step 5 is not reversed. A later release that needs another producer adds one through a new ADR.
 
@@ -464,5 +464,5 @@ It also replaces these statements:
 - A practice about the person who merged makes one review for that person. Without such a practice, no review starts for that person.
 - With the default configuration, a workspace with posting off gets no post on the work.
 - Erasure cleans each advice store and each mentor store. A store that the test does not map fails it.
-- After step 5, no seal and no intake can store `LEGACY`, and the database refuses the value. The migration rewrites each stored `LEGACY` pin. It changes nothing while a `REVIEW_COMPOSE` run is open.
-- After step 5, no production code starts `REVIEW_COMPOSE`. An architecture test refuses a reference to the legacy composition.
+- After step 5, the database refuses a `LEGACY` pin on a review. The migration rewrites each stored pin and ends open composition runs. It changes nothing if a started write still waits for readback.
+- After step 5, no production code starts `REVIEW_COMPOSE`. Its ended runs remain in the history.

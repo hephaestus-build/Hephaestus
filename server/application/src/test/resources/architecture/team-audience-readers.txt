@@ -172,7 +172,6 @@ ReviewItemRepository#pendingReuse ALL_ROWS NEVER_SERVED listed reuse reads the r
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a TEAM review the reader may not read
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
-ReviewJobRepository#lockResumableComposition ALL_ROWS NEVER_SERVED the job runtime locks a completed job whose composition can resume
 ReviewLineageRepository#findBindings CHECKED_IN_JAVA ReviewLineageService passes pieces that findFeedback admitted for the reader's teams, and loads each bound result through findReadable
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW the results of a review that ReviewLineageService admitted through TeamContent or findReadable
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome

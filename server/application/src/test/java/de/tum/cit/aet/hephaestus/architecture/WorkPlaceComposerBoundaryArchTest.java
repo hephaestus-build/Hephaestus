@@ -33,8 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
@@ -100,19 +98,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             "the work-place composer, its scope, its handoff and the on-work turn",
             type -> named(type, COMPOSER, COMPOSER_SIDE));
 
-    /** The legacy composition's private half and its custody: the admission, the private read, the basis. */
-    private static final Set<String> LEGACY_COMPOSITION = Set.of(
-            "PrivateFeedback",
-            "Admission",
-            "ComposerTurns",
-            "CompositionSessions",
-            "CompositionPlans",
-            "CompositionClosing",
-            "ComposerRequests",
-            "ComposerTranscript",
-            "ComposerTranscriptPart",
-            "ComposerTranscriptPartRepository");
-
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
                     BASE_PACKAGE + ".[mentor.conversation|operations.conversation]..",
                     BASE_PACKAGE + ".agentruns.conversation..",
@@ -128,9 +113,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             .or(resideInAnyPackage(BASE_PACKAGE + ".mentor.feedback..")
                     .and(not(belongToAnyOf(FeedbackTextPolicy.class, ComposedFeedback.class))))
             // The composer may use the package record of the review handler, which reads nothing.
-            .or(REVIEW_HANDLER.and(not(belongToAnyOf(FeedbackPackage.class))))
-            .or(DescribedPredicate.describe(
-                    "the legacy composition's private half", type -> named(type, COMPOSER, LEGACY_COMPOSITION)));
+            .or(REVIEW_HANDLER.and(not(belongToAnyOf(FeedbackPackage.class))));
 
     private static final String MENTOR = BASE_PACKAGE + ".mentor.";
 
@@ -180,7 +163,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     DELIVERY + "FeedbackSendQueue",
                     Set.of("queue", "queueBySeal", "follow"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
-            new Door(FeedbackCompositionService.class.getName(), Set.of("prepare", "repair"), Set.of()),
             new Door(
                     LineNoteWriter.class.getName(),
                     Set.of("postPackage", "restore", "editOwn"),
@@ -233,21 +215,10 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     /** The marker of an exemption that has no removal checkpoint yet. It fails the test. */
     static final String NO_CHECKPOINT = "TODO";
 
-    private static final String LEGACY_DRAIN = "ADR 0121 step 4 drains and deletes REVIEW_COMPOSE (ADR 0160 d6 step 5)";
-
-    static final List<Exemption> LEGACY_SENDERS = List.of(
-            new Exemption(
-                    CompositionAdmissions.class.getName(),
-                    "the legacy composer's package and repair, for the work, the practice page and conversation",
-                    LEGACY_DRAIN),
-            new Exemption(
-                    FeedbackCompositionService.class.getName(),
-                    "the legacy composer's feedback store and quiet correction",
-                    LEGACY_DRAIN),
-            new Exemption(
-                    CONVERSATION_HOST + "ConversationTurnContexts",
-                    "the legacy conversation turn shows ready feedback",
-                    "ADR 0158 decision 11 moves each conversation route to the Mentor, and the legacy consumer drains"));
+    static final List<Exemption> LEGACY_SENDERS = List.of(new Exemption(
+            CONVERSATION_HOST + "ConversationTurnContexts",
+            "the legacy conversation turn shows ready feedback",
+            "ADR 0158 decision 11 moves each conversation route to the Mentor, and the legacy consumer drains"));
 
     /**
      * A caller that sends fixed product text, with no practice content, through the doors it names. It is not learner

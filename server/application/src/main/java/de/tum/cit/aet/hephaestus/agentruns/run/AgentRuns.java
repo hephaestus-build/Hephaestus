@@ -124,11 +124,11 @@ public class AgentRuns {
         return capacity;
     }
 
-    /** The in-flight review work of the single server, including feedback composition. */
+    /** The in-flight measurements of the single server. */
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("Single-server shutdown counts leased reviews across workspaces")
     public int leasedReviews() {
-        return runs.countLeased(AgentRunKind.REVIEW.name()) + runs.countLeased(AgentRunKind.REVIEW_COMPOSE.name());
+        return runs.countLeased(AgentRunKind.REVIEW.name());
     }
 
     /**
@@ -293,38 +293,7 @@ public class AgentRuns {
     }
 
     /**
-     * Queues the next step of work whose earlier run ended, as a run of another kind: a review's composition after its
-     * measurement. Its epochs go on from {@code lastEpoch}, as a continuation's do. It is no retry, so it spends no
-     * attempt: the work's attempts count across both steps.
-     *
-     * @param startWithin how long the run may wait for its first claim; null for no bound
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueAs(
-            AgentRunRef ended,
-            int lastEpoch,
-            AgentRunKind kind,
-            @Nullable Duration executionWindow,
-            @Nullable Duration startWithin) {
-        AgentRun previous = ended(ended);
-        if (previous.getKind() == kind) throw new IllegalArgumentException("A run of the same kind continues it");
-        return insert(
-                previous.getWorkspaceId(),
-                kind,
-                previous.getBand(),
-                previous.getConcurrencyKey(),
-                previous.getAuthorizationStamp(),
-                Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt(),
-                startWithin,
-                Duration.ZERO,
-                executionWindow,
-                null);
-    }
-
-    /**
-     * Queues completed work again because something asks for it now, such as the repair of a review's delivered
-     * feedback. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
+     * Queues completed work again because something asks for it now, under current authority. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
      * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
      *
      * @param startWithin how long the run may wait for its first claim; null keeps the bound of an ended run of the same
@@ -401,14 +370,7 @@ public class AgentRuns {
                 startWithin(previous, startWithin),
                 delay,
                 executionWindow,
-                previous.getKind() == AgentRunKind.REVIEW_COMPOSE ? previous.getStartedAt() : null);
-    }
-
-    /** A change to public history ends the current plan. The same lease can now start a new one. */
-    @Transactional
-    public void restartCompositionPlan(AgentRunFence fence) {
-        if (runs.restartCompositionPlan(fence.runId(), fence.workspaceId(), fence.epoch()) != 1)
-            throw new StaleRunException(fence);
+                null);
     }
 
     /** The successor's start bound: the one given, or else the ended run's. */
@@ -748,7 +710,7 @@ public class AgentRuns {
 
     /**
      * {@link #endBy} for the claim that still holds the run. A claim that lost its run moves no deadline: a requeued
-     * review or turn starts its next claim without one. A composition keeps the deadline of its first claim. A server
+     * review or turn starts its next claim without one. A server
      * run's lease ends at the new deadline too, and its owner lock is required, as for {@link #endBy}.
      *
      * @return whether the claim still holds the run

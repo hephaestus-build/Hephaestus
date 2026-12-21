@@ -28,10 +28,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
-import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
-import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
-import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
@@ -39,7 +35,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
@@ -136,12 +131,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private long otherWorkspace;
 
     /** The collaborators of the run routes that this harness does not drive; a refused call must touch none. */
-    private final ReviewComposeSandboxKind composeKind = mock(ReviewComposeSandboxKind.class);
-
-    private final CompositionSessions compositionSessions = mock(CompositionSessions.class);
-    private final CompositionClosing compositionClosing = mock(CompositionClosing.class);
-    private final ComposerTranscript composerTranscript = mock(ComposerTranscript.class);
     private final ReviewSandboxRuns reviewRuns = mock(ReviewSandboxRuns.class);
+
     private final ConversationTurnContexts turnContexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnCompletion turnCompletion = mock(ConversationTurnCompletion.class);
     private final ConversationTurns turns = mock(ConversationTurns.class);
@@ -176,10 +167,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
             factory.registerSingleton("agentRunController", controller);
-            factory.registerSingleton(
-                    "compositionController",
-                    new CompositionController(
-                            composeKind, compositionSessions, compositionClosing, composerTranscript));
             factory.registerSingleton(
                     "reviewSandboxController", new ReviewSandboxController(reviewRuns, runs, authority));
             factory.registerSingleton(
@@ -348,10 +335,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"GET", "context", "application/json"},
             new String[] {"POST", "lease", "application/json"},
             new String[] {"POST", "end", "application/json"},
-            new String[] {"POST", "composition/next", "application/json"},
-            new String[] {"POST", "composition/tools/read", "application/json"},
-            new String[] {"POST", "composition/stop", "application/json"},
-            new String[] {"POST", "composition/close", "application/json"},
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},
             new String[] {"POST", "runtime/result", "application/x-tar"},
@@ -388,17 +371,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(404);
         }
 
-        verifyNoInteractions(
-                composeKind,
-                compositionSessions,
-                compositionClosing,
-                composerTranscript,
-                reviewRuns,
-                turnContexts,
-                turnCompletion,
-                turns,
-                usage,
-                contextLoads);
+        verifyNoInteractions(reviewRuns, turnContexts, turnCompletion, turns, usage, contextLoads);
         assertThat(state(lease)).isEqualTo(AgentRunState.LEASED);
         assertThat(runs.find(new AgentRunRef(lease.runId(), workspace))
                         .orElseThrow()

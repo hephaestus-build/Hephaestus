@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import java.time.Instant;
 import java.util.UUID;
@@ -16,13 +15,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.MissingNode;
 
 /**
  * The terminal writes of a review attempt, in the caller's transaction: whoever ends the attempt, the worker or the
@@ -46,29 +43,20 @@ public class ReviewJobTerminal {
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final @Nullable KeptCompositionInputs continuation;
-    private final ApplicationEventPublisher events;
 
     /**
      * @param continuation absent where this process captures no work, so a composition keeps no inputs
      */
     @Autowired
     public ReviewJobTerminal(
-            ReviewJobRepository jobs,
-            AgentRuns runs,
-            ObjectProvider<KeptCompositionInputs> continuation,
-            ApplicationEventPublisher events) {
-        this(jobs, runs, continuation.getIfAvailable(), events);
+            ReviewJobRepository jobs, AgentRuns runs, ObjectProvider<KeptCompositionInputs> continuation) {
+        this(jobs, runs, continuation.getIfAvailable());
     }
 
-    ReviewJobTerminal(
-            ReviewJobRepository jobs,
-            AgentRuns runs,
-            @Nullable KeptCompositionInputs continuation,
-            ApplicationEventPublisher events) {
+    ReviewJobTerminal(ReviewJobRepository jobs, AgentRuns runs, @Nullable KeptCompositionInputs continuation) {
         this.jobs = jobs;
         this.runs = runs;
         this.continuation = continuation;
-        this.events = events;
     }
 
     /** Moves the attempt's job to a terminal status and ends its run; 0 when the attempt no longer owns the job. */
@@ -107,35 +95,6 @@ public class ReviewJobTerminal {
             case CANCELLED -> AgentRunStopReason.CANCELLED;
             case QUEUED, RUNNING -> throw new IllegalArgumentException("An unfinished review cannot end its run");
         };
-    }
-
-    /**
-     * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
-     * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
-     * keeps what its measuring attempt recorded under {@link #MEASURED}.
-     * After the commit, the mentor releases what the review kept for its composition.
-     *
-     * @return false when the attempt no longer owns the job
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean completeComposed(UUID jobId, AgentRunFence fence) {
-        var job = jobs.findById(jobId);
-        JsonNode measured = job.map(ReviewJob::getOutput)
-                .map(output -> output.path(MEASURED))
-                .orElse(MissingNode.getInstance());
-        ReviewJobStatus status = job.filter(ReviewJob::compositionUnrecorded).isPresent()
-                ? ReviewJobStatus.FAILED
-                : measured.isObject()
-                        ? ReviewJobStatus.valueOf(measured.path("status").asString())
-                        : ReviewJobStatus.COMPLETED;
-        String error =
-                measured.path("error").isString() ? measured.path("error").asString() : null;
-        if (end(jobId, fence, status, Instant.now(), error) == 0) return false;
-        ReviewJob completed = jobs.findById(jobId).orElseThrow();
-        if (status == ReviewJobStatus.COMPLETED) completed.setProcessingStatus(ProcessingStatus.PENDING);
-        jobs.saveAndFlush(completed);
-        events.publishEvent(new CompositionAttemptEnded(completed.getWorkspaceId(), completed.getId()));
-        return true;
     }
 
     /** Removes the inputs that an admitted review kept for its composition; a failure leaves them to their sweep. */

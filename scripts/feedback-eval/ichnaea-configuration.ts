@@ -15,7 +15,6 @@ import { parseGateConfig } from "./gate.ts";
 /** The prompt files the composer reads. A change to any of them is a prompt change. */
 export const PROMPT_FILES = [
 	"server/application/src/main/resources/agent/review-composer.md",
-	"server/application/src/main/resources/agent/feedback-composer.md",
 	"server/application/src/main/resources/agent/feedback-style.md",
 	"docs/contributor/practice-feedback-language.mdx",
 ] as const;

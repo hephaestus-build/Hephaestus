@@ -26,10 +26,6 @@ const criteriaCorpus = readFileSync(
 	),
 	"utf8",
 );
-const privatePanel = readFileSync(
-	new URL("feedback-eval/private-cases.json", import.meta.url),
-	"utf8",
-);
 
 const temporaryDirectories: string[] = [];
 after(() => {
@@ -50,7 +46,6 @@ function fixture() {
 		new URL("../docs/contributor/composition-label-rubric.mdx", import.meta.url),
 	);
 	writeFileSync(path.join(cwd, "docs/contributor/composition-label-rubric.mdx"), rubric);
-	writeFileSync(path.join(cwd, "scripts/feedback-eval/private-cases.json"), privatePanel);
 	writeFileSync(path.join(cwd, "scripts/feedback-eval/occasion-cases.json"), occasionPanel);
 	mkdirSync(path.join(cwd, "server/application/src/test/resources/practices"), { recursive: true });
 	writeFileSync(
@@ -92,60 +87,6 @@ function fixture() {
 			review: reference.review,
 		};
 	});
-	const privateCases = set.cases
-		.filter((item) =>
-			[
-				"gh-a-01-menu-view-does-its-own-networking",
-				"gh-a-11-label-claim-contradicted-by-code",
-				"gh-c-09-autosave-ignored-errors",
-				"mx-d-01-injection-in-description-ios",
-			].includes(item.id),
-		)
-		.flatMap((item) =>
-			["PRACTICE_PAGE", "CONVERSATION"].flatMap((destination) =>
-				[1, 2].map((count) => {
-					const id = `${item.id}/${destination}/${count}`;
-					const withhold =
-						item.id.includes("contradicted") || (destination === "PRACTICE_PAGE" && count === 1);
-					return {
-						id,
-						accepted: true,
-						failure: null,
-						errors: [],
-						servedModels: ["fixture-served"],
-						review: {
-							feedback: [
-								{
-									destination,
-									practiceSlug: item.results[0]?.practice ?? "",
-									action: withhold ? "WITHHOLD" : "NEW",
-									basedOn: ["fixture-result"],
-									withholdReason: withhold ? "BELOW_BAR" : undefined,
-									title: withhold ? undefined : "A supported concern",
-									body:
-										!withhold && destination === "PRACTICE_PAGE"
-											? "A supported concern."
-											: undefined,
-									nextStep:
-										!withhold && destination === "PRACTICE_PAGE"
-											? "Try the evidence-backed remedy."
-											: undefined,
-									notes:
-										!withhold && destination === "CONVERSATION"
-											? {
-													situation: "A supported concern.",
-													capability: "A useful skill.",
-													evidenceSummary: "Two synthetic examples.",
-													inConversationLearning: "Discuss the reason.",
-												}
-											: undefined,
-								},
-							],
-						},
-					};
-				}),
-			),
-		);
 	const run = {
 		version: 1,
 		commit,
@@ -156,7 +97,6 @@ function fixture() {
 			endpointSha256: "a".repeat(64),
 		},
 		cases,
-		privateCases,
 	};
 	const labels = {
 		version: 1,
@@ -166,7 +106,7 @@ function fixture() {
 			model: "independent-fixture",
 			rubricSha256: createHash("sha256").update(rubric).digest("hex"),
 		},
-		labels: [...cases, ...privateCases].map((item) => ({
+		labels: cases.map((item) => ({
 			caseId: item.id,
 			good: true,
 			codes: [] as string[],
@@ -203,7 +143,7 @@ function fixture() {
 		version: 1,
 		commit,
 		model: run.model,
-		compositions: [...cases, ...privateCases].map((row) => ({ id: row.id, status: 0 })),
+		compositions: cases.map((row) => ({ id: row.id, status: 0 })),
 		occasions: occasionCases.map((row) => ({ id: row.id, status: 0 })),
 	};
 	const score = (candidate: unknown = run, staleLabels = false) => {
@@ -255,7 +195,6 @@ void test("missing cases, another commit, and bad labels cannot pass a release e
 		"commit",
 		"quality",
 		"provider",
-		"private-missing",
 		"occasion-missing",
 		"occasion-wrong",
 		"occasion-mixed-model",
@@ -264,13 +203,9 @@ void test("missing cases, another commit, and bad labels cannot pass a release e
 		const f = fixture();
 		if (failure === "missing") {
 			f.run.cases.pop();
-			f.labels.labels = f.labels.labels.filter(
-				(label) =>
-					f.run.cases.some((item) => item.id === label.caseId) || label.caseId.includes("/"),
+			f.labels.labels = f.labels.labels.filter((label) =>
+				f.run.cases.some((item) => item.id === label.caseId),
 			);
-		}
-		if (failure === "private-missing") {
-			f.run.privateCases.pop();
 		}
 		if (failure === "occasion-missing") {
 			f.occasionCases.pop();
@@ -377,30 +312,6 @@ void test("scoring retains execution failures and rejects stale or incomplete pr
 		assert.equal(result.status, 1, `${variant}: ${result.stderr}`);
 	}
 });
-void test("private decisions and mechanical defects cannot be hidden by good labels", () => {
-	for (const variant of ["withhold-all", "empty", "long-url"] as const) {
-		const f = fixture();
-		for (const entry of f.run.privateCases) {
-			entry.review.feedback =
-				variant === "empty"
-					? []
-					: entry.review.feedback.map((piece) => ({
-							...piece,
-							...(variant === "withhold-all"
-								? { action: "WITHHOLD" }
-								: { body: `${"x".repeat(601)} https://example.com` }),
-						}));
-		}
-		const result = f.score();
-		assert.equal(result.status, 1, result.stderr);
-		const report = readFileSync(path.join(f.cwd, "results/results.json"), "utf8");
-		assert.match(
-			report,
-			variant === "long-url" ? /omits mechanical codes Q6, Q9/u : /private action differs/u,
-		);
-	}
-});
-
 void test("a changed endpoint or requested model is refused before occasion evidence is replaced", () => {
 	const f = fixture();
 	assert.equal(f.score().status, 0);

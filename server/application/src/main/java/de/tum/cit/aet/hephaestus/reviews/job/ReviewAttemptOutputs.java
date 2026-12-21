@@ -39,7 +39,6 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Keeps on its job what a review attempt's sandbox put out: its output, exit code and practice-script runs. An attempt
@@ -56,7 +55,6 @@ public class ReviewAttemptOutputs {
 
     private final ReviewJobRepository jobRepository;
     private final ReviewJobTerminal terminal;
-    private final ReviewRunKind reviewRuns;
     private final PracticeScriptRunRecorder practiceScriptRuns;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
@@ -67,7 +65,6 @@ public class ReviewAttemptOutputs {
     public ReviewAttemptOutputs(
             ReviewJobRepository jobRepository,
             ReviewJobTerminal terminal,
-            ReviewRunKind reviewRuns,
             PracticeScriptRunRecorder practiceScriptRuns,
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
@@ -75,7 +72,6 @@ public class ReviewAttemptOutputs {
             RunModelUsage modelUsage) {
         this.jobRepository = jobRepository;
         this.terminal = terminal;
-        this.reviewRuns = reviewRuns;
         this.practiceScriptRuns = practiceScriptRuns;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
@@ -191,72 +187,6 @@ public class ReviewAttemptOutputs {
                 return work.get();
             }
         };
-    }
-
-    /** What a measuring attempt's sandbox reported, which the attempt keeps when it hands its review on. */
-    record Measured(AgentResult agentResult, SandboxResult sandboxResult) {}
-
-    /**
-     * Hands the admitted review of the attempt that runs here on to the run that composes its feedback in the review's
-     * sandbox ({@link ReviewRunKind#continueToCompose}). An attempt that measured keeps its output, exit code and
-     * practice-script runs first, in the same transaction, because no later attempt reports them again.
-     *
-     * @return false when the attempt no longer holds its job
-     */
-    boolean handOnToCompose(UUID jobId, AgentRunFence fence, @Nullable Measured measured) {
-        try {
-            return Boolean.TRUE.equals(terminalPersistRetries.execute(named(
-                    "Hand-on to composition for jobId=" + jobId,
-                    () -> transactionTemplate.execute(status -> {
-                        reviewRuns.lock(fence.run());
-                        if (measured != null && !keepMeasurement(jobId, fence, measured)) return false;
-                        return reviewRuns.continueToCompose(jobId, fence).isPresent();
-                    }))));
-        } catch (RetryException e) {
-            throw new TerminalPersistenceException(e);
-        }
-    }
-
-    /** Keeps a measuring attempt's report on its job and records its script runs. */
-    private boolean keepMeasurement(UUID jobId, AgentRunFence fence, Measured measured) {
-        ReviewJob locked = jobRepository.lockById(jobId).orElse(null);
-        if (locked == null
-                || locked.getStatus() != ReviewJobStatus.RUNNING
-                || locked.getAttempt() != ReviewRunKind.attempt(fence.epoch())
-                || !fence.runId().equals(locked.getRunId())) return false;
-        JsonNode output = objectMapper.valueToTree(measured.agentResult().output());
-        boolean storable = textRepresentableInJsonb(output);
-        ObjectNode kept = storable && output instanceof ObjectNode report
-                ? report
-                : objectMapper.createObjectNode().put("resultNotStored", UNSTORABLE_TEXT);
-        ReviewJobStatus determined = determineTerminalStatus(measured.sandboxResult(), measured.agentResult(), locked);
-        ReviewJobStatus status =
-                !storable && determined == ReviewJobStatus.COMPLETED ? ReviewJobStatus.FAILED : determined;
-        // The composition run ends the job with what this attempt measured, so a timed-out measurement is not complete.
-        if (status != ReviewJobStatus.COMPLETED)
-            kept.set(
-                    ReviewJobTerminal.MEASURED,
-                    objectMapper
-                            .createObjectNode()
-                            .put("status", status.name())
-                            .put(
-                                    "error",
-                                    terminalError(
-                                            status,
-                                            measured.sandboxResult(),
-                                            measured.agentResult(),
-                                            status == ReviewJobStatus.FAILED
-                                                    ? factsOf(locked, measured.agentResult(), modelUsage)
-                                                    : AttemptFacts.NONE,
-                                            storable)));
-        locked.setOutput(kept);
-        locked.setExitCode(measured.sandboxResult().exitCode());
-        jobRepository.saveAndFlush(locked);
-        practiceScriptRuns.record(
-                locked,
-                measured.sandboxResult().outputFiles().get(SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE),
-                Instant.now());
-        return true;
     }
 
     // A failed runner's draft can reach delivery only through results the server already admitted.

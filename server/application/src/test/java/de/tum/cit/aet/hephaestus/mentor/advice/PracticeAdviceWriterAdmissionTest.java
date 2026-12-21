@@ -66,7 +66,8 @@ class PracticeAdviceWriterAdmissionTest extends BaseUnitTest {
     @Test
     void shouldAdmitAListedWorkspaceWithoutAnErasureListenerOnlyWhenTheProofPropertyIsOn() {
         owner(Account.Status.ACTIVE, true, true);
-        var writer = writer(Set.of(WS), true, List.of((ws, review) -> Optional.of(FeedbackProducer.LEGACY)), List.of());
+        var writer = writer(
+                Set.of(WS), true, List.of((ws, review) -> Optional.of(FeedbackProducer.OBSERVATIONS)), List.of());
 
         assertRefused(writer, AdviceRefusal.NOT_MENTOR_REVIEW);
         verify(fence, atLeastOnce()).holdForAccountWrite(OWNER);
@@ -113,7 +114,9 @@ class PracticeAdviceWriterAdmissionTest extends BaseUnitTest {
     void shouldRefuseAReviewThatTheMentorDidNotProduce() {
         owner(Account.Status.ACTIVE, true, true);
         for (var producer : List.<Optional<FeedbackProducer>>of(
-                Optional.empty(), Optional.of(FeedbackProducer.LEGACY), Optional.of(FeedbackProducer.WORK_PLACE))) {
+                Optional.empty(),
+                Optional.of(FeedbackProducer.OBSERVATIONS),
+                Optional.of(FeedbackProducer.WORK_PLACE))) {
             var writer = writer(Set.of(WS), false, List.of((ws, review) -> producer), List.of(listener));
 
             assertRefused(writer, AdviceRefusal.NOT_MENTOR_REVIEW);
