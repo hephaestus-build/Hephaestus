@@ -318,6 +318,38 @@ Chat-completion calls multiply their output bound by the requested completion co
 The proxy accepts explicit text input and client-run tools.
 It refuses images, audio, files and provider-stored input because request bytes cannot bound their token counts.
 
+### Monthly spend under the lock
+
+`InstallationSpendDatabaseTest` checks the sums for 20,000 instance-funded calls in one UTC month.
+The timed run uses 500,000 calls instead.
+These include calls in 101 workspaces, model tests, report drafts and personal calls.
+Separate rows check the workspace's own provider and both month boundaries.
+
+Run the measurement from `server/` on the build host.
+
+```bash
+./gradlew :application:databaseTest --tests InstallationSpendDatabaseTest \
+  -PtestJvmArgs=-Dheph.measure.spend=true --info --console=plain
+```
+
+The test runs `ANALYZE` and locks the settings row before it measures the queries.
+It excludes the lock wait and the first 10 reads of each query.
+The next 100 reads give the median (p50) and the 95th percentile (p95).
+The `MEASURE` lines include the PostgreSQL version and each query plan with buffer counts.
+
+| Build host CPU and memory | PostgreSQL version |
+| --- | --- |
+| TBD | TBD |
+
+| Monthly spend query | p50 (ms) | p95 (ms) | Scan |
+| --- | ---: | ---: | --- |
+| Installation | TBD | TBD | TBD |
+| Large workspace | TBD | TBD | TBD |
+| Personal calls | TBD | TBD | TBD |
+
+If p95 exceeds 10 ms, store the affected monthly total.
+Update it in each transaction that opens or settles a call.
+
 ## Where the words are enforced
 
 | Concern | Owner |
