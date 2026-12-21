@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 
 import type { GroupRef, PracticeGroupStanding, ResultList } from "@/api/types.gen";
 import type { PracticeGroupDetail } from "@/areas/reviews/hooks/use-practice-group-detail";
-import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
+import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import type {
@@ -16,23 +16,19 @@ import type {
 import { hasText } from "@/lib/text";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
-import type { AllPracticeGroupsTableProps } from "./AllPracticeGroupsTable";
 import type { PracticeTab } from "./feedback-search";
 import type { ObservationFilter, SelectedObservationState } from "./observation-filter";
-import { isNeverApplied } from "./practice-folds";
 import { practicePatternOf } from "./practice-pattern";
 import {
 	openLevelId,
 	type PracticeProfileDetailLevelKind,
 	REVIEWS_OF_YOUR_WORK,
 } from "./practice-profile-search";
-import { PracticeDetailLevel } from "./PracticeDetailLevel";
+import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
 import {
 	PracticeGroupDetailLevel,
 	type PracticeGroupDetailLevelProps,
 } from "./PracticeGroupDetailLevel";
-import { ProfileReviewLevel, type ProfileReviewLevelProps } from "./ProfileReviewLevel";
-import { ProfileReviewsLevel, type ProfileReviewsLevelProps } from "./ProfileReviewsLevel";
 
 /** The selection inside an open level; each is cleared when its level closes. */
 interface PracticeGroupDetailSelection {
@@ -56,6 +52,15 @@ interface PracticeGroupDetailSelection {
 
 export type GroupLevelOverview = Pick<PracticeGroupDetailLevelProps, "practiceSentences">;
 
+/** Where a level sits in the drawer, for a level the route draws. */
+export interface DrawerLevel {
+	nested: boolean;
+	path: LevelPath;
+}
+
+/** The parts of the practice level that the route draws: the standing, and the guidance. */
+export type PracticeLevelParts = Pick<PracticeDetailLevelProps, "chips" | "guide" | "guidanceOnly">;
+
 export interface PracticeGroupDetailDrawerProps {
 	/** What the open group and practice levels show. */
 	detail: PracticeGroupDetail;
@@ -64,23 +69,17 @@ export interface PracticeGroupDetailDrawerProps {
 	 * practice level are found by kind, so either may sit on the "All practice groups" level.
 	 */
 	detailStack: DetailStackEntry<PracticeProfileDetailLevelKind>[];
-	/**
-	 * The "All practice groups" level's table; the drawer orders its groups under `sort` and marks
-	 * the one open over it.
-	 */
-	allPracticeGroups: Pick<
-		AllPracticeGroupsTableProps,
-		"practicesByGroup" | "sentences" | "sort" | "onSortChange" | "onOpenGroup" | "onOpenPractice"
-	>;
+	/** The "All practice groups" level's table, which marks the group open over it. */
+	allPracticeGroups: ReactNode;
 	/** Called with the depth to close down to. */
 	onClose: (depth: number) => void;
 	/** Pushes the practice level over the group. */
 	onOpenPractice: (practiceSlug: string) => void;
-	/** The groups the levels list and name, and the developer's standing in each. */
+	/** The groups the levels name, and the developer's standing in each. */
 	groups: GroupRef[];
 	/**
-	 * The groups with no practice in them. Not in the table: they sit in the fold of groups not
-	 * reviewed yet. A link to one opens its level, which says the group has no practices.
+	 * The groups with no practice in them. A link to one opens its level, which says the group has
+	 * no practices.
 	 */
 	emptyGroups?: GroupRef[];
 	groupStandings: Record<string, PracticeGroupStanding | undefined>;
@@ -91,6 +90,8 @@ export interface PracticeGroupDetailDrawerProps {
 	state: LoadState;
 	/** The developer's practice feedback, for the practice level's Feedback tab. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
+	/** The practice level's standing and guidance, for the practice open in `detail`. */
+	practiceParts: PracticeLevelParts;
 	/**
 	 * The sentence under each practice on a group's level; without it the rows show the practice
 	 * alone.
@@ -119,11 +120,10 @@ export interface PracticeGroupDetailDrawerProps {
 	selectedObservation?: SelectedObservationState;
 	/** How many rows the practice level's feed draws while its first page loads. */
 	skeletonRows: number;
-	/** The two review levels; the drawer adds where each sits and which review is open. */
-	reviews: {
-		list: Omit<ProfileReviewsLevelProps, "nested" | "path" | "openReviewId">;
-		open: Omit<ProfileReviewLevelProps, "nested" | "path" | "positionOnWork" | "totalOnWork">;
-	};
+	/** The reviews of the developer's work, as a level at the place the drawer gives it. */
+	reviewsLevel: (level: DrawerLevel) => ReactNode;
+	/** One review, as a level at the place the drawer gives it. */
+	reviewLevel: (level: DrawerLevel) => ReactNode;
 	/**
 	 * Writes the selection in place — the tab is a view of the level, not a place — so Escape and
 	 * Back leave the level in one step however many were opened.
@@ -153,6 +153,7 @@ export function PracticeGroupDetailDrawer({
 	groupStandings,
 	state,
 	feedbackCards,
+	practiceParts,
 	groupOverview,
 	ratingProps,
 	renderCopy,
@@ -164,7 +165,8 @@ export function PracticeGroupDetailDrawer({
 	observationFilter,
 	selectedObservation,
 	skeletonRows,
-	reviews,
+	reviewsLevel,
+	reviewLevel,
 	onSelectionChange,
 	levelFooter,
 }: PracticeGroupDetailDrawerProps) {
@@ -207,13 +209,6 @@ export function PracticeGroupDetailDrawer({
 		}
 	};
 	const pathAt = levelPathAt(detailStack, { pageLabel: PAGE_LABEL, labelOf, onClose });
-	const openReviewId = openLevelId(detailStack, "review");
-	const { list, open } = reviews;
-	// The open review's row in the list under it, which knows its place among the work's reviews.
-	const openListed =
-		list.feed.status === "ready"
-			? list.feed.reviews.find((entry) => entry.review.id === openReviewId)
-			: undefined;
 
 	return (
 		<DetailDrawerStack stack={detailStack} onClose={onClose} footer={levelFooter}>
@@ -221,16 +216,9 @@ export function PracticeGroupDetailDrawer({
 				switch (entry.kind) {
 					case "practice-groups": {
 						return (
-							<AllPracticeGroupsLevel
-								nested={level.nested}
-								path={pathAt(level.depth)}
-								{...allPracticeGroups}
-								groups={sortPracticeGroups(groups, groupStandings, allPracticeGroups.sort)}
-								standings={groupStandings}
-								openGroupSlug={openGroupSlug}
-								state={state}
-								emptyGroups={emptyGroups}
-							/>
+							<AllPracticeGroupsLevel nested={level.nested} path={pathAt(level.depth)}>
+								{allPracticeGroups}
+							</AllPracticeGroupsLevel>
 						);
 					}
 					case "practice-group": {
@@ -256,7 +244,7 @@ export function PracticeGroupDetailDrawer({
 								path={pathAt(level.depth)}
 								practice={detail.practice}
 								described={detail.described}
-								guidance={detail.guidance}
+								{...practiceParts}
 								feed={detail.feed}
 								renderObservation={renderObservation}
 								observationFilter={observationFilter}
@@ -287,36 +275,15 @@ export function PracticeGroupDetailDrawer({
 								onFeedbackArrivalShown={() => onSelectionChange({ feedbackCard: undefined })}
 								onTabChange={(tab) => onSelectionChange({ practiceTab: tab })}
 								responses={detail.responses}
-								neverApplied={detail.practice !== undefined && isNeverApplied(detail.practice)}
 								{...load}
 							/>
 						);
 					}
 					case "reviews": {
-						return (
-							<ProfileReviewsLevel
-								nested={level.nested}
-								path={pathAt(level.depth)}
-								{...list}
-								openReviewId={openReviewId}
-							/>
-						);
+						return reviewsLevel({ nested: level.nested, path: pathAt(level.depth) });
 					}
 					case "review": {
-						return (
-							<ProfileReviewLevel
-								nested={level.nested}
-								path={pathAt(level.depth)}
-								{...open}
-								positionOnWork={openListed?.positionOnWork}
-								totalOnWork={openListed?.totalOnWork}
-								// The observation open over this review, from the address: after a reload the
-								// row the reader came from is still marked once they go back.
-								openedObservationId={
-									openPracticeSlug === undefined ? undefined : observationFilter?.observationId
-								}
-							/>
-						);
+						return reviewLevel({ nested: level.nested, path: pathAt(level.depth) });
 					}
 				}
 			}}

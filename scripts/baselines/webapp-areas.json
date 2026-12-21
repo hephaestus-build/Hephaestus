@@ -282,24 +282,6 @@
 		"removeWhen": "formatTokens moves to the shared base."
 	},
 	{
-		"id": "reviews>practices:PracticeDetailLevel>PracticeGuideMarkdown",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses PracticeGuideMarkdown from practices.",
-		"removeWhen": "A route passes the part of practices in, or PracticeGuideMarkdown moves to the shared base."
-	},
-	{
-		"id": "reviews>practices:PracticeDetailLevel>PracticeIntro",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses PracticeIntro from practices.",
-		"removeWhen": "A route passes the part of practices in, or PracticeIntro moves to the shared base."
-	},
-	{
-		"id": "reviews>practices:PracticeDetailLevel>read-time",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses read-time from practices.",
-		"removeWhen": "A route passes the part of practices in, or read-time moves to the shared base."
-	},
-	{
 		"id": "reviews>practices:PracticeLevel>PracticeSkeletons",
 		"owner": "reviews",
 		"reason": "A product module of reviews uses PracticeSkeletons from practices.",
@@ -382,12 +364,6 @@
 		"owner": "reviews",
 		"reason": "A product module of reviews uses review-sections from practices.",
 		"removeWhen": "ReviewSectionId moves to the shared base."
-	},
-	{
-		"id": "reviews>practices:use-practice-group-detail>PracticeIntro",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses PracticeIntro from practices.",
-		"removeWhen": "A route passes the part of practices in, or PracticeIntro moves to the shared base."
 	},
 	{
 		"id": "reviews>work:PracticeCountsTable>activity-tones",
@@ -526,12 +502,6 @@
 		"owner": "workspaces",
 		"reason": "A product module of workspaces uses review-readiness from practices.",
 		"removeWhen": "A route passes the part of practices in, or review-readiness moves to the shared base."
-	},
-	{
-		"id": "workspaces>reviews:FeedbackExamplePage>ReviewResultRow",
-		"owner": "workspaces",
-		"reason": "A product module of workspaces uses ReviewResultRow from reviews.",
-		"removeWhen": "A route passes the part of reviews in, or ReviewResultRow moves to the shared base."
 	},
 	{
 		"id": "workspaces>reviews:GetStarted.stories>ProfileFirstRun",

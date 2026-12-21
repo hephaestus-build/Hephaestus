@@ -4,22 +4,14 @@ import preview from "#.storybook/preview";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import {
-	groups,
-	groupStandings,
-	OVERVIEW_FIXTURE,
-	practicesByGroup,
-} from "@/stories/practice-profile-story-mock-data";
-
-import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
+import { PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
-import { composeOverview } from "./compose-overview";
 import { ALL_PRACTICE_GROUPS_LEVEL } from "./practice-profile-search";
 
 /**
- * Every practice group as a level over the practice profile. The table's own states are drawn
- * under the level's header, which stays whatever the table shows.
+ * Every practice group as a level over the practice profile. The route draws the table into it;
+ * the table's own states are drawn under the level's header, which stays whatever the table shows.
  */
 const meta = preview.meta({
 	component: AllPracticeGroupsLevel,
@@ -28,17 +20,9 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
-		groups,
-		standings: groupStandings,
-		practicesByGroup,
-		sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-		sort: DEFAULT_PRACTICE_GROUP_SORT,
-		onSortChange: fn(),
-		onOpenGroup: fn(),
-		onOpenPractice: fn(),
-		state: { status: "ready" },
+		children: <PracticeGroupsTableExample />,
 	},
-	argTypes: { path: { control: false } },
+	argTypes: { path: { control: false }, children: { control: false } },
 	render: (args) => (
 		<InLevelStack entry={ALL_PRACTICE_GROUPS_LEVEL} path={args.path}>
 			{(level) => <AllPracticeGroupsLevel {...args} {...level} />}
@@ -58,7 +42,7 @@ export const Default = meta.story({
 
 /** The header stands, and the table draws its own shape while the standings load. */
 export const Loading = meta.story({
-	args: { state: { status: "loading" } },
+	args: { children: <PracticeGroupsTableExample state={{ status: "loading" }} /> },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent("All practice groups");
@@ -66,18 +50,21 @@ export const Loading = meta.story({
 	},
 });
 
+const retryGroups = fn();
+
 export const LoadFailed = meta.story({
 	args: {
-		groups: [],
-		state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() },
+		children: (
+			<PracticeGroupsTableExample
+				groups={[]}
+				state={{ status: "error", pending: false, error: { status: 503 }, onRetry: retryGroups }}
+			/>
+		),
 	},
-	play: async ({ args, userEvent }) => {
+	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("We could not load your practice groups");
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
-		if (args.state.status !== "error") {
-			throw new Error("This story renders the error state.");
-		}
-		await expect(args.state.onRetry).toHaveBeenCalledTimes(1);
+		await expect(retryGroups).toHaveBeenCalledTimes(1);
 	},
 });
