@@ -374,7 +374,9 @@ Each of the two budgets is one of four states, which the reports give as `LlmBud
 
 An empty amount alone is not "no limit". The budget request takes either an amount or `"unlimited": true`, and refuses anything else with 422 `budget-choice-required`.
 Only the upgrade writes `UPGRADE`, for each budget that was empty before it. A person's choice writes `ADMIN`.
-A new workspace starts with `NOT_CHOSEN` for both budgets.
+
+A new workspace copies the instance default into its shared-model budget: `LIMIT` for an amount, `NO_LIMIT` for no limit.
+Without a default, it starts with `NOT_CHOSEN`. Its provider cap always starts with `NOT_CHOSEN`.
 
 An amount wins over an origin.
 The previous release writes only the amount, so during an upgrade or after a rollback a row can hold both.
@@ -388,6 +390,7 @@ The database checks only the origin's values, not the pair.
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
 | What a budget is (rule 12) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
+| The budget a new workspace starts with (rule 12) | `Workspace#create`, `NewWorkspaceBudgets` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

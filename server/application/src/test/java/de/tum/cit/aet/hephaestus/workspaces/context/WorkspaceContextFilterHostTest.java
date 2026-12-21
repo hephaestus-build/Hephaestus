@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import jakarta.servlet.FilterChain;
 import java.time.Instant;
 import java.util.Optional;
@@ -190,7 +191,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
     }
 
     private static Workspace workspace(long id, String slug) {
-        var workspace = Workspace.create(slug, "Course", slug, AccountType.USER);
+        var workspace = Workspace.create(slug, "Course", slug, AccountType.USER, NewWorkspaceBudget.NOT_SET);
         ReflectionTestUtils.setField(workspace, "id", id);
         return workspace;
     }

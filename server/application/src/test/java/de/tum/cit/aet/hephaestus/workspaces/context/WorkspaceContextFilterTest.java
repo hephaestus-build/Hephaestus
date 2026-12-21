@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import jakarta.servlet.FilterChain;
 import java.util.List;
@@ -128,7 +129,8 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     }
 
     private void personalSpace(long ownerId) {
-        var space = Workspace.create(PERSONAL_SLUG, "Personal space", PERSONAL_SLUG, AccountType.USER);
+        var space = Workspace.create(
+                PERSONAL_SLUG, "Personal space", PERSONAL_SLUG, AccountType.USER, NewWorkspaceBudget.NOT_SET);
         ReflectionTestUtils.setField(space, "id", 1L);
         ReflectionTestUtils.setField(space, "kind", WorkspaceKind.PERSONAL);
         ReflectionTestUtils.setField(space, "personalAccountId", ownerId);

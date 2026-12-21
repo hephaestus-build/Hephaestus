@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, WorkspaceLocks {
     private final WorkspaceRepository workspaces;
     private final MembershipService memberships;
+    private final NewWorkspaceBudgets newWorkspaceBudgets;
 
     @Override
     @Transactional(readOnly = true)
@@ -196,7 +198,8 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
             String accountLogin,
             AccountType accountType,
             @Nullable Long ownerAccountId) {
-        Workspace saved = workspaces.save(Workspace.create(slug, displayName, accountLogin, accountType));
+        Workspace saved = workspaces.save(Workspace.create(
+                slug, displayName, accountLogin, accountType, newWorkspaceBudgets.sharedModelBudget()));
         if (ownerAccountId != null) {
             memberships.createMembership(saved, ownerAccountId, Membership.WorkspaceRole.OWNER);
         }

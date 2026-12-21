@@ -1,0 +1,239 @@
+package de.tum.cit.aet.hephaestus.aimodels.usage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.util.Map;
+import java.util.Objects;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The instance default for the shared-model budget of a new workspace: its API, and the copy that both creation
+ * entry points make. The PAT registry and GitHub and GitLab provisioning create through {@code WorkspaceService};
+ * the GitHub installation adoption creates through {@link WorkspaceRoots}.
+ */
+@Tag("integration")
+class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
+    private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
+    private static final String DEFAULT = "/admin/llm/new-workspace-budget";
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private WorkspaceRoots workspaceRoots;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @BeforeEach
+    void setUpAdminIdentity() {
+        persistUser("admin");
+    }
+
+    /**
+     * The default is one instance row. Every other test that creates a workspace expects it unset, so each test here
+     * leaves it as it found it.
+     */
+    @AfterEach
+    void unsetTheDefault() {
+        jdbc.update("UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = NULL,"
+                + " new_workspace_llm_budget_unlimited = FALSE");
+    }
+
+    @Test
+    void shouldStartANewWorkspaceWithTheDefaultAmountAndLeaveTheOwnProviderCapUnchosen() {
+        NewWorkspaceBudgetDTO set = put(Map.of("monthlyBudgetUsd", "40.00"));
+        assertThat(set.choice()).isEqualTo(LlmBudgetChoice.LIMIT);
+        assertThat(set.monthlyBudgetUsd()).isEqualByComparingTo("40.00");
+
+        assertThat(purses(createdByTheService("nwb-amount"))).isEqualTo("40.00/-:-/-");
+        assertThat(purses(createdByTheInstallation("nwb-amount-gh"))).isEqualTo("40.00/-:-/-");
+    }
+
+    @Test
+    void shouldStartANewWorkspaceWithNoLimitAsAPersonsChoice() {
+        NewWorkspaceBudgetDTO set = put(Map.of("unlimited", true));
+        assertThat(set.choice()).isEqualTo(LlmBudgetChoice.NO_LIMIT);
+        assertThat(set.monthlyBudgetUsd()).isNull();
+
+        assertThat(purses(createdByTheService("nwb-no-limit"))).isEqualTo("-/ADMIN:-/-");
+        assertThat(purses(createdByTheInstallation("nwb-no-limit-gh"))).isEqualTo("-/ADMIN:-/-");
+    }
+
+    @Test
+    void shouldLeaveANewWorkspaceUnchosenAfterTheDefaultIsCleared() {
+        put(Map.of("monthlyBudgetUsd", "40.00"));
+
+        NewWorkspaceBudgetDTO cleared = webTestClient
+                .delete()
+                .uri(DEFAULT)
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(NewWorkspaceBudgetDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(cleared).choice()).isEqualTo(LlmBudgetChoice.NOT_CHOSEN);
+
+        assertThat(purses(createdByTheService("nwb-not-set"))).isEqualTo("-/-:-/-");
+        assertThat(purses(createdByTheInstallation("nwb-not-set-gh"))).isEqualTo("-/-:-/-");
+        assertThat(get().choice()).isEqualTo(LlmBudgetChoice.NOT_CHOSEN);
+    }
+
+    @Test
+    void shouldNeverChangeAWorkspaceThatExistsAlready() {
+        Workspace existing = createdByTheService("nwb-existing");
+
+        put(Map.of("monthlyBudgetUsd", "40.00"));
+
+        assertThat(purses(existing)).isEqualTo("-/-:-/-");
+        assertThat(get().monthlyBudgetUsd()).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void shouldRecordEachChangeInTheAuditLog() {
+        long before =
+                Objects.requireNonNull(jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM auth_event", Long.class));
+
+        put(Map.of("monthlyBudgetUsd", "41.37"));
+        put(Map.of("unlimited", true));
+        webTestClient
+                .delete()
+                .uri(DEFAULT)
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT coalesce(details::jsonb ->> 'newWorkspaceMonthlyBudgetUsd', '-') || '/'"
+                                + " || (details::jsonb ->> 'newWorkspaceBudgetUnlimited') FROM auth_event"
+                                + " WHERE event_type = 'LLM_SETTINGS_CHANGED' AND id > ?"
+                                + " AND details::jsonb ->> 'newWorkspaceBudgetUnlimited' IS NOT NULL ORDER BY id",
+                        String.class,
+                        before))
+                .containsExactly("41.37/false", "-/true", "-/false");
+    }
+
+    @Test
+    void shouldRefuseABodyWithoutOneChoiceAndKeepTheDefault() {
+        put(Map.of("monthlyBudgetUsd", "40.00"));
+
+        send(ADMIN_TOKEN, Map.of())
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.BUDGET_CHOICE_REQUIRED.uri().toString());
+        send(ADMIN_TOKEN, Map.of("monthlyBudgetUsd", "-1.00"))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+
+        assertThat(get().monthlyBudgetUsd()).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void shouldRefuseAnyoneWhoIsNotAnInstanceAdmin() {
+        webTestClient
+                .get()
+                .uri(DEFAULT)
+                .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        send(MENTOR_TOKEN, Map.of("unlimited", true))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        webTestClient
+                .delete()
+                .uri(DEFAULT)
+                .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+
+        assertThat(get().choice()).isEqualTo(LlmBudgetChoice.NOT_CHOSEN);
+    }
+
+    private NewWorkspaceBudgetDTO put(Map<String, Object> body) {
+        return Objects.requireNonNull(send(ADMIN_TOKEN, body)
+                .expectStatus()
+                .isOk()
+                .expectBody(NewWorkspaceBudgetDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private ResponseSpec send(String token, Map<String, Object> body) {
+        return webTestClient
+                .put()
+                .uri(DEFAULT)
+                .headers(h -> h.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private NewWorkspaceBudgetDTO get() {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri(DEFAULT)
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(NewWorkspaceBudgetDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private Workspace createdByTheService(String slug) {
+        User owner = persistUser(slug + "-owner");
+        return createWorkspace(slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, owner);
+    }
+
+    private Workspace createdByTheInstallation(String slug) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> workspaceRoots.create(
+                        slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, null)));
+    }
+
+    /** {@code amount/origin:amount/origin} of the shared purse, then the own-provider purse, as stored. */
+    private String purses(Workspace workspace) {
+        return jdbc.queryForObject(
+                "SELECT coalesce(monthly_llm_budget_usd::text, '-') || '/'"
+                        + " || coalesce(monthly_llm_budget_unlimited_origin, '-') || ':'"
+                        + " || coalesce(monthly_byo_llm_budget_usd::text, '-') || '/'"
+                        + " || coalesce(monthly_byo_llm_budget_unlimited_origin, '-') FROM workspace WHERE id = ?",
+                String.class,
+                workspace.getId());
+    }
+}

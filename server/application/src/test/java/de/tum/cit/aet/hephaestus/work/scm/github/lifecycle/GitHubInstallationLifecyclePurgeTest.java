@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceClosingAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import java.time.Instant;
 import java.util.Optional;
@@ -82,7 +83,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), () -> NewWorkspaceBudget.NOT_SET);
         var closing = new WorkspaceClosingAdapter(workspaceRepository);
         listener = new GitHubInstallationLifecycle(
                 roots,

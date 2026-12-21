@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,7 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Instance-admin LLM cost governance: the cross-workspace month rollup (spend totals only —
- * metadata, no tenant content) and the per-workspace monthly cap on host-funded spend.
+ * metadata, no tenant content), the per-workspace monthly cap on host-funded spend, and the cap that a new workspace
+ * starts with.
  *
  * <p>Its twin at {@code PUT /workspaces/{workspaceSlug}/llm/budget} has the same body and the same
  * audit shape but writes a different column: a workspace admin must never be able to raise the host's
@@ -41,9 +43,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class LlmUsageAdminController {
 
     private final LlmUsageAdminService llmUsageAdminService;
+    private final NewWorkspaceBudgetService newWorkspaceBudgetService;
 
-    public LlmUsageAdminController(LlmUsageAdminService llmUsageAdminService) {
+    public LlmUsageAdminController(
+            LlmUsageAdminService llmUsageAdminService, NewWorkspaceBudgetService newWorkspaceBudgetService) {
         this.llmUsageAdminService = llmUsageAdminService;
+        this.newWorkspaceBudgetService = newWorkspaceBudgetService;
     }
 
     @GetMapping("/llm/usage")
@@ -72,5 +77,40 @@ public class LlmUsageAdminController {
             @PathVariable String workspaceSlug, @Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
         llmUsageAdminService.updateBudget(workspaceSlug, request);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/llm/new-workspace-budget")
+    @Operation(
+            summary = "Get the shared-model budget that a new workspace starts with",
+            operationId = "adminGetNewWorkspaceLlmBudget")
+    public ResponseEntity<NewWorkspaceBudgetDTO> getNewWorkspaceBudget() {
+        return ResponseEntity.ok(newWorkspaceBudgetService.get());
+    }
+
+    @PutMapping("/llm/new-workspace-budget")
+    @Operation(
+            summary = "Choose the shared-model budget that a new workspace starts with: an amount, or no limit",
+            description = "Applies only to workspaces created afterwards. The body is the one of a workspace's budget.",
+            operationId = "adminUpdateNewWorkspaceLlmBudget")
+    @ApiResponse(responseCode = "200", description = "The default after the change")
+    @ApiResponse(
+            responseCode = "422",
+            description = "The body has neither an amount nor unlimited: true, or both (budget-choice-required)")
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_SETTINGS_CHANGED")
+    public ResponseEntity<NewWorkspaceBudgetDTO> updateNewWorkspaceBudget(
+            @Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
+        return ResponseEntity.ok(newWorkspaceBudgetService.choose(request.chosenAmountUsd()));
+    }
+
+    @DeleteMapping("/llm/new-workspace-budget")
+    @Operation(
+            summary = "Clear the shared-model budget that a new workspace starts with",
+            description = "A workspace created afterwards has no choice for that budget until an instance admin makes"
+                    + " one. Existing workspaces keep their own budget.",
+            operationId = "adminClearNewWorkspaceLlmBudget")
+    @ApiResponse(responseCode = "200", description = "The default after the change")
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_SETTINGS_CHANGED")
+    public ResponseEntity<NewWorkspaceBudgetDTO> clearNewWorkspaceBudget() {
+        return ResponseEntity.ok(newWorkspaceBudgetService.clear());
     }
 }

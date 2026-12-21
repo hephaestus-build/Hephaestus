@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceMembershipsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import java.time.Clock;
 import java.util.List;
@@ -591,7 +592,8 @@ class WorkspaceProvisioningServiceTest {
     }
 
     private WorkspaceRootsAdapter roots() {
-        return new WorkspaceRootsAdapter(workspaceRepository, workspaceMembershipService);
+        return new WorkspaceRootsAdapter(
+                workspaceRepository, workspaceMembershipService, () -> NewWorkspaceBudget.NOT_SET);
     }
 
     private WorkspaceRepositoryMonitorsAdapter monitors() {

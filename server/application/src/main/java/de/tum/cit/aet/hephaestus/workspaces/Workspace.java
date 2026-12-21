@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import jakarta.persistence.CascadeType;
@@ -269,15 +270,25 @@ public class Workspace {
     }
 
     /**
-     * The one way to build a team workspace: active, and with public activity off until an admin turns it on.
+     * The one way to build a team workspace: active, with public activity off until an admin turns it on, and with the
+     * instance's default shared-model budget. Without a default, nobody has chosen that budget yet. The budget of the
+     * workspace's own provider always starts without a choice: its admins choose it.
      */
-    public static Workspace create(String slug, String displayName, String accountLogin, AccountType accountType) {
+    public static Workspace create(
+            String slug,
+            String displayName,
+            String accountLogin,
+            AccountType accountType,
+            NewWorkspaceBudget sharedModelBudget) {
         var workspace = new Workspace();
         workspace.workspaceSlug = slug;
         workspace.displayName = displayName;
         workspace.publicActivityEnabled = false;
         workspace.accountLogin = accountLogin;
         workspace.accountType = accountType;
+        if (sharedModelBudget.isSet()) {
+            workspace.chooseInstanceLlmBudget(sharedModelBudget.amountUsd());
+        }
         return workspace;
     }
 

@@ -70,6 +70,21 @@ public class InstanceLlmSettingsService {
         return stamped(settings);
     }
 
+    /**
+     * Replaces the shared-model budget that a new workspace starts with: an amount, no limit when {@code unlimited}, or
+     * neither. Existing workspaces keep their own budget.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public InstanceLlmSettings setNewWorkspaceBudget(@Nullable BigDecimal amountUsd, boolean unlimited) {
+        if (amountUsd != null && unlimited) {
+            throw new IllegalArgumentException("A default budget is an amount or no limit, not both");
+        }
+        InstanceLlmSettings settings = lockedRow();
+        settings.setNewWorkspaceMonthlyBudgetUsd(amountUsd);
+        settings.setNewWorkspaceBudgetUnlimited(unlimited);
+        return stamped(settings);
+    }
+
     private InstanceLlmSettings lockedRow() {
         return settingsRepository.findByIdForUpdate(SINGLETON_ID).orElseGet(InstanceLlmSettingsService::defaults);
     }

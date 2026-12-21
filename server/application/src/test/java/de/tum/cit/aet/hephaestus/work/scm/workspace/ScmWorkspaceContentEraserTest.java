@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.LongStream;
@@ -73,7 +74,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(MembershipService.class));
+        var roots = new WorkspaceRootsAdapter(
+                workspaceRepository, mock(MembershipService.class), () -> NewWorkspaceBudget.NOT_SET);
         var monitors = new WorkspaceRepositoryMonitorsAdapter(repositoryToMonitorRepository, workspaceRepository);
         eraser = new ScmWorkspaceContentEraser(
                 roots,

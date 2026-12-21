@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
-import type { LlmConnection, LlmModel, PersonalAiSettings } from "@/api/types.gen";
+import type {
+	LlmConnection,
+	LlmModel,
+	NewWorkspaceBudget,
+	PersonalAiSettings,
+} from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -30,6 +35,9 @@ function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
 			HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 		),
 		http.get("*/admin/llm/personal", () => HttpResponse.json(PERSONAL)),
+		http.get("*/admin/llm/new-workspace-budget", () =>
+			HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget),
+		),
 	);
 }
 
@@ -702,6 +710,89 @@ describe("instance AI models route", () => {
 		} finally {
 			slowToggle.resolve();
 		}
+	});
+
+	describe("budget for new workspaces", () => {
+		/** Answers the writes in turn with `answers`, the defaults that they choose. */
+		function recordWrites(answers: NewWorkspaceBudget[] = []) {
+			const writes: unknown[] = [];
+			server.use(
+				http.put("*/admin/llm/new-workspace-budget", async ({ request }) => {
+					writes.push(await request.json());
+					return HttpResponse.json(answers[writes.length - 1]);
+				}),
+				http.delete("*/admin/llm/new-workspace-budget", () => {
+					writes.push("DELETE");
+					return HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget);
+				}),
+			);
+			return writes;
+		}
+
+		async function openDialog(action: string) {
+			fireEvent.click(await screen.findByRole("button", { name: action }, ROUTE_RENDER_WAIT));
+			return within(await screen.findByRole("dialog"));
+		}
+
+		it("sends an amount, then No limit as unlimited, and shows what was saved", async () => {
+			mockPage();
+			const writes = recordWrites([
+				{ choice: "LIMIT", monthlyBudgetUsd: 40 },
+				{ choice: "NO_LIMIT" },
+			]);
+			await renderModelsRoute();
+
+			const dialog = await openDialog("Set default");
+			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
+			fireEvent.click(dialog.getByRole("button", { name: "Save default" }));
+			await screen.findByText("$40 each month");
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+			const again = await openDialog("Change default");
+			fireEvent.click(again.getByRole("button", { name: "No limit" }));
+			await screen.findByText("A new workspace starts with no limit on shared models.");
+
+			expect(writes).toStrictEqual([{ monthlyBudgetUsd: 40 }, { unlimited: true }]);
+		});
+
+		it("clears the default with a DELETE and offers to set it again", async () => {
+			mockPage();
+			server.use(
+				http.get("*/admin/llm/new-workspace-budget", () =>
+					HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 40 } satisfies NewWorkspaceBudget),
+				),
+			);
+			const writes = recordWrites();
+			await renderModelsRoute();
+
+			fireEvent.click(
+				await screen.findByRole("button", { name: "Clear default" }, ROUTE_RENDER_WAIT),
+			);
+
+			await screen.findByRole("button", { name: "Set default" });
+			expect(screen.getByText("Not set")).toBeTruthy();
+			expect(writes).toStrictEqual(["DELETE"]);
+		});
+
+		it("keeps a refused amount in the dialog and says why", async () => {
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/new-workspace-budget", () =>
+					HttpResponse.json(
+						{ status: 400, detail: "Monthly budget must not exceed 99999999.99." },
+						{ status: 400, headers: { "Content-Type": "application/problem+json" } },
+					),
+				),
+			);
+			await renderModelsRoute();
+
+			const dialog = await openDialog("Set default");
+			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
+			fireEvent.click(dialog.getByRole("button", { name: "Save default" }));
+
+			await dialog.findByText("Monthly budget must not exceed 99999999.99.");
+			expect(screen.getByText("Not set")).toBeTruthy();
+		});
 	});
 
 	describe("questions outside a workspace", () => {

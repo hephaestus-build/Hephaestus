@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSyncedEvent;
 import java.time.Instant;
 import java.util.Optional;
@@ -61,7 +62,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new WorkspaceTeamMembershipAdapter(
-                new WorkspaceRootsAdapter(workspaceRepository, membershipService),
+                new WorkspaceRootsAdapter(workspaceRepository, membershipService, () -> NewWorkspaceBudget.NOT_SET),
                 organizations,
                 membershipService,
                 syncLocks,

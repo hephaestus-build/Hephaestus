@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,18 +33,21 @@ public class WorkspaceService implements WorkspaceCreation {
     private final WorkspaceSlugService workspaceSlugService;
     private final WorkspaceSettingsService workspaceSettingsService;
     private final MembershipService workspaceMembershipService;
+    private final NewWorkspaceBudgets newWorkspaceBudgets;
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepository,
             RepositoryToMonitorRepository repositoryToMonitorRepository,
             WorkspaceSlugService workspaceSlugService,
             WorkspaceSettingsService workspaceSettingsService,
-            MembershipService workspaceMembershipService) {
+            MembershipService workspaceMembershipService,
+            NewWorkspaceBudgets newWorkspaceBudgets) {
         this.workspaceRepository = workspaceRepository;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.workspaceSlugService = workspaceSlugService;
         this.workspaceSettingsService = workspaceSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
+        this.newWorkspaceBudgets = newWorkspaceBudgets;
     }
 
     public Optional<Workspace> getWorkspaceBySlug(String slug) {
@@ -69,7 +73,8 @@ public class WorkspaceService implements WorkspaceCreation {
             throw new WorkspaceSlugConflictException(slug);
         }
 
-        Workspace workspace = Workspace.create(slug, displayName, accountLogin, accountType);
+        Workspace workspace =
+                Workspace.create(slug, displayName, accountLogin, accountType, newWorkspaceBudgets.sharedModelBudget());
 
         try {
             Workspace saved = workspaceRepository.saveAndFlush(workspace);

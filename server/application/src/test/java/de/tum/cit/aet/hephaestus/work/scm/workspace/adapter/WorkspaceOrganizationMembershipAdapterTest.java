@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
@@ -97,7 +98,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService);
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService, () -> NewWorkspaceBudget.NOT_SET);
         adapter = new WorkspaceOrganizationMembershipAdapter(
                 roots,
                 new WorkspaceQueriesAdapter(
