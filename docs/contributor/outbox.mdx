@@ -317,7 +317,7 @@ A read that fails, or a repository that the app cannot reach, proves nothing: th
 | `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
 | `TRANSFER_ISSUE` | The marker of the moved issue in the target repository. | `FOUND`, or `ABSENT`. A move asked before this release ends `UNPROVEN` with `WRITE_UNCONFIRMED`. |
 | `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. In the public repository, also the earlier promotion marker. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
-| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. A public repository is also read for the earlier promotion marker. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
+| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. A public repository is also read for the earlier promotion marker. A record kept by name first resolves its repository. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
 
 The `FILE_ISSUE` check does not read the promotion marker.
 A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
@@ -327,12 +327,22 @@ The follow-up reads the `/publish` comment on it again and queues a new `PUBLISH
 Each `PUBLISH_REPORT` attempt reads the promotion marker before it writes, from the filing's first attempt on.
 It reads the current public destination, then the private destination.
 So the new command finds the public issue and records it, and it creates no second public issue.
-That repair needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
 
-- The report is erased before the follow-up reads the comment again. A replayed erasure always runs first.
-  Erasure keeps a promotion record only for a frozen recipient: the ids of an unfrozen public destination are not stored.
-  So the public issue keeps the erased text, and no cleanup record or maintainer step names it.
-- The `/publish` comment is deleted in the lost interval. Nothing reads it again, the filing does not link the public issue, and a later erasure does not scrub it.
+A replayed erasure always runs first, so the report can be erased before the follow-up reads the comment again.
+Erasure does not read GitHub, so it cannot know whether a private issue was published.
+So for a private issue without a recorded promotion, erasure keeps the two promotion records in the public destination, by its name only.
+Their ids stay empty (`CleanupRecords.keepPromotion`).
+
+Before the scrub reads the record, it resolves the ids from the name and keeps them.
+Then it finds the issue by its promotion marker and scrubs it, as for a frozen recipient.
+A record whose repository shows no issue with its marker ends with no maintainer step.
+If the name does not resolve, the record stays: no read can prove that the issue is absent.
+After 30 days, a maintainer takes the step, with the repository name and the marker as its locator.
+
+The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
+
+- The `/publish` comment is deleted in the lost interval. Nothing reads it again, so the filing does not link the public issue.
+  A later erasure still scrubs the issue while the public destination stays the same.
 - The public destination is unreachable. The command is refused, and only a new `/publish` links the issue.
 - The public destination changed in the lost interval. The command reads the restored destination and creates a second public issue there.
 

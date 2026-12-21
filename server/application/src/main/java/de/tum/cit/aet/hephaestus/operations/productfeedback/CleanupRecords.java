@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,7 @@ public class CleanupRecords {
 
     private final ProductFeedbackFilingRepository filings;
     private final ProductFeedbackCleanupRepository cleanups;
+    private final DestinationSettings destinations;
     private final FileIssueQueue queue;
     private final Clock clock;
 
@@ -56,22 +58,39 @@ public class CleanupRecords {
      * A promotion that froze its recipient may have created a public issue, so that issue needs its own record. An
      * attempt before this release created it under the report's earlier marker, so that marker gets a record too. Each
      * record whose issue was never created ends without a step.
+     *
+     * <p>A restore can lose a publication of a private issue that happened after the backup. So a private issue with no
+     * recorded promotion gets the same records in the public destination. Erasure never reads GitHub, so these records
+     * name the repository only, and the scrub resolves its ids.
      */
     private void keepPromotion(ProductFeedbackFiling filing, Instant now) {
+        // A promotion needs the private issue that it publishes from, so a filing without one created nothing.
+        if (filing.getIssueNodeId() == null) return;
         String repository = filing.getPromotionRepository();
         Long repositoryId = filing.getPromotionRepositoryId();
         Long installationId = filing.getPromotionInstallationId();
         Instant requested = filing.getPublishRequestedAt();
-        // A promotion needs the private issue that it publishes from, so a filing without one created nothing.
-        if (repository == null
-                || repositoryId == null
-                || installationId == null
-                || requested == null
-                || filing.getIssueNodeId() == null) return;
+        if (repository != null && repositoryId != null && installationId != null && requested != null) {
+            keepPromotion(filing, repository, repositoryId, installationId, requested.minusSeconds(60), now);
+            return;
+        }
+        String publicRepository = destinations.current().getPublicRepository();
+        if (filing.getRoute() != FilingRoute.PRIVATE || publicRepository == null) return;
+        Instant first = filing.getFirstAttemptAt();
+        keepPromotion(filing, publicRepository, null, null, first == null ? now.minusSeconds(3600) : first, now);
+    }
+
+    private void keepPromotion(
+            ProductFeedbackFiling filing,
+            String repository,
+            @Nullable Long repositoryId,
+            @Nullable Long installationId,
+            Instant since,
+            Instant now) {
         for (UUID marker :
                 List.of(filing.promotionMarker(), IssueRenderer.earlierPromotionMarker(filing.getFeedbackId()))) {
             var record = new ProductFeedbackCleanup(
-                    repository, repositoryId, installationId, marker, null, true, requested.minusSeconds(60), now);
+                    repository, repositoryId, installationId, marker, null, true, since, now);
             // The /publish action may still be writing; reconcile only after its lease has passed.
             keep(record, AFTER_A_WRITE);
         }

@@ -774,6 +774,132 @@ class ProductFeedbackRestoreCheckTest {
         verifyNoInteractions(issues);
     }
 
+    // A publication that a restore lost
+
+    @Test
+    void shouldKeepPromotionRecordsInThePublicDestinationWhenARestoreLostThePublication() {
+        var promotions = erased(filedPrivately()).stream()
+                .filter(ProductFeedbackCleanup::isPublicIssue)
+                .toList();
+
+        assertThat(promotions)
+                .extracting(ProductFeedbackCleanup::getMarker)
+                .containsExactlyInAnyOrder(
+                        UUID.fromString(promotionMarker(PRIVATE_ISSUE)), UUID.fromString(earlierMarker()));
+        assertThat(promotions).allSatisfy(row -> {
+            assertThat(row.getRepository()).isEqualTo(PUBLIC.fullName());
+            assertThat(row.getRepositoryId()).isNull();
+            assertThat(row.getInstallationId()).isNull();
+            assertThat(row.getIssueNumber()).isNull();
+            assertThat(row.getSince()).isEqualTo(SINCE);
+        });
+        // Erasure never reads GitHub.
+        verifyNoInteractions(issues);
+    }
+
+    @Test
+    void shouldKeepNoPromotionRecordForAPrivateIssueWithoutAPublicDestination() {
+        destination.setPublicRepository(null);
+
+        assertThat(erased(filedPrivately())).noneMatch(ProductFeedbackCleanup::isPublicIssue);
+    }
+
+    @Test
+    void shouldResolveTheRepositoryThenMoveAndScrubAPublicationThatARestoreLost() {
+        when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
+        when(updates.transfer(new ProductFeedbackIssues.Issue(ISSUE.number(), ISSUE.nodeId(), ""), PRIVATE))
+                .thenReturn(MOVED_AGAIN);
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(updates).edit(PRIVATE, MOVED_AGAIN.number(), CleanupService.ERASED, CleanupService.ERASED + ".");
+        verify(updates).close(PRIVATE, MOVED_AGAIN.number(), "not_planned");
+        assertThat(row.getRepositoryId()).isEqualTo(PRIVATE.id());
+        assertThat(row.getIssueNumber()).isEqualTo(MOVED_AGAIN.number());
+        assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+    }
+
+    @Test
+    void shouldEndAPromotionRecordWithoutAStepOnlyAfterItsResolvedRepositoryShowsNoIssue() {
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(issues).findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE);
+        verify(cleanups).deleteById(row.getId());
+        verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
+        assertThat(row.getRepositoryId()).isEqualTo(PUBLIC.id());
+        assertThat(row.getInstallationId()).isEqualTo(PUBLIC.installationId());
+    }
+
+    @Test
+    void shouldKeepAPromotionRecordForAMaintainerWhenItsRepositoryDoesNotResolve() {
+        when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.empty());
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        assertThat(scrub(row)).isInstanceOf(ActionResult.Retry.class);
+
+        verify(issues, never()).findByMarker(any(), anyString(), any());
+        verify(cleanups, never()).deleteById(any());
+        assertThat(row.getRepositoryId()).isNull();
+        assertThat(row.getManualStep()).isNull();
+        // The action ends unfinished after MANUAL_AFTER; a maintainer then finds the issue by the repository's name.
+        cleanupService().ended(row.getId(), ActionState.CANCELLED);
+        assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
+        assertThat(row.getRepository()).isEqualTo(PUBLIC.fullName());
+    }
+
+    @Test
+    void shouldLocateAPublicationThatARestoreLostByTheRecordsRepositoryName() {
+        when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        var result = cleanupCheck(row);
+        assertThat(result)
+                .isEqualTo(new CheckResult.WithFollowUp(
+                        new CheckResult.Located(),
+                        new CleanupService.FoundIssue(PUBLIC, ISSUE.number(), ISSUE.nodeId(), true)));
+        cleanupAdapter().apply(cleanupAction(row), ((CheckResult.WithFollowUp) result).data());
+        assertThat(row.getRepositoryId()).isEqualTo(PUBLIC.id());
+        assertThat(row.getIssueNumber()).isEqualTo(ISSUE.number());
+    }
+
+    @Test
+    void shouldProveNothingAboutAPromotionRecordWhoseRepositoryDoesNotResolve() {
+        when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.empty());
+
+        assertThat(cleanupCheck(promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE))))
+                .isEqualTo(new CheckResult.Unknown());
+    }
+
+    /** A private report filed before the backup. The restore lost its publication after the backup. */
+    private ProductFeedbackFiling filedPrivately() {
+        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        filing.setRoute(FilingRoute.PRIVATE);
+        filing.setFirstAttemptAt(SINCE);
+        filing.setRepository(PRIVATE.fullName());
+        filing.setRepositoryId(PRIVATE.id());
+        filing.setInstallationId(PRIVATE.installationId());
+        filing.setIssueNumber(PRIVATE_ISSUE.number());
+        filing.setIssueNodeId(PRIVATE_ISSUE.nodeId());
+        return filing;
+    }
+
+    private static ProductFeedbackCleanup promotion(List<ProductFeedbackCleanup> records, String marker) {
+        return records.stream()
+                .filter(row -> row.isPublicIssue() && row.getMarker().toString().equals(marker))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private ActionResult scrub(ProductFeedbackCleanup row) {
+        return cleanupService()
+                .clean(
+                        attempt(ActionKind.CLEANUP_ISSUE, new CleanupIssueAdapter.Payload(row.getId()), false),
+                        row.getId());
+    }
+
     private CheckResult fileCheck() {
         var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
         var payload = new FileIssueAdapter.Payload(reportId, 1, PUBLIC, SINCE, null);
@@ -1048,7 +1174,7 @@ class ProductFeedbackRestoreCheckTest {
         rows.forEach(row -> when(cleanups.findById(row.getId())).thenReturn(Optional.of(row)));
         when(cleanups.existsByRepositoryIdAndIssueNumberAndIdNot(anyLong(), anyLong(), any()))
                 .thenAnswer(read -> rows.stream()
-                        .anyMatch(row -> row.getRepositoryId() == (long) read.getArgument(0)
+                        .anyMatch(row -> Objects.equals(row.getRepositoryId(), read.getArgument(0))
                                 && Objects.equals(row.getIssueNumber(), read.getArgument(1))
                                 && !row.getId().equals(read.getArgument(2))));
     }
@@ -1106,7 +1232,8 @@ class ProductFeedbackRestoreCheckTest {
 
     /** The cleanup records that erasure keeps for the filing, as the scrubs read them. */
     private List<ProductFeedbackCleanup> erased(ProductFeedbackFiling filing) {
-        new CleanupRecords(filings, cleanups, mock(FileIssueQueue.class), Clock.systemUTC()).keepFor(List.of(filing));
+        new CleanupRecords(filings, cleanups, destinations, mock(FileIssueQueue.class), Clock.systemUTC())
+                .keepFor(List.of(filing));
         var saved = ArgumentCaptor.forClass(ProductFeedbackCleanup.class);
         verify(cleanups, atLeastOnce()).save(saved.capture());
         kept(saved.getAllValues());

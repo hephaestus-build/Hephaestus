@@ -63,6 +63,8 @@ import org.springframework.web.server.ResponseStatusException;
 class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final ProductFeedbackIssues.Repository PRIVATE_REPOSITORY =
             new ProductFeedbackIssues.Repository(41, "", "acme/feedback-private", 7, true);
+    private static final ProductFeedbackIssues.Repository PUBLIC_REPOSITORY =
+            new ProductFeedbackIssues.Repository(40, "R_public", "acme/feedback", 7, false);
 
     @Autowired
     private CleanupService cleanup;
@@ -591,6 +593,145 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(kept.isPublicIssue()).isTrue();
         assertThat(kept.getManualStep()).isNull();
         subscribed(reporter, false);
+    }
+
+    @Test
+    void shouldScrubAPublicationThatARestoreLostWhenTheReporterIsErased() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = filedPrivateReport(reporter);
+        String marker = IssueRenderer.promotionMarker(report, "I_12").toString();
+        when(issues.repository(PUBLIC_REPOSITORY.fullName())).thenReturn(Optional.of(PUBLIC_REPOSITORY));
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
+        // After the backup, /publish created the public issue #301 from the private issue #12.
+        when(issues.findByMarker(eq(PUBLIC_REPOSITORY), eq(marker), any()))
+                .thenReturn(Optional.of(
+                        new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback/issues/301")));
+        when(updates.transfer(new ProductFeedbackIssues.Issue(301, "I_301", ""), PRIVATE_REPOSITORY))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        302, "I_302", "https://github.com/acme/feedback-private/issues/302"));
+        String previousPublic = publicRepository(PUBLIC_REPOSITORY.fullName());
+        privateRepository(PRIVATE_REPOSITORY.fullName());
+        try {
+            erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+
+            ProductFeedbackCleanup kept = keptFor(UUID.fromString(marker));
+            assertThat(kept.getRepository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
+            assertThat(kept.getRepositoryId()).isNull();
+            assertThat(kept.getInstallationId()).isNull();
+            assertThat(kept.isPublicIssue()).isTrue();
+            ProductFeedbackCleanup earlier = keptFor(IssueRenderer.earlierPromotionMarker(report));
+            keptFor(report);
+            verifyNoInteractions(issues, updates);
+
+            sweep();
+
+            verify(updates).edit(PRIVATE_REPOSITORY, 302L, CleanupService.ERASED, CleanupService.ERASED + ".");
+            verify(updates).close(PRIVATE_REPOSITORY, 302L, "not_planned");
+            ProductFeedbackCleanup scrubbed = cleanups.findById(kept.getId()).orElseThrow();
+            assertThat(scrubbed.getRepositoryId()).isEqualTo(PRIVATE_REPOSITORY.id());
+            assertThat(scrubbed.getInstallationId()).isEqualTo(PRIVATE_REPOSITORY.installationId());
+            assertThat(scrubbed.getIssueNumber()).isEqualTo(302L);
+            assertThat(scrubbed.isPublicIssue()).isFalse();
+            assertThat(scrubbed.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+            // No issue carries the earlier marker: a complete read of the resolved repository proved it absent.
+            verify(issues)
+                    .findByMarker(
+                            eq(PUBLIC_REPOSITORY),
+                            eq(IssueRenderer.earlierPromotionMarker(report).toString()),
+                            any());
+            assertThat(cleanups.findById(earlier.getId())).isEmpty();
+        } finally {
+            publicRepository(previousPublic);
+            privateRepository(null);
+        }
+    }
+
+    @Test
+    void shouldHandAPublicationThatARestoreLostToAMaintainerWhenItsRepositoryDoesNotResolve() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = filedPrivateReport(reporter);
+        String previousPublic = publicRepository(PUBLIC_REPOSITORY.fullName());
+        try {
+            erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+            ProductFeedbackCleanup kept = keptFor(IssueRenderer.promotionMarker(report, "I_12"));
+            keptFor(IssueRenderer.earlierPromotionMarker(report));
+            keptFor(report);
+
+            sweep();
+
+            // Without the repository, no read can prove the issue absent, so the record stays.
+            verify(issues, never()).findByMarker(any(), eq(kept.getMarker().toString()), any());
+            ProductFeedbackCleanup waiting = cleanups.findById(kept.getId()).orElseThrow();
+            assertThat(waiting.getRepositoryId()).isNull();
+            assertThat(waiting.getManualStep()).isNull();
+
+            jdbc.update(
+                    "UPDATE product_feedback_cleanup SET created_at = now() - interval '31 days' WHERE id = ?",
+                    kept.getId());
+            ActionTestSupport.due(jdbc, "cleanup:" + kept.getId());
+            sweep();
+
+            assertThat(cleanups.findById(kept.getId()).orElseThrow().getManualStep())
+                    .isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
+            webTestClient
+                    .get()
+                    .uri("/admin/product-feedback/needs-action")
+                    .headers(as(admin))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.cleanups[?(@.id == '" + kept.getId() + "')].repository")
+                    .isEqualTo(PUBLIC_REPOSITORY.fullName())
+                    .jsonPath("$.cleanups[?(@.id == '" + kept.getId() + "')].marker")
+                    .isEqualTo(IssueRenderer.markerText(kept.getMarker()));
+        } finally {
+            publicRepository(previousPublic);
+        }
+    }
+
+    /** The cleanup record that erasure kept under the marker, which this test removes again. */
+    private ProductFeedbackCleanup keptFor(UUID marker) {
+        ProductFeedbackCleanup kept = cleanups.findAll().stream()
+                .filter(row -> row.getMarker().equals(marker))
+                .findFirst()
+                .orElseThrow();
+        createdCleanups.add(kept.getId());
+        return kept;
+    }
+
+    /**
+     * A report filed as the private issue #12, as the restored database shows it: the /publish after the backup is
+     * lost, so the filing names no promotion.
+     */
+    private UUID filedPrivateReport(Account reporter) {
+        var receipt = feedbackService.add(
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "restored-report-content", null, null),
+                Objects.requireNonNull(reporter.getId()),
+                null,
+                false);
+        ProductFeedbackFiling filing = filings.findById(receipt.id()).orElseThrow();
+        ReflectionTestUtils.setField(filing, "state", FilingState.FILED);
+        filing.setRoute(FilingRoute.PRIVATE);
+        filing.setRepository(PRIVATE_REPOSITORY.fullName());
+        filing.setRepositoryId(PRIVATE_REPOSITORY.id());
+        filing.setInstallationId(PRIVATE_REPOSITORY.installationId());
+        filing.setIssueNumber(12L);
+        filing.setIssueNodeId("I_12");
+        filing.setFirstAttemptAt(Instant.now().minusSeconds(600));
+        filings.save(filing);
+        return receipt.id();
+    }
+
+    /** Sets the public destination and answers the one it replaces. */
+    private @Nullable String publicRepository(@Nullable String name) {
+        ProductFeedbackDestination destination = destinationRows
+                .findById(ProductFeedbackDestination.SINGLETON)
+                .orElseGet(ProductFeedbackDestination::new);
+        String previous = destination.getPublicRepository();
+        destination.setPublicRepository(name);
+        destinationRows.save(destination);
+        return previous;
     }
 
     /** A report filed as a public issue in acme/feedback, as GitHub filing leaves it. */
