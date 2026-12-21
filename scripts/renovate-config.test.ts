@@ -370,29 +370,34 @@ void test("routine update groups preserve repository boundaries", () => {
 	}
 });
 
-void test("one pull request moves @types/node in every package", () => {
-	assert.ok(Array.isArray(config.packageRules));
-	const rules = config.packageRules.filter(isRecord);
-	const index = rules.findIndex((rule) => rule.groupName === "Node.js types");
-	const rule = rules[index];
-	assert.ok(rule);
-	assert.deepEqual(rule.matchDepNames, ["@types/node"]);
-	assert.deepEqual(rule.matchUpdateTypes, ["minor", "patch"]);
-	assert.equal(rule.matchFileNames, undefined, "the group spans every package");
-	// Renovate applies the rules in order, so a later group of a whole manifest would take its package back.
-	const lastManifestGroup = rules.findLastIndex(
-		(candidate) =>
-			typeof candidate.groupName === "string" &&
-			candidate.matchDepNames === undefined &&
-			candidate.matchPackageNames === undefined &&
-			Array.isArray(candidate.matchFileNames) &&
-			candidate.matchFileNames.some((name) =>
-				/(?:package\.json|pnpm-workspace\.yaml)$/u.test(String(name)),
-			),
-	);
-	assert.notEqual(lastManifestGroup, -1);
-	assert.ok(index > lastManifestGroup);
-});
+for (const [groupName, packages] of [
+	["Node.js types", ["@types/node"]],
+	["Playwright", ["playwright", "@playwright/test"]],
+] as const) {
+	void test(`one pull request moves ${packages.join(" and ")} in every package`, () => {
+		assert.ok(Array.isArray(config.packageRules));
+		const rules = config.packageRules.filter(isRecord);
+		const index = rules.findIndex((rule) => rule.groupName === groupName);
+		const rule = rules[index];
+		assert.ok(rule);
+		assert.deepEqual(rule.matchDepNames, packages);
+		assert.deepEqual(rule.matchUpdateTypes, ["minor", "patch"]);
+		assert.equal(rule.matchFileNames, undefined, "the group spans every package");
+		// Renovate applies the rules in order, so a later group of a whole manifest would take its package back.
+		const lastManifestGroup = rules.findLastIndex(
+			(candidate) =>
+				typeof candidate.groupName === "string" &&
+				candidate.matchDepNames === undefined &&
+				candidate.matchPackageNames === undefined &&
+				Array.isArray(candidate.matchFileNames) &&
+				candidate.matchFileNames.some((name) =>
+					/(?:package\.json|pnpm-workspace\.yaml)$/u.test(String(name)),
+				),
+		);
+		assert.notEqual(lastManifestGroup, -1);
+		assert.ok(index > lastManifestGroup);
+	});
+}
 
 void test("what the chart and the release image set ship moves as its own group", () => {
 	assert.ok(Array.isArray(config.packageRules));
