@@ -435,9 +435,9 @@ It also replaces these statements:
    - Until step 5, a release that reverts the default writes `LEGACY` pins again for later seals. Before step 5, a pin that is already written never changes.
 8. **The contract removes `LEGACY`.**
    - *Amendment of 2026-12-21.* No release writes a new `LEGACY` pin. The upgrade ends each open `REVIEW_COMPOSE` run that sent nothing. It records `ENDED_BY_UPGRADE` for that run. The review keeps its results and gets no feedback.
-   - A started write of a `LEGACY` copy can still wait for readback. The migration leaves that copy as it is, and the new release continues the readback. The send and the readback never read the producer.
+   - A started write of a `LEGACY` copy can still wait for readback. The migration leaves that copy as it is. The new release can read back a copy on a pull or merge request, because the send and the readback never read the producer.
      The migration does not stop for such a copy. Some copies can never be confirmed, for example a copy on an issue, so a stop could block the upgrade without an end.
-   - The migration rewrites the `LEGACY` pin of each sealed or closed review to `OBSERVATIONS`. A review that has not sealed yet holds `LEGACY` only as the default of an earlier upgrade. The migration clears it, so the seal chooses the producer. The choice of a review is still made once: a later seal of the review takes `OBSERVATIONS` and composes nothing new.
+   - The migration rewrites the `LEGACY` pin of each sealed or closed review to `OBSERVATIONS`. A review that has not sealed yet holds `LEGACY` as the default of an earlier upgrade, or from a seal that stored no result. The migration clears it, so a later seal chooses the producer. The choice of a review is still made once: a later seal of the review takes `OBSERVATIONS` and composes nothing new.
    - The jobs of such a review keep their recorded reasons as history. A reason that only `LEGACY` used becomes `PINNED_BEFORE_MENTOR`.
    - The migration removes `LEGACY` from the check constraints and defaults of reviews and work-place handoffs. It drops a column if only one value remains.
    - The release removes the `REVIEW_COMPOSE` start, the old composer and its private practice-page session. The last step of the [conversation change](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) removes `LEGACY` from conversation intake. Step 5 does not wait for open conversation turns.
@@ -465,5 +465,5 @@ It also replaces these statements:
 - A practice about the person who merged makes one review for that person. Without such a practice, no review starts for that person.
 - With the default configuration, a workspace with posting off gets no post on the work.
 - Erasure cleans each advice store and each mentor store. A store that the test does not map fails it.
-- After step 5, the database refuses a `LEGACY` pin on a review. The migration leaves no stored `LEGACY` pin and ends open composition runs. A copy whose write waits for readback stays unchanged, and the new server can still read it back.
+- After step 5, the database refuses a `LEGACY` pin on a review. The migration leaves no stored `LEGACY` pin and ends open composition runs. A copy whose write waits for readback stays unchanged. The new server can still read back a copy on a pull or merge request.
 - After step 5, no production code starts `REVIEW_COMPOSE`. Its ended runs remain in the history.

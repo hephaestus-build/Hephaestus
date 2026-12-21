@@ -78,7 +78,7 @@ The database trigger `guard_review` also refuses a change to a terminal status.
 It permits metadata updates that keep that status, such as freezing the report.
 
 A requeue keeps the first start time in `checks.startedAt`.
-Terminal reviews do not reopen, including when feedback repair resumes a composition run.
+Terminal reviews do not reopen. A later copy, correction or withdrawal of their feedback does not change them.
 
 ## Review batches
 

@@ -1442,7 +1442,10 @@ The next pass takes it up while the review's mentor work lives: two hours after 
 After that, intake records the event `EXPIRED`, and the mentor writes nothing for the review, on the work or on the page.
 
 The upgrade ends each open run of the old composer with `ENDED_BY_UPGRADE`.
-A copy whose first write is not confirmed stays as it is. The new release continues its readback, which does not depend on the producer.
+The migration does not change a copy whose first write is not confirmed. A readback of that copy does not depend on the producer.
+A copy on a pull or merge request is read back if its send is still open, or when an operator uses **Check delivery**.
+A copy on an issue cannot be read back. It stays Unconfirmed.
+
 A review that has not sealed yet has no producer. Its seal chooses one, as for a new review.
 
 Feedback that the old composer wrote stays in the history. Export, erasure and retention still apply.
@@ -2065,7 +2068,7 @@ The MCP trial tools send the answers only with the rest of the detail.
 
 A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.
-A trial retains no composition inputs, is never handed on to a composition run and publishes no `ReviewCompleted`.
+A trial retains no composition inputs, is never handed to the mentor and publishes no `ReviewCompleted`.
 The developer's practice page never shows a trial.
 
 `ReviewOutcomeMeters`, the timing window and the overview counts leave trials out. `practice.trial.ended` counts them.

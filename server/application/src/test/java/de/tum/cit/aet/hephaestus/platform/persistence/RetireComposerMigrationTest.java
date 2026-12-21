@@ -46,11 +46,12 @@ class RetireComposerMigrationTest {
                        ('%3$s',981711,'REVIEW_COMPOSE','BATCH','review:%3$s','QUEUED',0,NULL,NULL),
                        ('%7$s',981711,'REVIEW','BATCH','review:%6$s','QUEUED',0,NULL,NULL);
                 INSERT INTO review_job(id,workspace_id,review_id,run_id,submitted_at,status,started_at,trace_id,input,
-                    config_snapshot,feedback_producer,feedback_producer_reason,admission_digest)
+                    config_snapshot,feedback_producer,feedback_producer_reason,admission_digest,
+                    admission_attempt)
                 VALUES (gen_random_uuid(),981711,'%1$s','%2$s',now(),'RUNNING',now(),repeat('f',32),'{}','{}',
-                    'LEGACY','GATE_CLOSED',repeat('a',64)),
+                    'LEGACY','GATE_CLOSED',repeat('a',64),1),
                        (gen_random_uuid(),981711,'%6$s','%7$s',now(),'QUEUED',NULL,repeat('e',32),'{}','{}',
-                    'LEGACY',NULL,NULL);
+                    'LEGACY',NULL,NULL,NULL);
                 INSERT INTO account(id,display_name) VALUES (981713,'Developer');
                 INSERT INTO membership(workspace_id,account_id) VALUES (981711,981713);
                 INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state)

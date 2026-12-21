@@ -213,7 +213,7 @@ Read the metrics first, then the log, then the rows of one review.
    Do not select `body`, `provenance`, `summary`, `explanation`, `evidence`, `input`, `output` or `error_message`.
    An empty `feedback_producer` means that no seal chose a producer for the job: it did not seal, or it is a trial.
    `PINNED_BEFORE_MENTOR` marks a job of the old feedback composer. The upgrade that removed the composer set its producer to `OBSERVATIONS`. The review keeps its results and gets no new feedback.
-   `OBSERVATIONS` with an empty `feedback_producer_reason` is such a job from a release that did not record the reason.
+   Another job of such a review can show `INHERITED`, or an empty reason if its release did not record one.
 6. Decide.
 
    | You see | Meaning | Action |
