@@ -201,7 +201,7 @@ public class PeopleRegistryService implements PeopleRegistry {
             target.setAiChoice(source.getAiChoice());
             target.setAiChoiceAt(sourceChoiceAt);
             // The unclaimed account never confirmed that a choice covers personal conversations.
-            target.setAiPersonalScopeAt(null);
+            target.clearAiPersonalScope();
         }
         accounts.save(target);
         accounts.delete(source);

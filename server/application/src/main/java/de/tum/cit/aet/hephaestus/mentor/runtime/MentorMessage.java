@@ -34,6 +34,9 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_mentor_message_request",
                     columnNames = {"request_id", "kind"}),
+            @UniqueConstraint(
+                    name = "uk_mentor_message_seq",
+                    columnNames = {"place_id", "seq"}),
             // A reference names its owner and place too: a foreign key ignores row-level security.
             @UniqueConstraint(
                     name = "uk_mentor_message_owner",
@@ -45,7 +48,8 @@ import org.jspecify.annotations.Nullable;
         indexes = {
             @Index(name = "idx_mentor_message_place", columnList = "account_id, place_id, created_at"),
             @Index(name = "idx_mentor_message_request", columnList = "account_id, owner_kind, request_id"),
-            @Index(name = "idx_mentor_message_parent", columnList = "account_id, place_id, parent_message_id")
+            @Index(name = "idx_mentor_message_parent", columnList = "account_id, place_id, parent_message_id"),
+            @Index(name = "idx_mentor_message_created", columnList = "created_at")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -78,6 +82,9 @@ public class MentorMessage {
 
     /** The top-level question whose thread this question is in. */
     private @Nullable UUID parentMessageId;
+
+    /** The message's number in its place, from 1, in the order the place received them. */
+    private long seq;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String text;

@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalQuestionDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
@@ -3396,6 +3397,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         jdbc,
                                         beans.getBean(RestoredMessageDeletions.class),
                                         beans.getBean(RestoredConversationDeletions.class),
+                                        beans.getBean(RestoredPersonalQuestionDeletions.class),
                                         (owner, ids) -> {},
                                         beans.getBean(RestoredTeamWork.class),
                                         beans.getBean(RestoredTeamProjects.class)),

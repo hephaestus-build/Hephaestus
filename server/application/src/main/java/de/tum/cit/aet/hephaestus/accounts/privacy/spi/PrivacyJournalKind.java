@@ -14,6 +14,8 @@ public enum PrivacyJournalKind {
     ENTRY_DELETED("workspaceId", "entryId"),
     /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),
+    /** A person deleted questions that they asked outside a workspace; each request names one question and its answer. */
+    PERSONAL_QUESTIONS_DELETED("accountId", "requestIds"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
     SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),

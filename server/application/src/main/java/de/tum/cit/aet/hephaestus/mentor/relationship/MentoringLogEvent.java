@@ -9,6 +9,12 @@ public enum MentoringLogEvent {
     REVIEW_REQUEST_ENDED("mentoring.review.request.ended", "Mentor review request ended"),
     REVIEW_WAITING_READ_FAILED(
             "mentoring.review.waiting.read.failed", "Mentor review waiting read failed, keeping the last value"),
+    QUESTIONS_LIST_FAILED(
+            "mentoring.question.list.failed",
+            "The mentor could not list the waiting questions outside a workspace; the next tick tries again"),
+    QUESTION_RUN_FAILED(
+            "mentoring.question.run.failed",
+            "A question outside a workspace failed; its lease lapses and a later claim tries it again"),
     OPERATION_FAILED("mentoring.operation.failed", "A mentoring operation failed");
 
     private final String eventName;

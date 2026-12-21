@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalQuestionDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
@@ -23,6 +24,7 @@ final class RestoredOwnerContent {
     private final JdbcTemplate jdbc;
     private final RestoredMessageDeletions messages;
     private final RestoredConversationDeletions conversations;
+    private final RestoredPersonalQuestionDeletions questions;
     private final RestoredRecordDeletions records;
     private final RestoredTeamWork teamWork;
     private final RestoredTeamProjects teams;
@@ -31,12 +33,14 @@ final class RestoredOwnerContent {
             JdbcTemplate jdbc,
             RestoredMessageDeletions messages,
             RestoredConversationDeletions conversations,
+            RestoredPersonalQuestionDeletions questions,
             RestoredRecordDeletions records,
             RestoredTeamWork teamWork,
             RestoredTeamProjects teams) {
         this.jdbc = jdbc;
         this.messages = messages;
         this.conversations = conversations;
+        this.questions = questions;
         this.records = records;
         this.teamWork = teamWork;
         this.teams = teams;
@@ -78,6 +82,7 @@ final class RestoredOwnerContent {
     void deleteAgain(
             List<PersonDataRecovery.MessageDeletion> deletedMessages,
             List<PersonDataRecovery.ConversationDeletion> deletedConversations,
+            List<PersonDataRecovery.PersonalQuestionsDeletion> deletedQuestions,
             Set<UUID> recordIds) {
         // A deletion also takes derived answers. It must see the question before an edit redacts it.
         for (var message : deletedMessages)
@@ -90,6 +95,7 @@ final class RestoredOwnerContent {
             if (beforeRevision != null)
                 messages.eraseBeforeRevision(message.workspaceId(), message.entryId(), beforeRevision);
         }
+        for (var deletion : deletedQuestions) questions.deleteAgain(deletion.accountId(), deletion.requestIds());
         if (recordIds.isEmpty()) return;
 
         // The manifest has goal IDs only. The owning adapter checks them under each account's row policy.

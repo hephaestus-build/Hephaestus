@@ -71,6 +71,9 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
 
     private final JdbcTemplate tableOwner = PostgreSQLTestContainer.ownerJdbc();
 
+    /** The number of the last message that the test wrote; each place wants distinct ones. */
+    private long seq;
+
     @Test
     void shouldKeepOnePlacePerPersonAndCoordinates() {
         long owner = account();
@@ -327,11 +330,12 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         as(
                 account,
-                () -> jdbc.update("""
+                () -> jdbc.update(
+                        """
                 INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, parent_message_id,
-                    text, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, now())
-                """, id, account, place, kind, nativeId, request, parent, "Words of " + nativeId));
+                    seq, text, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, now())
+                """, id, account, place, kind, nativeId, request, parent, ++seq, "Words of " + nativeId));
         return id;
     }
 

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "The answer for the person, in Markdown, at most 4000 characters."
+    }
+  },
+  "required": ["text"],
+  "additionalProperties": false
+}

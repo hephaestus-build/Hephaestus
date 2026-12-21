@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionPropertie
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DueEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DuePage;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessageRetention;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -73,6 +74,9 @@ class ConversationRetentionSweeperTest extends BaseUnitTest {
 
     @Mock
     private PlatformTransactionManager transactions;
+
+    @Mock
+    private MentorMessageRetention messages;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
@@ -130,13 +134,11 @@ class ConversationRetentionSweeperTest extends BaseUnitTest {
     void setUp() {
         sweeper = new ConversationRetentionSweeper(
                 entries,
-                redaction,
-                accounts,
-                ownerScope,
-                transactions,
+                new ConversationRetentionErasure(redaction, accounts, ownerScope, transactions),
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
                 () -> copyingSources,
                 new PrivacyJobMetrics(meters),
+                messages,
                 meters,
                 clock,
                 BATCH,
@@ -253,6 +255,16 @@ class ConversationRetentionSweeperTest extends BaseUnitTest {
 
         assertThatThrownBy(sweeper::sweepNow).isInstanceOf(IllegalStateException.class);
         assertThat(counter("failure")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldDeleteTheMentorsOldMessagesAlsoWhenTheEntriesCannotBeRead() {
+        doThrow(new IllegalStateException("database down"))
+                .when(entries)
+                .findDueForRetention(anyLong(), any(), any(), any(), anyInt());
+
+        assertThatThrownBy(sweeper::sweep).isInstanceOf(IllegalStateException.class);
+        verify(messages).sweepNow();
     }
 
     @Test
@@ -583,13 +595,11 @@ class ConversationRetentionSweeperTest extends BaseUnitTest {
     private ConversationRetentionSweeper onePageSweeper() {
         return new ConversationRetentionSweeper(
                 entries,
-                redaction,
-                accounts,
-                ownerScope,
-                transactions,
+                new ConversationRetentionErasure(redaction, accounts, ownerScope, transactions),
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
                 () -> copyingSources,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),
+                messages,
                 new SimpleMeterRegistry(),
                 clock,
                 1,

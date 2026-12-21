@@ -550,12 +550,14 @@ de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
 de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
 de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorAppQuestionRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorCallSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessageRetention
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
@@ -567,6 +569,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.PersonalQuestionStarts
 de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController

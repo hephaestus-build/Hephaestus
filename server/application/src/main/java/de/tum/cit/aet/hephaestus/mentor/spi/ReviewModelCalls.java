@@ -35,10 +35,7 @@ public interface ReviewModelCalls {
     }
 
     /** What the gateway sends: the system and input text and the one tool that the model may call. */
-    interface Prompt {
-        /** Which session of the review this is: the dispatch fence rechecks what that session read. */
-        Session session();
-
+    interface ToolPrompt {
         String system();
 
         String input();
@@ -49,6 +46,12 @@ public interface ReviewModelCalls {
 
         /** The tool's JSON schema. */
         String toolParameters();
+    }
+
+    /** A review's prompt, which names its session. */
+    interface Prompt extends ToolPrompt {
+        /** Which session of the review this is: the dispatch fence rechecks what that session read. */
+        Session session();
     }
 
     /** The sessions of a sealed review, each a call of its own. */

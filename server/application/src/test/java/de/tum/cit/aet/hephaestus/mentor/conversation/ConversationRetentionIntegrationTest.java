@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessageRetention;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -68,6 +69,9 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private ConversationRetentionSweeper conversationRetention;
+
+    @Autowired
+    private MentorMessageRetention messageRetention;
 
     @Autowired
     private SlackRetentionSweeper slackRetention;
@@ -325,13 +329,11 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     private ConversationRetentionSweeper sweeper(ConversationRedaction redaction, int batch, int pages) {
         return new ConversationRetentionSweeper(
                 entryRepository,
-                redaction,
-                accounts,
-                ownerScope,
-                transactions,
+                new ConversationRetentionErasure(redaction, accounts, ownerScope, transactions),
                 retention,
                 () -> List.of(slackRetention),
                 metrics,
+                messageRetention,
                 new SimpleMeterRegistry(),
                 Clock.systemUTC(),
                 batch,
@@ -788,13 +790,11 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         SimpleMeterRegistry meters = new SimpleMeterRegistry();
         ConversationRetentionSweeper sweeper = new ConversationRetentionSweeper(
                 entryRepository,
-                reportingRedaction(),
-                accounts,
-                ownerScope,
-                transactions,
+                new ConversationRetentionErasure(reportingRedaction(), accounts, ownerScope, transactions),
                 retention,
                 () -> List.of(slackRetention),
                 metrics,
+                messageRetention,
                 meters,
                 Clock.systemUTC(),
                 ConversationRetentionSweeper.BATCH,

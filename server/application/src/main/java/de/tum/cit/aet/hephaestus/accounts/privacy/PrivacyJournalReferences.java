@@ -123,7 +123,7 @@ final class PrivacyJournalReferences {
         return switch (name) {
             case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
-            case "entryIds" ->
+            case "entryIds", "requestIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "identities" ->
                 elements(value).stream()
@@ -303,6 +303,8 @@ final class PrivacyJournalReferences {
                 value instanceof String digest && SHA256.matcher(digest).matches();
             // Empty when the delete only hid what was erased before it.
             case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
+            case "requestIds" ->
+                value instanceof List<?> ids && !ids.isEmpty() && ids.stream().allMatch(UUID.class::isInstance);
             // A settled fact names at least one reply, by digest only.
             case "replyDigests" ->
                 value instanceof List<?> digests

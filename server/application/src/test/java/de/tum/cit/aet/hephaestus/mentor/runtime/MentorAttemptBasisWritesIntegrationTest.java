@@ -27,8 +27,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -257,12 +259,49 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
                         "Keep commits small."));
     }
 
+    /** The sources under an answer come from these edges, so a claim that reads again keeps only what it read. */
+    @Test
+    void shouldNameOnlyWhatTheLatestReadRecordedWhenAClaimReadsAgain() {
+        var read = new AtomicReference<>(List.of("first", "both"));
+        PersonalCommitments reader = (accountId, attemptId) -> {
+            writes.record(
+                    accountId,
+                    attemptId,
+                    read.get().stream()
+                            .map(id -> edge(BasisKind.ADVICE, id, READ_AT))
+                            .toList());
+            return List.of();
+        };
+        var commitments = new PersonalTurnCommitments(
+                new StaticListableBeanFactory(Map.of("reader", reader)).getBeanProvider(PersonalCommitments.class),
+                recorder);
+
+        inTransaction(() -> commitments.items(account, attempt));
+        assertThat(readBy(attempt)).containsExactly("first", "both");
+
+        read.set(List.of("both", "second"));
+        inTransaction(() -> commitments.items(account, attempt));
+        assertThat(readBy(attempt)).containsExactly("both", "second");
+
+        read.set(List.of());
+        inTransaction(() -> commitments.items(account, attempt));
+        assertThat(readBy(attempt)).isEmpty();
+    }
+
     @Test
     void shouldLeaveTheSectionEmptyWithoutAReader() {
         var commitments = new PersonalTurnCommitments(
                 new StaticListableBeanFactory().getBeanProvider(PersonalCommitments.class), recorder);
 
         assertThat(inTransaction(() -> commitments.items(account, attempt))).isEmpty();
+    }
+
+    /** What the attempt's basis names, in recorded order. */
+    private List<@Nullable String> readBy(UUID attempt) {
+        return owner.queryForList(
+                "SELECT ref_id FROM mentor_attempt_basis_edge WHERE attempt_id = ? ORDER BY ordinal",
+                String.class,
+                attempt);
     }
 
     private CommitmentItem item(String kind, String id, boolean pinned, String text) {

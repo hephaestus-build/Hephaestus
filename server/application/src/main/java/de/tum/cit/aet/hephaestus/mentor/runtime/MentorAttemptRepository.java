@@ -44,7 +44,10 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     LiveLeases liveLeases(@Param("account") long account);
 
-    /** Attempts of the class that a claim may take, oldest first. It locks nothing; each claim checks again. */
+    /**
+     * Attempts of the class that a claim may take, oldest first. A question waits while an earlier one of its place is
+     * open, so each answer knows the answers before it. It locks nothing; each claim checks again.
+     */
     @Query(value = """
             SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version
             FROM mentor_attempt a
@@ -55,6 +58,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version
                 AND r.deadline > clock_timestamp()
+                AND NOT EXISTS (
+                    SELECT 1 FROM mentor_message q
+                    JOIN mentor_message p ON p.place_id = q.place_id AND p.seq < q.seq AND p.kind = 'QUESTION'
+                    JOIN mentor_request e ON e.account_id = p.account_id AND e.owner_kind = 'PERSONAL' AND e.id = p.request_id
+                    WHERE q.account_id = a.account_id AND p.account_id = a.account_id AND q.request_id = r.id
+                        AND q.kind = 'QUESTION' AND e.state IN ('OPEN', 'RUNNING'))
             ORDER BY a.due_at, a.id
             LIMIT :limit
             """, nativeQuery = true)
@@ -288,6 +297,14 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("epoch") long epoch,
             @Param("token") UUID token);
 
+    /**
+     * Up to {@code limit} accounts with a question outside a workspace that a claim may take now, or that the control
+     * pass must end, across every account, the one whose request ends first leading. IDs only: the caller binds each
+     * account before it reads a row of it.
+     */
+    @Query(value = "SELECT public.mentor_questions_due(:limit)", nativeQuery = true)
+    List<Long> questionsDue(@Param("limit") int limit);
+
     /** Extends a running lease, never past the work deadline. The caller holds the attempt ({@link #lockHeldLease}). */
     @Modifying
     @Query(value = """
@@ -382,6 +399,14 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             FROM live WHERE t.id = live.id AND t.account_id = :account AND t.owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int endLiveOrSkip(@Param("account") long account, @Param("request") UUID request, @Param("reason") String reason);
+
+    /** Ends the request's attempts that have not ended, and waits for one that a grant or a renew holds. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET state = 'ENDED', end_reason = :reason, ended_at = clock_timestamp()
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND request_id = :request AND state <> 'ENDED'
+            """, nativeQuery = true)
+    int endLive(@Param("account") long account, @Param("request") UUID request, @Param("reason") String reason);
 
     /**
      * Settles the live request that the caller holds. A review request records its decision's codes, and {@code
@@ -558,7 +583,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
         String getKind();
 
-        long getWorkspaceId();
+        /** None for a question that its person asked outside a workspace. */
+        @Nullable
+        Long getWorkspaceId();
     }
 
     interface LiveLeases {

@@ -6,6 +6,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
@@ -359,7 +360,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         // Only an active account chooses how Hephaestus may use AI.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", ada);
         accounts.setAiChoice(ada, AiChoice.CLOUD);
-        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", ada);
+        jdbc.update(
+                "UPDATE account SET ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
+                ada);
 
         accounts.setAiChoice(ada, AiChoice.IN_HOUSE_ONLY);
 

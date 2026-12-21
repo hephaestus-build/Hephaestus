@@ -75,8 +75,11 @@ public class MentorSource {
     /** The Slack binding. An app question has none. */
     private @Nullable Long bindingId;
 
-    /** The binding's workspace: its purge and its Slack disconnect erase the source with its events and request. */
-    private long workspaceId;
+    /**
+     * The binding's or the team's workspace: its purge and its Slack disconnect erase the source with its events and
+     * request. Only a question that a person asks outside a workspace has none.
+     */
+    private @Nullable Long workspaceId;
 
     @Column(nullable = false)
     private String containerId;

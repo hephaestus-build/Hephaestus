@@ -71,6 +71,14 @@ public final class MentorMetrics {
     public static final String TEAM_POST = "mentor.review.team.post";
 
     /**
+     * A question outside a workspace that the mentor ended, by {@code outcome}: {@code ANSWERED}, {@code ANSWER_INVALID}
+     * when both replies failed their check, or {@code NOT_ANSWERED} for every other end, such as a spent budget, a
+     * withdrawn confirmation or a question that ran out of time. A question that its person stopped or deleted is not
+     * counted.
+     */
+    public static final String PERSONAL_QUESTION = "mentor.personal.question";
+
+    /**
      * A member's question in a team review's discussion whose commit ended it, by {@code outcome}: {@code ANSWERED}, an
      * answer that says the evidence does not settle the question ({@code CANNOT_SAY}), or {@code ANSWER_INVALID} when
      * both replies failed their checks.

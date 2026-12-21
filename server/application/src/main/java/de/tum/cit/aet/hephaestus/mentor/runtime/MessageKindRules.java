@@ -35,7 +35,7 @@ class MessageKindRules implements MentorRequestKindRules {
     private final MentorAuthorization authorization;
     private final ObjectProvider<MentorEvidenceBasis> bases;
     private final ObjectProvider<PersonalModelAdmission> admissions;
-    private final PersonalTurnCommitments commitments;
+    private final PersonalPlaceReads place;
     private final MentorEffects effects;
 
     @Override
@@ -76,10 +76,6 @@ class MessageKindRules implements MentorRequestKindRules {
      */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt) {
-        // No intake opens an app question yet; it refuses until the app intake brings its own checks.
-        if (request.getAudienceTransport() != Transport.SLACK) {
-            return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
-        }
         switch (authorization.recheck(request.scopeStamp(), request.audience())) {
             case CURRENT, GRANT_ENDED -> {}
             case STALE -> {
@@ -96,10 +92,16 @@ class MessageKindRules implements MentorRequestKindRules {
         return Optional.empty();
     }
 
-    /** The owner's commitments, read and recorded in the prepare's transaction. */
+    /**
+     * What a question outside a workspace reads ({@link PersonalPlaceReads}), read and recorded in the prepare's
+     * transaction. Any other question reads nothing here: its words are elsewhere, and the person confirmed only that
+     * a question outside a workspace reads their goal.
+     */
     @Override
     public List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt) {
-        return commitments.items(Objects.requireNonNull(request.getAccountId()), attempt.getId());
+        return request.getAudienceTransport() == Transport.APP && request.getScopeWorkspaceId() == null
+                ? place.items(request, attempt, Objects.requireNonNull(request.getAccountId()))
+                : List.of();
     }
 
     @Override

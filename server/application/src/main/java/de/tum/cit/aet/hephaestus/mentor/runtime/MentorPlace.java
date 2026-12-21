@@ -14,6 +14,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -59,6 +60,10 @@ public class MentorPlace {
     /** The verified root ts of a Slack DM thread. */
     @Column(length = 64)
     private @Nullable String threadRoot;
+
+    /** The place's last message number, 0 before its first; a writer raises it under the place's row lock. */
+    @ColumnDefault("0")
+    private long lastSeq;
 
     @Column(nullable = false)
     private Instant createdAt;

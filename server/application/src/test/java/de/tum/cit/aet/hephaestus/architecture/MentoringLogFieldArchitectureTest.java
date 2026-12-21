@@ -113,6 +113,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.transaction.support",
                     "org.springframework.validation.annotation",
                     "org.springframework.web.bind.annotation",
+                    // The lock that keeps a scheduled job to one replica, an annotation only.
+                    "net.javacrumbs.shedlock.spring.annotation",
                     "tools.jackson.databind.node",
                     // The copy guardrails parse and render text that nobody has sent yet.
                     "org.commonmark.ext.gfm.tables",
@@ -160,6 +162,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$PersonalCall",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
+            // The privacy jobs' typed outcome counter: a closed job and a closed outcome, no free text.
+            "de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics",
+            "de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job",
+            "de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
             "de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility",
             "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",

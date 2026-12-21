@@ -42,7 +42,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Why does a review wait for its model pool? | `agent_review_pool_held` by `reason`, `agent_review_pool_starting_age_seconds`, `agent_sandbox_sandboxes` by `state` and `claim` | `HephaestusReviewPoolHeldWithoutSandbox` |
 | Do model calls wait for their pool? | `llm_pool_permit_wait_seconds`, `llm_pool_upstream_throttled_total` | `HephaestusConversationModelWaitLong`, `HephaestusReviewModelWaitLong` |
 | Did a server lose its model calls in flight? | `llm_pool_permits_expired_total`, `llm_pool_lease_renewal_failures_total` | `HephaestusModelPermitsExpired`, `HephaestusModelPermitRenewalFailing` |
-| Do erasure and retention run, and do they finish? | `privacy_job_completed_total`, by `exported_job` and `outcome` | `HephaestusPrivacyJobFailing`, `HephaestusPrivacyJobNotRunning` |
+| Do erasure and retention run, and do they finish? | `privacy_job_completed_total`, by `exported_job` and `outcome` | `HephaestusPrivacyJobFailing`, `HephaestusMentorMessageRetentionFailing`, `HephaestusPrivacyJobNotRunning` |
 | Do workspace MCP clients connect, and do their tool calls succeed? | `mcp_auth_refusals_total` by `reason`, `mcp_tool_calls_total` by `tool` and `outcome`, and `auth_ratelimit_blocked_total{bucket="mcp-call"}` | `HephaestusMcpToolsFailing` |
 | Can the browser extension read a pull request or issue in every workspace of its reader? | `practice_work_lookup_failures_total` by `part` | `HephaestusWorkLookupFailing` |
 | Is a container near its memory limit? | cAdvisor | `HephaestusContainerMemoryHigh` |

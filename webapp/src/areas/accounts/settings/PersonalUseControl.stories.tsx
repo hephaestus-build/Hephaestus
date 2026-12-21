@@ -17,7 +17,12 @@ const meta = preview.meta({
 /** A choice made for workspace work only: the person can extend it to their own questions. */
 export const NotConfirmed = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Use it outside a workspace too" }));
+		await expect(
+			canvas.getByText(/reads your question, your earlier messages there and your goal/u),
+		).toBeVisible();
+		const control = canvas.getByRole("button", { name: "Use it outside a workspace too" });
+		await expect(control).toHaveAccessibleDescription(/reads your question/u);
+		await userEvent.click(control);
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
 });
@@ -27,7 +32,9 @@ export const Confirmed = meta.story({
 	args: { readiness: "READY" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByText("Your AI choice also covers the questions you ask outside a workspace."),
+			canvas.getByText(
+				"Your AI choice also covers the questions you ask outside a workspace. To answer, the AI model reads your question, your earlier messages there and your goal.",
+			),
 		).toBeVisible();
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Stop using it outside a workspace" }),

@@ -45,6 +45,20 @@ public record FrozenRoute(
                 new PersonalTerms(route.tier(), route.priceId(), route.contextWindowTokens(), route.maxOutputTokens()));
     }
 
+    /** The personal route that {@link #personal} froze for the account, which its calls' credential names. */
+    public PersonalRoute personalRoute(long accountId) {
+        @Nullable PersonalTerms terms = personal;
+        if (terms == null) throw new IllegalStateException("Only the personal purse has a personal route: " + payer);
+        return new PersonalRoute(
+                accountId,
+                modelId,
+                connectionId,
+                terms.tier(),
+                terms.priceId(),
+                terms.contextWindowTokens(),
+                terms.maxOutputTokens());
+    }
+
     /** Who pays for the calls: a workspace, or the instance purse for a person's own route. */
     public enum Payer {
         WORKSPACE,

@@ -115,6 +115,10 @@ public class Account {
     @Column(name = "ai_personal_scope_at")
     private @Nullable Instant aiPersonalScopeAt;
 
+    /** The version of the text that the person confirmed, with {@link #aiPersonalScopeAt}. */
+    @Column(name = "ai_personal_scope_version")
+    private @Nullable Integer aiPersonalScopeVersion;
+
     /**
      * When the person last saved or declined the first agreement card. {@code null} until then, so the conversation
      * offers the card once; the person opens it again from Our work.
@@ -169,6 +173,16 @@ public class Account {
     }
 
     /** The person's first verified sign-in takes the account over. */
+    public void confirmAiPersonalScope(Instant at, int version) {
+        aiPersonalScopeAt = at;
+        aiPersonalScopeVersion = version;
+    }
+
+    public void clearAiPersonalScope() {
+        aiPersonalScopeAt = null;
+        aiPersonalScopeVersion = null;
+    }
+
     public void claim() {
         require(Status.UNCLAIMED);
         moveTo(Status.ACTIVE);

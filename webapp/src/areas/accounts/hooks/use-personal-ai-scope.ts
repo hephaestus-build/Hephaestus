@@ -9,7 +9,10 @@ import {
 	withdrawPersonalAiScopeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { AccountAiChoice, PersonalAiReadiness } from "@/api/types.gen";
-import type { PersonalUseControlProps } from "@/areas/accounts/settings/PersonalUseControl";
+import {
+	PERSONAL_USE_TEXT_VERSION,
+	type PersonalUseControlProps,
+} from "@/areas/accounts/settings/PersonalUseControl";
 import {
 	problemDetailOf,
 	problemStatusOf,
@@ -21,8 +24,9 @@ import { toast } from "@/lib/toast";
 /**
  * Whether the person's AI choice also covers the questions they ask outside a workspace, and the
  * one control that turns it the other way. Confirming asks for a recent sign-in; withdrawing does
- * not, because it only narrows what the choice covers. Confirming names the AI choice the screen
- * shows, so a choice changed elsewhere in between confirms nothing. `control` is absent until the
+ * not, because it only narrows what the choice covers. Confirming names the AI choice and the text
+ * version the screen shows, so a choice changed elsewhere in between, or a text of an older release,
+ * confirms nothing. `control` is absent until the
  * readiness and the choice are read.
  */
 export function usePersonalAiScope(saved: AccountAiChoice | undefined): {
@@ -80,7 +84,8 @@ export function usePersonalAiScope(saved: AccountAiChoice | undefined): {
 				? undefined
 				: {
 						readiness: readiness.data.readiness,
-						onConfirm: () => confirm.mutate({ body: { aiChoice } }),
+						onConfirm: () =>
+							confirm.mutate({ body: { aiChoice, textVersion: PERSONAL_USE_TEXT_VERSION } }),
 						onWithdraw: () => withdraw.mutate({}),
 						pending: confirm.isPending || withdraw.isPending,
 					},

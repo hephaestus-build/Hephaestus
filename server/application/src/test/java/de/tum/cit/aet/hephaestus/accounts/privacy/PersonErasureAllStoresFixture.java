@@ -1222,14 +1222,14 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("mentor_place", Map.of("id", place)));
         UUID message = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, seq, text, created_at)
+                VALUES (?, ?, ?, 'QUESTION', ?, ?, 1, ?, now())
                 """, message, account, place, "event-" + message, request, CANARY + "-question");
         seeded.add(new SeededRow("mentor_message", Map.of("id", message)));
         UUID answer = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, seq, text, created_at)
+                VALUES (?, ?, ?, 'ANSWER', ?, ?, 2, ?, now())
                 """, answer, account, place, answer.toString(), request, CANARY + "-answer");
         seeded.add(new SeededRow("mentor_message", Map.of("id", answer)));
     }

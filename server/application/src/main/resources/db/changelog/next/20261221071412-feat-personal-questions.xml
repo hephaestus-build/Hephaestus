@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797707123000-1" author="hephaestus">
+        <comment>Each message of a place gets a number, in the order the place received it, and the place keeps its last one. Two messages can have the same time, so the time gives no order.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_place ADD COLUMN last_seq BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE public.mentor_message ADD COLUMN seq BIGINT;
+UPDATE public.mentor_message m SET seq = n.seq
+  FROM (SELECT id, row_number() OVER (PARTITION BY place_id ORDER BY created_at, id) AS seq FROM public.mentor_message) n
+ WHERE n.id = m.id;
+UPDATE public.mentor_place p SET last_seq = n.last
+  FROM (SELECT place_id, max(seq) AS last FROM public.mentor_message GROUP BY place_id) n
+ WHERE n.place_id = p.id;
+ALTER TABLE public.mentor_message
+    ALTER COLUMN seq SET NOT NULL,
+    ADD CONSTRAINT uk_mentor_message_seq UNIQUE (place_id, seq);
+        ]]></sql>
+        <rollback><sql><![CDATA[
+ALTER TABLE public.mentor_message DROP COLUMN seq;
+ALTER TABLE public.mentor_place DROP COLUMN last_seq;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-2" author="hephaestus">
+        <comment>A question that a person asks outside a workspace has a source without a workspace. Every other source still names one.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_source
+    ALTER COLUMN workspace_id DROP NOT NULL,
+    ADD CONSTRAINT ck_mentor_source_workspace
+        CHECK (workspace_id IS NOT NULL OR (owner_kind = 'PERSONAL' AND transport = 'APP')) NOT VALID;
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_source WHERE workspace_id IS NULL) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the questions outside a workspace.';
+    END IF;
+END
+$$;
+ALTER TABLE public.mentor_source
+    DROP CONSTRAINT ck_mentor_source_workspace,
+    ALTER COLUMN workspace_id SET NOT NULL;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-3" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_source VALIDATE CONSTRAINT ck_mentor_source_workspace;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-4" author="hephaestus">
+        <comment>The question runner lists the accounts with work before any account is bound, so the listing runs as its owner and returns ids only.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE INDEX idx_mentor_request_open_question ON public.mentor_request (deadline)
+    WHERE owner_kind = 'PERSONAL' AND kind = 'MESSAGE' AND state IN ('OPEN', 'RUNNING')
+        AND audience_transport = 'APP' AND scope_workspace_id IS NULL;
+CREATE FUNCTION public.mentor_questions_due(lim integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        -- A request without a live attempt is listed only to be ended at its deadline.
+        SELECT r.account_id FROM public.mentor_request r
+        LEFT JOIN public.mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+            AND a.owner_kind = 'PERSONAL' AND a.request_version = r.version AND a.state <> 'ENDED'
+        WHERE r.owner_kind = 'PERSONAL' AND r.kind = 'MESSAGE' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.audience_transport = 'APP' AND r.scope_workspace_id IS NULL
+            AND (r.deadline <= statement_timestamp() OR a.deadline <= statement_timestamp()
+                -- A question waits for the earlier ones of its place, as the claim decides.
+                OR (a.state = 'QUEUED' AND a.due_at <= statement_timestamp() AND NOT EXISTS (
+                    SELECT 1 FROM public.mentor_message q
+                    JOIN public.mentor_message p ON p.place_id = q.place_id AND p.seq < q.seq AND p.kind = 'QUESTION'
+                    JOIN public.mentor_request e ON e.account_id = p.account_id AND e.id = p.request_id
+                    WHERE q.request_id = r.id AND q.kind = 'QUESTION' AND e.state IN ('OPEN', 'RUNNING')))
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp()))
+            -- An account whose two leases both run can claim nothing now.
+            AND (SELECT count(*) FROM public.mentor_attempt b
+                WHERE b.account_id = r.account_id AND b.owner_kind = 'PERSONAL' AND b.state = 'LEASED'
+                    AND b.leased_until > statement_timestamp()) < 2
+        GROUP BY r.account_id
+        ORDER BY min(r.deadline), r.account_id
+        LIMIT $1
+    $$;
+ALTER FUNCTION public.mentor_questions_due(integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_questions_due(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_questions_due(integer) TO hephaestus_app;
+        ]]></sql>
+        <rollback><sql>
+DROP FUNCTION public.mentor_questions_due(integer);
+DROP INDEX public.idx_mentor_request_open_question;
+        </sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-5" author="hephaestus">
+        <comment>The privacy journal admits the questions outside a workspace that a person deleted, which recovery deletes again after a restore.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.privacy_journal
+    DROP CONSTRAINT ck_privacy_journal_kind,
+    ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
+        'ACCOUNT_ERASED', 'PERSON_ERASED', 'WORKSPACE_PURGED', 'CONNECTION_ERASED', 'COLLECTION_ERASED',
+        'ENTRY_DELETED', 'SLACK_CHANNEL_ERASED', 'SLACK_MESSAGE_CHANGED', 'SLACK_PARTICIPANT_WITHDRAWN',
+        'REPOSITORY_REMOVED', 'SCOPE_ERASED', 'RECORD_DELETED', 'GROWTH_DELETED', 'SEGMENT_ITEM_FORGOTTEN',
+        'TRANSFER_REVOKED', 'RECORD_KEPT_OUT', 'SPACE_EXCLUDED', 'TRANSFER_RECALLED', 'SUPPORT_SHARE_REVOKED',
+        'DRIVER_BINDING_REVOKED', 'WORKSPACE_POLICY_NARROWED', 'MEMBERSHIP_ENDED', 'ACCOUNT_SUSPENDED',
+        'SESSION_REVOKED', 'CONSENT_WITHDRAWN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_OWED',
+        'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
+        'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
+        'TEAM_WORK_END_CHANGED',
+        'CONVERSATION_DELETED',
+        'PERSONAL_QUESTIONS_DELETED')) NOT VALID;
+        </sql>
+        <rollback>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.privacy_journal
+    DROP CONSTRAINT ck_privacy_journal_kind,
+    ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
+        'ACCOUNT_ERASED', 'PERSON_ERASED', 'WORKSPACE_PURGED', 'CONNECTION_ERASED', 'COLLECTION_ERASED',
+        'ENTRY_DELETED', 'SLACK_CHANNEL_ERASED', 'SLACK_MESSAGE_CHANGED', 'SLACK_PARTICIPANT_WITHDRAWN',
+        'REPOSITORY_REMOVED', 'SCOPE_ERASED', 'RECORD_DELETED', 'GROWTH_DELETED', 'SEGMENT_ITEM_FORGOTTEN',
+        'TRANSFER_REVOKED', 'RECORD_KEPT_OUT', 'SPACE_EXCLUDED', 'TRANSFER_RECALLED', 'SUPPORT_SHARE_REVOKED',
+        'DRIVER_BINDING_REVOKED', 'WORKSPACE_POLICY_NARROWED', 'MEMBERSHIP_ENDED', 'ACCOUNT_SUSPENDED',
+        'SESSION_REVOKED', 'CONSENT_WITHDRAWN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_OWED',
+        'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
+        'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
+        'TEAM_WORK_END_CHANGED',
+        'CONVERSATION_DELETED')) NOT VALID;
+        </rollback>
+    </changeSet>
+    <changeSet id="1797707123000-6" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.privacy_journal VALIDATE CONSTRAINT ck_privacy_journal_kind;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-7" author="hephaestus">
+        <comment>A confirmation of personal use keeps the version of the text that the person read. The first text did not name the goal, which such a question now reads, so a confirmation without a version does not count and the person confirms again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.account ADD COLUMN ai_personal_scope_version INTEGER;</sql>
+        <rollback><sql>ALTER TABLE public.account DROP COLUMN ai_personal_scope_version;</sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-8" author="hephaestus">
+        <comment>A message ends by age. The job is bound to no account, so the delete runs as its owner. A question takes its answer with it, whatever the answer's own age.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE INDEX idx_mentor_message_created ON public.mentor_message (created_at);
+-- Answers how many messages had reached the age, so a full batch tells the caller to come back.
+CREATE FUNCTION public.mentor_expire_messages(before timestamp with time zone, lim integer) RETURNS integer
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        WITH old AS (
+            SELECT account_id, owner_kind, request_id FROM public.mentor_message WHERE created_at < $1
+            ORDER BY created_at LIMIT $2),
+        gone AS (
+            DELETE FROM public.mentor_message m USING old
+            WHERE m.account_id = old.account_id AND m.owner_kind = old.owner_kind AND m.request_id = old.request_id)
+        SELECT count(*)::integer FROM old
+    $$;
+ALTER FUNCTION public.mentor_expire_messages(timestamp with time zone, integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_expire_messages(timestamp with time zone, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_expire_messages(timestamp with time zone, integer) TO hephaestus_app;
+        ]]></sql>
+        <rollback><sql><![CDATA[
+DROP FUNCTION public.mentor_expire_messages(timestamp with time zone, integer);
+DROP INDEX public.idx_mentor_message_created;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797707123000-9" author="hephaestus">
+        <comment>An account export holds its owner's messages of every place. When one is deleted or edited, in the same transaction, a trigger calls EXPORT_SOURCES_CHANGED for the owner, which expires a ready export. PostgreSQL allows one event for each trigger that reads the old rows, so there are two.</comment>
+        <createProcedure>
+CREATE FUNCTION public.account_export_mentor_messages_changed() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.account_id, NULL, NULL)
+    FROM (SELECT DISTINCT message.account_id FROM old_messages message ORDER BY 1) owner;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+CREATE TRIGGER trg_mentor_message_deleted_exports AFTER DELETE ON public.mentor_message
+    REFERENCING OLD TABLE AS old_messages
+    FOR EACH STATEMENT EXECUTE FUNCTION public.account_export_mentor_messages_changed();
+CREATE TRIGGER trg_mentor_message_edited_exports AFTER UPDATE ON public.mentor_message
+    REFERENCING OLD TABLE AS old_messages
+    FOR EACH STATEMENT EXECUTE FUNCTION public.account_export_mentor_messages_changed();
+        </sql>
+        <rollback><sql>
+DROP TRIGGER trg_mentor_message_edited_exports ON public.mentor_message;
+DROP TRIGGER trg_mentor_message_deleted_exports ON public.mentor_message;
+DROP FUNCTION public.account_export_mentor_messages_changed();
+        </sql></rollback>
+    </changeSet>
+</databaseChangeLog>

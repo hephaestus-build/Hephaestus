@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { PERSONAL_USE_TEXT_VERSION } from "@/areas/accounts/settings/PersonalUseControl";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
@@ -88,7 +89,10 @@ describe("whether the AI choice covers questions outside a workspace", () => {
 
 		await screen.findByRole("button", { name: "Use it outside a workspace too" });
 		// Confirming names the choice the page shows; withdrawing undoes it.
-		expect(writes).toStrictEqual([{ confirm: { aiChoice: "CLOUD" } }, "withdraw"]);
+		expect(writes).toStrictEqual([
+			{ confirm: { aiChoice: "CLOUD", textVersion: PERSONAL_USE_TEXT_VERSION } },
+			"withdraw",
+		]);
 	});
 
 	it("asks for a recent sign-in instead of reporting a failure when confirming needs one", async () => {

@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | The mentor runtime that takes over a sealed review (ADR 0158, ADR 0160) | Built in part, off. Every review of work in a connected source keeps the one composition run. |
 | Lasting advice on the Practice profile (ADR 0160) | Built, off. Nothing writes it or shows it. |
-| A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Our work](/user/our-work). No review or answer reads it. |
+| A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Our work](/user/our-work). A question outside a workspace reads it. No review and no workspace answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Team reviews with one shared discussion (ADR 0165 proposed, ADR 0167 accepted) | Direction. The server stores a team's submitted versions, review discussions and decisions. A member reads a review, its discussion and the team's decisions on one page, and records a decision there. The mentor writes its message in the discussion. The workspace's team mentor setting turns the page and the message on, and it is off by default. |
@@ -413,7 +413,7 @@ The [practice pages](/user/practice-profile) exist. The design adds the item car
 
 ### Check-ins, goals and help settings
 
-Check-ins and help settings are planned. One personal goal exists: a person saves, edits and forgets it on **Our work** (ADR 0157). No review or answer reads it yet.
+Check-ins and help settings are planned. One personal goal exists: a person saves, edits and forgets it on **Our work** (ADR 0157). A question outside a workspace reads it. No review and no workspace answer reads it yet.
 
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in**, the **goal** and the **help settings**.
 Only the person creates a check-in: in the rhythm choice at first sign-in, in the app, or by accepting an offer.
@@ -700,7 +700,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
-| Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Our work**. No review or answer reads it. |
+| Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Our work**. A question outside a workspace reads it. No review and no workspace answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team project | ADR 0162 decision 2 | Not built, and after January (ADR 0162, update of 2026-11-27) |
 | Team decision | What a team will try about one problem | The member who records it | The team project | ADR 0165 decision 8 | Built, off |
 | Course or project intent | What people do, when, and what counts as evidence | The author | A brief, or a mentoring plan | ADR 0168 | Direction |

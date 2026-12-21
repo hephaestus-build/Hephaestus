@@ -1,11 +1,15 @@
 package de.tum.cit.aet.hephaestus.accounts.spi;
 
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** The account goal as the mentor may use it: whether it still keeps a goal that an answer read, and which goal a new check-in follows up. The account module implements it. */
+/**
+ * The account goal as the mentor may use it: whether the account still keeps a goal that an answer read, which goal a new
+ * check-in follows up, and the goal that the person's own question reads. The account module implements it.
+ */
 public interface KeptGoals {
 
     /**
@@ -22,4 +26,19 @@ public interface KeptGoals {
      */
     @Nullable
     UUID lockCurrentGoal(long accountId);
+
+    /**
+     * The goal with its words, for the owner's own question outside a workspace; empty when the account keeps none. Only
+     * the mentor's commitments reader calls it, and only for an attempt that the owner's confirmed personal use admitted.
+     * It runs in the caller's transaction, which binds the account as its owner.
+     */
+    Optional<Goal> current(long accountId);
+
+    /** @param revision changes with each edit, so an answer records which words it read */
+    record Goal(UUID id, long revision, String words) {
+        @Override
+        public String toString() {
+            return "Goal[id=" + id + "]";
+        }
+    }
 }

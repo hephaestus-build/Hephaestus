@@ -273,6 +273,11 @@ class MentorEffects {
             case OPEN, RUNNING, STOPPED, SUPERSEDED, EXPIRED -> null;
         };
         long account = Objects.requireNonNull(request.getAccountId());
+        if (request.getAudienceTransport() == Transport.APP) {
+            // The app shows the request's state itself, so an app question has no effect: only its answer is stored.
+            if (answer != null && kind == EffectKind.ANSWER) storeAppAnswer(request, account, answer);
+            return;
+        }
         // Only an opened question has a receipt; the route lives there.
         @Nullable Receipt receipt = effects.receiptOf(account, request.getId()).orElse(null);
         if (kind == null || receipt == null) return;
@@ -307,6 +312,15 @@ class MentorEffects {
         Instant sourceTime =
                 Objects.requireNonNullElse(SlackMessageTime.toInstant(receipt.getRouteSourceTs()), Instant.EPOCH);
         write(terminal, lane(account, receipt.getRouteConnection()), Duration.ZERO, sourceTime);
+    }
+
+    /** The place of an app question exists, because the question is in it. */
+    private void storeAppAnswer(MentorRequest request, long account, Outcome.Answered answer) {
+        var place = new Coordinates(MentorPlace.Kind.APP, request.getScopeWorkspaceId(), null, null, null);
+        if (places.insertAnswer(UUID.randomUUID(), account, place, request.getId(), answer.text(), clock.instant())
+                != 1) {
+            throw new IllegalStateException("The answer of request " + request.getId() + " was not stored");
+        }
     }
 
     /**

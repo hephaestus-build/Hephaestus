@@ -54,7 +54,8 @@ import org.springframework.transaction.annotation.Transactional;
  * except an edit that the transport's guard diverted: it fences the settled request's delivery too.
  *
  * <p>A member's question in a team review's discussion arrives through the app, in the transaction that stores it
- * ({@link #openTeamQuestion}). The team owns its rows, under the team's owner row.
+ * ({@link #openTeamQuestion}). The team owns its rows, under the team's owner row. A person's question outside a
+ * workspace arrives through the app too ({@link #openAppQuestion}), under the person's owner row.
  */
 @Component
 @ConditionalOnServerRole
@@ -63,6 +64,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class MentorIntake implements MentorIngress {
     static final Duration ANSWER_DEADLINE = Duration.ofHours(1);
     private static final double BUDGET_SECONDS = MentorAttempt.INTERACTIVE_BUDGET.toSeconds();
+
+    /** An app question has no provider revision: it is never edited. */
+    static final String APP_REVISION = "1";
 
     /** The most questions that one member waits on in one team. The next one is refused until one of them ends. */
     public static final int TEAM_QUESTIONS_WAITING = 3;
@@ -232,6 +236,31 @@ public class MentorIntake implements MentorIngress {
         return TeamOpening.OPENED;
     }
 
+    /**
+     * Opens the source, the request and the attempt of a question that a person asks in the app outside a workspace, in
+     * the caller's transaction ({@link MentorAppQuestions#ask}). The caller holds the person's fence and owner row, has
+     * captured the stamp for {@link #appAudience} of the place, and stores the words after this call.
+     *
+     * @param clientEventId the client's id for the ask, the source's message, so a retry finds the question again
+     * @return the request's id
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID openAppQuestion(long account, UUID place, String clientEventId, ScopeStamp stamp, Instant now) {
+        UUID source = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        if (rows.insertAppSource(source, account, place.toString(), clientEventId, APP_REVISION) != 1
+                || rows.openRequest(appRequest(request, account, source, place, stamp, now, clientEventId)) != 1) {
+            throw new IllegalStateException("The question " + clientEventId + " opened no request");
+        }
+        queueAttempt(account, request);
+        return request;
+    }
+
+    /** The audience of a question outside a workspace: the person's own place in the app. */
+    static Audience appAudience(UUID place) {
+        return new Audience(Transport.APP, null, place.toString(), null);
+    }
+
     /** Runs after the source and its request are locked; it captures authority only then, in the wire proof's order. */
     private Change decide(IngressEnvelope envelope, Source source, @Nullable Request request, long account) {
         if (source.state() == MentorSource.State.DELETED) {
@@ -395,6 +424,32 @@ public class MentorIntake implements MentorIngress {
                 envelope.receivedAt().plus(ANSWER_DEADLINE),
                 envelope.message().revision(),
                 envelope.sourceRef());
+    }
+
+    private static OpenedRequest appRequest(
+            UUID id, long account, UUID source, UUID place, ScopeStamp stamp, Instant now, String clientEventId) {
+        Audience audience = appAudience(place);
+        return new OpenedRequest(
+                id,
+                account,
+                source,
+                audience.transport().name(),
+                null,
+                audience.containerId(),
+                null,
+                stamp.accountGeneration(),
+                stamp.readerEpoch(),
+                stamp.consentEpoch(),
+                "PERSONAL",
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now.plus(ANSWER_DEADLINE),
+                APP_REVISION,
+                clientEventId);
     }
 
     /** A provider revision is applied only when it is newer than the stored one. Slack revisions are decimal stamps. */

@@ -22,12 +22,12 @@ class MentorPersonalCalls implements PersonalModelCalls {
 
     @Override
     public ReviewModelCalls.Answer ask(
-            PersonalAttemptCredential credential, Instant deadline, ReviewModelCalls.Prompt prompt, boolean lean) {
+            PersonalAttemptCredential credential, Instant deadline, ReviewModelCalls.ToolPrompt prompt, boolean lean) {
         return answer(calls.askPersonal(new RunModelCalls.PersonalCall(credential, deadline, prompt(prompt), lean)));
     }
 
     /** The prompt as the gateway takes it; a review's call sends the same shape. */
-    static RunModelCalls.Prompt prompt(ReviewModelCalls.Prompt prompt) {
+    static RunModelCalls.Prompt prompt(ReviewModelCalls.ToolPrompt prompt) {
         return new RunModelCalls.Prompt(
                 prompt.system(), prompt.input(), prompt.toolName(), prompt.toolDescription(), prompt.toolParameters());
     }

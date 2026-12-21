@@ -89,7 +89,7 @@ public class AccountPurger {
         account.setPrimaryEmailVerifiedAt(null);
         account.setAiChoice(null);
         account.setAiChoiceAt(null);
-        account.setAiPersonalScopeAt(null);
+        account.clearAiPersonalScope();
         account.setFirstAgreementAnsweredAt(null);
         account.setRestoreNoticeDismissedAt(null);
         account.setFeedbackDeliveryEnabled(false);

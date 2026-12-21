@@ -146,6 +146,9 @@ final class PersonDataRecovery implements SmartLifecycle {
             Instant through,
             @Nullable List<UUID> entryIds) {}
 
+    /** The questions outside a workspace that a person deleted, each with its answer, by the request that it opened. */
+    record PersonalQuestionsDeletion(long accountId, List<UUID> requestIds) {}
+
     record NativeIdentity(
             String providerType,
             String serverUrl,

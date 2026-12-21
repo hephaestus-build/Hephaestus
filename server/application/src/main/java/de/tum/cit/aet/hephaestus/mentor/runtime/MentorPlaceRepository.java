@@ -52,16 +52,20 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
     /** A missing coordinate is a value in the place key. A replay keeps the first answer and its id. */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_message(id, account_id, place_id, owner_kind, kind, native_id, request_id, text,
+            WITH place AS (
+                UPDATE mentor_place SET last_seq = last_seq + 1
+                 WHERE account_id = :account AND kind = :#{#p.kind().name()}
+                   AND workspace_id IS NOT DISTINCT FROM :#{#p.workspace()}
+                   AND binding_id IS NOT DISTINCT FROM :#{#p.binding()}
+                   AND container_id IS NOT DISTINCT FROM :#{#p.container()}
+                   AND thread_root IS NOT DISTINCT FROM :#{#p.root()}
+                   AND NOT EXISTS (SELECT 1 FROM mentor_message
+                                    WHERE account_id = :account AND request_id = :request AND kind = 'ANSWER')
+                RETURNING id, last_seq)
+            INSERT INTO mentor_message(id, account_id, place_id, owner_kind, kind, native_id, request_id, seq, text,
                                        created_at)
-            VALUES (:id, :account,
-                    (SELECT id FROM mentor_place
-                      WHERE account_id = :account AND kind = :#{#p.kind().name()}
-                        AND workspace_id IS NOT DISTINCT FROM :#{#p.workspace()}
-                        AND binding_id IS NOT DISTINCT FROM :#{#p.binding()}
-                        AND container_id IS NOT DISTINCT FROM :#{#p.container()}
-                        AND thread_root IS NOT DISTINCT FROM :#{#p.root()}),
-                    'PERSONAL', 'ANSWER', CAST(:id AS text), :request, :text, :now)
+            SELECT :id, :account, place.id, 'PERSONAL', 'ANSWER', CAST(:id AS text), :request, place.last_seq, :text, :now
+              FROM place
             ON CONFLICT ON CONSTRAINT uk_mentor_message_request DO NOTHING
             """, nativeQuery = true)
     int insertAnswer(
@@ -78,6 +82,13 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
             nativeQuery = true)
     Optional<UUID> findPersonal(@Param("account") long account);
 
+    /** Takes the place's next message number, under its row lock. */
+    @Query(value = """
+            UPDATE mentor_place SET last_seq = last_seq + 1
+             WHERE account_id = :account AND id = :place RETURNING last_seq
+            """, nativeQuery = true)
+    long nextSeq(@Param("account") long account, @Param("place") UUID place);
+
     /** The account's app place under the workspace mount. */
     @Query(value = """
             SELECT id FROM mentor_place WHERE account_id = :account AND kind = 'APP' AND workspace_id = :workspace
@@ -87,4 +98,8 @@ public interface MentorPlaceRepository extends Repository<MentorPlace, UUID> {
     /** Every account's places of the workspace, or only its Slack places; each message goes with its place. */
     @Query(value = "SELECT public.mentor_erase_places(:workspace, :slackOnly)", nativeQuery = true)
     int erase(@Param("workspace") long workspace, @Param("slackOnly") boolean slackOnly);
+
+    /** Deletes up to {@code limit} messages of any account older than {@code before}, each question with its answer. */
+    @Query(value = "SELECT public.mentor_expire_messages(:before, :limit)", nativeQuery = true)
+    int expireMessages(@Param("before") Instant before, @Param("limit") int limit);
 }

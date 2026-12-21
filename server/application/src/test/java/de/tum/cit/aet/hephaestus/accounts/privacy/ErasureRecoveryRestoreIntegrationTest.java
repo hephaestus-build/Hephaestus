@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalQuestionDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
@@ -2064,6 +2065,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             jdbc,
                                             beans.getBean(RestoredMessageDeletions.class),
                                             beans.getBean(RestoredConversationDeletions.class),
+                                            beans.getBean(RestoredPersonalQuestionDeletions.class),
                                             new PersonalGoalRecoveryAdapter(
                                                     jdbc,
                                                     beans.getBean(OwnerScope.class),

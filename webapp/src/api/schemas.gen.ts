@@ -10070,6 +10070,11 @@ export const PersonalAiScopeRequestSchema = {
 			$ref: "#/components/schemas/AiChoice",
 			description: "the AI choice that the screen showed beside the confirmation",
 		},
+		textVersion: {
+			type: "integer",
+			format: "int32",
+			description: "The version of the confirmation text that you saw",
+		},
 	},
 	required: ["aiChoice"],
 } as const;

@@ -2796,8 +2796,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 account,
                 workspace);
         owner.update("""
-                INSERT INTO mentor_message (id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
+                INSERT INTO mentor_message (id, account_id, place_id, kind, native_id, request_id, seq, text, created_at)
+                VALUES (?, ?, ?, 'QUESTION', ?, ?, 1, ?, now())
                 """, UUID.randomUUID(), account, mentorPlace, "event-" + request, request, canary + "-memory");
     }
 

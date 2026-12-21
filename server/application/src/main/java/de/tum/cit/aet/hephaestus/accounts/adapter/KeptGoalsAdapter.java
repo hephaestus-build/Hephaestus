@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.PersonalGoals;
 import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -28,5 +29,10 @@ class KeptGoalsAdapter implements KeptGoals {
     @Override
     public @Nullable UUID lockCurrentGoal(long accountId) {
         return goals.lockKeptGoalId(accountId);
+    }
+
+    @Override
+    public Optional<Goal> current(long accountId) {
+        return goals.keptGoal(accountId);
     }
 }

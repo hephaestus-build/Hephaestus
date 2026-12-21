@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -245,6 +246,32 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(scopeAt()).isNull();
     }
 
+    /** A page of an older release shows the text that did not name the goal, and sends no version. */
+    @Test
+    void shouldConfirmNothingForATextThatThePersonReadBeforeItChanged() {
+        choose("CLOUD", false);
+
+        for (Object body : List.of(
+                Map.of("aiChoice", "CLOUD"),
+                Map.of("aiChoice", "CLOUD", "textVersion", PersonalAiScope.TEXT_VERSION - 1))) {
+            assertChoiceChanged(confirmRefused(body, HttpStatus.CONFLICT));
+        }
+
+        assertThat(scopeAt()).isNull();
+    }
+
+    @Test
+    void shouldReplaceTheConfirmationOfAnEarlierText() {
+        choose("CLOUD", true);
+        jdbc.update("UPDATE account SET ai_personal_scope_version = NULL WHERE id = ?", account);
+        Instant earlier = Objects.requireNonNull(scopeAt());
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
+
+        assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "READY"));
+
+        assertThat(scopeAt()).isAfter(earlier);
+    }
+
     /** Another tab saved a new choice after this screen showed the old one. */
     @Test
     void shouldConfirmNothingWhenTheChoiceChangedBeforeTheConfirmationArrived() {
@@ -281,7 +308,10 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         confirmRefused("CLOUD", HttpStatus.FORBIDDEN);
         assertThat(scopeAt()).isNull();
 
-        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", account);
+        jdbc.update(
+                "UPDATE account SET ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
+                account);
         client.delete()
                 .uri(SCOPE)
                 .headers(headers -> headers.setBearerAuth(PERSON))
@@ -315,7 +345,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         return Objects.requireNonNull(client.put()
                 .uri(SCOPE)
                 .headers(headers -> headers.setBearerAuth(PERSON))
-                .bodyValue(Map.of("aiChoice", shown))
+                .bodyValue(Map.of("aiChoice", shown, "textVersion", PersonalAiScope.TEXT_VERSION))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -325,10 +355,14 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Map<String, Object> confirmRefused(String shown, HttpStatus status) {
+        return confirmRefused(Map.of("aiChoice", shown, "textVersion", PersonalAiScope.TEXT_VERSION), status);
+    }
+
+    private Map<String, Object> confirmRefused(Object body, HttpStatus status) {
         return Objects.requireNonNull(client.put()
                 .uri(SCOPE)
                 .headers(headers -> headers.setBearerAuth(PERSON))
-                .bodyValue(Map.of("aiChoice", shown))
+                .bodyValue(body)
                 .exchange()
                 .expectStatus()
                 .isEqualTo(status)
@@ -369,8 +403,9 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private void choose(String choice, boolean confirmed) {
         jdbc.update(
                 "UPDATE account SET ai_choice = ?, ai_choice_at = now(), ai_personal_scope_at = "
-                        + (confirmed ? "now()" : "NULL") + " WHERE id = ?",
+                        + (confirmed ? "now()" : "NULL") + ", ai_personal_scope_version = ? WHERE id = ?",
                 choice,
+                confirmed ? PersonalAiScope.TEXT_VERSION : null,
                 account);
     }
 

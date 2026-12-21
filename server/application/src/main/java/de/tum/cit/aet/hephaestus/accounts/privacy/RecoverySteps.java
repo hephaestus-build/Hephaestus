@@ -51,6 +51,7 @@ class RecoverySteps {
         content.deleteAgain(
                 RecoveryOrder.messageDeletions(replays),
                 RecoveryOrder.conversationDeletions(replays),
+                RecoveryOrder.personalQuestionsDeletions(replays),
                 RecoveryOrder.recordDeletions(replays));
         // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));

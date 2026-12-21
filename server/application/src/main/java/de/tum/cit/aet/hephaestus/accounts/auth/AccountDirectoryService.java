@@ -61,7 +61,15 @@ public class AccountDirectoryService
     @Transactional(readOnly = true)
     public Optional<Consent> committedConsent(long accountId) {
         return accounts.findCommittedConsent(accountId)
-                .map(row -> new Consent(row.getStatus(), row.getAiChoice(), row.getAiPersonalScopeAt()));
+                .map(row -> new Consent(
+                        row.getStatus(),
+                        row.getAiChoice(),
+                        covers(row.getAiPersonalScopeVersion()) ? row.getAiPersonalScopeAt() : null));
+    }
+
+    /** A confirmation of an earlier text does not cover what the present one names. */
+    private static boolean covers(@Nullable Integer confirmedVersion) {
+        return confirmedVersion != null && confirmedVersion == PersonalAiScope.TEXT_VERSION;
     }
 
     @Override
@@ -146,18 +154,21 @@ public class AccountDirectoryService
         account.setAiChoice(choice);
         account.setAiChoiceAt(choice == null ? null : clock.instant());
         // This write discloses only the workspace scope, so a personal confirmation no longer covers the choice.
-        account.setAiPersonalScopeAt(null);
+        account.clearAiPersonalScope();
         accounts.save(account);
         events.publishEvent(new AiChoiceChangedEvent(accountId));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean confirmAiPersonalScope(long accountId, AiChoice shown) {
+    public boolean confirmAiPersonalScope(long accountId, AiChoice shown, @Nullable Integer shownVersion) {
         var account = accounts.findById(accountId).orElseThrow();
-        if (account.getAiChoice() != shown) return false;
-        if (shown == AiChoice.NO_AI || account.getAiPersonalScopeAt() != null) return true;
-        account.setAiPersonalScopeAt(clock.instant());
+        if (account.getAiChoice() != shown || !covers(shownVersion)) return false;
+        if (shown == AiChoice.NO_AI
+                || (account.getAiPersonalScopeAt() != null && covers(account.getAiPersonalScopeVersion()))) {
+            return true;
+        }
+        account.confirmAiPersonalScope(clock.instant(), PersonalAiScope.TEXT_VERSION);
         accounts.save(account);
         return true;
     }
@@ -168,7 +179,7 @@ public class AccountDirectoryService
     public void withdrawAiPersonalScope(long accountId) {
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         if (account.getAiPersonalScopeAt() == null) return;
-        account.setAiPersonalScopeAt(null);
+        account.clearAiPersonalScope();
         accounts.save(account);
     }
 

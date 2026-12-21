@@ -57,7 +57,9 @@ import org.jspecify.annotations.Nullable;
         },
         indexes = {
             @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"),
-            @Index(name = "idx_mentor_request_team_source", columnList = "team_id, workspace_id, source_id")
+            @Index(name = "idx_mentor_request_team_source", columnList = "team_id, workspace_id, source_id"),
+            // Partial in the database: the open questions outside a workspace, which the runner looks for.
+            @Index(name = "idx_mentor_request_open_question", columnList = "deadline")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

@@ -16,6 +16,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -41,9 +42,15 @@ public class PersonalAiController {
     private final PersonalAiScope scope;
     private final PersonalAiScopeConfirmation confirmation;
 
-    /** @param aiChoice the AI choice that the screen showed beside the confirmation */
+    /**
+     * @param aiChoice the AI choice that the screen showed beside the confirmation
+     * @param textVersion the version of the text that the screen showed; a page of an older release sends none
+     */
     public record PersonalAiScopeRequestDTO(
-            @NonNull @NotNull AiChoice aiChoice) {}
+            @NonNull @NotNull AiChoice aiChoice,
+
+            @Schema(description = "The version of the confirmation text that you saw") @Nullable
+            Integer textVersion) {}
 
     @GetMapping
     @Operation(summary = "Get whether you can start a personal AI conversation", operationId = "getPersonalAiReadiness")
@@ -76,10 +83,12 @@ public class PersonalAiController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "Your AI choice changed since you saw it (changed-since-shown). Nothing was recorded.",
+            description =
+                    "Your AI choice or the text that you confirm changed since you saw it (changed-since-shown). Nothing was"
+                            + " recorded.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public PersonalAiReadinessDTO confirmPersonalAiScope(@Valid @RequestBody PersonalAiScopeRequestDTO request) {
-        return confirmation.confirm(PersonAct.fromPrincipal().requireSelf(), request.aiChoice());
+        return confirmation.confirm(PersonAct.fromPrincipal().requireSelf(), request.aiChoice(), request.textVersion());
     }
 
     @DeleteMapping("/scope")

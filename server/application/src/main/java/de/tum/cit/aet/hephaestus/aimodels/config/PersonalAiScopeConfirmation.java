@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +28,13 @@ class PersonalAiScopeConfirmation {
     private final PersonalModelAdmissionAdapter admission;
 
     @Transactional
-    public PersonalAiReadinessDTO confirm(long accountId, AiChoice shown) {
-        return PersonalAiReadinessDTO.from(confirmReadiness(accountId, shown));
+    public PersonalAiReadinessDTO confirm(long accountId, AiChoice shown, @Nullable Integer shownVersion) {
+        return PersonalAiReadinessDTO.from(confirmReadiness(accountId, shown, shownVersion));
     }
 
-    private PersonalReadiness confirmReadiness(long accountId, AiChoice shown) {
+    private PersonalReadiness confirmReadiness(long accountId, AiChoice shown, @Nullable Integer shownVersion) {
         if (!fence.holdForAccountRecordUpdate(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
-        if (!scope.confirmAiPersonalScope(accountId, shown)) {
+        if (!scope.confirmAiPersonalScope(accountId, shown, shownVersion)) {
             throw new ErrorResponseException(
                     HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("ai-choice"), null);
         }

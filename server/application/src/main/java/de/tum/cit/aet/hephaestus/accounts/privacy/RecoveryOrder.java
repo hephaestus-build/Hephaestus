@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.PERSONAL_QUESTIONS_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.REPOSITORY_REMOVED;
@@ -55,6 +56,7 @@ final class RecoveryOrder {
             COLLECTION_ERASED,
             ENTRY_DELETED,
             CONVERSATION_DELETED,
+            PERSONAL_QUESTIONS_DELETED,
             RECORD_DELETED,
             TEAM_VERSION_WITHDRAWN,
             MEMBERSHIP_ENDED,
@@ -140,6 +142,15 @@ final class RecoveryOrder {
         return fact.refs().get("entryIds") instanceof List<?> ids
                 ? ids.stream().map(UUID.class::cast).toList()
                 : null;
+    }
+
+    static List<PersonDataRecovery.PersonalQuestionsDeletion> personalQuestionsDeletions(List<Replay> replays) {
+        return of(replays, PERSONAL_QUESTIONS_DELETED).stream()
+                .map(fact -> new PersonDataRecovery.PersonalQuestionsDeletion(
+                        id(fact, "accountId"),
+                        ((List<?>) Objects.requireNonNull(fact.refs().get("requestIds")))
+                                .stream().map(UUID.class::cast).toList()))
+                .toList();
     }
 
     static Set<UUID> recordDeletions(List<Replay> replays) {

@@ -106,6 +106,7 @@ class MentorReviewRunnerTest {
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
     private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
     private final TeamQuestionWork questionWork = mock(TeamQuestionWork.class);
+    private final PersonalQuestionStarts questions = mock(PersonalQuestionStarts.class);
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
@@ -116,9 +117,8 @@ class MentorReviewRunnerTest {
             onWork,
             new MentorReviewProperties(true),
             meters,
-            teamAttempts,
-            teamWork,
-            questionWork);
+            new TeamMentorWork(teamAttempts, teamWork, questionWork),
+            questions);
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -1163,9 +1163,19 @@ class MentorReviewRunnerTest {
         verify(attempts, never()).claim(anyLong(), any(), any(), anyInt(), any());
     }
 
-    /** The tick starts nothing while the mentor's reviews are off. */
+    /** The tick starts the questions each time, and the review work at most once in its interval. */
     @Test
-    void shouldStartNothingWhileTheReviewsAreOff() {
+    void shouldStartTheQuestionsAtEachTickAndTheReviewWorkOnceInItsInterval() {
+        runner.tick();
+        runner.tick();
+
+        verify(questions, times(2)).start();
+        verify(intake).due(MentorReviewRunner.SLOTS * 4);
+    }
+
+    /** While the mentor's reviews are off, the tick starts the questions outside a workspace and nothing else. */
+    @Test
+    void shouldStartOnlyTheQuestionsWhileTheReviewsAreOff() {
         var off = new MentorReviewRunner(
                 attempts,
                 places,
@@ -1176,12 +1186,12 @@ class MentorReviewRunnerTest {
                 onWork,
                 new MentorReviewProperties(false),
                 new SimpleMeterRegistry(),
-                teamAttempts,
-                teamWork,
-                questionWork);
+                new TeamMentorWork(teamAttempts, teamWork, questionWork),
+                questions);
 
         off.tick();
 
+        verify(questions).start();
         verifyNoInteractions(intake, places);
     }
 

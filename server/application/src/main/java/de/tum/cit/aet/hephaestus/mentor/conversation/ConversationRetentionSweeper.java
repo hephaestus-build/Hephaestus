@@ -1,17 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DueEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DuePage;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.SkippedOwner;
 import de.tum.cit.aet.hephaestus.mentor.conversation.metrics.ConversationMetrics;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessageRetention;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
@@ -43,8 +42,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Erases the conversation entries that reach their retention, as a delete erases them, by two rules with one sweep:
@@ -64,13 +61,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Each run of a rule reads at most {@link #MAX_PAGES} pages of {@link #BATCH} due entries, across workspaces in the
  * order in which they reach their limit, and erases each person's entries of a page in a transaction bound to that
- * person, the owner the due row names. It starts no new work after {@link #RUN_BUDGET}; the person's transaction it started last still finishes.
+ * person, the owner the due row names ({@link ConversationRetentionErasure}). It starts no new work after {@link #RUN_BUDGET}; the person's transaction it started last still finishes.
  * Progress is the erasure itself: an erased entry is no longer due, so the next run, a crash or another replica starts
  * again at the oldest entry still due, and a run that finds an entry already erased changes nothing. A person whose
  * erasure fails is passed over for the rest of the run, so the other people of the workspace still progress. The
  * replica remembers the people whose erasure failed and tries them only after everyone else, until a run gets back to
  * them, so people whose conversations stay in use cannot spend every run's budget before the others. Each rule runs
- * every 15 minutes.
+ * every 15 minutes. Each scheduled run of {@link Rule#ENTRIES} then deletes the old messages of the mentor's places
+ * too ({@link MentorMessageRetention}), which keep the same retention.
  *
  * <p>Every replica reads the oldest due entry of each rule each minute and publishes how long it has left before its
  * limit, and when it last read it. A run erases a new week's due entries within hours, so less than seven days left
@@ -78,7 +76,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnServerRole
-@OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("Finds the due entries of every workspace first, then erases them person by person")
 public class ConversationRetentionSweeper {
 
@@ -130,13 +127,11 @@ public class ConversationRetentionSweeper {
     }
 
     private final ConversationEntryRepository entries;
-    private final ConversationRedaction redaction;
-    private final AccountDirectory accounts;
-    private final OwnerScope ownerScope;
-    private final TransactionTemplate transaction;
+    private final ConversationRetentionErasure erasure;
     private final FeedbackRetentionProperties properties;
     private final Supplier<List<CopyingSourceRetention>> copyingSources;
     private final PrivacyJobMetrics metrics;
+    private final MentorMessageRetention messages;
     private final Clock clock;
     private volatile @Nullable CopyLimits copyLimits;
     private final Sweep entriesSweep;
@@ -147,24 +142,20 @@ public class ConversationRetentionSweeper {
     @Autowired
     public ConversationRetentionSweeper(
             ConversationEntryRepository entries,
-            ConversationRedaction redaction,
-            AccountDirectory accounts,
-            OwnerScope ownerScope,
-            PlatformTransactionManager transactionManager,
+            ConversationRetentionErasure erasure,
             FeedbackRetentionProperties properties,
             ObjectProvider<CopyingSourceRetention> copyingSources,
             PrivacyJobMetrics metrics,
+            MentorMessageRetention messages,
             MeterRegistry meters,
             Clock clock) {
         this(
                 entries,
-                redaction,
-                accounts,
-                ownerScope,
-                transactionManager,
+                erasure,
                 properties,
                 () -> copyingSources.orderedStream().toList(),
                 metrics,
+                messages,
                 meters,
                 clock,
                 BATCH,
@@ -174,25 +165,21 @@ public class ConversationRetentionSweeper {
     /** A sweeper with its own sources, page size and page budget, so a test drives several runs over a backlog. */
     ConversationRetentionSweeper(
             ConversationEntryRepository entries,
-            ConversationRedaction redaction,
-            AccountDirectory accounts,
-            OwnerScope ownerScope,
-            PlatformTransactionManager transactionManager,
+            ConversationRetentionErasure erasure,
             FeedbackRetentionProperties properties,
             Supplier<List<CopyingSourceRetention>> copyingSources,
             PrivacyJobMetrics metrics,
+            MentorMessageRetention messages,
             MeterRegistry meters,
             Clock clock,
             int batch,
             int maxPages) {
         this.entries = entries;
-        this.redaction = redaction;
-        this.accounts = accounts;
-        this.ownerScope = ownerScope;
-        this.transaction = new TransactionTemplate(transactionManager);
+        this.erasure = erasure;
         this.properties = properties;
         this.copyingSources = copyingSources;
         this.metrics = metrics;
+        this.messages = messages;
         this.clock = clock;
         this.batch = batch;
         this.maxPages = maxPages;
@@ -200,10 +187,15 @@ public class ConversationRetentionSweeper {
         this.copiesSweep = new Sweep(Rule.COPIES, meters);
     }
 
+    /** A failed run of the entries still lets the mentor's messages go; each reports its own privacy job. */
     @Scheduled(cron = "0 */15 * * * *")
     @SchedulerLock(name = "conversation-retention-sweep", lockAtMostFor = "PT1H", lockAtLeastFor = "PT30S")
     public void sweep() {
-        sweepNow();
+        try {
+            sweepNow();
+        } finally {
+            messages.sweepNow();
+        }
     }
 
     @Scheduled(cron = "0 5/15 * * * *")
@@ -404,23 +396,6 @@ public class ConversationRetentionSweeper {
     private record Expiring(UUID getId, long getWorkspaceId, long getAccountId, Instant getDueAt, Instant getReadAt)
             implements DueEntry {}
 
-    /**
-     * Erases one person's due entries in a transaction bound to that person. A person who entered erasure after the
-     * page was read is passed over: the erasure removes the entries.
-     *
-     * @return whether it erased them
-     */
-    private boolean eraseAsOwner(Owner owner, List<UUID> ids) {
-        return Boolean.TRUE.equals(transaction.execute(status -> {
-            if (!accounts.holdForRetention(owner.accountId())) {
-                return false;
-            }
-            ownerScope.ofJob(owner.accountId());
-            redaction.removeHistory(owner.workspaceId(), owner.accountId(), ids);
-            return true;
-        }));
-    }
-
     private static double marginOf(List<DueEntry> oldest, Duration limit) {
         return oldest.isEmpty()
                 ? Double.POSITIVE_INFINITY
@@ -580,7 +555,8 @@ public class ConversationRetentionSweeper {
                     return false;
                 }
                 try {
-                    if (eraseAsOwner(owner.getKey(), owner.getValue())) {
+                    if (erasure.erase(
+                            owner.getKey().workspaceId(), owner.getKey().accountId(), owner.getValue())) {
                         progress.erased += owner.getValue().size();
                     }
                 } catch (RuntimeException e) {

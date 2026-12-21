@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -91,6 +93,18 @@ public class PersonalGoals {
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable String wordsForExport(long accountId) {
         return goals.findById(accountId).map(PersonalGoal::getWords).orElse(null);
+    }
+
+    /** The account's goal with its words, while it keeps them. The caller's transaction binds the account as its owner. */
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Optional<KeptGoals.Goal> keptGoal(long accountId) {
+        return goals.findById(accountId).flatMap(goal -> {
+            var id = goal.getGoalId();
+            var words = goal.getWords();
+            return id == null || words == null
+                    ? Optional.empty()
+                    : Optional.of(new KeptGoals.Goal(id, goal.getRevision(), words));
+        });
     }
 
     private @Nullable UUID findKeptGoalId(long accountId) {

@@ -25,6 +25,7 @@ public final class MentorCounts {
                     Counter.builder(MentorMetrics.ANSWER_TEXT_MISSING)
                             .description("Answer effects whose committed answer text was missing at the proof");
                 case REVIEW_PASS_FAILURES -> Counter.builder(MentorMetrics.REVIEW_PASS_FAILURES);
+                case PERSONAL_QUESTION -> Counter.builder(MentorMetrics.PERSONAL_QUESTION);
                 case TEAM_POST -> Counter.builder(MentorMetrics.TEAM_POST);
                 case TEAM_QUESTION -> Counter.builder(MentorMetrics.TEAM_QUESTION);
                 case REVISIT_REFUSED -> Counter.builder(MentorMetrics.REVISIT_REFUSED);

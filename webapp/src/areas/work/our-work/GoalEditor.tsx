@@ -58,8 +58,9 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					What you want to get better at, in your own words. Only you can see it. Hephaestus saves
-					your goal, but does not use it in answers or reviews yet.
+					What you want to get better at, in your own words. No other person can see it. If you
+					allow it in Settings, the AI model reads it when you ask a question outside a workspace.
+					Workspace answers and reviews do not use it yet.
 				</p>
 			</div>
 			{state.status === "loading" && (

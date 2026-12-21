@@ -5347,6 +5347,10 @@ export type PersonalAiScopeRequest = {
 	 * the AI choice that the screen showed beside the confirmation
 	 */
 	aiChoice: AiChoice;
+	/**
+	 * The version of the confirmation text that you saw
+	 */
+	textVersion?: number;
 };
 
 /**
@@ -17827,7 +17831,7 @@ export type ConfirmPersonalAiScopeErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * Your AI choice changed since you saw it (changed-since-shown). Nothing was recorded.
+	 * Your AI choice or the text that you confirm changed since you saw it (changed-since-shown). Nothing was recorded.
 	 */
 	409: ProblemDetail;
 	/**

@@ -4747,6 +4747,8 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="support_share_retention",outcome="success"}'
         values: "0x130"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="success"}'
+        values: "0x130"
     alert_rule_test:
       - eval_time: 80m
         alertname: HephaestusPrivacyJobNotRunning
@@ -4784,6 +4786,66 @@ tests:
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              exported_job: mentor_message_retention
+            exp_annotations:
+              summary: An hourly privacy sweep ended no run in four hours
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  # The mentor message expiry runs every 15 minutes. It succeeds once, then every run from minute 16 fails.
+  - name: a mentor message expiry that keeps failing fires its own alert, not the privacy job alert
+    interval: 1m
+    input_series:
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="success"}'
+        values: "0 1x130"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="failure"}'
+        values: "0x15 1x14 2x14 3x14 4x14 5x14 6x14 7x14 8x10"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="incomplete"}'
+        values: "0x130"
+    alert_rule_test:
+      # Five failed runs, but the success is still in the window.
+      - eval_time: 80m
+        alertname: HephaestusMentorMessageRetentionFailing
+        exp_alerts: []
+      # No success in the window, but not yet for 15 minutes.
+      - eval_time: 100m
+        alertname: HephaestusMentorMessageRetentionFailing
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: HephaestusMentorMessageRetentionFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              exported_job: mentor_message_retention
+            exp_annotations:
+              summary: The mentor message expiry has failed for over an hour without a success
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 110m
+        alertname: HephaestusPrivacyJobFailing
+        exp_alerts: []
+
+  # Runs at minutes 46 and 61 fail. The runs before and after them succeed.
+  - name: two mentor message expiry failures between successes fire no alert
+    interval: 1m
+    input_series:
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="success"}'
+        values: "0 1x14 2x14 3x44 4x14 5x14 6x14 7x10"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="failure"}'
+        values: "0x45 1x14 2x70"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="mentor_message_retention",outcome="incomplete"}'
+        values: "0x130"
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: HephaestusMentorMessageRetentionFailing
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: HephaestusMentorMessageRetentionFailing
+        exp_alerts: []
+      # Two failures in 26 hours fire the privacy job alert for any other job.
+      - eval_time: 120m
+        alertname: HephaestusPrivacyJobFailing
+        exp_alerts: []
 
   - name: repeated six-minute gaps in the margin reads do not restart the margin alert
     interval: 1m

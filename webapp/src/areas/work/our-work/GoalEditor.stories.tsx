@@ -24,7 +24,9 @@ const meta = preview.meta({
 /** No goal yet: the person writes one, and Save sends the words at revision 0. */
 export const Empty = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/does not use it in answers or reviews yet/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Workspace answers and reviews do not use it yet/u),
+		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Forget goal" })).toBeNull();
 		const save = canvas.getByRole("button", { name: "Save goal" });
 		await expect(save).toBeDisabled();

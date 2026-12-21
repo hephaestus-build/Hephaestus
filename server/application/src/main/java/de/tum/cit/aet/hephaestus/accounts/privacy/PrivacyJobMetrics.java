@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJobRuns;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Component;
  */
 @ConditionalOnServerRole
 @Component
-public class PrivacyJobMetrics {
+public class PrivacyJobMetrics implements PrivacyJobRuns {
 
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
@@ -26,6 +27,7 @@ public class PrivacyJobMetrics {
         EXPORT_GENERATION("export_generation"),
         EXPORT_RETENTION("export_retention"),
         LLM_USAGE_RETENTION("llm_usage_retention"),
+        MENTOR_MESSAGE_RETENTION("mentor_message_retention"),
         SUPPORT_SHARE_RETENTION("support_share_retention"),
         TEAM_VERSION_EXPIRY("team_version_expiry"),
         TEAM_RESULT_CLEANUP("team_result_cleanup");
@@ -72,6 +74,17 @@ public class PrivacyJobMetrics {
                 .tag("job", job.tag)
                 .tag("outcome", outcome.tag)
                 .register(registry);
+    }
+
+    @Override
+    public void mentorMessagesExpired(boolean complete, long deleted) {
+        record(Job.MENTOR_MESSAGE_RETENTION, complete ? Outcome.SUCCESS : Outcome.INCOMPLETE);
+        recordAffected(Job.MENTOR_MESSAGE_RETENTION, deleted);
+    }
+
+    @Override
+    public void mentorMessageExpiryFailed() {
+        record(Job.MENTOR_MESSAGE_RETENTION, Outcome.FAILURE);
     }
 
     public void recordAffected(Job job, long affected) {

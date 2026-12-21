@@ -13,6 +13,7 @@ import static de.tum.cit.aet.hephaestus.architecture.HephaestusArchitectureTest.
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import org.junit.jupiter.api.Tag;
@@ -52,11 +53,12 @@ class PracticeReviewModuleBoundaryTest {
                 .doNotBelongToAnyOf(PublicRepositoryVisibility.class)
                 .should()
                 .dependOnClassesThat(resideInAnyPackage("jakarta.persistence..", "org.springframework..")
-                        // FrozenRoute copies the values published by personal admission, and a person's own call
-                        // carries the credential that it issued.
+                        // FrozenRoute copies the values published by personal admission, a person's own call
+                        // carries the credential that it issued, and a refused question names its readiness.
                         .or(AGENT_INTERNALS
                                 .and(not(equivalentTo(PersonalRoute.class)))
-                                .and(not(equivalentTo(PersonalAttemptCredential.class)))))
+                                .and(not(equivalentTo(PersonalAttemptCredential.class)))
+                                .and(not(equivalentTo(PersonalReadiness.class)))))
                 .check(classes);
     }
 

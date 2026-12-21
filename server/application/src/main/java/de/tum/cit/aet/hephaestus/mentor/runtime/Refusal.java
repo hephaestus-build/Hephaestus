@@ -24,10 +24,18 @@ public enum Refusal {
     /**
      * What a final refusal of the gateway ends the attempt with. A spent budget or epoch is a limit, and a review that
      * the guard no longer admits is a changed authorization, as the request's own authority check records it. An
-     * attempt whose lease or work time already ended can commit nothing. Any other final refusal is the provider's.
+     * attempt whose lease or work time already ended can commit nothing. A refused personal grant keeps its own reason,
+     * and a month whose spend nobody knows is a limit. Any other final refusal is the provider's.
      */
     static Refusal ofCall(String reason) {
         return switch (reason) {
+            case "PERSONAL_PERSON_UNAVAILABLE" -> PERSON_UNAVAILABLE;
+            case "PERSONAL_STALE_ATTEMPT" -> STALE_ATTEMPT;
+            case "PERSONAL_CONSENT_CHANGED" -> CONSENT_CHANGED;
+            case "PERSONAL_OPERATOR_STOPPED" -> OPERATOR_STOPPED;
+            case "PERSONAL_UNBOUNDED" -> UNBOUNDED;
+            case "PERSONAL_CAPACITY" -> CAPACITY;
+            case "PERSONAL_UNKNOWN_SPEND" -> LIMITS_CHANGED;
             case "AI_CHOICE" -> CONSENT_CHANGED;
             case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", ReviewCallRefusals.GUARD_REFUSAL ->
                 AUTHORIZATION_CHANGED;

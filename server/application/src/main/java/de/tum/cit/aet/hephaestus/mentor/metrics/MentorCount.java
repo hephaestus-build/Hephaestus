@@ -12,6 +12,12 @@ public enum MentorCount {
     ANSWER_TEXT_MISSING(Meter.ANSWER_TEXT_MISSING, null, null),
     /** An account's or a team's review attempt, or a listing of them, failed and is tried again. */
     REVIEW_RUN_FAILED(Meter.REVIEW_PASS_FAILURES, "step", "run"),
+    /** The listing or the run of a question outside a workspace failed and is tried again. */
+    QUESTION_RUN_FAILED(Meter.REVIEW_PASS_FAILURES, "step", "question"),
+    // What became of a question outside a workspace, once its attempt ended it.
+    PERSONAL_QUESTION_ANSWERED(Meter.PERSONAL_QUESTION, "outcome", "ANSWERED"),
+    PERSONAL_QUESTION_ANSWER_INVALID(Meter.PERSONAL_QUESTION, "outcome", "ANSWER_INVALID"),
+    PERSONAL_QUESTION_NOT_ANSWERED(Meter.PERSONAL_QUESTION, "outcome", "NOT_ANSWERED"),
     // What became of a team post that its commit answered: the read's silences, and the call's two ends.
     TEAM_POST_WRITTEN(Meter.TEAM_POST, "outcome", "WRITTEN"),
     TEAM_POST_ANSWER_INVALID(Meter.TEAM_POST, "outcome", "ANSWER_INVALID"),
@@ -83,6 +89,7 @@ public enum MentorCount {
     enum Meter {
         ANSWER_TEXT_MISSING,
         REVIEW_PASS_FAILURES,
+        PERSONAL_QUESTION,
         TEAM_POST,
         TEAM_QUESTION,
         REVISIT_REFUSED,

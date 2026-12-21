@@ -12,11 +12,12 @@ import java.time.Instant;
  */
 public interface PersonalModelCalls {
     /**
-     * Asks the model to answer {@code prompt} with its one tool.
+     * Asks the model to answer {@code prompt} with its one tool. A question is no review, so its prompt names no
+     * session.
      *
      * @param deadline when the call must end: the attempt's lease
      * @param lean the call asks the model for no reasoning, as for {@link ReviewModelCalls.Call#lean}
      */
     ReviewModelCalls.Answer ask(
-            PersonalAttemptCredential credential, Instant deadline, ReviewModelCalls.Prompt prompt, boolean lean);
+            PersonalAttemptCredential credential, Instant deadline, ReviewModelCalls.ToolPrompt prompt, boolean lean);
 }

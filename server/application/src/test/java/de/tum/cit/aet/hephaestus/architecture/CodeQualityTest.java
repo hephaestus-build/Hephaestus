@@ -132,6 +132,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
                     "AgentRuns",
+                    // The one lease model of the Mentor's personal attempts: AccountOwnedWriteAdmissionArchitectureTest
+                    // keeps every call to MentorAttemptRepository in it, so a split-out transition could not write.
+                    "MentorAttempts",
                     // The one Slack Web API gateway. OutboundEgressArchitectureTest keeps every Slack SDK call in a
                     // declared gateway that consults the write guard, so a read split out of it would need a second
                     // gateway that guards reads.

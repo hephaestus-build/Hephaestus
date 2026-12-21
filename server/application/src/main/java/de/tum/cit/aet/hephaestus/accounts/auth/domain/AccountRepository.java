@@ -206,7 +206,8 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
      * persistence context already holds.
      */
     @Query("""
-        SELECT a.status AS status, a.aiChoice AS aiChoice, a.aiPersonalScopeAt AS aiPersonalScopeAt
+        SELECT a.status AS status, a.aiChoice AS aiChoice, a.aiPersonalScopeAt AS aiPersonalScopeAt,
+            a.aiPersonalScopeVersion AS aiPersonalScopeVersion
         FROM Account a WHERE a.id = :id
         """)
     Optional<ConsentRow> findCommittedConsent(@Param("id") long id);
@@ -219,6 +220,9 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
 
         @Nullable
         Instant getAiPersonalScopeAt();
+
+        @Nullable
+        Integer getAiPersonalScopeVersion();
     }
 
     /**

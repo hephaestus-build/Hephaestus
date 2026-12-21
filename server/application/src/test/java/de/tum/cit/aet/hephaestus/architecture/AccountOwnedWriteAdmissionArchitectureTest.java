@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAppQuestions;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
@@ -48,6 +49,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -95,6 +97,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository";
     private static final String MENTOR_TEAM_OWNER_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository";
+    private static final String MENTOR_QUESTION_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAppQuestionRepository";
     private static final String MENTOR_EFFECTS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects";
     private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
@@ -192,13 +196,15 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Each repository has its own writers with the owner bound. {@link MentorIntake} takes provider events and
-     * team questions. {@link MentorReviewSealedIntake} records a sealed review's event and {@link MentorReviewIntakePass}
-     * opens its request. {@link MentorAttempts} controls personal attempts and their leases. Prepare, renewal and
-     * commit share the workspace before the account's write fence. The basis recorder runs inside the fenced read.
-     * {@link MentorTeamAttempts} binds the team after taking the workspace. It and team intake write the team's
-     * ordering row. {@code MentorWorkPlaceAttempts} binds the work place for its requests, leases and control.
-     * {@code MentorEffects} writes effect intents and stores the answer in its place at commit.
+     * Each repository has its own writers with the owner bound. {@link MentorIntake} takes provider events, team
+     * questions and the request of a question outside a workspace. {@link MentorReviewSealedIntake} records a sealed
+     * review's event and {@link MentorReviewIntakePass} opens its request. {@link MentorAttempts} controls personal
+     * attempts and their leases. Prepare, renewal and commit share the workspace before the account's write fence. The
+     * basis recorder runs inside the fenced read. {@link MentorTeamAttempts} binds the team after taking the workspace.
+     * It and team intake write the team's ordering row. {@code MentorWorkPlaceAttempts} binds the work place for its
+     * requests, leases and control. {@link MentorAppQuestions} stores the words of a question outside a workspace, and
+     * stops and deletes it, with the person's fence and owner bound. {@code MentorEffects} writes effect intents and
+     * stores the answer in its place at commit.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -214,7 +220,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of("src/main/java", MentorPlaceRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_WORK_PLACE_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_TEAM_OWNER_REPOSITORY.replace('.', '/') + ".java"));
+                Path.of("src/main/java", MENTOR_TEAM_OWNER_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of("src/main/java", MENTOR_QUESTION_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -231,9 +238,19 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MentorSourceRepository.class))
                         .filter(call -> !readsAndErasure.contains(call.getName()))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class))
+                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class)
+                                && !call.getOriginOwner().isEquivalentTo(MentorAppQuestions.class))
                         .map(call -> call.getDescription()))
-                .as("Write the mentor's provider rows through MentorIntake")
+                .as("Write the mentor's provider rows through MentorIntake, and the app's through MentorAppQuestions")
+                .isEmpty();
+        var questionReads = Set.of("read", "existing");
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_QUESTION_REPOSITORY))
+                        .filter(call -> !questionReads.contains(call.getName()))
+                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorAppQuestions.class))
+                        .map(call -> call.getDescription()))
+                .as("Write a question outside a workspace through MentorAppQuestions")
                 .isEmpty();
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
@@ -259,6 +276,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         // The wire proof reads and share-locks the effect's request; it writes no attempt row.
                         .filter(call -> !(call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS)
                                 && Set.of("shareRequest", "requestOf").contains(call.getName())))
+                        // The question starts read which accounts have due questions: IDs only, no lock, no write.
+                        .filter(call -> !(call.getOriginOwner()
+                                        .getName()
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.PersonalQuestionStarts")
+                                && call.getName().equals("questionsDue")))
                         .map(call -> call.getDescription()))
                 .as("Lease the mentor's attempts through MentorAttempts")
                 .isEmpty();
@@ -320,8 +342,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(call -> !Set.of("findPersonal", "findInWorkspace", "erase")
                                 .contains(call.getName()))
                         .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
+                        .filter(call -> !(call.getOriginOwner().isEquivalentTo(MentorAppQuestions.class)
+                                && Set.of("insertPlace", "nextSeq").contains(call.getName())))
+                        .filter(call -> !(call.getOriginOwner()
+                                        .getName()
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessageRetention")
+                                && call.getName().equals("expireMessages")))
                         .map(call -> call.getDescription()))
-                .as("Write a person's place and answer with the answer effect through MentorEffects")
+                .as("Write a person's answer through MentorEffects, and the place of their first question with it")
                 .isEmpty();
         // Intake writes a question's receipt and notice, the commit its terminal effect, a person's erasure
         // retracts, and the settlement of a notice that ended undelivered its re-arm.
@@ -368,6 +396,25 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
         fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", SealedReviewHandoff.SealedReview.class));
+        var questions = classes.get(MentorAppQuestions.class);
+        fenced(questions.getMethod("ask", long.class, UUID.class, String.class));
+        fenced(questions.getMethod("holdOwner", long.class));
+        for (var method : List.of(
+                questions.getMethod("stop", long.class, UUID.class),
+                questions.getMethod("delete", long.class, UUID.class),
+                questions.getMethod("deleteConversation", long.class))) {
+            assertThat(method.getMethodCallsFromSelf())
+                    .as(method.getFullName())
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorAppQuestions.class)
+                            && call.getName().equals("holdOwner"));
+        }
+        // Recovery asks no write fence: the restored account can be blocked, and its deleted words must go again.
+        assertThat(questions
+                        .getMethod("deleteAgain", long.class, Collection.class)
+                        .getMethodCallsFromSelf())
+                .extracting(call -> call.getName())
+                .contains("ofJob", "lockOwner")
+                .doesNotContain("holdOwner");
     }
 
     /**

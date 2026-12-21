@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -55,7 +56,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -89,7 +89,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.awaitility.Awaitility;
@@ -178,7 +177,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
-    private static final ReviewModelCalls.Prompt QUESTION = new Question(
+    private static final ReviewModelCalls.ToolPrompt QUESTION = new Question(
             "You answer a person's question about their own work.",
             "What should I check first?",
             "answer",
@@ -219,12 +218,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private String container = "D" + binding;
 
     private MentorAuthorization authorization;
-
-    @Autowired
-    private PersonalTurnCommitments commitments;
-
-    @Autowired
-    private MentorAttemptBasisRecorder basisRecorder;
 
     @Autowired
     private MentorAttemptBasisWrites basisWrites;
@@ -1594,7 +1587,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                                 .getBeanProvider(MentorEvidenceBasis.class),
                         new StaticListableBeanFactory(Map.of("admission", personalAdmission))
                                 .getBeanProvider(PersonalModelAdmission.class),
-                        commitments,
+                        mock(PersonalPlaceReads.class),
                         mock(MentorEffects.class))));
 
         assertThatThrownBy(() -> commit(wiring, lease, personalAnswer()))
@@ -1708,44 +1701,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(requestState(request)).isEqualTo(state);
         assertThat(requestEnd(request)).isEqualTo(reason);
         assertThat(attempt(request)).containsEntry("state", "ENDED").containsEntry("end_reason", "REQUEST_EXPIRED");
-    }
-
-    /** The sources under an answer come from these edges, so a reclaim must not leave what only the first claim read. */
-    @Test
-    void shouldNameOnlyWhatTheCurrentClaimReadWhenAReclaimPreparesAgain() {
-        var read = new AtomicReference<>(List.of("first", "both"));
-        PersonalCommitments reader = (accountId, attemptId) -> {
-            if (!read.get().isEmpty())
-                basisWrites.record(
-                        accountId,
-                        attemptId,
-                        read.get().stream()
-                                .map(id -> new BasisEdgeRef(BasisKind.ADVICE, id, "r1", Instant.EPOCH))
-                                .toList());
-            return List.of();
-        };
-        commitments = new PersonalTurnCommitments(
-                new StaticListableBeanFactory(Map.of("reader", reader)).getBeanProvider(PersonalCommitments.class),
-                basisRecorder);
-        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
-        UUID request = ask(message());
-        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
-        prepare(wiring, first);
-        assertThat(readBy(first)).containsExactly("first", "both");
-
-        lapse(first);
-        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
-        read.set(List.of("both", "second"));
-        prepare(wiring, second);
-        assertThat(second.attemptId()).isEqualTo(first.attemptId());
-        assertThat(readBy(second)).containsExactly("both", "second");
-
-        lapse(second);
-        AttemptLease third = claimOne(WorkClass.INTERACTIVE);
-        read.set(List.of());
-        prepare(wiring, third);
-        assertThat(readBy(third)).isEmpty();
-        assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("claims", 3);
     }
 
     /** #6019: two records of one attempt at the same time number their edges one after the other. */
@@ -1894,7 +1849,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 bases,
                 new StaticListableBeanFactory(Map.of("admission", personalAdmission))
                         .getBeanProvider(PersonalModelAdmission.class),
-                commitments,
+                mock(PersonalPlaceReads.class),
                 mock(MentorEffects.class));
     }
 
@@ -2118,7 +2073,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 50");
         owner.update(
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
-                        + " ai_personal_scope_at = now() WHERE id = ?",
+                        + " ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
                 account);
         assignCloud(personalModel());
         return admitted();
@@ -2222,13 +2178,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /** A person's question as the Mentor asks it: one tool for the answer. */
     private record Question(String system, String input, String toolName, String toolDescription, String toolParameters)
-            implements ReviewModelCalls.Prompt {
-        /** A person's question is no session of a review, and the personal call never reads one. */
-        @Override
-        public ReviewModelCalls.Session session() {
-            throw new UnsupportedOperationException("A person's question has no review session");
-        }
-    }
+            implements ReviewModelCalls.ToolPrompt {}
 
     private long personalCalls(AttemptLease lease) {
         return Objects.requireNonNull(owner.queryForObject(

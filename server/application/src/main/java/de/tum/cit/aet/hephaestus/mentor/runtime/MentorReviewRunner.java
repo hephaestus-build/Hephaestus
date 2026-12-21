@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
-import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -82,6 +81,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Each request counts its work outcome once, when one of the runner's transactions stores it or settles the request
  * without it ({@link MentorMetrics#REVIEW_OUTCOME}): the decision's code, or {@code NOT_RUN} for a request that failed.
+ *
+ * <p>Each tick first starts the questions that people asked outside a workspace ({@link PersonalQuestionStarts}). A
+ * person waits for that answer, so the tick runs every two seconds, also while the reviews are off, and starts the
+ * review work only every {@link #REVIEW_EVERY}.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -101,6 +104,9 @@ class MentorReviewRunner {
     /** At most this many review attempts run at once on one replica. */
     static final int SLOTS = 4;
 
+    /** The review work starts at most this often; the tick runs more often for the questions. */
+    static final Duration REVIEW_EVERY = Duration.ofSeconds(15);
+
     private final MentorAttempts attempts;
     private final MentorWorkPlaceAttempts places;
     private final MentorReviewIntakePass intake;
@@ -110,10 +116,12 @@ class MentorReviewRunner {
     private final OnWorkFeedback onWork;
     private final MentorReviewProperties properties;
     private final MeterRegistry meters;
-    private final MentorTeamAttempts teamAttempts;
-    private final TeamReviewWork teamWork;
-    private final TeamQuestionWork questionWork;
+    private final TeamMentorWork teams;
+    private final PersonalQuestionStarts questions;
     private final Slots running = new Slots();
+
+    /** When the tick last started the review work, by {@link System#nanoTime()}; the first tick starts it. */
+    private long reviewed = System.nanoTime() - REVIEW_EVERY.toNanos();
 
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -132,9 +140,8 @@ class MentorReviewRunner {
             OnWorkFeedback onWork,
             MentorReviewProperties properties,
             MeterRegistry meters,
-            MentorTeamAttempts teamAttempts,
-            TeamReviewWork teamWork,
-            TeamQuestionWork questionWork) {
+            TeamMentorWork teams,
+            PersonalQuestionStarts questions) {
         this.attempts = attempts;
         this.places = places;
         this.intake = intake;
@@ -144,21 +151,22 @@ class MentorReviewRunner {
         this.onWork = onWork;
         this.properties = properties;
         this.meters = meters;
-        this.teamAttempts = teamAttempts;
-        this.teamWork = teamWork;
-        this.questionWork = questionWork;
+        this.teams = teams;
+        this.questions = questions;
         this.counts = new MentorCounts(meters);
         this.refusals = new ReviewCallRefusals(counts);
     }
 
     /**
-     * Starts the next owners' review attempts, the owner whose request ends first leading, while fewer than
-     * {@link #SLOTS} run. It returns at once: each attempt runs on its own thread, and a failed one is counted and left
-     * for a later claim.
+     * Starts the next accounts' questions outside a workspace, then, at most every {@link #REVIEW_EVERY} and while the
+     * reviews are on, the next owners' review attempts, the owner whose request ends first leading, while fewer than
+     * {@link #SLOTS} run. It returns at once: each run has its own thread, and a failed one is counted and left for a
+     * later claim.
      */
-    @Scheduled(fixedDelay = 15, initialDelay = 45, timeUnit = TimeUnit.SECONDS)
+    @Scheduled(fixedDelay = 2, initialDelay = 15, timeUnit = TimeUnit.SECONDS)
     public void tick() {
-        if (!properties.enabled()) return;
+        questions.start();
+        if (!properties.enabled() || !reviewsDue()) return;
         List<ReviewScope> due = new ArrayList<>();
         try {
             intake.due(SLOTS * 4).forEach(account -> due.add(new ReviewScope.Personal(account)));
@@ -193,16 +201,14 @@ class MentorReviewRunner {
 
     /**
      * Starts the next project teams' work in the slots that the accounts left free: for each team with mentor work, on
-     * its own thread, at most one member's question through {@link TeamQuestionWork}, then at most one review attempt
-     * through {@link TeamReviewWork}. The question goes first, because a member waits for its answer. The team's claim
-     * allows the two leases side by side.
+     * its own thread, its next question and then its next review attempt ({@link TeamMentorWork#runNext}).
      */
     private void teams() {
         ReviewScope.@Nullable Team after = null;
         List<ReviewScope.Team> page;
         do {
             try {
-                page = teamAttempts.teams(after, MentorReviewPass.OWNERS_PER_PAGE);
+                page = teams.teams(after, MentorReviewPass.OWNERS_PER_PAGE);
             } catch (RuntimeException failed) {
                 counts.increment(MentorCount.REVIEW_RUN_FAILED);
                 log.warn("The mentor's review runner could not list the teams; the next tick tries again", failed);
@@ -213,12 +219,7 @@ class MentorReviewRunner {
                 if (!running.take(team)) continue;
                 threads.execute(() -> {
                     try {
-                        for (var lease : teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, LEASE)) {
-                            var _ = questionWork.run(lease);
-                        }
-                        for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
-                            var _ = teamWork.run(lease);
-                        }
+                        teams.runNext(team);
                     } catch (TeamReviewEndings.Busy _) {
                         log.debug("A team's refused work found its rows held; the next tick tries it again");
                     } catch (RuntimeException failed) {
@@ -234,6 +235,14 @@ class MentorReviewRunner {
             }
             if (!page.isEmpty()) after = page.getLast();
         } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
+    }
+
+    /** Whether {@link #REVIEW_EVERY} passed since the tick last started the review work; if so, it starts now. */
+    private boolean reviewsDue() {
+        long now = System.nanoTime();
+        if (now - reviewed < REVIEW_EVERY.toNanos()) return false;
+        reviewed = now;
+        return true;
     }
 
     @PreDestroy
@@ -580,19 +589,5 @@ class MentorReviewRunner {
     private boolean superseded(SealedReviewRef review) {
         return Boolean.TRUE.equals(
                 transactions.execute(status -> onWork.superseded(review.workspaceId(), review.reviewId())));
-    }
-
-    /**
-     * An account's or a team's attempt failure with its class and stack only. The attempt sends the model call and
-     * parses its reply, so the message or a cause can quote model, provider or Slack text, which no log may carry.
-     */
-    private static final class TextlessFailure extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        TextlessFailure(Throwable failed) {
-            super(failed.getClass().getName(), null, false, true);
-            setStackTrace(failed.getStackTrace());
-        }
     }
 }

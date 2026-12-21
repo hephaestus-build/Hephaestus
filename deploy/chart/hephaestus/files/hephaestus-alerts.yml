@@ -1004,16 +1004,33 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The metric's label job reaches the store as exported_job, because the scrape sets its own job.
       - alert: HephaestusPrivacyJobFailing
-        expr: sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",outcome=~"failure|incomplete"}[26h])) >= 2
+        expr: >-
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job!="mentor_message_retention",outcome=~"failure|incomplete"}[26h])) >= 2
         labels:
           severity: warning
         annotations:
           summary: A privacy job failed or left eligible work at least twice in 26 hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The mentor message expiry runs every 15 minutes and deletes a message one day before its limit. A transient failure
+      # between successes loses nothing. Only runs that fail without a success in between use up that day. The 90-minute
+      # window holds six runs, so it counts four failed runs also when it misses the run at either edge. The alert fires
+      # about 90 minutes after the first failed run: more than 22 hours remain before the first message passes its limit,
+      # so an operator can act on the same day.
+      - alert: HephaestusMentorMessageRetentionFailing
+        expr: >-
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job="mentor_message_retention",outcome=~"failure|incomplete"}[90m])) >= 4
+            unless on (exported_job)
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job="mentor_message_retention",outcome="success"}[90m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor message expiry has failed for over an hour without a success
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # These sweeps run at least each hour, and an empty backlog also counts as a run.
       - alert: HephaestusPrivacyJobNotRunning
         expr: >-
-          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|conversation_copy_retention|conversation_retention|export_retention|mentor_message_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
         for: 90m
         labels:
           severity: warning

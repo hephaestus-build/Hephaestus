@@ -13,7 +13,10 @@ import org.jspecify.annotations.Nullable;
 public interface CommittedConsentQuery {
     Optional<Consent> committedConsent(long accountId);
 
-    /** {@code aiPersonalScopeAt} is when the person confirmed that the choice also covers personal conversations. */
+    /**
+     * {@code aiPersonalScopeAt} is when the person confirmed that the choice also covers personal
+     * conversations, in the text that names what they read now ({@link PersonalAiScope#TEXT_VERSION}).
+     */
     record Consent(
             Account.Status status,
             @Nullable AiChoice aiChoice,

@@ -172,6 +172,23 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /**
+     * Ends the attempts of a request that its person stops or deletes, so their leases are free for the next question at
+     * once, and the holder of one loses it. It waits for a prepare, a renew or a grant that holds the request or the
+     * attempt. The caller bound the account and holds its owner row, and stops the request after this.
+     *
+     * @return whether the request was still live
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean endLive(long account, UUID request) {
+        if (attempts.lockRequest(account, request).isEmpty()) return false;
+        var _ = attempts.endLive(account, request, MentorAttempt.EndReason.FENCED.name());
+        return !attempts.requestOf(account, OwnerKind.PERSONAL, request)
+                .orElseThrow()
+                .getState()
+                .settled();
+    }
+
+    /**
      * Extends a lease that still runs while its request is live at its version; false when the holder lost it. It holds
      * the attempt before the update reads the time, so a lease that lapsed while the lock waited is not extended.
      */
@@ -452,12 +469,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
     /**
      * A purge holds the request when its membership deletion updates the account. Wait for the workspace before
-     * either row. Only the stored request can name the workspace that the lease must share.
+     * either row. Only the stored request can name the workspace that the lease must share. A question outside a
+     * workspace has no workspace to wait for.
      */
     private MentorAttemptRepository.@Nullable Answers holdWorkspace(AttemptLease lease) {
         var answers = attempts.answers(lease.accountId(), lease.attemptId()).orElse(null);
         if (answers == null || !answers.getRequest().equals(lease.requestId())) return null;
-        return workspaces.holdActive(answers.getWorkspaceId()) ? answers : null;
+        @Nullable Long workspace = answers.getWorkspaceId();
+        return workspace == null || workspaces.holdActive(workspace) ? answers : null;
     }
 
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
@@ -628,10 +647,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private boolean dispatchable(AttemptCredential credential) {
         long account = credential.accountId();
         owners.ofJob(account);
-        var answers = attempts.answers(account, credential.attemptId());
-        if (answers.isEmpty() || !workspaces.holdActive(answers.get().getWorkspaceId())) return false;
-        if (MentorRequest.Kind.valueOf(answers.get().getKind()) == MentorRequest.Kind.REVIEW) {
-            return reviewCurrent(credential, answers.get());
+        var answers = attempts.answers(account, credential.attemptId()).orElse(null);
+        if (answers == null) return false;
+        // A question outside a workspace calls its model under its own credential, never under this check.
+        @Nullable Long workspace = answers.getWorkspaceId();
+        if (workspace == null || !workspaces.holdActive(workspace)) return false;
+        if (MentorRequest.Kind.valueOf(answers.getKind()) == MentorRequest.Kind.REVIEW) {
+            return reviewCurrent(credential, answers);
         }
         var found = attempts.dispatchTarget(account, credential.attemptId());
         if (found.isEmpty()) return false;

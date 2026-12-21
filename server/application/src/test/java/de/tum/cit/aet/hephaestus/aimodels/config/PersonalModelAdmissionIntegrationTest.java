@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -157,7 +158,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         long id = accountId(persistUser("personal-admission-" + System.nanoTime()));
         jdbc.update(
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
-                        + " ai_personal_scope_at = now() WHERE id = ?",
+                        + " ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
                 id);
         return id;
     }
@@ -182,6 +184,18 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldAskForConfirmationAgainWhenThePersonConfirmedAnEarlierText() {
+        jdbc.update(
+                "UPDATE account SET ai_personal_scope_version = ? WHERE id = ?",
+                PersonalAiScope.TEXT_VERSION - 1,
+                account);
+        assertThat(admission.status(account)).isEqualTo(PersonalReadiness.CONFIRM_SCOPE);
+
+        jdbc.update("UPDATE account SET ai_personal_scope_version = NULL WHERE id = ?", account);
+        assertThat(admission.status(account)).isEqualTo(PersonalReadiness.CONFIRM_SCOPE);
+    }
+
+    @Test
     void shouldRefuseAnAccountThatIsNotActive() {
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
 
@@ -196,7 +210,10 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(admission.status(account)).isEqualTo(PersonalReadiness.CONFIRM_SCOPE);
 
-        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", account);
+        jdbc.update(
+                "UPDATE account SET ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
+                account);
         assertThat(admission.status(account)).isEqualTo(PersonalReadiness.READY);
     }
 
@@ -311,7 +328,10 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(grant(credential, ONE, null)).isEqualTo(refused(PersonalGrant.Reason.CONSENT_CHANGED));
         assertThat(callsOf(credential)).isZero();
 
-        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", account);
+        jdbc.update(
+                "UPDATE account SET ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
+                account);
         assertThat(grant(credential, ONE, null)).isInstanceOf(PersonalGrant.Granted.class);
     }
 

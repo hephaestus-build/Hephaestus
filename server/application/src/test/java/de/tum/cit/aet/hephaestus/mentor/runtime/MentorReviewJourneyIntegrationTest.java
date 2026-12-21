@@ -400,9 +400,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 onWork,
                 new MentorReviewProperties(true),
                 meters,
-                mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class),
-                mock(TeamQuestionWork.class));
+                mock(TeamMentorWork.class),
+                mock(PersonalQuestionStarts.class));
     }
 
     /** The server's own page sessions, with {@link #afterPageCheck} after each check. */

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.PersonalGoals;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ErasableExportSources;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.io.IOException;
@@ -58,9 +59,8 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The owner's route, the owner's export, and the mentor's answer sources. The answer sources read only whether the
-     * person's own goal is still kept, as its id and never its words, under owner row-level security, as the owner
-     * route does.
+     * The owner's route, the owner's export, and the port that the mentor reads through. All of them read under owner
+     * row-level security. {@link #shouldReadTheGoalsWordsOnlyForAPersonsOwnQuestion} limits who gets the words.
      */
     @Test
     void shouldLetOnlyTheOwnerRouteTheExportAdapterAndTheAnswerSourcesUseTheService() {
@@ -77,6 +77,21 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .because("a personal goal is read only by its owner's route and export, and by an answer source"
                         + " that checks whether the owner still keeps it")
                 .check(classes);
+    }
+
+    /**
+     * An answer's sources need only the goal's id. The words go to one reader: the commitments of a question that the
+     * person asked outside a workspace, after they confirmed that use.
+     */
+    @Test
+    void shouldReadTheGoalsWordsOnlyForAPersonsOwnQuestion() {
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(KeptGoals.class)
+                                && call.getName().equals("current"))
+                        .map(call -> call.getOriginOwner().getName())
+                        .distinct())
+                .containsExactly("de.tum.cit.aet.hephaestus.mentor.adapter.PersonalGoalCommitments");
     }
 
     /** Spring calls the route for the signed-in owner. A bean that called {@code read()} would skip that binding. */
