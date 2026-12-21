@@ -141,6 +141,11 @@ postgresql:
     # true states that you back up the bundled PostgreSQL another way. Without enabled or this, the install notes
     # warn and HephaestusBackupNotConfigured fires: the database then has no recovery point.
     externallyManaged: false
+    # true on the clone of an isolated restore drill: the release restores and replays WAL from the repository and
+    # writes nothing to the bucket. No WAL archive, no stanza Job and no scheduled backups, and the privacy journal
+    # stays in the database. false on the installation that owns the backups. A restore needs one of them.
+    # docs/admin/backup-restore.mdx § Isolated restore drill.
+    readOnly: null
     # A cert-manager TLS Secret for CN hephaestus-backup, signed by the PostgreSQL CA.
     clientTlsSecret: ""
     s3:

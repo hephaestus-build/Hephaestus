@@ -700,7 +700,8 @@ The gauge never reports a backup that the server did not see:
 - Without backups, the server reports no age.
 
 Every server reports `database_backup_configured`, also with backups off.
-The chart sets it to 0 only for the bundled PostgreSQL with neither `postgresql.backup.enabled` nor `postgresql.backup.externallyManaged`.
+The chart sets it to 0 for the bundled PostgreSQL when the chart schedules no backups and `postgresql.backup.externallyManaged` is false.
+This includes a [restore drill clone](./backup-restore#isolated-restore-drill) that only reads the backup repository.
 `HephaestusBackupNotConfigured` fires when it is 0 for one hour.
 
 ## Maintenance barrier metric
@@ -735,7 +736,8 @@ The gauge makes no claim that the server did not check:
   The last value is not kept, because it could report a healthy archive that the server did not check.
   `HephaestusWalArchiveFailing` also fires on failed reads that continue, so a read outage does not resolve it.
 
-The bundled PostgreSQL archives its WAL only when `postgresql.backup.enabled` is `true`.
+With `postgresql.backup.enabled` set to `true`, the bundled PostgreSQL archives its WAL unless `postgresql.backup.readOnly` is `true`.
+A read-only clone replays WAL with archiving off.
 
 ## Database size metrics
 
