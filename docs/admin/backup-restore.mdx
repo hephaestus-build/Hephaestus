@@ -430,7 +430,7 @@ An account that you create after the restore sees no banner.
 9. Check the manifest of step 7 against the restricted incident record.
    It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
    The recovery replays them as version 6 facts.
-   If a fact is missing, add it to the manifest.
+   If a fact is missing, add it to the manifest and set `noLaterFacts` to `false`.
    Then upgrade with the values of step 3 and `server.stopped=true`.
    Wait until no server Pod runs, because the recovery must be the only server that writes to the database.
    Do steps 7 and 8 again.

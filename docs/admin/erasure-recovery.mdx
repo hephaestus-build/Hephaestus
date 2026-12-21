@@ -565,6 +565,8 @@ Silence it in your Alertmanager for the time of the recovery.
 3. Remove the silence of `HephaestusServerDown`.
 4. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
    That step starts the normal server with Helm.
+   The recovery patch changed fields that Helm sets, such as the number of replicas.
+   If the upgrade stops with a conflict with `kubectl-patch`, run the same command again with `--force-conflicts`.
 
 ## Replay the default project end changes
 
