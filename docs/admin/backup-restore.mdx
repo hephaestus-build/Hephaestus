@@ -460,6 +460,7 @@ An account that you create after the restore sees no banner.
    The recovery replays them as version 6 facts.
    If a fact is missing, add it, set `noLaterFacts` to `false` and repeat step 7.
 8. Keep the address limit of step 1, silent mode and the restore barrier in place.
+   After the checks of step 7 pass, delete the server Deployment, as step 5 of [Return to normal operation](./erasure-recovery#return-to-normal-operation) describes.
    Remove the values of step 3 and upgrade with your site values and `server.stopped=false`.
    This opens egress for sign-in and for the checks on GitHub, GitLab and Slack.
    Wait for the normal server to become ready.
