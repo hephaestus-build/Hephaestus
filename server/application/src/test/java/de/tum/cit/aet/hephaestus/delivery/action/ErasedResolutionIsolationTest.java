@@ -67,8 +67,8 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
         assertThat(actions.resolveUncertainty(workspace, resolved, UncertaintyResolution.FOUND))
                 .isTrue();
         UUID retract = uncertain(workspace, ActionKind.RETRACT_FEEDBACK, "feedback:" + owner, key(owner, "6:RETRACT"));
-        UUID prefixClash =
-                uncertain(workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), "feedback:" + owner + "x:1:POST");
+        UUID prefixClash = uncertain(
+                workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), "feedback:" + owner + "x:1:POST");
         UUID otherOwner = uncertain(
                 workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), key(UUID.randomUUID(), "1:POST"));
         var postBefore = row(post);
@@ -133,7 +133,10 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
         assertThat(store.settle(
-                        id, claim.epoch(), new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {}))
+                        id,
+                        claim.epoch(),
+                        new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
+                        ignored -> {}))
                 .isPresent();
         return id;
     }
@@ -143,10 +146,7 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
                 SELECT state, stop_reason, write_started_at, ended_at, lane_key, idempotency_key, kind,
                        uncertainty_resolution
                 FROM agent_action WHERE id = :id
-                """)
-                .param("id", id)
-                .query()
-                .singleRow();
+                """).param("id", id).query().singleRow();
     }
 
     private static Map<String, @Nullable Object> with(Map<String, @Nullable Object> row, String resolution) {

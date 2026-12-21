@@ -14,7 +14,6 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataAccessException;
 
 /**
  * #6504 and #6460: the upgrade names the comment of each edit that started and never confirmed, and ends the holds of
@@ -119,8 +118,8 @@ class UnprovenEditErasureMigrationTest {
                     """))
                     .as("2 and 3: no such feedback in the workspace; 4 still runs; 5 holds no work; 6 has its proof")
                     .containsExactly("1 -", "2 ERASED", "3 ERASED", "4 -", "5 -", "6 FOUND");
-            assertThatThrownBy(() ->
-                            PracticeMigrationFixture.execute(database, "UPDATE agent_action SET attempts = 1 WHERE id = id(2)"))
+            assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                            database, "UPDATE agent_action SET attempts = 1 WHERE id = id(2)"))
                     .as("the guard keeps an ended action as it is")
                     .hasMessageContaining("an ended action is immutable");
 
@@ -130,14 +129,16 @@ class UnprovenEditErasureMigrationTest {
                     WHERE table_name = 'feedback_copy' AND column_name LIKE 'edited%'
                     """)).isEmpty();
 
-            // The rollback of change set 5 updates no row, so the old check never tests the ended holds: the check is
-            // NOT VALID, and a NOT VALID check tests only the rows that an insert or an update writes. The holds stay
-            // ended because the guard refuses every update of an ended action. A later VALIDATE of the old check
-            // would fail on them, and so would any update of them.
+            // The rollback leaves existing rows untouched and restores the old check as NOT VALID.
+            // A later update checks the new row before the AFTER UPDATE trigger can run.
             assertThat(PracticeMigrationFixture.column(database, """
                     SELECT pg_get_constraintdef(oid) || ' validated=' || convalidated FROM pg_constraint
                     WHERE conname = 'ck_agent_action_uncertainty_resolution'
-                    """)).singleElement().asString().doesNotContain("ERASED").endsWith("validated=false");
+                    """))
+                    .singleElement()
+                    .asString()
+                    .doesNotContain("ERASED")
+                    .endsWith("validated=false");
             assertThat(PracticeMigrationFixture.column(
                             database, "SELECT uncertainty_resolution FROM agent_action WHERE id IN (id(2), id(3))"))
                     .containsExactly("ERASED", "ERASED");
@@ -145,15 +146,16 @@ class UnprovenEditErasureMigrationTest {
                             database,
                             "ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_uncertainty_resolution"))
                     .hasMessageContaining("ck_agent_action_uncertainty_resolution");
-            assertThatThrownBy(() ->
-                            PracticeMigrationFixture.execute(database, "UPDATE agent_action SET attempts = 1 WHERE id = id(2)"))
-                    .isInstanceOf(DataAccessException.class);
+            assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                            database, "UPDATE agent_action SET attempts = 1 WHERE id = id(2)"))
+                    .hasMessageContaining("ck_agent_action_uncertainty_resolution");
         }
     }
 
     /** The function and the trigger of the outbox guard as the chain left them before this changelog. */
     private static String realGuard() throws Exception {
-        String name = "unproven_edit_erasure_chain_" + UUID.randomUUID().toString().replace("-", "");
+        String name =
+                "unproven_edit_erasure_chain_" + UUID.randomUUID().toString().replace("-", "");
         var chain = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var owner = PostgreSQLTestContainer.asOwner(chain);
