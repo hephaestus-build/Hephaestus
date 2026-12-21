@@ -705,7 +705,9 @@ function NewWorkspaceBudgetSection() {
 				budget={editing}
 				pending={choose.isPending}
 				serverError={
-					choose.error == null ? null : problemDetailOf(choose.error, "We could not save the default")
+					choose.error == null
+						? null
+						: problemDetailOf(choose.error, "We could not save the default")
 				}
 				onOpenChange={(open) => {
 					if (!open) {

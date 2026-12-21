@@ -110,9 +110,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("We could not load the budget for new workspaces"),
-		).toBeVisible();
+		await expect(canvas.getByText("We could not load the budget for new workspaces")).toBeVisible();
 	},
 });
 

@@ -90,7 +90,7 @@ function NewWorkspaceBudgetView({
 		<>
 			<CardContent className="flex flex-col gap-1">
 				<p className="text-sm font-medium">{value}</p>
-				<p className="text-muted-foreground text-sm">{meaning}</p>
+				<p className="text-sm text-muted-foreground">{meaning}</p>
 			</CardContent>
 			<CardFooter className="justify-end gap-2">
 				{isSet && (
