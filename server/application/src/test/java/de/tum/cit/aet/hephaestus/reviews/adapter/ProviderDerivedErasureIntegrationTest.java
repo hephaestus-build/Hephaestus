@@ -116,6 +116,27 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
     }
 
+    /**
+     * ADR 0184 rule 6: a quiet edit goes with its original, also when it rests on a result that stays. Alone it would
+     * lose the original's withdrawal and show again (#6157).
+     */
+    @Test
+    void shouldEraseTheEditsOfTheErasedFeedback() {
+        var original = Objects.requireNonNull(derived.get(DOCUMENT)).feedback();
+        var edit = Objects.requireNonNull(derived.get(THREAD));
+        jdbc.sql("UPDATE feedback SET replaces_id=:of,composition=jsonb_build_object('editOf',CAST(:of AS text))"
+                        + " WHERE id=:id")
+                .param("of", original)
+                .param("id", edit.feedback())
+                .update();
+
+        documents.eraseAllDocumentsForWorkspace(scenario.workspace().getId());
+
+        assertThat(exists("feedback", original)).isFalse();
+        assertThat(exists("feedback", edit.feedback())).isFalse();
+        assertThat(exists("result", edit.result())).isTrue();
+    }
+
     /** Each erasure's production caller holds the workspace's context fence in its transaction. */
     private void underTheFence(long ws, Runnable erasure) {
         transactions.executeWithoutResult(status -> {

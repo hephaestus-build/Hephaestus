@@ -82,7 +82,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.a
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.reviews.model.Result x34
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService -> de.tum.cit.aet.hephaestus.reviews.model.Result x22
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter -> de.tum.cit.aet.hephaestus.reviews.model.Result x13

@@ -41,7 +41,7 @@ Four designs that keep per-revision retention failed review: each row delete rea
    Until then, every revision stays whole.
 3. **Retention deletes a lineage in one locked step.**
    It locks every row that the delete writes, in UUID order: the lineage, and each row whose `replaces_id` the delete clears.
-   It rechecks the lineage after the lock, and it skips the lineage when the rows changed.
+   It checks the rows again under the lock. If a new row needs a lock, retention leaves the batch for the next run.
 4. **Custody holds the whole lineage.**
    A lineage waits while any of its rows has an unresolved provider copy, or a send or thread action that has not ended.
 5. **A lineage closes to quiet edits once its oldest revision passes the cutoff.**
@@ -76,8 +76,14 @@ Four designs that keep per-revision retention failed review: each row delete rea
 
 ## Confirmation
 
-Not enforced. The retention change (#5263) and the erasure change (#6157) each add the tests that fail when a lineage is deleted in parts.
-Until then, review checks a diff against rules 2 to 6.
+Integration tests fail when a lineage is deleted in parts.
+`FeedbackLineageSql` holds the definition of a lineage, and `FeedbackLineages` locks one before each delete.
+
+- Rules 2 to 4: `FeedbackRetentionIntegrationTest` and `FeedbackRepairIntegrationTest`.
+- Rule 5: `FeedbackRepairIntegrationTest`.
+- Rule 6: `CopiedWordsErasureIntegrationTest` for a person, `ProviderDerivedErasureIntegrationTest` for a disconnected source.
+
+No test finds a new statement that deletes feedback by row. Review checks such a diff against this ADR.
 
 ## Revisit trigger
 
