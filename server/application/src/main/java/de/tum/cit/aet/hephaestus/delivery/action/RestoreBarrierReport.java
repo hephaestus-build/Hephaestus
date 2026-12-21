@@ -1,0 +1,162 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * What an instance admin sees of the restore barrier: its state, the count of each outcome, and the sends that it
+ * marked. A send shows its kind, outcome, reason code and workspace slug, never its payload, recipient or keys.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@WorkspaceAgnostic("The barrier holds the sends of the whole instance")
+public class RestoreBarrierReport {
+
+    public static final int PAGE = 200;
+
+    private final RestoreBarrierRepository barrier;
+    private final WorkspaceSummaryQuery workspaces;
+    private final ObjectMapper mapper;
+
+    @Schema(name = "RestoreBarrierState")
+    public enum State {
+        /** No restore raised the barrier on this database. */
+        NONE,
+        UP,
+        LIFTED
+    }
+
+    /** The values of {@code agent_action.restore_outcome}. A check that proved nothing stays {@code PENDING}. */
+    @Schema(name = "RestoreOutcome")
+    public enum Outcome {
+        PENDING,
+        FOUND,
+        LOCATED,
+        ABSENT,
+        REPEATS,
+        SUPPRESSED,
+        UNPROVEN,
+        NOT_DECODED
+    }
+
+    public record RestoreOutcomeCountDTO(
+            @NonNull Outcome outcome,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long sends) {}
+
+    /** One send that the barrier marked. A personal workspace shows no slug: its slug can name its person. */
+    public record RestoreSendDTO(
+            @NonNull UUID id,
+            @NonNull ActionKind kind,
+            @NonNull Outcome outcome,
+            @Schema(description = "A reason code, such as checks-stopped") @Nullable String reason,
+            @NonNull Instant createdAt,
+            @Nullable String workspaceSlug) {}
+
+    public record RestoreBarrierDTO(
+            @NonNull State state,
+            @Nullable Instant heldSince,
+            @Nullable Instant liftedAt,
+            @NonNull List<RestoreOutcomeCountDTO> counts,
+            @Schema(description = "The counts when the barrier lifted") @Nullable List<RestoreOutcomeCountDTO> liftCounts,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Some sends that the barrier counted at its lift are no longer listed")
+            boolean someNotListed,
+
+            @NonNull CursorPageDTO<RestoreSendDTO> sends) {}
+
+    @Transactional(readOnly = true)
+    public RestoreBarrierDTO read(@Nullable String cursor, int size) {
+        var row = barrier.findBarrier().orElse(null);
+        @Nullable Instant heldSince = row == null ? null : row.getHeldSince();
+        if (row == null || heldSince == null)
+            return new RestoreBarrierDTO(State.NONE, null, null, List.of(), null, false, CursorPageDTO.empty());
+        Map<Outcome, Long> current = new EnumMap<>(Outcome.class);
+        for (var count : barrier.countMarked(heldSince, ActionKind.names()))
+            current.put(Outcome.valueOf(count.getOutcome()), count.getSends());
+        @Nullable String liftJson = row.getLiftCounts();
+        @Nullable Map<Outcome, Long> lifted = liftJson == null ? null : liftCounts(liftJson);
+        return new RestoreBarrierDTO(
+                row.getLiftedAt() == null ? State.UP : State.LIFTED,
+                heldSince,
+                row.getLiftedAt(),
+                counts(current),
+                lifted == null ? null : counts(lifted),
+                lifted != null && someNotListed(current, lifted),
+                sends(heldSince, TimeUuidCursor.decode(cursor), size));
+    }
+
+    /** Only a deletion lowers the count of an outcome after the lift: a check moves a send out of PENDING only. */
+    static boolean someNotListed(Map<Outcome, Long> current, Map<Outcome, Long> lifted) {
+        return lifted.entrySet().stream()
+                .anyMatch(entry -> current.getOrDefault(entry.getKey(), 0L) < entry.getValue());
+    }
+
+    private Map<Outcome, Long> liftCounts(String json) {
+        Map<Outcome, Long> counts = new EnumMap<>(Outcome.class);
+        mapper.readValue(json, new TypeReference<Map<String, Long>>() {})
+                .forEach((outcome, sends) -> counts.put(Outcome.valueOf(outcome), sends));
+        return counts;
+    }
+
+    private static List<RestoreOutcomeCountDTO> counts(Map<Outcome, Long> counts) {
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.naturalOrder()))
+                .map(entry -> new RestoreOutcomeCountDTO(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    private CursorPageDTO<RestoreSendDTO> sends(Instant heldSince, @Nullable TimeUuidCursor after, int size) {
+        var rows = barrier.findMarked(
+                heldSince,
+                ActionKind.names(),
+                after == null ? null : after.at(),
+                after == null ? null : after.id(),
+                size + 1);
+        var page = rows.subList(0, Math.min(size, rows.size()));
+        var teams = workspaces.findTeamIds(page.stream()
+                .map(RestoreBarrierRepository.MarkedRow::getWorkspaceId)
+                .filter(Objects::nonNull)
+                .toList());
+        var slugs = workspaces.findAllByIds(teams);
+        var content = page.stream()
+                .map(send -> {
+                    Long workspace = send.getWorkspaceId();
+                    var summary = workspace == null ? null : slugs.get(workspace);
+                    return new RestoreSendDTO(
+                            send.getId(),
+                            ActionKind.valueOf(send.getKind()),
+                            Outcome.valueOf(send.getOutcome()),
+                            send.getReason(),
+                            send.getCreatedAt(),
+                            summary == null ? null : summary.slug());
+                })
+                .toList();
+        var last = page.isEmpty() ? null : page.getLast();
+        return new CursorPageDTO<>(
+                content,
+                rows.size() > size && last != null
+                        ? new TimeUuidCursor(last.getCreatedAt(), last.getId()).encode()
+                        : null);
+    }
+}

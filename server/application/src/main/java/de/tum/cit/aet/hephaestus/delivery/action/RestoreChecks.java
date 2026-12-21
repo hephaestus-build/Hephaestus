@@ -41,6 +41,9 @@ public class RestoreChecks {
     /** The unprovable reason of a check whose adapter cannot record the data that its read returned. */
     static final String FOLLOW_UP_UNSUPPORTED = "follow-up-unsupported";
 
+    /** The unprovable reason of a check that an instance admin stopped. */
+    static final String STOPPED = "checks-stopped";
+
     /** Longer than any provider read that a check makes. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
@@ -66,8 +69,7 @@ public class RestoreChecks {
      */
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
-        if (store.lift())
-            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
+        lift();
         for (var id : store.findSuppressible(SLOTS * 4)) {
             try {
                 store.suppress(id, this::ended).ifPresent(this::recordEnd);
@@ -91,6 +93,40 @@ public class RestoreChecks {
         } catch (InterruptedException stopping) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** What {@link #stopChecks()} ended, and the actions that still wait for their check. */
+    public record Stopped(int stopped, long stillPending) {}
+
+    /**
+     * Ends every pending check as unproven, for an instance admin who stops waiting for a provider, and then lifts the
+     * barrier when nothing is pending. An action under a live attempt lease stays pending. A second call ends nothing.
+     */
+    public Stopped stopChecks() {
+        int stopped = 0;
+        for (var id : store.findPendingChecks()) {
+            try {
+                var settled = store.stop(id, this::ended);
+                settled.ifPresent(this::recordEnd);
+                if (settled.isPresent()) stopped++;
+            } catch (RuntimeException failed) {
+                // The action stays pending, and the caller sees it in the count.
+                recordFailed(id, "stop", failed);
+            }
+        }
+        lift();
+        long pending = store.countPending();
+        log.atWarn()
+                .addKeyValue("event.name", "restore.checks.stopped")
+                .addKeyValue("restore.stopped", stopped)
+                .addKeyValue("restore.pending", pending)
+                .log("Restore checks stopped");
+        return new Stopped(stopped, pending);
+    }
+
+    private void lift() {
+        if (store.lift())
+            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
     }
 
     void run(RestoreCheckStore.CheckClaim claim) {

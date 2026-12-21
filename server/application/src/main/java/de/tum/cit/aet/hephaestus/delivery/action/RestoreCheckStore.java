@@ -53,6 +53,25 @@ public class RestoreCheckStore {
         return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, onEnd);
     }
 
+    @Transactional(readOnly = true)
+    public List<UUID> findPendingChecks() {
+        return barrier.findPendingChecks(RestoreBarrier.CHECK);
+    }
+
+    @Transactional(readOnly = true)
+    public long countPending() {
+        return barrier.countPending();
+    }
+
+    /**
+     * Ends one pending check as unproven, for an instance admin who stops the checks. It takes no check token, so a
+     * check that runs now records nothing. {@code onEnd} runs in this transaction.
+     */
+    @Transactional
+    public Optional<ActionStore.Settled> stop(UUID id, Consumer<ActionEnded> onEnd) {
+        return ended(barrier.endUnproven(id, "UNPROVEN", null, RestoreChecks.STOPPED), false, onEnd);
+    }
+
     /** Records a completed target read for the barrier named by the check, in its settle transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordTargetRead(long workspaceId, String providerTarget, Instant barrierHeldSince) {
