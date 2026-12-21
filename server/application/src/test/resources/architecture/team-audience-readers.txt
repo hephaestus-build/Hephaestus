@@ -145,7 +145,7 @@ ResultRepository#ordered ALL_ROWS NEVER_SERVED ResultQueriesImpl.ordered has no 
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.REVIEW to the reviews it reads
 ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#problems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
-ResultRepository#selection CHECKED_IN_JAVA the private WHERE builder of list and problems applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads; it passes the FROM part only to the currentness filter
+ResultRepository#resultSelection CHECKED_IN_JAVA the private WHERE builder of list and countMatching extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED advice rows key-share-lock results in id order; the lock serves no row
 ResultRepository#shareOfTeamInIdOrder ONE_REVIEW the team's own hold query share-locks that team's results
 ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job finds results that no feedback rests on; it returns ids only
