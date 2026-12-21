@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import javax.crypto.Mac;
@@ -45,7 +46,7 @@ class SlackInteractivityControllerTest extends BaseUnitTest {
         // Lenient: a request with a refused signature never reaches the claim.
         lenient().when(replayGuard.claim(anyString())).thenReturn(true);
         controller = new SlackInteractivityController(
-                new SlackSignatureVerifier(SIGNING_SECRET, ""),
+                new SlackSignatureVerifier(SIGNING_SECRET, "", "", Clock.systemUTC()),
                 replayGuard,
                 handler,
                 JsonMapper.builder().build());

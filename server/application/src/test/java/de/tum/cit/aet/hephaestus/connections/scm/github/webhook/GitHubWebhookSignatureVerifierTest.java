@@ -6,8 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -28,6 +31,7 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
 
     private static final String SECRET = "github-app-shared-secret-32-bytes-long-XYZ";
     private static final String PREVIOUS = "github-app-previous-secret-32-bytes-long-ABC";
+    private static final Instant UNTIL = Instant.parse("2027-01-10T12:00:00Z");
 
     @Test
     void validSignatureVerified() {
@@ -47,6 +51,20 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
         assertThat(verifier.verify(signed(PREVIOUS, body))).isInstanceOf(VerificationResult.Verified.class);
         assertThat(verifier.verify(signed("another-secret", body)))
                 .isEqualTo(new VerificationResult.Invalid("signature-mismatch"));
+    }
+
+    @Test
+    void shouldRefuseThePreviousSecretWhenItsEndTimePassesWithoutARestart() {
+        byte[] body = body("{}");
+        ControlledClock clock = new ControlledClock(UNTIL.minusSeconds(1));
+        GitHubWebhookSignatureVerifier verifier = newVerifier(SECRET, PREVIOUS, clock);
+        assertThat(verifier.verify(signed(PREVIOUS, body))).isInstanceOf(VerificationResult.Verified.class);
+
+        clock.set(UNTIL);
+
+        assertThat(verifier.verify(signed(PREVIOUS, body)))
+                .isEqualTo(new VerificationResult.Invalid("signature-mismatch"));
+        assertThat(verifier.verify(signed(SECRET, body))).isInstanceOf(VerificationResult.Verified.class);
     }
 
     @Test
@@ -154,7 +172,12 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
     }
 
     private static GitHubWebhookSignatureVerifier newVerifier(@Nullable String secret, @Nullable String previous) {
-        return new GitHubWebhookSignatureVerifier(new GitHubWebhookSecretSource(props(secret, previous)));
+        return newVerifier(secret, previous, new ControlledClock(UNTIL.minusSeconds(1)));
+    }
+
+    private static GitHubWebhookSignatureVerifier newVerifier(
+            @Nullable String secret, @Nullable String previous, Clock clock) {
+        return new GitHubWebhookSignatureVerifier(new GitHubWebhookSecretSource(props(secret, previous), clock));
     }
 
     /** Builds a fully-populated WebhookProperties (record requires all components). */
@@ -162,6 +185,7 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
         return new WebhookProperties(
                 secret,
                 previous,
+                UNTIL.toString(),
                 new WebhookProperties.TokenRotation(7, 90),
                 new WebhookProperties.Http(26_214_400L),
                 new WebhookProperties.Routing(null, null));

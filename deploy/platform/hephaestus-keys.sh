@@ -10,8 +10,8 @@
 # --export-keys writes the keys that a restore needs to a new file that only you can read, and
 # --check-keys tells for each key whether that file still matches the Secret. Both change nothing.
 # --rotate replaces a key and restarts the roles that read it: HEPHAESTUS_AUTH_STATE_COOKIE_KEY, or
-# WEBHOOK_ROUTING_SECRET or WEBHOOK_SECRET, which keep their previous value. After WEBHOOK_SECRET, set
-# the new value at GitHub.
+# WEBHOOK_ROUTING_SECRET or WEBHOOK_SECRET, which keep their previous value. The previous
+# WEBHOOK_SECRET ends after seven days. After WEBHOOK_SECRET, set the new value at GitHub.
 #
 # It uses the current kubectl context. It creates the Secret, or adds only the keys that the Secret
 # lacks. An explicitly supplied GitHub OAuth client secret replaces its stored value.
@@ -189,6 +189,9 @@ if [ -n "$ROTATE" ]; then
 		! has "$previous" ||
 			die "$previous is set, so a rotation would drop it and stop the hooks that it signed: retire it first, as the $section section of Secret custody describes"
 		add "$previous" "$(value_of "$ROTATE")"
+		# The server refuses a previous webhook secret without an end time, or with one more than 14 days ahead.
+		[ "$ROTATE" != WEBHOOK_SECRET ] ||
+			add WEBHOOK_PREVIOUS_SECRET_UNTIL "$(jq -nr 'now + 7 * 86400 | floor | todate' | tr -d '\r')"
 		add "$ROTATE" "$(random -hex 32)"
 		# The server both signs hooks and verifies their deliveries, so it reads both values at its start.
 		roles=server
@@ -220,7 +223,7 @@ if [ -n "$ROTATE" ]; then
 		echo "Restarted $deployment"
 	done
 	[ "$ROTATE" != WEBHOOK_SECRET ] ||
-		echo "Now set the new WEBHOOK_SECRET at GitHub, as the Webhook secret section of Secret custody describes"
+		echo "Now set the new WEBHOOK_SECRET at GitHub within three days, as the Webhook secret section of Secret custody describes. The server refuses the previous one after seven days"
 	exit 0
 fi
 

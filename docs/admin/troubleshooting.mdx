@@ -191,6 +191,7 @@ Get the stable account identifier from the provider.
 ## GitHub deliveries return `401`
 
 **Cause:** The secret of the GitHub webhook matches neither `WEBHOOK_SECRET` nor `WEBHOOK_PREVIOUS_SECRET` in the release Secret, or a proxy changes the body or the signature header.
+The previous secret also fails after its [end time](./secret-custody#end-time-of-a-previous-secret).
 
 **Fix:**
 

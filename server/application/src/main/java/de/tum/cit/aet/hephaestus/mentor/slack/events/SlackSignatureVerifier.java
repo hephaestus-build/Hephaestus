@@ -1,22 +1,21 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.util.HexFormat;
-import java.util.List;
-import java.util.stream.Stream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 /**
- * Verifies Slack's v0 request signatures with the app signing secret, and with the previous one while an operator
- * rotates it: Events API deliveries before they are published, and interactivity requests, whose consent changes commit
+ * Verifies Slack's v0 request signatures with the app signing secret, and with the previous one until the end time of a
+ * rotation: Events API deliveries before they are published, and interactivity requests, whose consent changes commit
  * before Slack is acknowledged.
  */
 @Component
@@ -27,23 +26,23 @@ public class SlackSignatureVerifier {
     private static final long MAX_SKEW_SECONDS = 300;
     private static final String HMAC_ALG = "HmacSHA256";
 
-    private final List<byte[]> signingSecrets;
+    private final SigningSecrets signingSecrets;
 
     public SlackSignatureVerifier(
             @Value("${hephaestus.integration.slack.signing-secret:}") String signingSecret,
-            @Value("${hephaestus.integration.slack.previous-signing-secret:}") String previousSigningSecret) {
+            @Value("${hephaestus.integration.slack.previous-signing-secret:}") String previousSigningSecret,
+            @Value("${hephaestus.integration.slack.previous-signing-secret-until:}") String previousSigningSecretUntil,
+            Clock clock) {
         if (signingSecret.isBlank()) {
             throw new IllegalStateException(
                     "Slack integration is enabled but hephaestus.integration.slack.signing-secret is blank");
         }
-        if (signingSecret.equals(previousSigningSecret)) {
-            throw new IllegalStateException("hephaestus.integration.slack.previous-signing-secret must differ from"
-                    + " hephaestus.integration.slack.signing-secret");
-        }
-        this.signingSecrets = Stream.of(signingSecret, previousSigningSecret)
-                .filter(StringUtils::hasText)
-                .map(secret -> secret.getBytes(StandardCharsets.UTF_8))
-                .toList();
+        this.signingSecrets = new SigningSecrets(
+                "HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET",
+                signingSecret,
+                previousSigningSecret,
+                previousSigningSecretUntil,
+                clock);
     }
 
     public Verification check(
@@ -65,7 +64,7 @@ public class SlackSignatureVerifier {
             Mac mac = Mac.getInstance(HMAC_ALG);
             byte[] header = signature.getBytes(StandardCharsets.UTF_8);
             boolean valid = false;
-            for (byte[] secret : signingSecrets) {
+            for (byte[] secret : signingSecrets.accepted()) {
                 mac.init(new SecretKeySpec(secret, HMAC_ALG));
                 mac.update(("v0:" + timestamp + ":").getBytes(StandardCharsets.UTF_8));
                 String expected = "v0=" + HexFormat.of().formatHex(mac.doFinal(rawBody));

@@ -20,6 +20,7 @@ public final class WebhookPropertiesFixture {
         return new WebhookProperties(
                 secret,
                 null,
+                null,
                 new WebhookProperties.TokenRotation(7, 90),
                 new WebhookProperties.Http(26_214_400L),
                 routing);

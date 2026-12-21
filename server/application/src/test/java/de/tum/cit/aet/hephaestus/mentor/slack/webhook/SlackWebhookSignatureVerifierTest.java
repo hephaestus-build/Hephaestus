@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.Webhoo
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
@@ -20,7 +21,8 @@ class SlackWebhookSignatureVerifierTest extends BaseUnitTest {
     private static final String SECRET = "test-signing-secret";
 
     private final SlackWebhookSignatureVerifier verifier = new SlackWebhookSignatureVerifier(
-            new SlackSignatureVerifier(SECRET, ""), JsonMapper.builder().build());
+            new SlackSignatureVerifier(SECRET, "", "", Clock.systemUTC()),
+            JsonMapper.builder().build());
 
     @Test
     void urlVerificationRespondsWithPlainChallenge() {

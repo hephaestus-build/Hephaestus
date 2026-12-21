@@ -30,6 +30,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
     private final WebhookProperties properties = new WebhookProperties(
             null,
             null,
+            null,
             new WebhookProperties.TokenRotation(7, 90),
             new WebhookProperties.Http(MAX),
             new WebhookProperties.Routing(null, null));
@@ -44,6 +45,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
     private static final int LARGE = (int) WebhookInFlightBudget.SMALL_BODY_BYTES + 1024;
 
     private final WebhookProperties roomy = new WebhookProperties(
+            null,
             null,
             null,
             new WebhookProperties.TokenRotation(7, 90),

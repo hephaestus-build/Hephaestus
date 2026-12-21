@@ -803,9 +803,17 @@ await test(
 			args: ["--rotate", "WEBHOOK_SECRET"],
 		});
 		assert.equal(result.status, 0, result.output);
-		const { WEBHOOK_SECRET: current, WEBHOOK_PREVIOUS_SECRET: previous, ...others } = result.secret;
+		const {
+			WEBHOOK_SECRET: current,
+			WEBHOOK_PREVIOUS_SECRET: previous,
+			WEBHOOK_PREVIOUS_SECRET_UNTIL: until,
+			...others
+		} = result.secret;
 		const { WEBHOOK_SECRET: before, ...unchanged } = first.secret;
 		assert.equal(previous, before);
+		assert.match(until ?? "", /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u);
+		const days = (Date.parse(until ?? "") - Date.now()) / 86_400_000;
+		assert.ok(days > 6.9 && days <= 7, "the previous secret ends after seven days");
 		assert.match(current ?? "", /^[0-9a-f]{64}$/u);
 		assert.notEqual(current, before);
 		assert.deepEqual(others, unchanged, "no other key changed");

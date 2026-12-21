@@ -19,13 +19,16 @@ import org.springframework.validation.annotation.Validated;
  *     secrets.
  * @param previousSecret Previous webhook secret that the receiver still accepts during a rotation. Remove it after the
  *     GitHub App and every GitHub webhook that was created by hand use the current one. At least 32 characters. Requires
- *     the webhook secret, and must differ from it and from both routing secrets.
+ *     the webhook secret, an end time, and a value that differs from it and from both routing secrets.
+ * @param previousSecretUntil UTC time, such as 2027-01-31T12:00:00Z, at which the receiver stops to accept the previous
+ *     webhook secret. Required with the previous webhook secret, and at most 14 days ahead when the server starts.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.webhook")
 public record WebhookProperties(
         @Nullable String secret,
         @Nullable String previousSecret,
+        @Nullable String previousSecretUntil,
         @DefaultValue TokenRotation tokenRotation,
         @DefaultValue Http http,
         @DefaultValue Routing routing) {
@@ -87,6 +90,8 @@ public record WebhookProperties(
                 + (secret == null || secret.isBlank() ? "<unset>" : "<redacted>")
                 + ", previousSecret="
                 + (previousSecret == null ? "<unset>" : "<redacted>")
+                + ", previousSecretUntil="
+                + previousSecretUntil
                 + ", tokenRotation="
                 + tokenRotation
                 + ", http="

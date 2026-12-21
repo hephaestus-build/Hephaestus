@@ -16,6 +16,7 @@ class WebhookPropertiesTest extends BaseUnitTest {
 
     private static final String CURRENT = "current-webhook-secret-of-32-characters";
     private static final String PREVIOUS = "previous-webhook-secret-of-32-characters";
+    private static final String UNTIL = "2027-01-10T12:00:00Z";
     private static final String ROUTING = "routing-secret-of-at-least-32-characters";
 
     @Test
@@ -24,15 +25,19 @@ class WebhookPropertiesTest extends BaseUnitTest {
         bind(CURRENT, PREVIOUS, ROUTING, context -> {
             WebhookProperties properties = context.getBean(WebhookProperties.class);
             assertThat(properties.previousSecret()).isEqualTo(PREVIOUS);
+            assertThat(properties.previousSecretUntil()).isEqualTo(UNTIL);
             assertThat(properties.toString()).doesNotContain(CURRENT, PREVIOUS, ROUTING);
         });
     }
 
     @Test
     void shouldReadNoPreviousSecretWhenItIsBlank() {
-        bind(CURRENT, "", ROUTING, context -> assertThat(context.getBean(WebhookProperties.class)
-                        .previousSecret())
-                .isNull());
+        bind(
+                CURRENT,
+                "",
+                ROUTING,
+                context -> assertThat(context.getBean(WebhookProperties.class).previousSecret())
+                        .isNull());
     }
 
     @Test
@@ -49,11 +54,8 @@ class WebhookPropertiesTest extends BaseUnitTest {
     }
 
     private static Consumer<AssertableApplicationContext> refused(String message) {
-        return context -> assertThat(context)
-                .getFailure()
-                .rootCause()
-                .hasMessage(message)
-                .hasMessageNotContaining(CURRENT);
+        return context ->
+                assertThat(context).getFailure().rootCause().hasMessage(message).hasMessageNotContaining(CURRENT);
     }
 
     private static void bind(
@@ -63,6 +65,7 @@ class WebhookPropertiesTest extends BaseUnitTest {
                 .withPropertyValues(
                         "hephaestus.webhook.secret=" + secret,
                         "hephaestus.webhook.previous-secret=" + previous,
+                        "hephaestus.webhook.previous-secret-until=" + UNTIL,
                         "hephaestus.webhook.routing.secret=" + routing)
                 .run(check::accept);
     }
