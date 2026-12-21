@@ -541,7 +541,20 @@ await test("a restore drill on a clone reads the backups and writes nothing to t
 
 	const notes = installNotes(drill);
 	assert.ok(notes.includes("This release is the clone of a restore drill"), notes);
+	assert.ok(notes.includes("HephaestusBackupNotConfigured"), notes);
 	assert.ok(!notes.includes("WARNING: the bundled PostgreSQL has no backup."), notes);
+
+	const externalDrill = [...drill, { postgresql: { backup: { externallyManaged: true } } }];
+	const externalClone = rendered(externalDrill);
+	assert.equal(
+		envValue(workload(externalClone, "server"), "HEPHAESTUS_DATABASE_BACKUP_COVERAGE"),
+		"EXTERNAL",
+	);
+	assert.deepEqual(backupJobs(externalClone), []);
+	assert.deepEqual(archiveSettings(externalClone), ["archive_mode=off"]);
+	const externalNotes = installNotes(externalDrill);
+	assert.ok(externalNotes.includes("This release is the clone of a restore drill"), externalNotes);
+	assert.ok(!externalNotes.includes("HephaestusBackupNotConfigured"), externalNotes);
 
 	// The installation that owns the backups keeps writing to them.
 	const live = rendered(source);
@@ -603,6 +616,10 @@ await test("the restore guide sets readOnly for a clone and clears it for the li
 	};
 	assert.match(section("Isolated restore drill"), /`postgresql\.backup\.readOnly: true`/u);
 	assert.match(section("Recover the live installation"), /`postgresql\.backup\.readOnly: false`/u);
+	const older = section("Drill with an older chart");
+	assert.match(older, /independent copy of the pgBackRest repository/u);
+	assert.match(older, /`privacyJournal.bucket`/u);
+	assert.match(older, /omit `postgresql\.backup\.readOnly`/u);
 });
 
 await test("a private S3 CA reaches only Pods that use the backup bucket", () => {

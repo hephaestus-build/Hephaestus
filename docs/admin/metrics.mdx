@@ -699,7 +699,8 @@ The gauge never reports a backup that the server did not see:
 - Without backups, the server reports no age.
 
 Every server reports `database_backup_configured`, also with backups off.
-The chart sets it to 0 only for the bundled PostgreSQL with neither `postgresql.backup.enabled` nor `postgresql.backup.externallyManaged`.
+The chart sets it to 0 for the bundled PostgreSQL when the chart schedules no backups and `postgresql.backup.externallyManaged` is false.
+This includes a [restore drill clone](./backup-restore#isolated-restore-drill) that only reads the backup repository.
 `HephaestusBackupNotConfigured` fires when it is 0 for one hour.
 
 ## Maintenance barrier metric

@@ -1063,8 +1063,7 @@ groups:
   # Whether the database has a backup. Every server reports it, so the chart renders this group with backups off too.
   - name: hephaestus-backup-coverage
     rules:
-      # 0 only when the chart runs the bundled PostgreSQL with neither postgresql.backup.enabled nor
-      # postgresql.backup.externallyManaged (BackupCoverageGauge). An hour lets an upgrade that enables backups roll out.
+      # Read-only access for a drill provides no backup of the clone. An hour lets an upgrade roll out.
       - alert: HephaestusBackupNotConfigured
         expr: max by (namespace) (database_backup_configured{job="hephaestus"}) == 0
         for: 1h
@@ -1073,8 +1072,8 @@ groups:
         annotations:
           summary: The bundled PostgreSQL has no scheduled backup
           description: >-
-            No recovery point exists. Enable postgresql.backup, or set postgresql.backup.externallyManaged: true if
-            you back up the database another way.
+            On a restore drill clone, keep the repository read-only. On a live installation, enable chart backups
+            or set postgresql.backup.externallyManaged: true if you back up the database another way.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   # The bundled PostgreSQL's backups. The server reports their age only when the chart gives it the backup CronJobs,

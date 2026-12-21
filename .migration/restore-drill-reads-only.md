@@ -1,11 +1,14 @@
 #### 🔴 Choose who can write to the backup repository before a restore
 
 - **When:** before the window
-- **Action:** Set `postgresql.backup.readOnly` to `true` for a drill on a clone or `false` for recovery of the installation that owns the backups.
+- **Action:** With the new chart, set `postgresql.backup.readOnly` to `true` for a drill or `false` for live recovery.
 
 The chart requires this choice when `postgresql.backup.restore.enabled` is `true`.
 An upgrade without a restore needs no change.
 
-For a drill, use a bucket credential that can only read and clear `privacyJournal.bucket`.
+Before the first upgrade, use the signed chart that matches the backup.
+If it lacks this setting, omit it and [rehearse with independent copies](https://docs.hephaestus.build/admin/backup-restore#drill-with-an-older-chart).
+
+For a drill with the new chart, clear `privacyJournal.bucket` and use a read-only credential for the backup bucket.
 Keep `postgresql.backup.readOnly` set to `true` until you discard the clone, including while PostgreSQL replays the WAL.
 See the [isolated restore drill](https://docs.hephaestus.build/admin/backup-restore#isolated-restore-drill).
