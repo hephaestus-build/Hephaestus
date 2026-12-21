@@ -70,6 +70,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 Keep the `team_work.retention.changed` records of a release that recorded no default project end fact, until the oldest retained backup is newer than your upgrade.
 
 1. Write a JSON manifest with `version` 6, the `restorePoint` and a `facts` list.
+   Give `restorePoint` to the microsecond, with at most six fractional digits.
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
@@ -766,6 +767,7 @@ It does not quote the manifest or the identities.
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
    - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
+   - For `RESTORE_POINT_PRECISION`, check `restorePoint` against the backup and use at most six fractional digits.
    - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
      Restore with the release that wrote the journal.
    - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.

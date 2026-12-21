@@ -176,6 +176,22 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "\"2026-01-01T00:00:00.1234560Z\"", "123.1234560"})
+    void shouldRefuseMoreThanSixFractionalDigitsInTheRestorePoint(String point, CapturedOutput output)
+            throws Exception {
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
+                """.formatted(point));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            assertThatThrownBy(context::refresh)
+                    .hasStackTraceContaining("Use at most six fractional digits for restorePoint.");
+            assertThat(processing).isFalse();
+        }
+        assertThat(output).contains("RESTORE_POINT_PRECISION");
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {1, 4, 5})
     void shouldRefuseAnEarlierManifestBeforeAnyStep(int version, CapturedOutput output) throws Exception {
         // An earlier manifest lists erasures by kind. It cannot name every journal kind, so no list of it replays.
@@ -606,9 +622,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 state,
                 request.getId());
         resumable.add(request.getId());
-        Path manifest = manifest("""
-                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
-                """.formatted(Instant.now()));
+        Path manifest = noFacts();
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.registerBean("finishedBeforeProcessing", Runnable.class, () -> () -> {
@@ -925,10 +939,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             case RESOLUTION -> factsManifest(stopped.administrator(), resolution);
             case RESOLUTION_AND_SETTLED -> factsManifest(stopped.administrator(), resolution, settled);
             case NONE -> noFacts();
-            case SETTLED -> manifest("""
+            case SETTLED ->
+                manifest("""
                         {"version":6,"restorePoint":"%s","noLaterFacts":false,"administratorAccountId":%d,
                          "facts":[%s]}
-                        """.formatted(Instant.now(), stopped.administrator(), settled));
+                        """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), stopped.administrator(), settled));
         };
 
         var events = recover(manifest, service);
@@ -1356,9 +1371,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .getId();
         failingService.requestErasure(request, administratorId, false, false);
         resumable.add(request);
-        Path manifest = manifest("""
-                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
-                """.formatted(Instant.now()));
+        Path manifest = noFacts();
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, failingService)) {
             context.refresh();
@@ -3265,9 +3278,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Path noFacts() throws Exception {
-        return manifest("""
-                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
-                """.formatted(Instant.now()));
+        return restoreManifest(Instant.now().truncatedTo(ChronoUnit.MICROS).toString());
     }
 
     /** Starts recovery, which must let processing start, and returns its log events. */

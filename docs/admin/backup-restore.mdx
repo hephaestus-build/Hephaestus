@@ -369,9 +369,20 @@ If you took a final logical archive during a stopped upgrade, follow [Restore th
 
 In the [changelog](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md), find **the recovery profile raises the restore barrier**.
 The version heading above that entry identifies the first release that raises the barrier during recovery.
+
+<a id="sign-in-for-an-older-backup"></a>
+
 If an earlier release made the backup, use `docs/admin/backup-restore.mdx` at that release's tag.
 Steps 7 to 9 here and [Reconcile provider writes after a restore](./reconcile-after-restore) do not apply to that backup.
-Keep external egress closed until the guide for that release tells you to open it.
+
+**Make one exception for sign-in.**
+After replay, keep external egress closed.
+Check the manifest against the restricted incident record and verify in the database that silent mode is on.
+Keep silent mode on and limit access to recovery operators.
+Then allow only sign-in traffic to the login provider.
+Sign in as an instance admin and complete the authenticated reads and admin requests in the tagged guide.
+For a pull-based deployment, include the authenticated read in that procedure.
+Open public access only after these checks pass.
 
 A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.

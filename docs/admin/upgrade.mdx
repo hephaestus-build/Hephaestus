@@ -184,6 +184,7 @@ The removal restarts PostgreSQL once.
 A refused migration can follow changesets that it already committed.
 An image or Helm rollback does not undo them.
 Before you return to the old release, restore the matching pre-upgrade backup with that release's guide.
+For an older backup, apply the [sign-in exception](./backup-restore#sign-in-for-an-older-backup).
 
 ### Take a logical restore point without backups
 
@@ -1564,7 +1565,7 @@ Set `namespace` to its namespace.
 
    For a repository backup, use the previous chart, signed release lock, PostgreSQL image, extensions and encryption keys.
    Follow [Recover the live installation](./backup-restore#recover-the-live-installation) if the previous release raises the restore barrier during recovery.
-   Otherwise, use the restore guide at the previous release's tag.
+   Otherwise, use the restore guide at the previous release's tag with the [sign-in exception](./backup-restore#sign-in-for-an-older-backup).
 8. Report the actual recovery point and time, and any lost writes.
 9. Keep the failed database until the investigation and your retention rules permit its removal.
 10. On a pull-based one-host install: promote the recovered release, with **allow-rollback** if it is older than the failed upgrade.
