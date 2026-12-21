@@ -28,10 +28,10 @@ You orchestrate; the experts review.
 If you are given files, they are the scope. Leave the `git diff` out of the prompt in § 2, so the expert reads them whole.
 Otherwise, the scope is every file in `webapp/src/` that the change touches and that imports `@ui-sdk`.
 The base is `origin/main` unless you are given a ref.
-The command also reads uncommitted work. Add each untracked file to the list yourself.
+The command and the expert's worktree read commits, so commit your own change before this review.
 
 ```sh
-git diff --name-only --diff-filter=d $(git merge-base <base> HEAD) -- webapp/src | xargs grep -l "@ui-sdk"
+git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src | xargs grep -l "@ui-sdk"
 ```
 
 An empty list means no expert is needed: say so and stop.
@@ -47,7 +47,7 @@ cd webapp && vp lint .
 Spawn the `ui-sdk-react-expert` agent in the background (in a harness without named agents, a general-purpose agent told to read `.claude/agents/ui-sdk-react-expert.md` first and act as it; with no agents at all, read it and act as it yourself). Prompt:
 
 ```
-Review mode. Scope: git diff $(git merge-base <base> HEAD) -- <files>.
+Review mode. Scope: git diff <base>...HEAD -- <files>.
 Your files: <files>.
 Don't report anything hephaestus-decisions.md lists, or these lint findings: <findings, or none>.
 ```

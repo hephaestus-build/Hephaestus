@@ -135,7 +135,7 @@ git diff --stat                      # uncommitted work
 
 Stage only the paths of this task.
 Changes in the worktree that you did not make belong to the maintainer, so never use `git add -A`.
-If the work is already committed, only push it.
+If the work is already committed, do the steps below without `git add` and `git commit`.
 
 ```bash
 git branch --show-current    # if main, branch first
