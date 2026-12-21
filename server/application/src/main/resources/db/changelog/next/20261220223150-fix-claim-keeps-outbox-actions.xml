@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql
 BEGIN
  IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
     AND (to_jsonb(OLD) - 'subject_account_id') = (to_jsonb(NEW) - 'subject_account_id')
-    AND EXISTS (SELECT 1 FROM account unclaimed, account claimed
+    AND EXISTS (SELECT 1 FROM public.account unclaimed, public.account claimed
                  WHERE unclaimed.id = OLD.subject_account_id AND unclaimed.status = 'UNCLAIMED'
                    AND claimed.id = NEW.subject_account_id AND claimed.status IN ('ACTIVE','BLOCKED')) THEN
   RETURN NEW;

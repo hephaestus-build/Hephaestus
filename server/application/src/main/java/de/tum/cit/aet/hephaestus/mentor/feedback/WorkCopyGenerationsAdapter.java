@@ -69,7 +69,7 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
         String target = targets.find(workspaceId, Objects.requireNonNull(row.getItemId()))
                 .orElseThrow();
         // The copy lane names the account that the copy was queued for, which a claim can change since. The lane of the
-        // action names only the work.
+        // action names only the work, so a match of that lane with the current target still proves the same target.
         if (!new WorkCopyDelivery(workspaceId, target, accountId).lane().equals(copyLane)
                 && !FeedbackSendQueue.workLane(workspaceId, target).equals(source.laneKey()))
             throw new IllegalArgumentException("The provider target changed since the copy was enqueued.");
