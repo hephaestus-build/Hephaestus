@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Optional;
@@ -32,7 +33,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class LlmBudgetServiceTest extends BaseUnitTest {
 
@@ -413,6 +417,41 @@ class LlmBudgetServiceTest extends BaseUnitTest {
 
             assertThat(hold(UsageFundingSource.INSTANCE, "0.30")).isEqualTo(LlmBudgetHold.FITS);
             assertThat(hold(UsageFundingSource.WORKSPACE, "0.30")).isEqualTo(LlmBudgetHold.UNVERIFIABLE);
+        }
+
+        /**
+         * Under REPEATABLE READ or SERIALIZABLE the spend read after the lock sees the snapshot of the transaction's first
+         * statement, before the lock, so two holds could share one headroom. The hold refuses such a transaction before
+         * it reads anything.
+         */
+        @ParameterizedTest
+        @ValueSource(ints = {Connection.TRANSACTION_REPEATABLE_READ, Connection.TRANSACTION_SERIALIZABLE})
+        void shouldRefuseATransactionWhoseSnapshotPredatesTheLock(int isolation) {
+            TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(isolation);
+            try {
+                assertThatThrownBy(() -> hold(UsageFundingSource.INSTANCE, "0.10"))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("READ COMMITTED");
+            } finally {
+                TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(null);
+            }
+            verifyNoInteractions(usageRepository, workspaceRepository);
+        }
+
+        /** A transaction that declares READ COMMITTED, or no isolation and so the connection's default, is held. */
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(ints = Connection.TRANSACTION_READ_COMMITTED)
+        void shouldHoldUnderReadCommittedOrTheDefault(@Nullable Integer isolation) {
+            caps("1.00", null);
+            spend("0", "0", false, "0", "0", false);
+            TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(isolation);
+            try {
+                assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
+            } finally {
+                TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(null);
+            }
+            verify(usageRepository).lockPurse(WORKSPACE_ID);
         }
 
         @Test

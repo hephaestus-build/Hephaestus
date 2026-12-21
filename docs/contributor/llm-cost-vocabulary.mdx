@@ -295,6 +295,7 @@ A refusal names that purse in its message and in the `cap` tag of `llm.budget.bl
 The hold runs in the transaction that inserts the call's row, immediately before the insert.
 It takes a transaction-scoped advisory lock for each workspace, so the holds of one workspace run one at a time.
 It reads the spend in a new statement after the lock, under READ COMMITTED, so it sees the row of the previous hold.
+It refuses a transaction that declares another isolation, because a REPEATABLE READ snapshot is older than the lock.
 A capped purse refuses a call without a bound, and a purse whose month has a row of unknown cost.
 
 The row is the reservation: the call's measurement, its end before the send at zero, and recovery at the bound release or keep it.
