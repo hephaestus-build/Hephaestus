@@ -61,10 +61,8 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         mapper,
                         "provider_event",
                         "provider_event",
-                        "EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))"
-                                + " AS i(\"providerId\" bigint, subject text, \"teamId\" text)"
-                                + " JOIN identity_provider p ON p.id = i.\"providerId\""
-                                + " WHERE lower(p.type) = t.provider AND p.server_url = t.headers->>'"
+                        "EXISTS (SELECT 1 FROM (" + JdbcPersonDataStore.identitiesWithOrigins()
+                                + ") i WHERE i.provider = t.provider AND i.origin = t.headers->>'"
                                 + ProviderEvent.SOURCE_SERVER_URL + "' AND CASE"
                                 // CASE, not AND: PostgreSQL evaluates CASE branches in order, so no cast meets a
                                 // subject or a payload that the guard refused.
