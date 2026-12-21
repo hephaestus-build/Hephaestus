@@ -275,9 +275,8 @@ require(!providers.gradleProperty("testSelection").isPresent) {
 val testJvmArgs = providers.gradleProperty("testJvmArgs").orElse("")
 val releaseVersion = providers.gradleProperty("hephaestus.releaseVersion")
 val integrationShard = providers.environmentVariable("HEPHAESTUS_INTEGRATION_SHARD").orElse("")
-// The classes of the `affected` shard: scripts/affected-integration-tests.ts selects them for a
-// ready
-// pull request, comma-separated.
+// The comma-separated classes of the `affected` shard.
+// scripts/affected-integration-tests.ts selects them for a ready pull request.
 val affectedIntegrationTests =
     providers.environmentVariable("HEPHAESTUS_INTEGRATION_AFFECTED").orElse("").map { names ->
         names.split(',').map(String::trim).filter(String::isNotEmpty).onEach {
