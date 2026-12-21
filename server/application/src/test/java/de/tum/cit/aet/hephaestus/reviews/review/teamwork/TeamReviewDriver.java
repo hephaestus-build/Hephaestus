@@ -69,7 +69,8 @@ interface TeamReviewDriver {
     /**
      * Every read of the team's work that the person can make, by name: the lists of versions, reviews and decisions,
      * each version, and for each review its observations, comparison, discussion, detail and coverage. If the person
-     * paired an editor, also the editor's team list, team, latest review and each review there.
+     * paired an editor, also the editor's team list, team, latest review for the first submission's source key and
+     * each review in the editor.
      */
     Map<String, Answer> reads(long person);
 }

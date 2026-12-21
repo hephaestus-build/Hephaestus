@@ -241,11 +241,28 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             product.withdraw(first, version1);
             var member = product.reads(first);
             assertThat(served(member, removed)).isEmpty();
-            // A member still finds the version, empty, and its review reads as evidence no longer available.
-            assertThat(status(member, "version 1")).isEqualTo(200);
-            assertThat(status(member, "review of version 1")).isEqualTo(HttpStatus.GONE.value());
+            assertStatus(member, "versions", 200);
+            assertStatus(member, "reviews", 200);
+            assertStatus(member, "decisions", 200);
+            assertStatus(member, TeamReviewDriver.EDITOR_TEAMS, 200);
+            assertStatus(member, "editor team", 200);
+            assertThat(member).hasEntrySatisfying("editor latest review", latest -> {
+                assertThat(latest.status()).isEqualTo(200);
+                assertThat(latest.texts()).doesNotContain(review.toString());
+            });
+            // A member still finds the withdrawn version and its review, without the evidence.
+            for (var version : List.of("version 1", "version 2")) {
+                assertStatus(member, version, 200);
+                assertStatus(member, "detail of review of " + version, 200);
+                assertStatus(member, "coverage of review of " + version, 200);
+                assertStatus(member, "comparison of " + version, 200);
+                assertStatus(member, "editor review of " + version, 200);
+            }
+            assertStatus(member, "review of version 1", HttpStatus.GONE.value());
+            assertStatus(member, "review of version 2", 200);
             // The discussion of the review ends with the version, and a comparison with it has no baseline.
-            assertThat(status(member, "discussion of version 1")).isEqualTo(404);
+            assertStatus(member, "discussion of version 1", 404);
+            assertStatus(member, "discussion of version 2", 200);
             assertThat(product.comparison(first, review2)).isEqualTo("NOT_COMPARABLE");
             for (var person : List.of(outsider, second)) {
                 var reads = new HashMap<>(product.reads(person));
@@ -261,8 +278,10 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         });
     }
 
-    private static int status(Map<String, TeamReviewDriver.Answer> reads, String read) {
-        return Objects.requireNonNull(reads.get(read), read).status();
+    private static void assertStatus(Map<String, TeamReviewDriver.Answer> reads, String read, int expected) {
+        assertThat(Objects.requireNonNull(reads.get(read), read).status())
+                .as(read)
+                .isEqualTo(expected);
     }
 
     /** Each read that serves a line of {@code removed}, with the line. */

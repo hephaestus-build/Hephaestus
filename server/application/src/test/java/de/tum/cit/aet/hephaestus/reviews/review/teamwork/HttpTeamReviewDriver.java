@@ -11,11 +11,10 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.SequencedMap;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
@@ -43,10 +42,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final long outsider;
     /** The editor session of each person whose editor called Hephaestus, by account id. */
     private final Map<Long, String> editors = new HashMap<>();
-    /** The item of each submission, by its request key. A team has one item in this journey. */
-    private final Map<UUID, Long> items = new HashMap<>();
-    /** Each version, in the order of submission. */
-    private final Set<UUID> versions = new LinkedHashSet<>();
+    /** Each submission in order, by the request key that a retry repeats. */
+    private final SequencedMap<UUID, Submitted> submissions = new LinkedHashMap<>();
     /** The review of each version, by version id. */
     private final Map<UUID, UUID> reviews = new LinkedHashMap<>();
 
@@ -85,7 +82,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     private record Requested(UUID reviewId) {}
 
-    private record Submitted(long itemId, UUID versionId) {}
+    private record Submitted(long itemId, UUID versionId, UUID sourceKey) {}
 
     /** Turns team mentoring on, which the team project routes need, then creates the team once. */
     @Override
@@ -147,6 +144,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public UUID submit(long member, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey) {
+        var previous = submissions.get(requestKey);
+        var sourceKey = previous == null ? UUID.randomUUID() : previous.sourceKey();
         var body = new HashMap<String, Object>(Map.of(
                 "kind",
                 capture.kind().value(),
@@ -158,10 +157,13 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 TITLE,
                 "liveLink",
                 liveLink,
+                "sourceKey",
+                sourceKey,
                 "requestKey",
                 requestKey));
         // A retry sends the draft of its first try, which named no item.
-        if (!items.containsKey(requestKey)) items.values().stream().findFirst().ifPresent(id -> body.put("itemId", id));
+        if (previous == null && !submissions.isEmpty())
+            body.put("itemId", submissions.sequencedValues().getFirst().itemId());
         var submitted = Objects.requireNonNull(http.post()
                 .uri(workspace + "/host/teams/{team}/submissions", Objects.requireNonNull(team))
                 .headers(h -> h.setBearerAuth(editor(member)))
@@ -173,8 +175,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .expectBody(Submitted.class)
                 .returnResult()
                 .getResponseBody());
-        items.put(requestKey, submitted.itemId());
-        versions.add(submitted.versionId());
+        assertThat(submitted.sourceKey()).isEqualTo(sourceKey);
+        submissions.put(requestKey, submitted);
         return submitted.versionId();
     }
 
@@ -323,10 +325,13 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
         if (editor != null) {
             reads.put(EDITOR_TEAMS, answerAt(editor, "/host/teams"));
             reads.put("editor team", answer(editor, "/host/teams/" + team));
-            reads.put("editor latest review", answer(editor, "/host/teams/" + team + "/latest-review"));
+            var source = submissions.sequencedValues().getFirst().sourceKey();
+            reads.put(
+                    "editor latest review", answer(editor, "/host/teams/" + team + "/latest-review?source=" + source));
         }
         int number = 0;
-        for (UUID version : versions) {
+        for (var submission : submissions.values()) {
+            UUID version = submission.versionId();
             String name = "version " + ++number;
             reads.put(name, answer(session(person), project + "/versions/" + version));
             UUID review = reviews.get(version);
