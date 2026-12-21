@@ -187,7 +187,7 @@ public class AuthEvent {
         SILENT_MODE_CHANGED,
         // An instance admin ended the pending restore checks as unproven; details carry how many.
         RESTORE_CHECKS_STOPPED,
-        // An instance admin held sends again. The event counts the live actions marked by the new hold.
+        // An instance admin held sends again; details carry the previous and new barrier times and the actions marked.
         RESTORE_HOLD_RAISED,
         // Who runs this server, its declaration that it is not the employer, and its support resources.
         OPERATOR_STATEMENT_CHANGED,

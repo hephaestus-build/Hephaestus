@@ -68,6 +68,7 @@ export const RESTORE_SEND_KIND_LABELS = {
 	EMAIL: "Email",
 	FILE_ISSUE: "Product feedback issue",
 	DELIVER_FEEDBACK: "Feedback on the work",
+	REVIEW_COMMAND_REPLY: "Answer to a review command",
 	EDIT_FEEDBACK: "Feedback correction",
 	RETRACT_FEEDBACK: "Feedback removal",
 	RESOLVE_FEEDBACK_THREAD: "Feedback thread resolved or reopened",
