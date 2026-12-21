@@ -141,7 +141,7 @@ public class PracticeReviewOutputController {
         return ResponseEntity.status(201).body(presentation.mark(ws.id(), m));
     }
 
-    @RecentSignInExempt(reason = "removes a mark that a workspace admin can set again")
+    @RecentSignInExempt(reason = "removes a mark and keeps its record; withdrawing the feedback reverses the effect")
     @DeleteMapping("/results/{resultId}/marks/{markId}")
     @AuditExempt(reason = "The result mark records removal, actor and reason")
     @Operation(operationId = "removeResultMark", summary = "Remove a result mark")
