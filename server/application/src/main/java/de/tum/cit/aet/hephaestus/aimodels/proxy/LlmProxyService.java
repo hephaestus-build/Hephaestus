@@ -612,10 +612,11 @@ class LlmProxyService {
                 return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
-                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(routing);
+                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(held.purse);
+                // The purse that refused, not always the route's: a turn at unknown rates is instance-funded.
                 String reason = attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                         ? "The report draft allowance is unavailable."
-                        : ProxyAccounting.budgetReachedMessage(routing.connectionScope());
+                        : ProxyAccounting.budgetReachedMessage(held.purse);
                 return refusal(spendingRefusal, held.refusal, reason);
             } catch (RuntimeException failure) {
                 // The call never reached its provider, so the provider's health takes no failure from it.

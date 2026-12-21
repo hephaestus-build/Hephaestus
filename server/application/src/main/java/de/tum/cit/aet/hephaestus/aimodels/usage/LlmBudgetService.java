@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -14,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Monthly LLM budget cap evaluation over calendar months in UTC.
@@ -78,24 +80,27 @@ public class LlmBudgetService implements RunModelBudgets {
      * <p>Call it last, after every row lock that the call's path takes, and immediately before the row's insert.
      *
      * @param source the call's source; never a person's own call, which its dispatch grant holds on the personal purse
-     * @param purse who pays; {@code null} means unattributable, and such a call is held against both caps
+     * @param purse the funding source of the row that the call opens, so the row counts where it was held
      * @param boundUsd the most the call can cost; {@code null} when nothing bounds it
+     * @throws IllegalStateException when the transaction declares an isolation other than READ COMMITTED
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudgetHold hold(
-            long workspaceId,
-            UsageSourceType source,
-            @Nullable UsageFundingSource purse,
-            @Nullable BigDecimal boundUsd) {
+            long workspaceId, UsageSourceType source, UsageFundingSource purse, @Nullable BigDecimal boundUsd) {
         if (source == UsageSourceType.PERSONAL_CONVERSATION)
             throw new IllegalArgumentException("A personal call is held by its dispatch grant, never by a workspace");
+        // MANDATORY joins a transaction of any isolation, and the spend read below needs READ COMMITTED. Spring knows
+        // only a declared isolation: null is the connection's default, which a pool or database setting can change.
+        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
+            throw new IllegalStateException("A hold reads the spend after its lock, so it needs READ COMMITTED");
         // The caps are read before the lock, so an uncapped purse never waits for it. An administrator edits a cap
         // without this lock, so a read after the lock would not order the edit with the hold either.
         var caps = workspaceQueries.llmBudgets(workspaceId).orElse(null);
         if (caps == null) return LlmBudgetHold.FITS;
-        BigDecimal instanceCap = purse == UsageFundingSource.WORKSPACE ? null : caps.instanceBudgetUsd();
-        BigDecimal ownProviderCap = purse == UsageFundingSource.INSTANCE ? null : caps.ownProviderBudgetUsd();
-        if (instanceCap == null && ownProviderCap == null) return LlmBudgetHold.FITS;
+        BigDecimal capUsd =
+                purse == UsageFundingSource.INSTANCE ? caps.instanceBudgetUsd() : caps.ownProviderBudgetUsd();
+        if (capUsd == null) return LlmBudgetHold.FITS;
         if (boundUsd == null) return LlmBudgetHold.UNBOUNDED;
 
         usageRepository.lockPurse(workspaceId);
@@ -104,24 +109,22 @@ public class LlmBudgetService implements RunModelBudgets {
                 MonthWindow.of(YearMonth.from(usageRepository.databaseClock().atOffset(ZoneOffset.UTC)));
         // A new statement after the lock. Under READ COMMITTED, the default, each statement reads what committed before
         // it started, so it sees the row of the hold that released the lock. REPEATABLE READ would read the snapshot
-        // of the transaction's first statement, before the lock, and two holds would both fit into the same headroom.
+        // of the transaction's first statement, before the lock, and two holds would both fit into the same headroom:
+        // the guard above refuses it.
         var spend = usageRepository.purseSpend(workspaceId, month.from(), month.to());
-        LlmBudgetHold verdict = LlmBudgetHold.FITS;
-        if (instanceCap != null)
-            verdict = verdict.or(judge(
-                    spend.getInstanceUsd(),
-                    spend.getInstanceOpenUsd(),
-                    spend.getInstanceUnknown(),
-                    instanceCap,
-                    boundUsd));
-        if (ownProviderCap != null)
-            verdict = verdict.or(judge(
-                    spend.getOwnProviderUsd(),
-                    spend.getOwnProviderOpenUsd(),
-                    spend.getOwnProviderUnknown(),
-                    ownProviderCap,
-                    boundUsd));
-        return verdict;
+        return purse == UsageFundingSource.INSTANCE
+                ? judge(
+                        spend.getInstanceUsd(),
+                        spend.getInstanceOpenUsd(),
+                        spend.getInstanceUnknown(),
+                        capUsd,
+                        boundUsd)
+                : judge(
+                        spend.getOwnProviderUsd(),
+                        spend.getOwnProviderOpenUsd(),
+                        spend.getOwnProviderUnknown(),
+                        capUsd,
+                        boundUsd);
     }
 
     /**

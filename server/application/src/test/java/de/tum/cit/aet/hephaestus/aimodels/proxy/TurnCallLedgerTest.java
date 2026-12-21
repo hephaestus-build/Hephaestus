@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,6 +62,9 @@ class TurnCallLedgerTest extends BaseUnitTest {
     @Mock
     private ConversationTurnAccess turns;
 
+    @Mock
+    private ProxyBudgetGate budgetGate;
+
     private ProxyCallLedger ledger;
     private final UUID turnId = UUID.randomUUID();
 
@@ -76,15 +83,23 @@ class TurnCallLedgerTest extends BaseUnitTest {
                         mock(ConversationSandboxRevocations.class),
                         mock(AgentRuns.class),
                         mock(RunModelRoutes.class))),
-                mock(ProxyBudgetGate.class),
+                budgetGate,
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
                 mock(PersonalCallChecks.class),
                 transactions);
-        when(recorder.open(any())).thenReturn(UUID.randomUUID());
+        lenient().when(recorder.open(any())).thenReturn(UUID.randomUUID());
     }
 
     private LlmUsageRecorder.OpenCall openWith(JsonNode admission) {
+        ledger.open(routing(admission), new ProxyCallLedger.Bound(80, null), "model-1", null);
+        var opened = ArgumentCaptor.forClass(LlmUsageRecorder.OpenCall.class);
+        verify(recorder).open(opened.capture());
+        return opened.getValue();
+    }
+
+    /** A turn on the workspace's own provider, with the given admission. */
+    private ProxyRouting routing(JsonNode admission) {
         when(turns.find(WORKSPACE_ID, turnId))
                 .thenReturn(Optional.of(new ConversationTurnAccess.TurnState(
                         turnId,
@@ -94,7 +109,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
                         ConversationTurn.Surface.APP,
                         Instant.EPOCH,
                         admission)));
-        var routing = new ProxyRouting(
+        return new ProxyRouting(
                 "conversation-turn:" + turnId,
                 "openai-responses",
                 "https://models.example/v1",
@@ -105,10 +120,12 @@ class TurnCallLedgerTest extends BaseUnitTest {
                 new ProxyRouting.BilledAttempt(UsageSourceType.CONVERSATION_TURN, turnId, 2, UUID.randomUUID()),
                 null,
                 null);
-        ledger.open(routing, new ProxyCallLedger.Bound(80, null), "model-1", null);
-        var opened = ArgumentCaptor.forClass(LlmUsageRecorder.OpenCall.class);
-        verify(recorder).open(opened.capture());
-        return opened.getValue();
+    }
+
+    private static ObjectNode unreadableRates() {
+        var broken = admission(LlmPriceJson.write(PRICE));
+        ((ObjectNode) broken.path("price")).put("pricingState", "NOT_A_STATE");
+        return broken;
     }
 
     private static ObjectNode admission(JsonNode price) {
@@ -133,10 +150,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
 
     @Test
     void shouldOpenATurnsCallAtUnknownRatesWhenItsRatesCannotBeRead() {
-        var broken = admission(LlmPriceJson.write(PRICE));
-        ((ObjectNode) broken.path("price")).put("pricingState", "NOT_A_STATE");
-
-        var opened = openWith(broken);
+        var opened = openWith(unreadableRates());
 
         assertThat(opened.model()).isEqualTo(FrozenCharge.UNKNOWN.model());
         assertThat(opened.price()).isEqualTo(LlmPriceSnapshot.unpricedInstance());
@@ -150,5 +164,32 @@ class TurnCallLedgerTest extends BaseUnitTest {
         var opened = openWith(missing);
 
         assertThat(opened.price()).isEqualTo(LlmPriceSnapshot.unpricedInstance());
+    }
+
+    @Test
+    void shouldHoldATurnsCallAgainstThePurseOfItsRates() {
+        var routing = routing(admission(LlmPriceJson.write(PRICE)));
+
+        ledger.open(routing, new ProxyCallLedger.Bound(80, 100L), "model-1", null);
+
+        verify(budgetGate).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any());
+    }
+
+    /**
+     * A turn at unknown rates opens an instance-funded row on an own-provider route. The hold judges the instance purse
+     * that the row counts under, not the route's, so a capped instance purse refuses it and names itself.
+     */
+    @Test
+    void shouldHoldATurnAtUnknownRatesAgainstTheInstancePurseOnAnOwnProviderRoute() {
+        var routing = routing(unreadableRates());
+        when(budgetGate.holdRefusal(routing, UsageFundingSource.INSTANCE, null)).thenReturn(ProxyRefusal.BUDGET);
+
+        assertThatThrownBy(() -> ledger.open(routing, new ProxyCallLedger.Bound(80, null), "model-1", null))
+                .isInstanceOfSatisfying(ProxyCallLedger.BudgetHeld.class, held -> {
+                    assertThat(held.refusal).isEqualTo(ProxyRefusal.BUDGET);
+                    assertThat(held.purse).isEqualTo(UsageFundingSource.INSTANCE);
+                });
+        verify(budgetGate, never()).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any());
+        verify(recorder, never()).open(any());
     }
 }
