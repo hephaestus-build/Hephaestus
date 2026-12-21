@@ -76,7 +76,7 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `ADMITTED` | `EXECUTING` | A claim takes the action. The epoch and the attempt rise by one. |
 | `ADMITTED` | `CANCELLED` | The action expired before it started. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
-| `EXECUTING` | `ADMITTED` | A proven retry or a deferral. |
+| `EXECUTING` | `ADMITTED` | A proven retry, a deferral, or an attempt that leaves the decision to a pending restore check. |
 | `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
 | `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
 | `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
@@ -127,16 +127,16 @@ No provider call runs inside a transaction ([Transactions and side effects](./tr
 
 ## What an adapter returns
 
-| Result | Use it when | Then |
-| --- | --- | --- |
-| `Done` | The provider confirmed the effect. | `DONE`, with the provider's reference in `readback_ref`. |
-| `Retry` | The provider proved that it holds nothing, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. The fence is cleared. |
-| `Defer` | Not now, and nothing was written, such as a rate limit. | `ADMITTED` after the wait. The attempt does not count. |
-| `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. |
-| `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. |
-| `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. |
-| `Cancelled` | Nothing should be written. | `CANCELLED`. |
-| `Abandoned` | The fence refused. | Nothing. Another holder owns the action. |
+| Result | Use it when | Usual outcome | While a restore check is `PENDING` |
+| --- | --- | --- | --- |
+| `Done` | The provider confirmed the effect. | `DONE`, with the provider's reference in `readback_ref`. | `DONE` settles the check as `FOUND`. |
+| `Retry` | The provider proved that it holds nothing, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. The fence is cleared. | At the last attempt, `ADMITTED` with the check due now. Otherwise unchanged. |
+| `Defer` | Not now, and nothing was written, such as a rate limit. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
+| `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, `ADMITTED` with the check due now. Otherwise the check waits for the lease to end. |
+| `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | `ADMITTED` with the check due now. |
+| `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | `ADMITTED` with the check due now. |
+| `Cancelled` | Nothing should be written. | `CANCELLED`. | `ADMITTED` with the check due now. |
+| `Abandoned` | The fence refused. | Nothing. Another holder owns the action. | The check stays pending. |
 
 An exception from an adapter counts as `Retry` before the fence.
 After the fence, it counts as `Reread` for a kind that reads back, and as `Uncertain` for an at-most-once kind.
@@ -272,9 +272,9 @@ Each kind has one `RestoreTreatment`:
 
 | Treatment | What the barrier does | Outcomes |
 | --- | --- | --- |
-| `CHECK` | `ActionAdapter.check` reads the provider back by the action's marker. | `FOUND` ends the action `DONE`. `LOCATED` and `ABSENT` leave it to run after the lift. `UNPROVEN` ends it `UNCERTAIN`. |
+| `CHECK` | A confirmed send settles the check as `FOUND`. Otherwise `ActionAdapter.check` reads the provider by the action's marker. | `FOUND` ends the action `DONE`. `LOCATED` and `ABSENT` leave it to run after the lift. `UNPROVEN` ends it `UNCERTAIN`. |
 | `REPEAT` | Nothing: repeating the effect is harmless. | `REPEATS` |
-| `SUPPRESS` | Ends the action `UNCERTAIN` with `RESTORE_UNPROVEN`. Only an at-most-once kind has it. | `SUPPRESSED` |
+| `SUPPRESS` | A confirmed send settles the check as `FOUND`. Otherwise the barrier ends the action `UNCERTAIN` with `RESTORE_UNPROVEN`. Only an at-most-once kind has it. | `FOUND` or `SUPPRESSED` |
 
 A check holds a 10-minute check lease (`check_token`, `check_leased_until`).
 It ignores lanes, spends no attempt and holds no write fence.
@@ -295,6 +295,28 @@ An action under a live attempt lease stays pending.
 
 `RestoreBarrierReport` shows the barrier, the count of each outcome and the marked actions, with no payload or recipient.
 
+The raise also marks an action that an attempt holds under a live lease.
+The executor's lease rule cannot tell an attempt that runs now from a lease that the restore brought back.
+
+- No check or suppression starts while the lease is live, because a read could race the attempt's write.
+- While the check is `PENDING`, an attempt can end the action only with `DONE`.
+  The same statement records `FOUND` and clears any check token.
+  A late confirmation can still settle the action if the epoch matches.
+  A check with the old token then records nothing.
+- The barrier itself can cause a `CANCELLED` result with `SILENCED` when the guard refuses a write.
+  All `CANCELLED`, `FAILED` and `UNCERTAIN` results return the action to `ADMITTED`.
+  So does a `Retry` or `Reread` at the last attempt.
+  The statement clears the lease and write fence, keeps the payload and makes the pending check due now.
+  Without the fence, the next attempt does not read back first.
+  The check's read by the marker takes the place of that read.
+  The attempt does not count, so even at the limit an `ABSENT` action can run again after the lift.
+- A `Defer` leaves the check pending.
+  With attempts left, a `Retry` releases the lease and a `Reread` holds it until its wait ends.
+- If the restore brought back a lease without its attempt, the check waits until the lease runs out.
+- The guard trigger lets only a write without a check token end an action as `FOUND` under a live lease. A check holds a token.
+
+The barrier cannot lift while a live lease delays a pending check.
+
 For a copy on the work, the check reads all delivery markers on the GitHub or GitLab target.
 It raises each candidate lane's generation floor from the published and draft markers.
 The candidates are the target's author and the accounts with restored feedback on it.
@@ -311,7 +333,8 @@ The database refuses a claim of a `PENDING` row, so a release that does not know
 The barrier lifts when no row is `PENDING`, and it stores the count of each outcome in `lift_counts`.
 A row that its caller enqueued while the lift ran can commit `PENDING` after it.
 Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
-After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
+After the lift, the usual outbox rules apply.
+For example, the reaper ends a restored action whose last lease expired without a result.
 If the reaper expires an action with a restore outcome, it records `RESTORE_HELD`.
 
 ### Slack restore checks
