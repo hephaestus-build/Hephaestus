@@ -146,8 +146,10 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
     private void verifyHandlerRouting(byte[] rawBody, String subscriptionId, String event, String payloadId) {
         var grant = new Grant(REF, "https://wiki.example.com", 2L, 4L);
+        var install = Optional.of(new OutlineAccess.Install(grant, Optional::empty));
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
-                .thenReturn(Optional.of(new OutlineAccess.Install(grant, Optional::empty)));
+                .thenReturn(install);
+        when(access.current(grant)).thenReturn(install);
         when(connectionService.findOutlineSubscription(subscriptionId))
                 .thenReturn(Optional.of(new OutlineSubscription(WORKSPACE_ID, "https://wiki.example.com", ROUTE)));
 

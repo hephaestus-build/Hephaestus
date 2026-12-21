@@ -1139,6 +1139,35 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void shouldRemoveAVanishedDocumentWhenAnotherCollectionCannotBeRead(boolean invisible) {
+        var readable = registerSecondCollection();
+        var vanished = mirrored("vanished");
+        vanished.setCollectionId(COLLECTION_ID_B);
+        vanished.setBodyMarkdown("remove");
+        vanished.setCreatedBySubject("author");
+        inMirror(vanished);
+        if (invisible) {
+            when(outlineApiClient.listCollections(SERVER_URL, "token"))
+                    .thenReturn(List.of(
+                            OutlineClientModels.collection(COLLECTION_ID_B, "Eng", "col2", null, null, null)));
+        } else {
+            when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                    .thenThrow(new OutlineApiException("Listing unavailable"));
+        }
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenReturn(List.of());
+
+        service(10).syncWorkspace(REF);
+
+        assertThat(collection.getLastSyncError()).isNotNull();
+        assertThat(readable.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(vanished.isDeleted()).isTrue();
+        assertThat(vanished.getBodyMarkdown()).isNull();
+        assertThat(vanished.getCreatedBySubject()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void shouldPreserveTheMoveWhenEitherItsWriteOrAnEarlierWriteFails(boolean failEarlier) {
         var former = registerSecondCollection();
         var moved = mirrored("moved");
@@ -1175,7 +1204,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldSkipLaterSweepsWhenAnExportFailsOrConsumesTheLastBudgetUnit(boolean exportFails) {
+    void shouldPreserveTheMoveWhenAnEarlierExportFailsOrConsumesTheLastBudgetUnit(boolean exportFails) {
         var former = registerSecondCollection();
         var moved = mirrored("moved");
         moved.setCollectionId(COLLECTION_ID_B);

@@ -35,15 +35,17 @@ public interface OutlineAccess {
         private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
 
         public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
-            Runnable check = () -> {
-                if (access.current(this).isEmpty()) throw changed();
-            };
+            Runnable check = () -> requireCurrent(access);
             check.run();
             return ScopedValue.where(ATTEMPT_CHECK, check).call(request::get);
         }
 
         static void checkAttempt() {
             if (ATTEMPT_CHECK.isBound()) ATTEMPT_CHECK.get().run();
+        }
+
+        public void requireCurrent(OutlineAccess access) {
+            if (access.current(this).isEmpty()) throw changed();
         }
 
         public void requireHeld(OutlineAccess access) {

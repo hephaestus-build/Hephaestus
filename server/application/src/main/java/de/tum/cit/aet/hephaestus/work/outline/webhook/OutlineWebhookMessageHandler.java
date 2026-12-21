@@ -112,6 +112,9 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, workspaceId);
         }
+        // A write is refused when the connection or key changes after the lookup above. Do not settle that delivery:
+        // the retry uses the current connection, or drops the delivery if there is none.
+        grant.requireCurrent(access);
     }
 
     private Delivery parse(byte[] body) {

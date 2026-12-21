@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.OutlineSubscription;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
@@ -32,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import tools.jackson.databind.json.JsonMapper;
@@ -106,8 +108,10 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     private static final Grant GRANT = new Grant(REF, "https://wiki.example.com", 2L, 4L);
 
     private void resolves(String subscriptionId, long workspaceId) {
+        var install = Optional.of(new OutlineAccess.Install(GRANT, Optional::empty));
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null)))
-                .thenReturn(Optional.of(new OutlineAccess.Install(GRANT, Optional::empty)));
+                .thenReturn(install);
+        when(access.current(GRANT)).thenReturn(install);
         when(connectionService.findOutlineSubscription(subscriptionId))
                 .thenReturn(Optional.of(new OutlineSubscription(workspaceId, "https://wiki.example.com", ROUTE)));
     }
@@ -200,6 +204,16 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         verify(syncScheduler).refreshCollectionCatalogNow(GRANT, "collections.delete", "col-3");
         // The event log is a documents.* trail only.
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.delete", "documents.update", "collections.delete"})
+    void shouldLeaveTheDeliveryForARetryWhenTheConnectionChangesWhileItIsHandled(String event) {
+        resolves("sub-1", 42L);
+        when(access.current(GRANT)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> handler().onMessage(message("sub-1", event, "id-1")))
+                .isInstanceOf(ConnectionModeConflictException.class);
     }
 
     @Test

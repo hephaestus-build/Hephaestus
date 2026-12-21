@@ -22,11 +22,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.consumer.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
@@ -38,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigat
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -54,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
+import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookMessageHandler;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -61,10 +66,12 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -85,6 +92,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Real-Postgres proof of the Outline document reconcile with the HTTP wire mocked at the client boundary
@@ -186,6 +194,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineAccess access;
+
+    @Autowired
+    private ConnectionService connectionService;
 
     private Grant grant() {
         return access.require(workspaceId).grant();
@@ -336,6 +347,45 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         // The current grant can still apply the dated deletion.
         scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate());
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
+    }
+
+    @Test
+    void shouldApplyADeletionOnItsRetryWhenTheKeyIsReplacedWhileItIsHandled() {
+        var connection = storedConnection(connectionId);
+        connection.setConfig(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub", "key/route", Set.of()));
+        connectionRepository.saveAndFlush(connection);
+        saveBody(connectionId, COLLECTION_ID, "delete this body");
+        when(outlineApiClient.getDocumentInfo(eq(SERVER_URL), anyString(), eq(DOC_ONE)))
+                .thenAnswer(call -> {
+                    var current = storedConnection(connectionId);
+                    current.setCredentials(new BearerToken("replacement", null), credentialConverter);
+                    connectionRepository.saveAndFlush(current);
+                    return Optional.empty();
+                })
+                .thenReturn(Optional.empty());
+        var handler = new OutlineWebhookMessageHandler(
+                connectionService,
+                access,
+                scheduler,
+                JsonMapper.builder().build(),
+                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        var deletion = new ProviderEvent(
+                "outline.sub.documents~delete",
+                Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route"),
+                "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
+                        .formatted(DOC_ONE)
+                        .getBytes(StandardCharsets.UTF_8),
+                RECEIVED_AT);
+        long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
+
+        assertThatThrownBy(() -> inbox.dispatch(delivery, 1, RECEIVED_AT, () -> handler.onMessage(deletion)))
+                .isInstanceOf(ConnectionModeConflictException.class);
+        assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
+
+        inbox.dispatch(delivery, 1, RECEIVED_AT, () -> handler.onMessage(deletion));
+
+        assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
+        assertThat(bodyOf(connectionId)).isNull();
     }
 
     @ParameterizedTest

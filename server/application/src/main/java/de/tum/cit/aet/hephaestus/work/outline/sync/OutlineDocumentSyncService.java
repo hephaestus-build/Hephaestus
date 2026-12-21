@@ -170,7 +170,6 @@ public class OutlineDocumentSyncService {
                     break;
                 }
                 if (!live.containsKey(collection.getCollectionId())) {
-                    pass.canSweep = false;
                     // Visibility loss ≠ deletion: never tombstone documents we merely cannot see.
                     recordCollectionError(ctx, collection, "Collection is no longer visible to the integration token");
                     reportWarning(
@@ -602,13 +601,10 @@ public class OutlineDocumentSyncService {
             SyncJobType type,
             BooleanSupplier cancelled) {
         try {
-            boolean completed = syncOneCollection(ctx, collection, existing, pass, now, type, cancelled);
-            if (!completed) pass.canSweep = false;
-            return completed;
+            return syncOneCollection(ctx, collection, existing, pass, now, type, cancelled);
         } catch (OutlineRateLimitedException e) {
             throw e;
         } catch (OutlineApiException e) {
-            pass.canSweep = false;
             String message = e.getMessage() == null ? "Outline API call failed" : e.getMessage();
             // A real gap in the mirror — log for ops in addition to the lastSyncError the admin surface reads.
             // The admin surface reads the message from lastSyncError; the shared log keeps the failure class.
@@ -624,8 +620,8 @@ public class OutlineDocumentSyncService {
 
     /**
      * Enumerate + upsert one collection under the shared export budget. A CLEAN pass (full enumeration,
-     * no skipped export or failed write) marks the row COMPLETE. A reconciliation can sweep vanished rows
-     * only while all earlier collections were complete. A budget-exhausted collection stays PENDING.
+     * no skipped export or failed write) marks the row COMPLETE. A reconciliation then sweeps the rows
+     * that this pass found in no collection. A budget-exhausted collection stays PENDING.
      *
      * <p>{@code cancelled} is polled per document, not just per collection. A single collection may hold
      * hundreds of documents and each export is its own round trip, so a cancel checked only between
@@ -656,6 +652,9 @@ public class OutlineDocumentSyncService {
         for (OutlineSyncMapping.FlatNode node : flat) {
             nodeById.put(node.id(), node);
         }
+        // Before the first write, so that a collection that stops early still protects what it lists.
+        metas.stream().map(OutlineDocumentModel::getId).filter(Objects::nonNull).forEach(pass.listed::add);
+        pass.listed.addAll(nodeById.keySet());
 
         Set<String> seen = new HashSet<>();
         int skippedForBudget = 0;
@@ -727,10 +726,10 @@ public class OutlineDocumentSyncService {
         // so an INITIAL run still populates the mirror fully; it just never infers a deletion from a mirror
         // it is only half-way through building. The budget-exhausted return above is the other, independent
         // guard: an incomplete enumeration deletes nothing regardless of job type.
-        // An earlier incomplete collection may contain moves we never reached. Its old snapshots
-        // still point at later collections. Continue their upserts without inferring any deletion.
-        int tombstoned = type == SyncJobType.RECONCILIATION && pass.canSweep
-                ? retention.tombstoneVanished(ctx.grant(), collectionId, existing, seen, now)
+        // A document that another collection lists has moved, not vanished. When that collection stopped before it
+        // wrote the move, the mirrored row still names this one.
+        int tombstoned = type == SyncJobType.RECONCILIATION
+                ? retention.tombstoneVanished(ctx.grant(), collectionId, existing, pass.listed, now)
                 : 0;
         if (tombstoned > 0) {
             log.info(
@@ -746,7 +745,8 @@ public class OutlineDocumentSyncService {
             target.setSyncStatus(SyncStatus.COMPLETE);
             target.setLastSyncError(null);
         });
-        return true;
+        // The sweep and the line above write nothing for a grant that ended, so the run must not report success.
+        return access.current(ctx.grant()).isPresent();
     }
 
     /**
@@ -828,7 +828,6 @@ public class OutlineDocumentSyncService {
                 : read(ctx, token -> outlineApiClient.getDocumentInfo(ctx.serverUrl(), token, documentId))
                         .orElse(null);
         if (!bodyUnchanged && authored == null) {
-            if (pass != null) pass.canSweep = false;
             return UpsertOutcome.UNCHANGED;
         }
         if (!bodyUnchanged && pass != null && !pass.tryConsume()) {
@@ -890,10 +889,12 @@ public class OutlineDocumentSyncService {
             Instant now,
             BooleanSupplier cancelled) {
         int skipped = 0;
-        for (OutlineDocumentModel meta : read(
+        List<OutlineDocumentModel> archived = read(
                 ctx,
                 token ->
-                        outlineApiClient.listArchivedDocuments(ctx.serverUrl(), token, collection.getCollectionId()))) {
+                        outlineApiClient.listArchivedDocuments(ctx.serverUrl(), token, collection.getCollectionId()));
+        archived.stream().map(OutlineDocumentModel::getId).filter(Objects::nonNull).forEach(pass.listed::add);
+        for (OutlineDocumentModel meta : archived) {
             if (cancelled.getAsBoolean()) {
                 return OptionalInt.of(skipped);
             }
@@ -1042,10 +1043,10 @@ public class OutlineDocumentSyncService {
         INCOMPLETE,
     }
 
-    /** Export allowance and safety of deletion by absence across this pass's collections. */
+    /** Export allowance, and the documents listed so far, across this pass's collections. */
     private static final class SyncPass {
 
-        private boolean canSweep = true;
+        private final Set<String> listed = new HashSet<>();
         private int remaining;
 
         SyncPass(int budget) {
@@ -1054,7 +1055,6 @@ public class OutlineDocumentSyncService {
 
         boolean tryConsume() {
             if (remaining <= 0) {
-                canSweep = false;
                 return false;
             }
             remaining--;
