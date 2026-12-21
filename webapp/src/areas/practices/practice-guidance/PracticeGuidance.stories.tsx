@@ -99,7 +99,7 @@ export const LoadFailed = meta.story({
 	},
 });
 
-/** While the guidance is read again, the way to try again waits and says so. */
+/** While the guidance loads again, the Try again button is disabled and reads "Retrying…". */
 export const RetryPending = meta.story({
 	args: {
 		guidance: { status: "error", pending: true, error: new Error("Unavailable"), onRetry: fn() },

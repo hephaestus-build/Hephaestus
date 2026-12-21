@@ -1,11 +1,6 @@
 import type { ReactNode } from "react";
 
-import type {
-	GroupRef,
-	PracticeGroupStanding,
-	PracticeStanding,
-	ResultList,
-} from "@/api/types.gen";
+import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
 import type { PracticeGroupDetail } from "@/areas/reviews/hooks/use-practice-group-detail";
 import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
@@ -23,7 +18,6 @@ import { hasText } from "@/lib/text";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import type { PracticeTab } from "./feedback-search";
-import type { ObservationFilter, SelectedObservationState } from "./observation-filter";
 import { practicePatternOf } from "./practice-pattern";
 import {
 	openLevelId,
@@ -33,24 +27,14 @@ import {
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
 import { PracticePatternLine } from "./PracticePatternLine";
 
-/** The selection inside an open level; each is cleared when its level closes. */
+/**
+ * The selection inside an open level that the drawer writes; each is cleared when its level closes.
+ * The Observations tab and the timeframe write their own, from the route.
+ */
 interface PracticeGroupDetailSelection {
 	practiceTab?: PracticeTab;
-	/**
-	 * The observation a link asked for, read on its own so it shows whatever review pages have
-	 * loaded. It opens alone; see `observation-filter.ts`.
-	 */
-	observation?: string;
-	/** The Observations tab's text filter: words, work (such as "#15") and problems. */
-	observationQuery?: string;
-	/** The Observations tab's outcome filter. */
-	observationOutcome?: ObservationFilter["outcome"];
-	/** How far back the Observations tab reaches; absent is every observation. */
-	observationSince?: ObservationFilter["since"];
 	/** The feedback card a link asked for on the Feedback tab, by its feedback id: shown and marked. */
 	feedbackCard?: string;
-	/** The work an observation link narrowed the Observations tab to, by its id. */
-	observationWork?: string;
 }
 
 /**
@@ -84,8 +68,14 @@ export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
 	pending: boolean;
 }
 
-/** The parts of the practice level that the route draws: the standing, and the guidance. */
-export type PracticeLevelParts = Pick<PracticeDetailLevelProps, "chips" | "guide" | "guidanceOnly">;
+/**
+ * The parts of the practice level that the route draws: the standing, the guidance, the
+ * Observations tab and the timeframe.
+ */
+export type PracticeLevelParts = Pick<
+	PracticeDetailLevelProps,
+	"chips" | "guide" | "guidanceOnly" | "observations" | "timeframe"
+>;
 
 export interface PracticeGroupDetailDrawerProps {
 	/** What the open group and practice levels show. */
@@ -118,7 +108,7 @@ export interface PracticeGroupDetailDrawerProps {
 	state: LoadState;
 	/** The developer's practice feedback, for the practice level's Feedback tab. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
-	/** The practice level's standing and guidance, for the practice open in `detail`. */
+	/** The practice level's parts that the route draws, for the practice open in `detail`. */
 	practiceParts: PracticeLevelParts;
 	/**
 	 * The sentence under each practice on a group's level; without it the rows show the practice
@@ -141,13 +131,6 @@ export interface PracticeGroupDetailDrawerProps {
 	practiceTab: PracticeTab;
 	/** The feedback card a link asked for on the practice level's Feedback tab. */
 	markedFeedbackId?: string;
-	renderObservation?: (result: ResultList) => ReactNode;
-	/** The practice level's observation filter, from the route's search. */
-	observationFilter?: ObservationFilter;
-	/** The observation a link asked for, read on its own by the route. */
-	selectedObservation?: SelectedObservationState;
-	/** How many rows the practice level's feed draws while its first page loads. */
-	skeletonRows: number;
 	/** The reviews of the developer's work, as a level at the place the drawer gives it. */
 	reviewsLevel: (level: DrawerLevel) => ReactNode;
 	/** One review, as a level at the place the drawer gives it. */
@@ -190,10 +173,6 @@ export function PracticeGroupDetailDrawer({
 	onOpenObservation,
 	practiceTab,
 	markedFeedbackId,
-	renderObservation,
-	observationFilter,
-	selectedObservation,
-	skeletonRows,
 	reviewsLevel,
 	reviewLevel,
 	onSelectionChange,
@@ -269,25 +248,11 @@ export function PracticeGroupDetailDrawer({
 								practice={detail.practice}
 								described={detail.described}
 								{...practiceParts}
-								feed={detail.feed}
-								renderObservation={renderObservation}
-								observationFilter={observationFilter}
-								onObservationFilterChange={(filter) =>
-									onSelectionChange({
-										observation: filter.observationId,
-										observationQuery: filter.query,
-										observationOutcome: filter.outcome,
-										observationSince: filter.since,
-										observationWork: filter.workId,
-									})
-								}
-								selectedObservation={selectedObservation}
 								feedbackCards={feedbackCards}
 								ratingProps={ratingProps}
 								renderCopy={renderCopy}
 								renderCopyWhileClosed={renderCopyWhileClosed}
 								onOpenObservation={onOpenObservation}
-								skeletonRows={skeletonRows}
 								// The group level is under the practice's whenever the group is known, so a
 								// card's group name goes back to it.
 								onOpenGroup={openGroup && (() => onClose(groupIndex + 1))}
@@ -298,7 +263,6 @@ export function PracticeGroupDetailDrawer({
 								markedFeedbackId={markedFeedbackId}
 								onFeedbackArrivalShown={() => onSelectionChange({ feedbackCard: undefined })}
 								onTabChange={(tab) => onSelectionChange({ practiceTab: tab })}
-								responses={detail.responses}
 								{...load}
 							/>
 						);

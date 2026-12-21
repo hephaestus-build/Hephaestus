@@ -9,6 +9,7 @@ import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-sta
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
+import { NO_PRACTICE_OBSERVATIONS } from "@/stories/practice-level-parts";
 import { groupLevelExample, PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
 import { groups, groupStandings, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 
@@ -45,7 +46,6 @@ const meta = preview.meta({
 	args: {
 		detail: {
 			practices: detailPractices,
-			feed: { status: "loading" },
 			guidance: { status: "loading" },
 		},
 		detailStack: [{ kind: "practice-group", id: packagingGroup.slug }],
@@ -57,8 +57,7 @@ const meta = preview.meta({
 		groupStandings,
 		state: { status: "ready" },
 		practiceTab: "feedback",
-		skeletonRows: 4,
-		practiceParts: {},
+		practiceParts: NO_PRACTICE_OBSERVATIONS,
 		reviewsLevel: () => null,
 		reviewLevel: () => null,
 		onSelectionChange: fn(),

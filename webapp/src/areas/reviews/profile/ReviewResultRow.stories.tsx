@@ -5,6 +5,7 @@ import type { ResultDetail, ResultList } from "@/api/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { formatDate, formatDay, formatTime } from "@/lib/dates";
+import { observationFeedbackRows } from "@/stories/feedback-rows";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
 	detailFeedback,
@@ -94,7 +95,8 @@ const meta = preview.meta({
 	component: ReviewResultRow,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { result: strength },
+	// The feedback rows are the caller's, as the practice profile route draws them.
+	args: { result: strength, renderFeedback: observationFeedbackRows() },
 	decorators: [
 		(Story) => (
 			<ul className="divide-y rounded-lg border">
@@ -151,6 +153,15 @@ export const Default = meta.story({
 		await canvas.findByRole("list", { name: "Feedback from this observation" });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
 		await expect(row).toHaveFocus();
+	},
+});
+
+/** A caller that draws no feedback rows: the observation lists no feedback. */
+export const WithoutFeedbackRows = meta.story({
+	args: { renderFeedback: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Why it was noted")).toBeVisible();
+		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
 	},
 });
 
