@@ -246,10 +246,10 @@ Each integration takes its settings from your values file and its secrets from t
 | GitHub App | `config.github.appId`, `config.github.appClientId`, `config.github.appInstallationUrl` | `GH_APP_PRIVATE_KEY`, `GH_APP_CLIENT_SECRET` |
 | [Figma sign-in and account linking](./configuration-readiness#link-a-figma-account) | `config.figma.oauthClientId` | `FIGMA_OAUTH_CLIENT_SECRET` |
 | GitLab | `config.gitlab.*` | `GITLAB_OAUTH_CLIENT_SECRET` |
-| Slack | `config.slack.*` | `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET`, `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET` |
+| Slack | `config.slack.*` | `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET`, `HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET` during a rotation, `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET` |
 | Outline | `config.outline.*` | `OUTLINE_OAUTH_CLIENT_SECRET` |
 | Email | `config.email.*` | `SPRING_MAIL_PASSWORD` |
-| Provider webhooks and connections | None | `WEBHOOK_SECRET`, `WEBHOOK_ROUTING_SECRET`, `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET` |
+| Provider webhooks and connections | None | `WEBHOOK_SECRET`, `WEBHOOK_PREVIOUS_SECRET` during a rotation, `WEBHOOK_ROUTING_SECRET`, `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET` |
 
 ## Gateway routes
 

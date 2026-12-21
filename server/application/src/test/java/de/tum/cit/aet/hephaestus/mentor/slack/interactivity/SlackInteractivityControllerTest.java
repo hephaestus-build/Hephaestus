@@ -45,7 +45,7 @@ class SlackInteractivityControllerTest extends BaseUnitTest {
         // Lenient: a request with a refused signature never reaches the claim.
         lenient().when(replayGuard.claim(anyString())).thenReturn(true);
         controller = new SlackInteractivityController(
-                new SlackSignatureVerifier(SIGNING_SECRET),
+                new SlackSignatureVerifier(SIGNING_SECRET, ""),
                 replayGuard,
                 handler,
                 JsonMapper.builder().build());

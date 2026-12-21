@@ -676,6 +676,30 @@ tests:
               summary: The webhook receiver refuses deliveries because large ones fill its memory
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: deliveries of one provider that no signing secret verifies fire, two strays and other refusals do not
+    interval: 1m
+    input_series:
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="github",reason="unverified"}'
+        values: "0+0x30 1 2 3 4x60"
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="slack",reason="unverified"}'
+        values: "0+0x30 1 2x60"
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="slack",reason="busy"}'
+        values: "0+1x90"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusWebhookSignatureRefused
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusWebhookSignatureRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              provider: github
+            exp_annotations:
+              summary: The webhook receiver refused at least three deliveries of github in one hour because of their signature
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: continued publish failures fire, successful publishes do not
     interval: 1m
     input_series:

@@ -793,12 +793,46 @@ await test(
 	},
 );
 
+await test(
+	"--rotate keeps the GitHub webhook secret as the previous one until it is retired",
+	{ skip },
+	() => {
+		const first = run();
+		const result = run({
+			cluster: { secret: encoded(first.secret) },
+			args: ["--rotate", "WEBHOOK_SECRET"],
+		});
+		assert.equal(result.status, 0, result.output);
+		const { WEBHOOK_SECRET: current, WEBHOOK_PREVIOUS_SECRET: previous, ...others } = result.secret;
+		const { WEBHOOK_SECRET: before, ...unchanged } = first.secret;
+		assert.equal(previous, before);
+		assert.match(current ?? "", /^[0-9a-f]{64}$/u);
+		assert.notEqual(current, before);
+		assert.deepEqual(others, unchanged, "no other key changed");
+		assert.deepEqual(rollouts(result.argv), ["restart server", "status server"]);
+		assert.match(result.output, /set the new WEBHOOK_SECRET at GitHub/u);
+		for (const value of [current, before]) {
+			assert.ok(!result.output.includes(value ?? "-"), "the output holds no value");
+			assert.ok(!result.argv.includes(value ?? "-"), "no kubectl argument holds a value");
+		}
+
+		const again = run({
+			cluster: { secret: encoded(result.secret) },
+			args: ["--rotate", "WEBHOOK_SECRET"],
+		});
+		assert.notEqual(again.status, 0);
+		assert.match(again.output, /Retire the previous webhook secret/u);
+		assert.deepEqual(again.secret, result.secret);
+		assert.deepEqual(restarts(again.argv), []);
+	},
+);
+
 await test("--rotate refuses every other key, a missing Secret, and a mixed run", { skip }, () => {
 	const first = run();
 	for (const key of [
 		"HEPHAESTUS_SECURITY_ENCRYPTION_KEY",
 		"DATABASE_APP_PASSWORD",
-		"WEBHOOK_SECRET",
+		"HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",
 	]) {
 		const refused = run({ cluster: { secret: encoded(first.secret) }, args: ["--rotate", key] });
 		assert.notEqual(refused.status, 0);

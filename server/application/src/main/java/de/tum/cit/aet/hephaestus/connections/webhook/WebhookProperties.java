@@ -17,27 +17,67 @@ import org.springframework.validation.annotation.Validated;
  * @param secret Shared secret that verifies GitHub webhook signatures. The server requires at least
  *     32 printable ASCII characters without spaces, also on an instance without GitHub. Must differ from both routing
  *     secrets.
+ * @param previousSecret Previous webhook secret that the receiver still accepts during a rotation. Remove it after the
+ *     GitHub App and every GitHub webhook that was created by hand use the current one. At least 32 characters. Requires
+ *     the webhook secret, and must differ from it and from both routing secrets.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.webhook")
 public record WebhookProperties(
         @Nullable String secret,
+        @Nullable String previousSecret,
         @DefaultValue TokenRotation tokenRotation,
         @DefaultValue Http http,
         @DefaultValue Routing routing) {
     /** Minimum HMAC-SHA256 secret length recommended by NIST SP 800-107. */
     public static final int MIN_SECRET_LENGTH = 32;
 
+    public WebhookProperties {
+        previousSecret = previousKey("previousSecret", previousSecret, "secret", secret);
+    }
+
+    /** {@code previous}, or null when it is blank: a blank value must never verify anything. */
+    private static @Nullable String previousKey(
+            String name, @Nullable String previous, String currentName, @Nullable String current) {
+        String value = blankToNull(previous);
+        if (value == null) {
+            return null;
+        }
+        requireKeyLength(name, value);
+        if (blankToNull(current) == null) {
+            throw new IllegalArgumentException(name + " requires " + currentName);
+        }
+        if (value.equals(current)) {
+            throw new IllegalArgumentException(name + " must differ from " + currentName);
+        }
+        return value;
+    }
+
+    private static @Nullable String blankToNull(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private static void requireKeyLength(String name, @Nullable String value) {
+        if (value != null && value.length() < MIN_SECRET_LENGTH) {
+            throw new IllegalArgumentException(name + " must be at least " + MIN_SECRET_LENGTH + " characters");
+        }
+    }
+
     /**
-     * A routing key signs credentials bound to one connection, so it must not be {@link #secret}: that value is shared
-     * with GitHub and readable by an administrator of the GitHub App or of any repository hook that holds it.
+     * A routing key signs credentials bound to one connection, so it must not be {@link #secret} or
+     * {@link #previousSecret}: those values are shared with GitHub and readable by an administrator of the GitHub App
+     * or of any repository hook that holds them.
      */
     @AssertTrue(message = "hephaestus.webhook.routing secrets must differ from hephaestus.webhook.secret")
     private boolean isRoutingKeyIndependentOfSharedSecret() {
         if (routing == null || secret == null || secret.isBlank()) {
             return true;
         }
-        return !secret.equals(routing.secret()) && !secret.equals(routing.previousSecret());
+        return !secret.equals(routing.secret())
+                && !secret.equals(routing.previousSecret())
+                && (previousSecret == null
+                        || (!previousSecret.equals(routing.secret())
+                                && !previousSecret.equals(routing.previousSecret())));
     }
 
     /** Redacts {@code secret} so accidental {@code log.info("config: {}", props)} doesn't leak it. */
@@ -45,6 +85,8 @@ public record WebhookProperties(
     public String toString() {
         return ("WebhookProperties[secret="
                 + (secret == null || secret.isBlank() ? "<unset>" : "<redacted>")
+                + ", previousSecret="
+                + (previousSecret == null ? "<unset>" : "<redacted>")
                 + ", tokenRotation="
                 + tokenRotation
                 + ", http="
@@ -101,25 +143,8 @@ public record WebhookProperties(
     public record Routing(@Nullable String secret, @Nullable String previousSecret) {
         public Routing {
             secret = blankToNull(secret);
-            previousSecret = blankToNull(previousSecret);
             requireKeyLength("routing.secret", secret);
-            requireKeyLength("routing.previousSecret", previousSecret);
-            if (secret == null && previousSecret != null) {
-                throw new IllegalArgumentException("routing.previousSecret requires routing.secret");
-            }
-            if (secret != null && secret.equals(previousSecret)) {
-                throw new IllegalArgumentException("routing.previousSecret must differ from routing.secret");
-            }
-        }
-
-        private static @Nullable String blankToNull(@Nullable String value) {
-            return value == null || value.isBlank() ? null : value;
-        }
-
-        private static void requireKeyLength(String name, @Nullable String value) {
-            if (value != null && value.length() < MIN_SECRET_LENGTH) {
-                throw new IllegalArgumentException(name + " must be at least " + MIN_SECRET_LENGTH + " characters");
-            }
+            previousSecret = previousKey("routing.previousSecret", previousSecret, "routing.secret", secret);
         }
 
         @Override

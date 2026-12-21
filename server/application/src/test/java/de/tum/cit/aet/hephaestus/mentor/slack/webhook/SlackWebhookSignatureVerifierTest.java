@@ -20,7 +20,7 @@ class SlackWebhookSignatureVerifierTest extends BaseUnitTest {
     private static final String SECRET = "test-signing-secret";
 
     private final SlackWebhookSignatureVerifier verifier = new SlackWebhookSignatureVerifier(
-            new SlackSignatureVerifier(SECRET), JsonMapper.builder().build());
+            new SlackSignatureVerifier(SECRET, ""), JsonMapper.builder().build());
 
     @Test
     void urlVerificationRespondsWithPlainChallenge() {

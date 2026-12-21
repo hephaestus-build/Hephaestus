@@ -210,17 +210,29 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     @Test
-    void invalidSignatureBlocksPublish() {
+    void invalidSignatureBlocksPublishAndIsCounted() {
+        MeterRegistry meters = new SimpleMeterRegistry();
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Invalid("signature-mismatch"))),
                 List.of(stubDeriver(IntegrationKind.GITHUB, "s", "d")),
-                List.of());
+                List.of(),
+                new WebhookInFlightBudget(1024, 1024, Duration.ofMillis(1)),
+                meters);
+        assertThat(unverified(meters)).as("exported before the first refusal").isZero();
 
         ResponseEntity<?> resp =
                 pipeline.handle(IntegrationKind.GITHUB, "{}".getBytes(StandardCharsets.UTF_8), headers());
 
         assertProblem(resp, HttpStatus.UNAUTHORIZED, "invalid");
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
+        assertThat(unverified(meters)).isEqualTo(1);
+    }
+
+    private static double unverified(MeterRegistry meters) {
+        return meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+                .tags("provider", "github", "reason", "unverified")
+                .counter()
+                .count();
     }
 
     @Test
