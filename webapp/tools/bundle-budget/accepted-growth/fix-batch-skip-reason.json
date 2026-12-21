@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"growthBytes": 2581,
+			"acceptedBy": "branch fix/batch-skip-reason",
+			"reason": "The past-work page names the reason for each skipped piece of work. It reuses the reason sentences that review events already show, so each sentence keeps one home. Only workspace admins load this page."
+		}
+	]
+}
