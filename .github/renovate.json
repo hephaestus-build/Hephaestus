@@ -620,7 +620,8 @@
 		"minimumReleaseAge": null,
 		"dependencyDashboardApproval": false,
 		"automerge": false,
-		"groupName": null
+		"groupName": null,
+		"branchConcurrentLimit": 0
 	},
 	"ignorePaths": ["**/node_modules/**", "**/target/**", "**/dist/**", "**/build/**"],
 	"rebaseWhen": "conflicted",

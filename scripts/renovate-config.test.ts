@@ -486,6 +486,8 @@ void test("vulnerability remediation bypasses normal update latency", () => {
 		dependencyDashboardApproval: false,
 		automerge: false,
 		groupName: null,
+		// Renovate lifts the pull request limit by default, but not a branch limit that this file sets.
+		branchConcurrentLimit: 0,
 		labels: ["security", "dependencies"],
 	});
 });
