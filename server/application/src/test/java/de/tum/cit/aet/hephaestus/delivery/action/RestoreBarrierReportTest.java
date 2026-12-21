@@ -11,7 +11,8 @@ class RestoreBarrierReportTest extends BaseUnitTest {
 
     @Test
     void shouldListEverySendWhenOnlyLaterChecksAddedToTheLiftCounts() {
-        // A send that entered pending after the lift was checked later: its outcome only grows.
+        // An action admitted after the lift with an input from before the restore enters pending, and its later
+        // check adds to an outcome: no count goes below the lift's.
         assertThat(RestoreBarrierReport.someNotListed(
                         Map.of(Outcome.FOUND, 3L, Outcome.ABSENT, 1L), Map.of(Outcome.FOUND, 2L, Outcome.ABSENT, 1L)))
                 .isFalse();

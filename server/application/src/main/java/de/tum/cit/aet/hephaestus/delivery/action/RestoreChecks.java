@@ -8,11 +8,13 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -95,28 +97,40 @@ public class RestoreChecks {
         }
     }
 
-    /** What {@link #stopChecks()} ended, and the actions that still wait for their check. */
+    /** The pending checks of the barrier raised at {@code heldSince}, which an instance admin stops. */
+    public record StopPlan(Instant heldSince, List<UUID> checks) {}
+
+    /** What {@link #stop(StopPlan)} ended, and the actions of that barrier that still wait for their check. */
     public record Stopped(int stopped, long stillPending) {}
 
+    /** The checks to stop, or empty when the barrier raised at {@code heldSince} is lifted or was raised again. */
+    public Optional<StopPlan> planStop(Instant heldSince) {
+        if (!store.holds(heldSince)) return Optional.empty();
+        return Optional.of(new StopPlan(heldSince, store.findPendingChecks(heldSince)));
+    }
+
     /**
-     * Ends every pending check as unproven, for an instance admin who stops waiting for a provider, and then lifts the
-     * barrier when nothing is pending. An action under a live attempt lease stays pending. A second call ends nothing.
+     * Ends each planned check as unproven, for an instance admin who stops waiting for a provider, and then lifts the
+     * barrier when nothing is pending. An action under a live attempt lease stays pending. When the barrier is lifted
+     * or raised again meanwhile, the stop ends no further check. A second stop ends nothing.
      */
-    public Stopped stopChecks() {
+    public Stopped stop(StopPlan plan) {
         int stopped = 0;
-        for (var id : store.findPendingChecks()) {
+        for (var id : plan.checks()) {
             try {
-                var settled = store.stop(id, this::ended);
+                var settled = store.stop(id, plan.heldSince(), this::ended);
                 settled.ifPresent(this::recordEnd);
                 if (settled.isPresent()) stopped++;
+            } catch (RestoreCheckStore.BarrierChanged changed) {
+                break;
             } catch (RuntimeException failed) {
                 // The action stays pending, and the caller sees it in the count.
                 recordFailed(id, "stop", failed);
             }
         }
         lift();
-        long pending = store.countPending();
-        log.atWarn()
+        long pending = store.countPending(plan.heldSince());
+        (stopped > 0 ? log.atWarn() : log.atInfo())
                 .addKeyValue("event.name", "restore.checks.stopped")
                 .addKeyValue("restore.stopped", stopped)
                 .addKeyValue("restore.pending", pending)

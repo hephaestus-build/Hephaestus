@@ -9,16 +9,22 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreBar
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreOutcomeCountDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreSendDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.State;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
+import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +75,16 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 team.getId(),
                 workspaceAdminId);
 
+        var body = new StopRestoreChecksRequestDTO(heldSince());
         webTestClient.get().uri(URI).exchange().expectStatus().isUnauthorized();
+        webTestClient
+                .post()
+                .uri(URI + "/stop-checks")
+                .headers(TestAuthUtils.withCsrf(TestAuthUtils.fetchCsrfToken(webTestClient)))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
         for (long accountId : new long[] {memberId, workspaceAdminId}) {
             String token = "mock-jwt-member-" + accountId;
             webTestClient
@@ -83,6 +98,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                     .post()
                     .uri(URI + "/stop-checks")
                     .headers(headers -> headers.setBearerAuth(token))
+                    .bodyValue(body)
                     .exchange()
                     .expectStatus()
                     .isForbidden();
@@ -98,6 +114,31 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(barrier.state()).isEqualTo(State.NONE);
         assertThat(barrier.counts()).isEmpty();
         assertThat(barrier.sends().content()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAPageSizeOutOfRangeAndACursorItDidNotWrite() {
+        raise();
+
+        for (String query : List.of("size=0", "size=201", "cursor=not-a-cursor"))
+            webTestClient
+                    .get()
+                    .uri(URI + "?" + query)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+    }
+
+    @Test
+    void shouldNameNoPersonalSpace() {
+        raise();
+        long owner = Objects.requireNonNull(persistAccount("Personal owner").getId());
+        UUID personal = live(ActionKind.SLACK_JOIN, "PENDING", "ADMITTED", personalSpace(owner));
+
+        assertThat(get(null, 200).sends().content())
+                .extracting(RestoreSendDTO::id, RestoreSendDTO::workspaceSlug)
+                .containsExactly(tuple(personal, null));
     }
 
     @Test
@@ -144,6 +185,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         UUID first = live(ActionKind.SLACK_JOIN, "PENDING");
         UUID second = live(ActionKind.SLACK_JOIN, "PENDING");
         UUID absent = live(ActionKind.SLACK_JOIN, "ABSENT");
+        Instant heldSince = heldSince();
 
         RestoreChecksStoppedDTO stopped = stop();
 
@@ -160,7 +202,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(outcome(absent)).isEqualTo("ABSENT");
         assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, absent))
                 .isEqualTo("ADMITTED");
-        assertThat(audits()).containsExactly("{\"stopped\":2,\"stillPending\":0}");
+        assertThat(audits()).containsExactly("{\"heldSince\":\"" + heldSince + "\",\"checks\":2}");
 
         RestoreBarrierDTO lifted = get(null, 200);
         assertThat(lifted.state()).isEqualTo(State.LIFTED);
@@ -168,8 +210,8 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .containsExactly(
                         new RestoreOutcomeCountDTO(Outcome.ABSENT, 1), new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 2));
 
-        assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 0));
-        AuditedRequestCheck.acceptUnchanged(RestoreBarrierAdminController.class, "stopChecks");
+        // The barrier is lifted, so a second stop names a barrier that no longer holds.
+        stopConflict(heldSince);
         assertThat(audits()).hasSize(1);
     }
 
@@ -180,9 +222,73 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
 
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 1));
 
-        AuditedRequestCheck.acceptUnchanged(RestoreBarrierAdminController.class, "stopChecks");
         assertThat(outcome(executing)).isEqualTo("PENDING");
         assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(audits()).hasSize(1);
+    }
+
+    @Test
+    void shouldWriteNoAuditRowForAStopWithNoCheckToEnd() {
+        raise();
+        live(ActionKind.SLACK_JOIN, "ABSENT");
+
+        assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 0));
+
+        AuditedRequestCheck.acceptUnchanged(RestoreBarrierAdminController.class, "stopChecks");
+        assertThat(audits()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseToStopTheChecksOfABarrierThatChanged() {
+        stopConflict(Instant.parse("2026-01-01T00:00:00Z"));
+        raise();
+        Instant read = heldSince();
+        UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
+        // A later restore raises the barrier again and marks the send anew.
+        jdbc.update("UPDATE restore_barrier SET held_since = clock_timestamp()");
+        jdbc.update("UPDATE agent_action SET restore_barrier_at = (SELECT held_since FROM restore_barrier)");
+
+        stopConflict(read);
+        assertThat(outcome(pending)).isEqualTo("PENDING");
+
+        Instant current = heldSince();
+        jdbc.update("UPDATE restore_barrier SET lifted_at = now(), lift_counts = '{}'::jsonb");
+
+        stopConflict(current);
+        assertThat(audits()).isEmpty();
+    }
+
+    @Test
+    void shouldEndAStoppedSlackConsentNoticeInItsChannel() {
+        raise();
+        jdbc.update(
+                "INSERT INTO slack_monitored_channel (workspace_id, slack_team_id, slack_channel_id, consent_state,"
+                        + " created_at) VALUES (?, 'T-restore', 'C-restore', 'ACTIVATING', now())",
+                team.getId());
+        long request = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, from_state, to_state)"
+                        + " VALUES (?, 'C-restore', 'PENDING', 'ACTIVATING') RETURNING id",
+                Long.class,
+                team.getId()));
+        UUID notice = live(ActionKind.SLACK_CONSENT, "PENDING");
+        jdbc.update(
+                "UPDATE agent_action SET idempotency_key = ? WHERE id = ?",
+                SlackConsentAnnouncement.idempotencyKey(team.getId(), request),
+                notice);
+
+        assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
+
+        assertThat(outcome(notice)).isEqualTo("UNPROVEN");
+        assertThat(jdbc.queryForObject(
+                        "SELECT consent_state FROM slack_monitored_channel WHERE workspace_id = ?",
+                        String.class,
+                        team.getId()))
+                .isEqualTo("FAILED");
+        assertThat(jdbc.queryForList(
+                        "SELECT to_state FROM slack_channel_consent_event WHERE workspace_id = ? ORDER BY id",
+                        String.class,
+                        team.getId()))
+                .containsExactly("ACTIVATING", "FAILED");
     }
 
     @Test
@@ -210,6 +316,10 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
 
     /** An executing send holds a live attempt lease, as one that ran when the restore raised the barrier. */
     private UUID live(ActionKind kind, String outcome, String state) {
+        return live(kind, outcome, state, team.getId());
+    }
+
+    private UUID live(ActionKind kind, String outcome, String state, long workspace) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
@@ -223,7 +333,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                   FROM restore_barrier
                 """,
                 id,
-                team.getId(),
+                workspace,
                 kind.name(),
                 "lane:" + id,
                 "key:" + id,
@@ -259,6 +369,29 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         return id;
     }
 
+    /** A personal space as its owner's sign-in creates it: its slug derives from the account. */
+    private long personalSpace(long account) {
+        String slug = "me--"
+                + HexFormat.of()
+                        .toHexDigits(account)
+                        .chars()
+                        .mapToObj(digit -> String.valueOf((char) ('a' + Character.digit(digit, 16))))
+                        .collect(Collectors.joining());
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO workspace (slug, display_name, account_login, account_type, status, kind,"
+                        + " personal_account_id) VALUES (?, 'Personal space', ?, 'USER', 'ACTIVE', 'PERSONAL', ?)"
+                        + " RETURNING id",
+                Long.class,
+                slug,
+                slug,
+                account));
+    }
+
+    /** The barrier as the admin reads it before a stop. */
+    private Instant heldSince() {
+        return Objects.requireNonNull(get(null, 200).heldSince());
+    }
+
     private @Nullable String outcome(UUID id) {
         return jdbc.queryForObject("SELECT restore_outcome FROM agent_action WHERE id = ?", String.class, id);
     }
@@ -292,11 +425,23 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .post()
                 .uri(URI + "/stop-checks")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .bodyValue(new StopRestoreChecksRequestDTO(heldSince()))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(RestoreChecksStoppedDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private void stopConflict(Instant heldSince) {
+        webTestClient
+                .post()
+                .uri(URI + "/stop-checks")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .bodyValue(new StopRestoreChecksRequestDTO(heldSince))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409);
     }
 }

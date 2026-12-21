@@ -70,7 +70,10 @@ public class RestoreBarrierReport {
             @NonNull ActionKind kind,
             @NonNull Outcome outcome,
 
-            @Schema(description = "A reason code, such as checks-stopped") @Nullable
+            @Schema(
+                    description =
+                            "Why the check ended, such as checks-stopped. Free text: show it, do not match on it.")
+            @Nullable
             String reason,
 
             @NonNull Instant createdAt,
@@ -113,7 +116,10 @@ public class RestoreBarrierReport {
                 sends(heldSince, TimeUuidCursor.decode(cursor), size));
     }
 
-    /** Only a deletion lowers the count of an outcome after the lift: a check moves a send out of PENDING only. */
+    /**
+     * A check after the lift moves a send out of PENDING only, so a lower count means sends that this list cannot show:
+     * deleted ones, or ones of a kind that this build does not know, which the lift counted.
+     */
     static boolean someNotListed(Map<Outcome, Long> current, Map<Outcome, Long> lifted) {
         return lifted.entrySet().stream()
                 .anyMatch(entry -> current.getOrDefault(entry.getKey(), 0L) < entry.getValue());
