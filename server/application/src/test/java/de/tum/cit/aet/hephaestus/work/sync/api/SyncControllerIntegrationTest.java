@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -76,6 +77,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SyncJobRepository syncJobRepository;
+
+    @Autowired
+    private WorkspaceQueryService workspaceQueries;
 
     private Workspace workspace;
     private Connection connection;
@@ -434,7 +438,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow(() -> new AssertionError("GITHUB missing from catalog"));
         assertThat(github.connected()).isTrue();
         assertThat(github.connectionId()).isEqualTo(connection.getId());
-        assertThat(github.connectable()).isTrue();
+        var providers = workspaceQueries.getAvailableProviders();
+        assertThat(github.connectable()).isEqualTo(providers.github() != null);
+        assertThat(catalog).noneMatch(entry -> entry.kind() == IntegrationKind.GITLAB);
         assertThat(github.appInstallation()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
         // Outline is off unless the operator enables it, so this deployment cannot connect it.

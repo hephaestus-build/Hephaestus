@@ -144,6 +144,18 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void disabledGitLabKeepsTheRemovedGroupVisibleWithoutOfferingReconnect() {
+        when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
+        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        var removed = new CatalogRow(
+                8, IntegrationKind.GITLAB, IntegrationState.UNINSTALLED, Instant.EPOCH, false, false, null, null);
+        when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(removed));
+
+        assertThat(service.catalog(1L, Set.of())).containsExactly(new IntegrationCatalogEntryDTO(
+                IntegrationKind.GITLAB, "GitLab", false, false, 8L, IntegrationState.UNINSTALLED, false, false, null, null));
+    }
+
+    @Test
     void catalogKeepsTheLastRemovedInstallationForRepairAndAllowsAnotherScm() {
         when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");

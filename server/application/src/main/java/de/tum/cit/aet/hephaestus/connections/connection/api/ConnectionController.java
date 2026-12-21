@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection.api;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionBusyException;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -77,12 +80,14 @@ public class ConnectionController {
     private final ObjectMapper objectMapper;
     private final Map<IntegrationKind, ConnectionStrategy> strategies;
     private final OAuthBrowserBinding browserBinding;
+    private final Set<IntegrationKind> connectable;
 
     public ConnectionController(
             ConnectionAdminService admin,
             ConnectionService connectionService,
             ObjectMapper objectMapper,
             List<ConnectionStrategy> strategyBeans,
+            List<WorkspaceProviderAvailability> providers,
             OAuthBrowserBinding browserBinding) {
         this.admin = admin;
         this.browserBinding = browserBinding;
@@ -96,6 +101,14 @@ public class ConnectionController {
                             + " vs "
                             + b.getClass());
                 }));
+        // A disabled source still needs its lifecycle strategy to erase a previous installation.
+        var enabledSources = providers.stream()
+                .filter(provider -> provider.hintUrl().isPresent())
+                .map(WorkspaceProviderAvailability::kind)
+                .collect(Collectors.toSet());
+        this.connectable = strategies.keySet().stream()
+                .filter(kind -> kind.family() != IntegrationFamily.SCM || enabledSources.contains(kind))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @GetMapping
@@ -109,7 +122,7 @@ public class ConnectionController {
     @GetMapping("/catalog")
     @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
     public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
-        return ResponseEntity.ok(admin.catalog(workspace.id(), strategies.keySet()));
+        return ResponseEntity.ok(admin.catalog(workspace.id(), connectable));
     }
 
     @GetMapping("/{id}")
