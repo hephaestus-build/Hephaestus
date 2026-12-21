@@ -3,7 +3,6 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Accounts has no interface with accounts.identity.IdentityProvider yet.
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
@@ -60,9 +59,6 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser -> de.tum
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScope -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
-
-# Accounts has no interface with accounts.identity.IdentityProviderRepository yet.
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x3
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x5
@@ -348,9 +344,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider ->
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException x3
 
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
-de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 
 # Connections has no interface with connections.connection.api.ConnectionAdminService yet.
 
