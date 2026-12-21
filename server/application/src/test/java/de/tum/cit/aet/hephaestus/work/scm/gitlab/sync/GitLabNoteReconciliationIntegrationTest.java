@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +44,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +56,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -65,6 +72,9 @@ import reactor.core.publisher.Mono;
 class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
+
+    @Autowired
+    private ObjectProvider<WebClient.Builder> webClients;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
@@ -424,17 +434,39 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(parentReads).hasValue(0);
     }
 
-    /** GitLab accepts a description of a million characters, above the default response limit of the client. */
+    /**
+     * GitLab accepts a description of a million characters, above the default response limit of the client. It runs
+     * over HTTP, because a stubbed response decodes with its own limit and not with the client's.
+     */
     @Test
-    void shouldRemoveADeletedNoteOfAnIssueWithALongDescription() {
+    void shouldRemoveADeletedNoteOfAnIssueWithALongDescription() throws IOException {
         var deleted = comment(issue, 5801);
-        var service = service(
-                request -> Mono.just(page("[]", 0, 1, "")),
-                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
-                request -> Mono.just(parent("{\"id\":4002,\"description\":\"" + "a".repeat(1_000_000) + "\"}")));
+        try (var gitLab = new MockWebServer()) {
+            gitLab.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    var response = new MockResponse.Builder().addHeader("Content-Type", "application/json");
+                    return switch (request.getUrl().encodedPath()) {
+                        case "/api/v4/projects/4001/issues/1/notes" ->
+                            response.addHeader("X-Total", "0")
+                                    .addHeader("X-Page", "1")
+                                    .addHeader("X-Next-Page", "")
+                                    .body("[]")
+                                    .build();
+                        case "/api/v4/projects/4001/issues/1" ->
+                            response.body("{\"id\":4002,\"description\":\"" + "a".repeat(1_000_000) + "\"}")
+                                    .build();
+                        default -> response.code(404).build();
+                    };
+                }
+            });
+            gitLab.start();
+            var service = service(gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
 
-        assertThat(service.reconcileParent(workspaceId, repository, issue, null).removed())
-                .isEqualTo(1);
+            assertThat(service.reconcileParent(workspaceId, repository, issue, null)
+                            .removed())
+                    .isEqualTo(1);
+        }
         assertThat(comments.findById(deleted.getId())).isEmpty();
     }
 
@@ -503,9 +535,22 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     private GitLabNoteReconciliationService service(
             ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
+        return service(
+                "https://gitlab.com",
+                () -> WebClient.builder().exchangeFunction(request -> {
+                    assertThat(request.url().getRawPath()).startsWith("/api/v4/projects/4001/");
+                    if (request.url().getPath().matches(".*/(issues|merge_requests)/1"))
+                        return parent.exchange(request);
+                    return request.url().getPath().matches(".*/notes/[0-9]+")
+                            ? confirmation.exchange(request)
+                            : exchange.exchange(request);
+                }));
+    }
+
+    private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
         var tokens = mock(GitLabTokenService.class);
         when(tokens.getAccessToken(workspaceId)).thenReturn("stored-token");
-        when(tokens.resolveServerUrl(workspaceId)).thenReturn("https://gitlab.com");
+        when(tokens.resolveServerUrl(workspaceId)).thenReturn(serverUrl);
         var links = mock(GitLabWorkspaceLinkService.class);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
         var properties = new GitLabProperties(
@@ -519,18 +564,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 comments,
                 diffComments,
                 threads,
-                new GitLabNoteClient(
-                        tokens,
-                        properties,
-                        () -> WebClient.builder().exchangeFunction(request -> {
-                            assertThat(request.url().getRawPath()).startsWith("/api/v4/projects/4001/");
-                            if (request.url().getPath().matches(".*/(issues|merge_requests)/1"))
-                                return parent.exchange(request);
-                            return request.url().getPath().matches(".*/notes/[0-9]+")
-                                    ? confirmation.exchange(request)
-                                    : exchange.exchange(request);
-                        }),
-                        new GitLabItemIdentity(meters)),
+                new GitLabNoteClient(tokens, properties, clients, new GitLabItemIdentity(meters)),
                 transactions,
                 links,
                 events,
