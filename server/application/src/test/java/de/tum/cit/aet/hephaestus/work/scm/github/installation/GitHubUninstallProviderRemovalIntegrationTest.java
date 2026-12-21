@@ -48,7 +48,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -333,12 +332,13 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         installations.handleEvent(installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
         appIsGone(workspace, installationId);
-        String login = Objects.requireNonNull(
-                workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin());
+        long accountId = accountId(workspace);
 
         Instant due = eraseAfter.plusSeconds(1);
 
-        doReturn(Optional.of(installation(1L))).when(appTokens).organizationInstallation(login);
+        // The organization changed its login: the job asks by account id.
+        jdbc.update("UPDATE workspace SET account_login = ? WHERE id = ?", "renamed-org", workspace.getId());
+        doReturn(true).when(appTokens).installedOnAccount(accountId);
         erasure().eraseDue(due);
         assertThat(workspaceStatus(workspace))
                 .as("the organization has the app again")
@@ -346,11 +346,11 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
         doThrow(new IllegalStateException("GitHub gave no answer"))
                 .when(appTokens)
-                .organizationInstallation(login);
+                .installedOnAccount(accountId);
         erasure().eraseDue(due);
         assertThat(workspaceStatus(workspace)).as("GitHub gave no answer").isEqualTo("SUSPENDED");
 
-        doReturn(Optional.empty()).when(appTokens).organizationInstallation(login);
+        doReturn(false).when(appTokens).installedOnAccount(accountId);
         doReturn(installation(installationId)).when(appTokens).installation(installationId);
         erasure().eraseDue(due);
         assertThat(workspaceStatus(workspace))
@@ -404,18 +404,21 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     private GitHubClosedWorkspaceErasure erasure() {
-        return new GitHubClosedWorkspaceErasure(closedWorkspaces, connectionQueries, appTokens);
+        return new GitHubClosedWorkspaceErasure(closedWorkspaces, connectionQueries, appTokens, organizationService);
     }
 
-    /** GitHub answers that the installation is deleted, and that the organization has no installation. */
+    /** GitHub answers that the installation is deleted, and that the account has no installation. */
     private void appIsGone(Workspace workspace, long installationId) {
         when(appTokens.isConfigured()).thenReturn(true);
         when(appTokens.installation(installationId)).thenThrow(new InstallationNotFoundException(installationId));
-        when(appTokens.organizationInstallation(workspaceRepository
-                        .findById(workspace.getId())
-                        .orElseThrow()
-                        .getAccountLogin()))
-                .thenReturn(Optional.empty());
+        when(appTokens.installedOnAccount(accountId(workspace))).thenReturn(false);
+    }
+
+    /** The GitHub id of the account that a new installation reopens the workspace for. */
+    private long accountId(Workspace workspace) {
+        Long organizationId = Objects.requireNonNull(
+                workspaceRepository.findById(workspace.getId()).orElseThrow().getOrganizationId());
+        return organizationService.findNativeId(organizationId).orElseThrow();
     }
 
     private Instant scheduleErasure(Workspace workspace) {

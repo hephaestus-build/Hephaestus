@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
@@ -22,9 +23,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Erases each closed workspace whose erasure date has passed, once GitHub confirms that the app is gone. Every
- * installation that the workspace used must be deleted, and an organization must have no installation of the app: a
- * new one reopens the workspace, so an erasure must not race it. Any other answer keeps the workspace for the next run,
- * and the overdue gauge reports it to the operator.
+ * installation that the workspace used must be deleted, and its organization must have no installation of the app: a
+ * new one reopens the workspace. The job asks for the organization by its GitHub id, which stays when the login
+ * changes. Any other answer keeps the workspace for the next run, and the overdue gauge reports it to the operator.
  */
 @Component
 @ConditionalOnServerRole
@@ -36,12 +37,17 @@ public class GitHubClosedWorkspaceErasure {
     private final ClosedWorkspaceErasure erasure;
     private final ConnectionQueries connections;
     private final GitHubAppTokenService tokens;
+    private final OrganizationService organizations;
 
     public GitHubClosedWorkspaceErasure(
-            ClosedWorkspaceErasure erasure, ConnectionQueries connections, GitHubAppTokenService tokens) {
+            ClosedWorkspaceErasure erasure,
+            ConnectionQueries connections,
+            GitHubAppTokenService tokens,
+            OrganizationService organizations) {
         this.erasure = erasure;
         this.connections = connections;
         this.tokens = tokens;
+        this.organizations = organizations;
     }
 
     @Scheduled(cron = "0 15 4 * * *")
@@ -93,8 +99,13 @@ public class GitHubClosedWorkspaceErasure {
         for (long installationId : installations) {
             if (!deleted(installationId)) return Optional.of("installationPresent");
         }
-        if (due.organization()
-                && tokens.organizationInstallation(due.accountLogin()).isPresent()) {
+        // A login can change; the GitHub id that a new installation reopens the workspace by does not.
+        Long organizationId = due.organizationId();
+        if (organizationId != null
+                && organizations
+                        .findNativeId(organizationId)
+                        .filter(tokens::installedOnAccount)
+                        .isPresent()) {
             return Optional.of("organizationInstalled");
         }
         return Optional.empty();

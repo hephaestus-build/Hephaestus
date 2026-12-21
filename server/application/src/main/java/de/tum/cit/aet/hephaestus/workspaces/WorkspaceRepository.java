@@ -352,8 +352,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure$DueErasure(
             w.id,
-            w.accountLogin,
-            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN true ELSE false END)
+            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN w.organizationId END)
         FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL

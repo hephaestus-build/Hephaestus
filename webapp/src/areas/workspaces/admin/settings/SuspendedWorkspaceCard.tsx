@@ -67,8 +67,8 @@ export function SuspendedWorkspaceCard({
 					)}
 					{closed && eraseAfter !== undefined && (
 						<p className="font-medium text-foreground">
-							Hephaestus erases this workspace on {formatDate(eraseAfter)}, unless the app is
-							installed again on its organization first.
+							Hephaestus erases this workspace on or soon after {formatDate(eraseAfter)}, unless it
+							reopens first.
 						</p>
 					)}
 					{github && !closed && (
@@ -119,7 +119,7 @@ export function SuspendedWorkspaceCard({
 				<ConfirmDialog
 					subject={confirming}
 					title={(name) => `Erase ${name} in 30 days?`}
-					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace, or install the app again on its organization to reopen it."
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. If it belongs to a GitHub organization, installing the app there again also reopens it."
 					confirmLabel="Erase in 30 days"
 					onConfirm={erasure.onSchedule}
 					onClose={() => setConfirming(null)}

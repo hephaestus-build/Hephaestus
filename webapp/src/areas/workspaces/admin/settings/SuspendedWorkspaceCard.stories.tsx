@@ -81,7 +81,9 @@ export const ClosedOwner = meta.story({
 export const ErasureDateSet = meta.story({
 	args: { closed: true, eraseAfter: new Date("2027-01-20T10:00:00Z"), erasure: ownerErasure },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/erases this workspace on 20 January 2027/iu)).toBeVisible();
+		await expect(
+			canvas.getByText(/erases this workspace on or soon after 20 January 2027/iu),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Keep workspace" }));
 		await expect(args.erasure?.onCancel).toHaveBeenCalledOnce();
 		await expect(args.erasure?.onSchedule).not.toHaveBeenCalled();

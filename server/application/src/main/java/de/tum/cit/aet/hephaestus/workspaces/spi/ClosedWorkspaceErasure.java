@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Erases a closed workspace ({@link WorkspaceClosing}) at its erasure date. Only an owner's confirmation sets the date,
@@ -22,7 +23,8 @@ public interface ClosedWorkspaceErasure {
     /**
      * A closed workspace whose erasure date has passed.
      *
-     * @param organization whether the provider account is an organization, not a person's account
+     * @param organizationId the organization that a new installation reopens the workspace for, or null for a personal
+     *     account, which a new installation never reopens
      */
-    record DueErasure(long workspaceId, String accountLogin, boolean organization) {}
+    record DueErasure(long workspaceId, @Nullable Long organizationId) {}
 }

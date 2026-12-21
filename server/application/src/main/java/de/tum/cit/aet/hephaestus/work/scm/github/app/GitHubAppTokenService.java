@@ -29,7 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
-import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -59,6 +59,8 @@ import reactor.netty.http.client.HttpClient;
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppTokenService {
+
+    private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
     private final long appId;
     private final PrivateKey privateKey;
@@ -445,31 +447,37 @@ public class GitHubAppTokenService {
     }
 
     /**
-     * The installation of this App on a GitHub organization, read with the App JWT, or empty if the organization has
-     * none.
+     * Whether this App has an installation on the GitHub account with this id, read with the App JWT. The account id
+     * stays when an organization or a person changes the login.
      *
      * @throws UncheckedIOException if GitHub gives no answer
      */
-    public Optional<AppInstallation> organizationInstallation(String organization) {
+    public boolean installedOnAccount(long accountId) {
         if (!isConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         try {
-            return Optional.ofNullable(webClient
-                    .get()
-                    .uri("/orgs/{org}/installation", organization)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + generateAppJWT())
-                    .retrieve()
-                    .bodyToMono(AppInstallation.class)
-                    .block());
-        } catch (WebClientResponseException.NotFound e) {
-            return Optional.empty();
+            String appJwt = generateAppJWT();
+            for (int page = 1; ; page++) {
+                List<AppInstallation> installations = webClient
+                        .get()
+                        .uri("/app/installations?per_page={size}&page={page}", INSTALLATIONS_PAGE_SIZE, page)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + appJwt)
+                        .retrieve()
+                        .bodyToFlux(AppInstallation.class)
+                        .collectList()
+                        .block();
+                if (installations == null || installations.isEmpty()) return false;
+                for (AppInstallation installation : installations) {
+                    if (installation.account() != null && installation.account().id() == accountId) return true;
+                }
+                if (installations.size() < INSTALLATIONS_PAGE_SIZE) return false;
+            }
         } catch (WebClientResponseException e) {
-            throw new UncheckedIOException(new IOException(
-                    "GitHub API error reading the installation of an organization: " + e.getStatusCode(), e));
-        } catch (RuntimeException e) {
             throw new UncheckedIOException(
-                    new IOException("GitHub error reading the installation of an organization", e));
+                    new IOException("GitHub API error listing the installations of this App: " + e.getStatusCode(), e));
+        } catch (RuntimeException e) {
+            throw new UncheckedIOException(new IOException("GitHub error listing the installations of this App", e));
         }
     }
 

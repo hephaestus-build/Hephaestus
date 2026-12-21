@@ -313,7 +313,11 @@ describe("a suspended workspace", () => {
 				name: "Erase in 30 days",
 			}),
 		);
-		await screen.findByText(/erases this workspace on 20 January 2027/iu, {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			/erases this workspace on or soon after 20 January 2027/iu,
+			{},
+			ROUTE_RENDER_WAIT,
+		);
 
 		await userEvent.click(screen.getByRole("button", { name: "Keep workspace" }));
 		await screen.findByRole("button", { name: "Erase in 30 days" }, ROUTE_RENDER_WAIT);
