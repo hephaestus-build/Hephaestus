@@ -197,6 +197,7 @@ These tests apply the module rules:
 | Rule | Test |
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
+| A module publishes only interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
 | SQL reads no table of another module. The test reads string literals, joined literals and text blocks in the source, and the compiled `@Query` annotations. It also forbids SQL built at run time: plain JDBC, `JdbcClient`, `JdbcOperations` and `EntityManager.createNativeQuery`. | `TableOwnershipArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
