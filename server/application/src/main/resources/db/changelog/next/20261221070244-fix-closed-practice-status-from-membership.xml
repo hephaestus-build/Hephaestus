@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797836564891-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="review" columnName="kind"/>
+            <columnExists tableName="review" columnName="status"/>
+            <columnExists tableName="review" columnName="stop_reason"/>
+            <columnExists tableName="review_practice" columnName="status"/>
+            <columnExists tableName="review_practice" columnName="reason"/>
+            <columnExists tableName="review_item" columnName="state"/>
+            <columnExists tableName="review_item" columnName="reason"/>
+        </preConditions>
+        <comment>Wrong rows: before this release, a closed item review could end a practice Done when its run produced no candidate, and Withheld when its run produced a candidate that admission refused. Closure now ends a practice Done exactly when one of its pairs was judged, tried or reused, or was withheld with a candidate refusal. Otherwise it ends Withheld, with the reason of its first withheld pair, or with the reason that the review's stop leaves an unmeasured practice. Each Done or Withheld practice of a closed item review that still has pairs is set the same way. Nothing writes these rows again. A practice whose pairs an erasure already removed has nothing to read from and stays as it is.</comment>
+        <sql splitStatements="false"><![CDATA[
+WITH decided AS (
+    SELECT rp.workspace_id, rp.review_id, rp.practice_id,
+        bool_or(m.state IN ('JUDGED', 'TRIED', 'REUSED')
+            OR (m.state = 'WITHHELD' AND m.reason IN (
+                'malformed_candidate', 'outcome_problem_mismatch', 'warrant_outcome_mismatch',
+                'result_citations_required', 'met_coverage_incomplete', 'coverage_inconsistent',
+                'example_outcome_mismatch', 'example_overlaps_problem', 'basis_citation_out_of_range',
+                'duplicate_problem_key', 'basis_state_unsupported', 'basis_revision_unsupported',
+                'quote_unverified', 'source_unavailable', 'basis_witness_missing', 'duty_quote_unverified',
+                'consulted_source_unread', 'absence_not_searched', 'absence_hits_unexplained', 'absence_unbounded',
+                'undeclared_source_cited', 'unfinished_run_cited', 'citation_element_unresolved',
+                'met_on_incomplete_capture'))) AS produced,
+        (array_agg(m.reason ORDER BY m.item_id) FILTER (WHERE m.reason IS NOT NULL))[1] AS member_reason,
+        CASE WHEN COALESCE(r.stop_reason, 'EXECUTION_INCOMPLETE')
+                  IN ('DEADLINE', 'TIMED_OUT', 'EXECUTION_INCOMPLETE', 'AUTHORITY_CHANGED') THEN 'NOT_RUN'
+             ELSE r.stop_reason END AS unmeasured
+    FROM public.review_practice rp
+    JOIN public.review r ON r.workspace_id = rp.workspace_id AND r.id = rp.review_id
+    JOIN public.review_item m ON m.workspace_id = rp.workspace_id AND m.review_id = rp.review_id
+                             AND m.practice_id = rp.practice_id
+    WHERE r.kind = 'ITEM' AND r.status IN ('COMPLETE', 'PARTIAL', 'FAILED', 'CANCELLED')
+      AND rp.status IN ('DONE', 'WITHHELD')
+    GROUP BY rp.workspace_id, rp.review_id, rp.practice_id, r.stop_reason
+)
+UPDATE public.review_practice rp
+SET status = CASE WHEN d.produced THEN 'DONE' ELSE 'WITHHELD' END,
+    reason = CASE WHEN d.produced THEN NULL ELSE COALESCE(d.member_reason, d.unmeasured) END
+FROM decided d
+WHERE rp.workspace_id = d.workspace_id AND rp.review_id = d.review_id AND rp.practice_id = d.practice_id
+  AND ((d.produced AND rp.status = 'WITHHELD') OR (NOT d.produced AND rp.status = 'DONE'));
+]]></sql>
+        <rollback><stop>The old status contradicted what the practice's pairs record, and the change set keeps no copy of it. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>
