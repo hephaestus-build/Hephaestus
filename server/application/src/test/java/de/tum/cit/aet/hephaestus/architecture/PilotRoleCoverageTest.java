@@ -43,6 +43,10 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.auth.AccountIdentityQueryService",
             "accounts.auth.AccountSummaryQueryService",
             "accounts.auth.adapter.RowSweepAdmission",
+            // Shared consumers still load with the server flag off. RegistrationToGitProviderResolver reads provider
+            // metadata and SourceProviderNamespaces needs registration in the caller's transaction.
+            "accounts.identity.IdentityProviderQuery",
+            "accounts.identity.IdentityProviderRegistration",
             // Instance settings and policy that every role reads.
             "operations.settings.InstanceSettingsService",
             "operations.settings.OperatorStatementService",

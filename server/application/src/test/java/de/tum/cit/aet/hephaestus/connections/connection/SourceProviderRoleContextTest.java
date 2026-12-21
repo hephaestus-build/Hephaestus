@@ -1,0 +1,41 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRegistration;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.identity.connect.RegistrationToGitProviderResolver;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+class SourceProviderRoleContextTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWireSharedSourceConsumersWhenTheServerFlagChanges(boolean server) {
+        new ApplicationContextRunner()
+                .withUserConfiguration(
+                        IdentityProviderQuery.class,
+                        IdentityProviderRegistration.class,
+                        SourceProviderNamespaces.class,
+                        RegistrationToGitProviderResolver.class)
+                .withBean(ScmIdentityLookup.class, () -> mock(ScmIdentityLookup.class))
+                .withBean(IdentityProviderLookup.WorkspaceSources.class, () -> mock(IdentityProviderLookup.WorkspaceSources.class))
+                .withBean(IdentityProviderRepository.class, () -> mock(IdentityProviderRepository.class))
+                .withBean(PersonDataCopyFence.class, () -> mock(PersonDataCopyFence.class))
+                .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server)
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(IdentityProviderLookup.class)
+                        .hasSingleBean(IdentityProviderLookup.Registration.class)
+                        .hasSingleBean(RegistrationToGitProviderResolver.class)
+                        .hasSingleBean(SourceProviderNamespaces.class));
+    }
+}
