@@ -531,15 +531,16 @@ function WorkspaceProviders({
 	// The save outlives its form, which may be dismissed meanwhile; its result closes only that form.
 	// Each mutation's own onError reports a failure, so the form stays open on it, unless the server
 	// asks for a fresh sign-in first.
-	const saveConnectionForm = (saved: ConnectionForm | null, request: Promise<unknown>) => {
-		void request
-			.then(() => setConnectionForm(closedIf(saved)))
-			.catch((error: unknown) => {
-				const stepUp = stepUpChallengeOf(error);
-				if (stepUp !== undefined) {
-					setConnectionForm(challengedIf(saved, stepUp));
-				}
-			});
+	const saveConnectionForm = async (saved: ConnectionForm | null, request: Promise<unknown>) => {
+		try {
+			await request;
+			setConnectionForm(closedIf(saved));
+		} catch (error: unknown) {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp !== undefined) {
+				setConnectionForm(challengedIf(saved, stepUp));
+			}
+		}
 	};
 	const saveModelForm = (saved: ModelForm | null, request: Promise<unknown>) => {
 		void request.then(() => setModelForm(closedIf(saved))).catch(() => undefined);
@@ -607,10 +608,10 @@ function WorkspaceProviders({
 				editing={connectionForm?.kind === "edit" ? connectionForm.connection : null}
 				pending={connectionFormSubmitting}
 				onCreate={(body) =>
-					saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }))
+					void saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }))
 				}
 				onUpdate={(id, body) =>
-					saveConnectionForm(
+					void saveConnectionForm(
 						connectionForm,
 						updateConnection.mutateAsync({ path: { workspaceSlug, id }, body }),
 					)
