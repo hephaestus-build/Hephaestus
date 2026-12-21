@@ -68,7 +68,6 @@ de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullReq
 de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.github.sync.status.GitHubConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x25
-de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationReconciler -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
@@ -99,9 +98,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabCollabor
 de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x15
-de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabSubgroupMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x4
-de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x5
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
@@ -122,7 +118,7 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService$1GitLab
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x26
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x5
+de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x2

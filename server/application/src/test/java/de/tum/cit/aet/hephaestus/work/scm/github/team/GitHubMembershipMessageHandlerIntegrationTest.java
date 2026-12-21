@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -123,6 +126,12 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
                 deserializer,
                 transactionTemplate);
         githubReportsTeamMember(true);
+        when(accessReader.teamMatches(anyLong(), eq("HephaestusTest"), eq("hephaestussubteam"), eq(14170707L)))
+                .thenAnswer(read -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
+                    return true;
+                });
     }
 
     /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
@@ -274,6 +283,81 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldNotGiveTheOldTeamAMembershipConfirmedForItsFormerSlug() throws Exception {
+        var added = loadPayload("membership.added");
+        createTestTeam(required(added.team().id()), "moved-team");
+        Team previous = testTeam;
+        createTestTeam(777L, added.team().slug());
+
+        handle(added);
+
+        long userId = required(userRepository
+                .findByNativeIdAndProviderId(required(added.member().id()), required(gitProvider.getId()))
+                .orElseThrow()
+                .getId());
+        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(previous.getId(), userId))
+                .isFalse();
+        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(testTeam.getId(), userId))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRejectTheNewSlugHoldersMembershipBeforeTheMirrorChanges() throws Exception {
+        var added = loadPayload("membership.added");
+        createTestTeam(required(added.team().id()), added.team().slug());
+        when(accessReader.teamMatches(anyLong(), eq("HephaestusTest"), eq("hephaestussubteam"), eq(14170707L)))
+                .thenReturn(false);
+
+        handle(added);
+
+        assertThat(teamRepository
+                        .findWithMembershipsById(testTeam.getId())
+                        .orElseThrow()
+                        .getMemberships())
+                .isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheOriginalMembershipWhenADelayedAdditionReadsNoRoleOnTheNewTeam() throws Exception {
+        var added = loadPayload("membership.added");
+        createTestTeam(required(added.team().id()), added.team().slug());
+        handle(added);
+        assertThat(memberIsStored(added)).isTrue();
+        githubReportsTeamMember(false);
+        when(accessReader.teamMatches(anyLong(), eq("HephaestusTest"), eq("hephaestussubteam"), eq(14170707L)))
+                .thenReturn(false);
+
+        handle(added);
+
+        assertThat(memberIsStored(added)).isTrue();
+        verifyNoInteractions(readers);
+    }
+
+    @Test
+    void shouldRemoveOnlyTheOriginalMembershipWhenGitHubConfirmsTheNewSlugHoldersRole() throws Exception {
+        var added = loadPayload("membership.added");
+        createTestTeam(required(added.team().id()), added.team().slug());
+        handle(added);
+        assertThat(memberIsStored(added)).isTrue();
+        Team original = testTeam;
+        original.setSlug("moved-team");
+        teamRepository.saveAndFlush(original);
+        createTestTeam(777L, added.team().slug());
+        long providerId = required(gitProvider.getId());
+        long memberId = required(added.member().id());
+        var member =
+                userRepository.findByNativeIdAndProviderId(memberId, providerId).orElseThrow();
+        teamMembershipRepository.save(new TeamMembership(testTeam, member, TeamMembership.Role.MEMBER));
+
+        handle(loadPayload("membership.removed"));
+
+        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(original.getId(), member.getId()))
+                .isFalse();
+        assertThat(memberIsStored(added)).isTrue();
+        verify(readers).recordReaderRemoved(eq(providerId), eq(memberId), anyCollection());
+    }
+
+    @Test
     void shouldStoreTheTeamRoleGitHubReports() throws Exception {
         GitHubMembershipEventDTO added = loadPayload("membership.added");
         createTestTeam(
@@ -298,6 +382,9 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
         createTestTeam(
                 required(required(added.team()).id()), required(added.team()).name());
         handle(added);
+        assertThat(memberIsStored(added)).isTrue();
+        testTeam.setSlug("moved-team");
+        teamRepository.saveAndFlush(testTeam);
         when(accessReader.teamRole(anyLong(), anyString(), anyString(), anyLong()))
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
 

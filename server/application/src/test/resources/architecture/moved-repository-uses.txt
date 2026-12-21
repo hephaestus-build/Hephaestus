@@ -3,7 +3,7 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Accounts has no port for the rows behind accounts.identity.IdentityProviderRepository yet.
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x5
+de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x3
 
 # Connections has no port for the rows behind connections.connection.ConnectionRepository yet.
 de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository x5

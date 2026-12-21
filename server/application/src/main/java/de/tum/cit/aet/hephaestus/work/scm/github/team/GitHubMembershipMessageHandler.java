@@ -104,7 +104,11 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         var teamDto = event.team();
         var organization = event.organization();
         boolean removed = event.actionType() == GitHubEventAction.Membership.REMOVED;
-        if (memberDto == null || memberDto.id() == null || teamDto == null || organization == null) {
+        if (memberDto == null
+                || memberDto.id() == null
+                || teamDto == null
+                || teamDto.id() == null
+                || organization == null) {
             log.warn("Received membership event with missing data: action={}", event.action());
             return Optional.empty();
         }
@@ -117,15 +121,18 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             log.debug("Skipped membership event: reason=noWorkspace, action={}", event.action());
             return Optional.empty();
         }
-        if (!accessReader.isReadable(scopeId.get())) {
+        if (teamDto.slug() == null || !accessReader.isReadable(scopeId.get())) {
             // A workspace that cannot read GitHub still applies a removal: removing access is the safe direction.
             log.debug("Membership event without a GitHub read: reason=unreadable, action={}", event.action());
             return removed ? Optional.of(new CurrentMembership(null)) : Optional.empty();
         }
         try {
-            return Optional.of(new CurrentMembership(accessReader
-                    .teamRole(scopeId.get(), organization.login(), teamDto.slug(), memberDto.id())
-                    .map(role ->
+            var current = accessReader.teamRole(scopeId.get(), organization.login(), teamDto.slug(), memberDto.id());
+            if ((!removed || current.isPresent())
+                    && !accessReader.teamMatches(scopeId.get(), organization.login(), teamDto.slug(), teamDto.id())) {
+                return removed ? Optional.of(new CurrentMembership(null)) : Optional.empty();
+            }
+            return Optional.of(new CurrentMembership(current.map(role ->
                             "maintainer".equals(role) ? TeamMembership.Role.MAINTAINER : TeamMembership.Role.MEMBER)
                     .orElse(null)));
         } catch (RuntimeException readFailed) {
@@ -152,11 +159,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
-        Long teamId = teamDto.id();
-        if (teamId == null) {
-            log.warn("Skipped membership event: reason=missingTeamId");
-            return;
-        }
+        long teamId = Objects.requireNonNull(teamDto.id());
 
         // Ensure user exists via processor
         User user = userProcessor.ensureExists(memberDto, providerId);
@@ -165,30 +168,29 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             return;
         }
 
-        if (current.role() == null) {
-            // Also when the mirror holds no membership: a listing may have found the person through the team.
-            readerRemovals.removedFromOrganization(
-                    providerId,
-                    memberDto.getDatabaseId(),
-                    event.organization() == null ? null : event.organization().login());
+        var role = current.role();
+        boolean removal = event.actionType() == GitHubEventAction.Membership.REMOVED;
+        if ((!removal || role != null)
+                && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
+            var stored = teamRepository.findByNativeIdAndProviderIdAndOrganizationIgnoreCaseAndSlugIgnoreCase(
+                    teamId, providerId, event.organization().login(), teamDto.slug());
+            if (stored.isPresent() && role != null) {
+                storeMembership(stored.get(), user, role);
+                return;
+            }
+            // An answer for another team cannot settle an addition or disprove an explicit removal.
+            if (stored.isEmpty() && !removal) {
+                log.warn("Skipped membership event: reason=teamBindingNotFound, teamId={}", teamId);
+                return;
+            }
         }
 
-        // Get the team
-        // The payload carries GitHub's team id, not the stored team's.
-        Team team =
-                teamRepository.findByNativeIdAndProviderId(teamId, providerId).orElse(null);
-        if (team == null) {
-            // Team should be created by team webhook
-            log.warn("Skipped membership event: reason=unknownTeam, teamId={}", teamDto.id());
-            return;
-        }
-
-        // An erased person gets no membership; a stored one is removed (#6185).
-        if (current.role() != null && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
-            storeMembership(team, user, current.role());
-        } else {
-            handleMemberRemoved(team, user);
-        }
+        // A listing may have found the person through the team even when the mirror holds no membership.
+        readerRemovals.removedFromOrganization(
+                providerId, memberDto.getDatabaseId(), event.organization().login());
+        teamRepository
+                .findByNativeIdAndProviderId(teamId, providerId)
+                .ifPresent(team -> handleMemberRemoved(team, user));
     }
 
     private void storeMembership(Team team, User user, TeamMembership.Role role) {

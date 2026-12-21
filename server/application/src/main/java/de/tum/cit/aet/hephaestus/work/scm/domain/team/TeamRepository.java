@@ -1,11 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -17,33 +23,56 @@ import org.springframework.stereotype.Repository;
 public interface TeamRepository extends JpaRepository<Team, Long> {
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    /** Hold the organization and slug that GitHub checked for this team until the grant commits. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<Team> findByNativeIdAndProviderIdAndOrganizationIgnoreCaseAndSlugIgnoreCase(
+            long nativeId, long providerId, String organization, String slug);
+
+    /** The writer reads the row back in its own transaction before it fills in the provider's team details. */
+    @Modifying
+    @Query(value = """
+        INSERT INTO team (native_id, provider_id, organization)
+        VALUES (:nativeId, :providerId, :organization)
+        ON CONFLICT (provider_id, native_id) DO NOTHING
+        """, nativeQuery = true)
+    void insertIfAbsent(
+            @Param("nativeId") long nativeId,
+            @Param("providerId") long providerId,
+            @Param("organization") String organization);
+
     List<Team> findAllByNativeIdInAndProviderId(Collection<Long> nativeIds, Long providerId);
 
     /** Provider-scoped organization enumeration — matches the {@code (provider_id, organization)} key prefix. */
     List<Team> findAllByOrganizationIgnoreCaseAndProviderId(String organization, Long providerId);
 
-    /**
-     * Find a team by its natural key, provider-scoped. Without the provider a same-named team in a
-     * same-named org on another provider matches, and the sync then overwrites that tenant's row.
-     *
-     * @param organization the organization login (case-insensitive)
-     * @param name the team name
-     * @param providerId the git provider ID
-     * @return the team if found
-     */
-    Optional<Team> findByOrganizationIgnoreCaseAndNameAndProviderId(String organization, String name, Long providerId);
+    /** Lock only the current holder of the exact key constrained by uk_team_provider_organization_slug. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Team> findByOrganizationAndSlugAndProviderId(String organization, String slug, long providerId);
 
     /**
-     * Find a team by organization, slug, and provider — the full natural key.
-     * <p>
-     * For GitHub: slug = team slug. For GitLab: slug = relative path from root group.
-     *
-     * @param organization the organization login (case-insensitive)
-     * @param slug the team slug
-     * @param providerId the git provider ID
-     * @return the team if found
+     * Names and slugs can be reused. Only the provider and native ID identify the row whose memberships and
+     * repository permissions belong to this team. The caller holds the write transaction through the field updates.
      */
-    Optional<Team> findByOrganizationIgnoreCaseAndSlugAndProviderId(String organization, String slug, Long providerId);
+    default Team findOrCreateForWrite(long nativeId, long providerId, String organization, @Nullable String slug) {
+        Team team = findByNativeIdAndProviderId(nativeId, providerId).orElseGet(() -> {
+            insertIfAbsent(nativeId, providerId, organization);
+            return findByNativeIdAndProviderId(nativeId, providerId).orElseThrow();
+        });
+
+        if (slug != null && !slug.equals(team.getSlug())) {
+            if (organization != null && organization.equals(team.getOrganization())) {
+                // Release the old slug before assigning it. A unique constraint failure aborts the transaction.
+                findByOrganizationAndSlugAndProviderId(organization, slug, providerId)
+                        .filter(previous -> previous.getNativeId() != nativeId)
+                        .ifPresent(previous -> {
+                            previous.setSlug("RENAMED_" + previous.getId());
+                            saveAndFlush(previous);
+                        });
+            }
+            team.setSlug(slug);
+        }
+        return team;
+    }
 
     /**
      * Every team mirrored for one organization on one provider — the org-tier erase set used by
