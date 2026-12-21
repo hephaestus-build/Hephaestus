@@ -15,29 +15,30 @@ interface Copy {
 }
 
 /**
- * The words name who chooses: an instance admin chooses the shared-model budget, and a workspace
- * admin chooses the provider cap. Each console renders the purses whose reader is not the chooser too.
+ * The words say that paid models wait, and name who chooses: an instance admin chooses the
+ * shared-model budget, and a workspace admin chooses the provider cap. Each console renders the purses
+ * whose reader is not the chooser too.
  */
 function copyFor(purse: Purse, subjectName: string | null): Copy {
 	if (subjectName === null) {
 		return purse === "OWN_PROVIDER"
 			? {
 					title: "Choose a cap for your own provider",
-					body: "Nobody has chosen this cap yet. Choose a monthly amount or No limit.",
+					body: "Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
 				}
 			: {
 					title: "No shared-model budget is chosen yet",
-					body: "An instance admin chooses a monthly amount or No limit for this workspace.",
+					body: "Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
 				};
 	}
 	return purse === "SHARED"
 		? {
 				title: `${subjectName} has no shared-model budget yet`,
-				body: "Choose a monthly amount or No limit.",
+				body: "Its paid shared models wait. Choose a monthly amount or No limit.",
 			}
 		: {
 				title: `${subjectName} has no provider cap yet`,
-				body: `${subjectName}’s admins choose a monthly amount or No limit.`,
+				body: `Paid models on its own provider wait until ${subjectName}’s admins choose a monthly amount or No limit.`,
 			};
 }
 

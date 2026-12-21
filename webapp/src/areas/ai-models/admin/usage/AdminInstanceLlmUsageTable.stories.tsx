@@ -454,7 +454,9 @@ export const ExpandedBudgetNotChosen = meta.story({
 		const panel = within(await expandedPanelFor(canvas, budgetNotChosen.displayName));
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Fresh Start has no shared-model budget yet");
-		await expect(alert).toHaveTextContent("Choose a monthly amount or No limit.");
+		await expect(alert).toHaveTextContent(
+			"Its paid shared models wait. Choose a monthly amount or No limit.",
+		);
 	},
 });
 
@@ -470,7 +472,7 @@ export const ExpandedProviderCapNotChosen = meta.story({
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Legacy Lab has no provider cap yet");
 		await expect(alert).toHaveTextContent(
-			"Legacy Lab’s admins choose a monthly amount or No limit.",
+			"Paid models on its own provider wait until Legacy Lab’s admins choose a monthly amount or No limit.",
 		);
 	},
 });

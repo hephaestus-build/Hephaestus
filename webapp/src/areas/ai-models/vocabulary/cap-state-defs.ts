@@ -43,7 +43,7 @@ function capStateDefs(limit: "budget" | "cap", chooser: string): StatusDefs<CapS
 			label: "Not chosen",
 			icon: CircleDashedIcon,
 			badgeVariant: "warning",
-			description: `Nobody has chosen this ${limit} yet. ${chooser} chooses an amount or No limit.`,
+			description: `Nobody has chosen this ${limit} yet, so paid models wait. ${chooser} chooses an amount or No limit.`,
 		},
 		NO_LIMIT_NOT_CHOSEN_BY_PERSON: {
 			label: "No limit (not chosen by a person)",

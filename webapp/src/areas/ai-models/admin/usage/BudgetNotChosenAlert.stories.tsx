@@ -20,7 +20,7 @@ export const OwnProviderCap = meta.story({
 		const alert = await canvas.findByRole("status");
 		await expect(alert).toHaveTextContent("Choose a cap for your own provider");
 		await expect(alert).toHaveTextContent(
-			"Nobody has chosen this cap yet. Choose a monthly amount or No limit.",
+			"Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
 		);
 	},
 });
@@ -32,7 +32,7 @@ export const SharedModelBudget = meta.story({
 		const alert = await canvas.findByRole("status");
 		await expect(alert).toHaveTextContent("No shared-model budget is chosen yet");
 		await expect(alert).toHaveTextContent(
-			"An instance admin chooses a monthly amount or No limit for this workspace.",
+			"Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
 		);
 	},
 });
@@ -43,7 +43,9 @@ export const SharedModelBudgetOfANamedWorkspace = meta.story({
 	play: async ({ canvas }) => {
 		const alert = await canvas.findByRole("status");
 		await expect(alert).toHaveTextContent("Acme has no shared-model budget yet");
-		await expect(alert).toHaveTextContent("Choose a monthly amount or No limit.");
+		await expect(alert).toHaveTextContent(
+			"Its paid shared models wait. Choose a monthly amount or No limit.",
+		);
 	},
 });
 
@@ -53,7 +55,9 @@ export const ProviderCapOfANamedWorkspace = meta.story({
 	play: async ({ canvas }) => {
 		const alert = await canvas.findByRole("status");
 		await expect(alert).toHaveTextContent("Acme has no provider cap yet");
-		await expect(alert).toHaveTextContent("Acme’s admins choose a monthly amount or No limit.");
+		await expect(alert).toHaveTextContent(
+			"Paid models on its own provider wait until Acme’s admins choose a monthly amount or No limit.",
+		);
 	},
 });
 
