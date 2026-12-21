@@ -24,6 +24,8 @@ erDiagram
         BIGINT updated_by_account_id FK
         NUMERIC(10,2) personal_monthly_budget_usd
         NUMERIC(10,2) personal_account_monthly_budget_usd
+        NUMERIC(10,2) new_workspace_monthly_llm_budget_usd
+        BOOLEAN new_workspace_llm_budget_unlimited "NOT NULL"
     }
 
     LlmCallPermit {

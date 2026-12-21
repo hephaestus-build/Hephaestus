@@ -8770,6 +8770,25 @@ export const MyProductFeedbackSchema = {
 	],
 } as const;
 
+export const NewWorkspaceBudgetSchema = {
+	type: "object",
+	description:
+		"The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.",
+	properties: {
+		choice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description:
+				"LIMIT: a new workspace starts with this amount. NO_LIMIT: it starts with no limit, as a person's choice. NOT_CHOSEN: no default is set, so nobody has chosen the budget of a new workspace yet. Never NO_LIMIT_NOT_CHOSEN_BY_PERSON.",
+		},
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description: "The monthly amount in USD; null when choice is not LIMIT",
+		},
+	},
+	required: ["choice"],
+} as const;
+
 export const NoCopyCardSchema = {
 	type: "object",
 	description: "The review put no copy on the work.",
@@ -22094,7 +22113,7 @@ export const UpdateLlmBudgetRequestSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Limit in USD; 0 pauses the affected work immediately. Leave it out for no limit. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider. The two are never added together.",
+				"Limit in USD; 0 pauses the affected work immediately. Leave it out when unlimited is true. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider, and /admin/llm/new-workspace-budget sets the shared-model budget that each new workspace starts with. The two purses are never added together.",
 			minimum: 0,
 		},
 		unlimited: {

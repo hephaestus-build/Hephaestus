@@ -4628,6 +4628,20 @@ export type MyProductFeedback = {
 };
 
 /**
+ * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
+ */
+export type NewWorkspaceBudget = {
+	/**
+	 * LIMIT: a new workspace starts with this amount. NO_LIMIT: it starts with no limit, as a person's choice. NOT_CHOSEN: no default is set, so nobody has chosen the budget of a new workspace yet. Never NO_LIMIT_NOT_CHOSEN_BY_PERSON.
+	 */
+	choice: LlmBudgetChoice;
+	/**
+	 * The monthly amount in USD; null when choice is not LIMIT
+	 */
+	monthlyBudgetUsd?: number;
+};
+
+/**
  * The review put no copy on the work.
  */
 export type NoCopyCard = {
@@ -10187,7 +10201,7 @@ export type UpdateInstanceLlmSettingsRequest = {
  */
 export type UpdateLlmBudgetRequest = {
 	/**
-	 * Limit in USD; 0 pauses the affected work immediately. Leave it out for no limit. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider. The two are never added together.
+	 * Limit in USD; 0 pauses the affected work immediately. Leave it out when unlimited is true. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider, and /admin/llm/new-workspace-budget sets the shared-model budget that each new workspace starts with. The two purses are never added together.
 	 */
 	monthlyBudgetUsd?: number;
 	/**
@@ -13048,6 +13062,103 @@ export type AdminUpdateLlmModelSharingResponses = {
 
 export type AdminUpdateLlmModelSharingResponse =
 	AdminUpdateLlmModelSharingResponses[keyof AdminUpdateLlmModelSharingResponses];
+
+export type AdminClearNewWorkspaceLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/new-workspace-budget";
+};
+
+export type AdminClearNewWorkspaceLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminClearNewWorkspaceLlmBudgetError =
+	AdminClearNewWorkspaceLlmBudgetErrors[keyof AdminClearNewWorkspaceLlmBudgetErrors];
+
+export type AdminClearNewWorkspaceLlmBudgetResponses = {
+	/**
+	 * The default after the change
+	 */
+	200: NewWorkspaceBudget;
+};
+
+export type AdminClearNewWorkspaceLlmBudgetResponse =
+	AdminClearNewWorkspaceLlmBudgetResponses[keyof AdminClearNewWorkspaceLlmBudgetResponses];
+
+export type AdminGetNewWorkspaceLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/new-workspace-budget";
+};
+
+export type AdminGetNewWorkspaceLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetNewWorkspaceLlmBudgetError =
+	AdminGetNewWorkspaceLlmBudgetErrors[keyof AdminGetNewWorkspaceLlmBudgetErrors];
+
+export type AdminGetNewWorkspaceLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: NewWorkspaceBudget;
+};
+
+export type AdminGetNewWorkspaceLlmBudgetResponse =
+	AdminGetNewWorkspaceLlmBudgetResponses[keyof AdminGetNewWorkspaceLlmBudgetResponses];
+
+export type AdminUpdateNewWorkspaceLlmBudgetData = {
+	body: UpdateLlmBudgetRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/new-workspace-budget";
+};
+
+export type AdminUpdateNewWorkspaceLlmBudgetErrors = {
+	/**
+	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminUpdateNewWorkspaceLlmBudgetError =
+	AdminUpdateNewWorkspaceLlmBudgetErrors[keyof AdminUpdateNewWorkspaceLlmBudgetErrors];
+
+export type AdminUpdateNewWorkspaceLlmBudgetResponses = {
+	/**
+	 * The default after the change
+	 */
+	200: NewWorkspaceBudget;
+};
+
+export type AdminUpdateNewWorkspaceLlmBudgetResponse =
+	AdminUpdateNewWorkspaceLlmBudgetResponses[keyof AdminUpdateNewWorkspaceLlmBudgetResponses];
 
 export type AdminGetPersonalAiSettingsData = {
 	body?: never;

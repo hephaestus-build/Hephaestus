@@ -37,6 +37,9 @@ import type {
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
+	AdminClearNewWorkspaceLlmBudgetData,
+	AdminClearNewWorkspaceLlmBudgetErrors,
+	AdminClearNewWorkspaceLlmBudgetResponses,
 	AdminCountAuthEventsData,
 	AdminCountAuthEventsErrors,
 	AdminCountAuthEventsResponses,
@@ -91,6 +94,9 @@ import type {
 	AdminGetLlmUsageReportData,
 	AdminGetLlmUsageReportErrors,
 	AdminGetLlmUsageReportResponses,
+	AdminGetNewWorkspaceLlmBudgetData,
+	AdminGetNewWorkspaceLlmBudgetErrors,
+	AdminGetNewWorkspaceLlmBudgetResponses,
 	AdminGetOperatorStatementData,
 	AdminGetOperatorStatementErrors,
 	AdminGetOperatorStatementResponses,
@@ -187,6 +193,9 @@ import type {
 	AdminUpdateLoginProviderData,
 	AdminUpdateLoginProviderErrors,
 	AdminUpdateLoginProviderResponses,
+	AdminUpdateNewWorkspaceLlmBudgetData,
+	AdminUpdateNewWorkspaceLlmBudgetErrors,
+	AdminUpdateNewWorkspaceLlmBudgetResponses,
 	AdminUpdateOperatorStatementData,
 	AdminUpdateOperatorStatementErrors,
 	AdminUpdateOperatorStatementResponses,
@@ -2329,6 +2338,92 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/admin/llm/models/{id}/sharing",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Clear the shared-model budget that a new workspace starts with
+ *
+ * A workspace created afterwards has no choice for that budget until an instance admin makes one. Existing workspaces keep their own budget.
+ */
+export const adminClearNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminClearNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminClearNewWorkspaceLlmBudgetResponses,
+	AdminClearNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).delete<
+		AdminClearNewWorkspaceLlmBudgetResponses,
+		AdminClearNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+	});
+
+/**
+ * Get the shared-model budget that a new workspace starts with
+ */
+export const adminGetNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminGetNewWorkspaceLlmBudgetResponses,
+	AdminGetNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		AdminGetNewWorkspaceLlmBudgetResponses,
+		AdminGetNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+	});
+
+/**
+ * Choose the shared-model budget that a new workspace starts with: an amount, or no limit
+ *
+ * Applies only to workspaces created afterwards. The body is the one of a workspace's budget.
+ */
+export const adminUpdateNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdateNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminUpdateNewWorkspaceLlmBudgetResponses,
+	AdminUpdateNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminUpdateNewWorkspaceLlmBudgetResponses,
+		AdminUpdateNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

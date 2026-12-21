@@ -2767,6 +2767,14 @@ export const zMovePracticeRequest = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
+ */
+export const zNewWorkspaceBudget = z.object({
+	choice: zLlmBudgetChoice,
+	monthlyBudgetUsd: z.number().optional(),
+});
+
 export const zNotificationPreferences = z.object({
 	deliveryConfigured: z.boolean(),
 	emailAvailable: z.boolean(),

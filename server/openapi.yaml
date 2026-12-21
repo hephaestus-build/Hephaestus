@@ -1732,6 +1732,97 @@ paths:
       summary: Share a model with all or selected workspaces
       tags:
       - Admin LLM
+  /admin/llm/new-workspace-budget:
+    delete:
+      description: A workspace created afterwards has no choice for that budget until
+        an instance admin makes one. Existing workspaces keep their own budget.
+      operationId: adminClearNewWorkspaceLlmBudget
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewWorkspaceBudget"
+          description: The default after the change
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the shared-model budget that a new workspace starts with
+      tags:
+      - Admin
+    get:
+      operationId: adminGetNewWorkspaceLlmBudget
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewWorkspaceBudget"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the shared-model budget that a new workspace starts with
+      tags:
+      - Admin
+    put:
+      description: Applies only to workspaces created afterwards. The body is the
+        one of a workspace's budget.
+      operationId: adminUpdateNewWorkspaceLlmBudget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLlmBudgetRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewWorkspaceBudget"
+          description: The default after the change
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The body has neither an amount nor unlimited: true, or both\
+            \ (budget-choice-required)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Choose the shared-model budget that a new workspace starts with: an\
+        \ amount, or no limit"
+      tags:
+      - Admin
   /admin/llm/personal:
     get:
       operationId: adminGetPersonalAiSettings
@@ -29452,6 +29543,24 @@ components:
       - route
       - state
       - waitingForModel
+    NewWorkspaceBudget:
+      type: object
+      description: The shared-model budget that a new workspace starts with. It applies
+        only to workspaces created after it is set; each existing workspace keeps
+        its own budget.
+      properties:
+        choice:
+          $ref: "#/components/schemas/LlmBudgetChoice"
+          description: "LIMIT: a new workspace starts with this amount. NO_LIMIT:\
+            \ it starts with no limit, as a person's choice. NOT_CHOSEN: no default\
+            \ is set, so nobody has chosen the budget of a new workspace yet. Never\
+            \ NO_LIMIT_NOT_CHOSEN_BY_PERSON."
+        monthlyBudgetUsd:
+          type: number
+          format: decimal
+          description: The monthly amount in USD; null when choice is not LIMIT
+      required:
+      - choice
     NoCopyCard:
       type: object
       description: The review put no copy on the work.
@@ -40456,11 +40565,12 @@ components:
           type: number
           format: decimal
           description: "Limit in USD; 0 pauses the affected work immediately. Leave\
-            \ it out for no limit. The purse it governs is the one the path names,\
-            \ and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits\
-            \ spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget\
-            \ limits the workspace's spend on its own connected provider. The two\
-            \ are never added together."
+            \ it out when unlimited is true. The purse it governs is the one the path\
+            \ names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget\
+            \ limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget\
+            \ limits the workspace's spend on its own connected provider, and /admin/llm/new-workspace-budget\
+            \ sets the shared-model budget that each new workspace starts with. The\
+            \ two purses are never added together."
           minimum: 0.00
         unlimited:
           type: boolean

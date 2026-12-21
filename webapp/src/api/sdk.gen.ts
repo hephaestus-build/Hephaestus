@@ -29,6 +29,7 @@ export { addLabelToTeam } from "./sdk/addLabelToTeam.gen.js";
 export { addRepositoryToMonitor } from "./sdk/addRepositoryToMonitor.gen.js";
 export { addTeamProjectMember } from "./sdk/addTeamProjectMember.gen.js";
 export { adminCheckRelease } from "./sdk/adminCheckRelease.gen.js";
+export { adminClearNewWorkspaceLlmBudget } from "./sdk/adminClearNewWorkspaceLlmBudget.gen.js";
 export { adminCountAuthEvents } from "./sdk/adminCountAuthEvents.gen.js";
 export { adminCountConfigAuditEvents } from "./sdk/adminCountConfigAuditEvents.gen.js";
 export { adminCreateLlmCallPool } from "./sdk/adminCreateLlmCallPool.gen.js";
@@ -47,6 +48,7 @@ export { adminGetConfigurationReadiness } from "./sdk/adminGetConfigurationReadi
 export { adminGetInstanceSettings } from "./sdk/adminGetInstanceSettings.gen.js";
 export { adminGetLlmSettings } from "./sdk/adminGetLlmSettings.gen.js";
 export { adminGetLlmUsageReport } from "./sdk/adminGetLlmUsageReport.gen.js";
+export { adminGetNewWorkspaceLlmBudget } from "./sdk/adminGetNewWorkspaceLlmBudget.gen.js";
 export { adminGetOperatorStatement } from "./sdk/adminGetOperatorStatement.gen.js";
 export { adminGetPersonalAiSettings } from "./sdk/adminGetPersonalAiSettings.gen.js";
 export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.js";
@@ -79,6 +81,7 @@ export { adminUpdateLlmModelPrice } from "./sdk/adminUpdateLlmModelPrice.gen.js"
 export { adminUpdateLlmModelSharing } from "./sdk/adminUpdateLlmModelSharing.gen.js";
 export { adminUpdateLlmSettings } from "./sdk/adminUpdateLlmSettings.gen.js";
 export { adminUpdateLoginProvider } from "./sdk/adminUpdateLoginProvider.gen.js";
+export { adminUpdateNewWorkspaceLlmBudget } from "./sdk/adminUpdateNewWorkspaceLlmBudget.gen.js";
 export { adminUpdateOperatorStatement } from "./sdk/adminUpdateOperatorStatement.gen.js";
 export { adminUpdatePersonalAiSettings } from "./sdk/adminUpdatePersonalAiSettings.gen.js";
 export { adminUpdateSilentMode } from "./sdk/adminUpdateSilentMode.gen.js";
