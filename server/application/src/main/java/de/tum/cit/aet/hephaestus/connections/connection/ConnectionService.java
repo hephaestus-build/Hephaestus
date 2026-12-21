@@ -400,6 +400,9 @@ public class ConnectionService {
             if (c.getConfig() instanceof ConnectionConfig.GitLabConfig cfg) {
                 c.setConfig(cfg.withTokenMetadata(null));
             }
+            // A manual save has no provider response. Retire the previous warning before the listener can
+            // announce that the provider accepted the new token.
+            if (expected == null) c.supersedeCredentialProblem();
             eventPublisher.publishEvent(new ConnectionCredentialsReplacedEvent(c.getId(), workspaceId, kind));
             return Optional.of(new BearerTokenReplacement(connectionRepository.save(c), replacedExisting));
         });
