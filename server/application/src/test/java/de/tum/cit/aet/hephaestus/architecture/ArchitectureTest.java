@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 import static com.tngtech.archunit.library.GeneralCodingRules.THROW_GENERIC_EXCEPTIONS;
@@ -113,10 +114,12 @@ class ArchitectureTest extends HephaestusArchitectureTest {
         void controllersDoNotAccessRepositories() {
             ArchRule rule = noClasses()
                     .that()
-                    .areAnnotatedWith(RestController.class)
+                    .areMetaAnnotatedWith(RestController.class)
                     .should()
-                    .dependOnClassesThat()
-                    .areAnnotatedWith(Repository.class)
+                    .dependOnClassesThat(DescribedPredicate.describe(
+                            "Spring repositories",
+                            type -> type.isMetaAnnotatedWith(Repository.class)
+                                    || type.isAssignableTo(org.springframework.data.repository.Repository.class)))
                     .because("Controllers should delegate to services, not access data layer directly");
             rule.check(classes);
         }
@@ -168,11 +171,19 @@ class ArchitectureTest extends HephaestusArchitectureTest {
         void transactionalNotOnControllers() {
             ArchRule rule = noClasses()
                     .that()
-                    .areAnnotatedWith(RestController.class)
+                    .areMetaAnnotatedWith(RestController.class)
                     .should()
-                    .beAnnotatedWith(Transactional.class)
-                    .because("Transaction boundaries should be defined in the service layer");
+                    .beMetaAnnotatedWith(Transactional.class)
+                    .because("Transaction boundaries belong in services");
             rule.check(classes);
+            noMethods()
+                    .that()
+                    .areDeclaredInClassesThat()
+                    .areMetaAnnotatedWith(RestController.class)
+                    .should()
+                    .beMetaAnnotatedWith(Transactional.class)
+                    .because("Transaction boundaries belong in services")
+                    .check(classes);
         }
 
         /**

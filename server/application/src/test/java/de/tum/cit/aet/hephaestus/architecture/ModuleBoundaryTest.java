@@ -7,6 +7,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beFinalOrHaveOnlyPrivateConstructors;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beImmutable;
@@ -378,6 +379,17 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .dependOnClassesThat()
                     .resideInAPackage("..work.scm.sync..")
                     .because("The activity ledger records through its SPI; it does not drive or read the sync engine");
+            rule.check(classes);
+        }
+
+        @Test
+        void activityOverviewDoesNotDependOnPractices() {
+            ArchRule rule = noClasses()
+                    .that()
+                    .resideInAPackage("..work.activity.overview..")
+                    .should()
+                    .dependOnClassesThat(PRACTICE_CODE)
+                    .because("Activity counts what people did; it never reads practice feedback or results");
             rule.check(classes);
         }
     }

@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 public class WorkspacePasskeyPolicyController {
     private final WorkspaceSettingsService settings;
-    private final WorkspaceRepository workspaces;
     private final AdminPasskeyAccess assurance;
 
     public record WorkspacePasskeyPolicyDTO(
@@ -49,7 +48,7 @@ public class WorkspacePasskeyPolicyController {
     public WorkspacePasskeyPolicyDTO get(WorkspaceContext context) {
         return new WorkspacePasskeyPolicyDTO(
                 assurance.assuranceEnforced(),
-                workspaces.findById(context.id()).orElseThrow().isAdminPasskeyRequired(),
+                settings.isAdminPasskeyRequired(context.id()),
                 assurance.workspaceAdminRequired());
     }
 
