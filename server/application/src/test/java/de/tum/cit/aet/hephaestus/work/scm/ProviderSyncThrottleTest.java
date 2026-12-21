@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -168,7 +168,7 @@ class ProviderSyncThrottleTest {
                 new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
         if (provider.equals("github")) {
             var config = new GitHubGraphQlConfig(metrics, clock);
-            var refusalFilter = new GitHubCredentialRefusalFilter(mock(IntegrationAttentionService.class));
+            var refusalFilter = new GitHubCredentialRefusalFilter(mock(IntegrationAttention.class));
             return config.gitHubGraphQlClient(config.gitHubGraphQlWebClient(mapper, builders, refusalFilter), factory);
         }
         var endpoints = new ScmServerEndpointPolicy(

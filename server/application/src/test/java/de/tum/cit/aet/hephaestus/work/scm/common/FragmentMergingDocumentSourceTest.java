@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.graphql;
+package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
