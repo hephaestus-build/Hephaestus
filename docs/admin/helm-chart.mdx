@@ -376,7 +376,8 @@ Each pod meets the Kubernetes Restricted Pod Security Standard:
 The server's service account has up to three Roles, and only with the feature that needs it:
 
 - With `sandbox.enabled`: the sandbox Role, in the sandbox namespace only ([Sandboxes](./sandboxes)).
-- When the chart schedules backups, the server can use `get` on the two backup CronJobs `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff` by name in the release namespace.
+- When the chart schedules backups, the server can use `get` on two CronJobs in the release namespace.
+  The Role names only `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff`.
   The Role grants no `list` or `watch` permission and no access to other resources.
   The server reads when the last backup succeeded, for `HephaestusBackupStale` ([Backup metrics](./metrics#backup-metrics)).
   A backup that never runs, such as a Job that waits `Pending`, fails no Job. Only its CronJob shows that no backup succeeded.
