@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Set;
 import javax.sql.DataSource;
 import liquibase.database.core.PostgresDatabase;
+import liquibase.exception.CustomChangeException;
 import liquibase.database.jvm.JdbcConnection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -50,13 +51,30 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
     }
 
     private void backfill() throws Exception {
+        backfill(CONFIGURED + "/");
+    }
+
+    private void backfill(String url) throws Exception {
         try (var connection = dataSource.getConnection()) {
             var database = new PostgresDatabase();
             database.setConnection(new JdbcConnection(connection));
-            new ScmConnectionServerUrlBackfillChange(CONFIGURED + "/").execute(database);
+            new ScmConnectionServerUrlBackfillChange(url).execute(database);
             // Liquibase turns autocommit off, and it commits a change set itself.
             connection.commit();
         }
+    }
+
+    @Test
+    void shouldRefuseAConfiguredPathBeforeWritingAnyConnection() {
+        databaseTestUtils.cleanDatabase();
+        long id = connection("backfill-path", IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
+        forgetUrl(id);
+
+        assertThatThrownBy(() -> backfill(CONFIGURED + "/other/"))
+                .isInstanceOf(CustomChangeException.class)
+                .hasMessageContaining("without a path");
+        assertThat(urlOf(id)).isNull();
     }
 
     @Test

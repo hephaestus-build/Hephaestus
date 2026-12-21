@@ -35,12 +35,11 @@ public class GitLabWorkspaceInstance {
         if (serverUrl == null || serverUrl.isBlank()) {
             return instance;
         }
-        Optional<String> requested = ScmOrigin.of(serverUrl);
-        if (requested.isEmpty() || !requested.equals(ScmOrigin.of(instance))) {
+        Optional<String> requested = ScmOrigin.serverUrl(serverUrl);
+        if (requested.isEmpty() || !requested.equals(ScmOrigin.serverUrl(instance))) {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Hephaestus reads GitLab only from " + instance + ". You cannot create a workspace on "
-                            + serverUrl.trim() + ".");
+                    "Hephaestus reads GitLab only from " + instance + ". Use the server address without a path.");
         }
         return instance;
     }

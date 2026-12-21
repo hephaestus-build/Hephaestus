@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,6 +40,7 @@ public class IdentityProviderRegistration implements IdentityProviderLookup.Regi
      */
     @Override
     public long registerIdentityProvider(IdentityProviderType type, String serverUrl) {
+        requireValidServer(type, serverUrl);
         copies.holdForCapture();
         providers.registerSourceInstance(type.name(), serverUrl);
         return registered(Objects.requireNonNull(
@@ -48,9 +50,15 @@ public class IdentityProviderRegistration implements IdentityProviderLookup.Regi
     /** Creates a mirror's provider reference data in the caller's transaction. */
     @Override
     public long createIdentityProvider(IdentityProviderType type, String serverUrl) {
+        requireValidServer(type, serverUrl);
         copies.holdForCapture();
         return registered(Objects.requireNonNull(
                 providers.save(new IdentityProvider(type, serverUrl)).getId()));
+    }
+
+    private static void requireValidServer(IdentityProviderType type, String serverUrl) {
+        if (type == IdentityProviderType.GITLAB && ScmOrigin.serverUrl(serverUrl).isEmpty())
+            throw new IllegalArgumentException("Use the GitLab server address without a path.");
     }
 
     /**

@@ -490,6 +490,19 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStopWhenABareLoginOriginCouldJoinTwoGitLabPaths() {
+        String origin = "https://" + UUID.randomUUID() + ".example.test";
+        var first = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/a"));
+        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/b"));
+        var bare = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
+
+        assertThatThrownBy(() -> resolver.resolve(null, List.of(identity(first, "42", null))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("multiple GitLab paths");
+        assertThatThrownBy(() -> resolver.accountFor(identity(bare, "42", null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("multiple GitLab paths");
+    }
+
+    @Test
     void shouldKeepEqualNativeIdsInDifferentProviderInstancesSeparate() {
         var first = provider(IdentityProviderType.GITLAB);
         var second = provider(IdentityProviderType.GITLAB);

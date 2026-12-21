@@ -46,13 +46,22 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Test
+    void shouldNeverUseAnOldGitLabPathAsTheLoginProviderAtTheRoot() {
+        String origin = "https://legacy-" + UUID.randomUUID() + ".example.test";
+        var old = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/other"));
+
+        assertThat(resolver.findProviderId("GITLAB", origin)).isEmpty();
+        assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(old.getId()), 7L)).isFalse();
+    }
+
+    @Test
     void shouldCommitTheNewProviderBeforeAnotherProvisioningTransactionReadsIt() {
         String origin = "https://committed-" + UUID.randomUUID() + ".example.test";
         var outer = new TransactionTemplate(transactionManager);
         var reader = new TransactionTemplate(transactionManager);
         reader.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         Long id = outer.execute(status -> {
-            long created = resolver.resolveProviderId("GITLAB", origin + "/path");
+            long created = resolver.resolveProviderId("GITLAB", origin + "/");
             var visible = reader.execute(read -> providers.existsById(created));
             assertThat(visible).isTrue();
             status.setRollbackOnly();
@@ -95,7 +104,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://" + host + ":443/"));
         long id = Objects.requireNonNull(provider.getId());
-        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/path"))
+        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/"))
                 .contains(id);
         assertThat(resolver.findProviderId("GITHUB", "https://" + host)).isEmpty();
         assertThat(resolver.resolveProviderId("GITLAB", "https://" + host)).isEqualTo(id);

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Objects;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
@@ -22,23 +23,29 @@ public class ScmConnectionServerUrlBackfillChange implements CustomTaskChange {
     private final String configuredGitLab;
 
     public ScmConnectionServerUrlBackfillChange() {
-        this(System.getenv("GITLAB_DEFAULT_SERVER_URL"));
+        this(System.getenv("GITLAB_DEFAULT_SERVER_URL"), System.getenv("GITLAB_OAUTH_BASE_URL"));
+    }
+
+    private ScmConnectionServerUrlBackfillChange(@Nullable String configured, @Nullable String oauth) {
+        this(configured == null ? oauth : configured);
     }
 
     ScmConnectionServerUrlBackfillChange(@Nullable String configuredGitLab) {
         this.configuredGitLab = configuredGitLab == null || configuredGitLab.isBlank()
                 ? "https://gitlab.com"
-                : configuredGitLab.trim().replaceAll("/+$", "");
+                : configuredGitLab.trim();
     }
 
     @Override
     public void execute(Database database) throws CustomChangeException {
         if (!(database.getConnection() instanceof JdbcConnection connection))
             throw new CustomChangeException("Connection server URLs require a JDBC database");
+        if (ScmOrigin.serverUrl(configuredGitLab).isEmpty())
+            throw new CustomChangeException("Use the GitLab server address without a path before migration.");
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection.getUnderlyingConnection(), true));
         try {
             store(jdbc, "GITHUB", PersonSourceNamespace.GITHUB_DEFAULT_URL);
-            store(jdbc, "GITLAB", configuredGitLab);
+            store(jdbc, "GITLAB", configuredGitLab.endsWith("/") ? configuredGitLab.substring(0, configuredGitLab.length() - 1) : configuredGitLab);
         } catch (RuntimeException exception) {
             throw new CustomChangeException("Connection server URLs could not be stored", exception);
         }

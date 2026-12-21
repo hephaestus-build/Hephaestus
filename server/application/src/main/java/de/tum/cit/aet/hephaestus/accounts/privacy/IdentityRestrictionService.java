@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -22,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -82,7 +79,8 @@ public class IdentityRestrictionService
 
     public static void inheritProviderControls(JdbcOperations jdbc, long providerId) {
         // A registered provider row needs an exact origin, so its controls can be compared with its aliases.
-        if (instance(jdbc, providerId).origin().isEmpty())
+        var provider = instance(jdbc, providerId);
+        if (ProviderNamespace.of(provider.type(), provider.serverUrl()).isEmpty())
             throw new IllegalStateException("Provider controls require an exact valid origin");
         for (long alias : equivalentProviders(jdbc, providerId)) {
             jdbc.update("""
@@ -98,30 +96,17 @@ public class IdentityRestrictionService
      * The other provider rows of the same type whose namespace equals this row's, in ID order. A restriction exists on
      * each of them, so an exact match on {@code provider_id} finds it whichever alias a writer or reader holds (#6185).
      * A row with no valid origin is equivalent to no other row.
-     *
-     * <p>Rows are aliases when their origins are equal and their paths are equal or one of them is empty. Login
-     * registration stores a bare origin, while a GitLab connection can hold the configured default with a path, so a
-     * bare origin and a path name one instance. Two different non-empty paths are two instances and never aliases. The
-     * rule rests on one GitLab instance per deployment: it cannot tell an instance at the bare origin from another under
-     * a path on the same host, which the product cannot register today.
      */
     public static List<Long> equivalentProviders(JdbcOperations jdbc, long providerId) {
         var target = instance(jdbc, providerId);
-        if (target.origin().isEmpty()) return List.of();
         return jdbc
                 .query(
                         "SELECT id,server_url FROM identity_provider WHERE type=? AND id<>? ORDER BY id",
-                        (rs, row) -> new ProviderAlias(
-                                rs.getLong(1),
-                                ProviderNamespace.of(target.type(), rs.getString(2)),
-                                path(rs.getString(2))),
+                        (rs, row) -> new ProviderAlias(rs.getLong(1), rs.getString(2)),
                         target.type(),
                         providerId)
                 .stream()
-                .filter(alias -> alias.origin().isPresent() && alias.origin().equals(target.origin()))
-                .filter(alias -> alias.path().equals(target.path())
-                        || alias.path().isEmpty()
-                        || target.path().isEmpty())
+                .filter(alias -> ProviderNamespace.same(target.type(), target.serverUrl(), alias.serverUrl()))
                 .map(ProviderAlias::id)
                 .toList();
     }
@@ -129,33 +114,15 @@ public class IdentityRestrictionService
     private static ProviderInstance instance(JdbcOperations jdbc, long providerId) {
         var instance = jdbc.query(
                 "SELECT type,server_url FROM identity_provider WHERE id=?",
-                (rs, row) -> {
-                    String type = Objects.requireNonNull(rs.getString(1));
-                    return new ProviderInstance(
-                            type, ProviderNamespace.of(type, rs.getString(2)), path(rs.getString(2)));
-                },
+                (rs, row) -> new ProviderInstance(Objects.requireNonNull(rs.getString(1)), rs.getString(2)),
                 providerId);
         if (instance.size() != 1) throw new IllegalStateException("The exact provider namespace does not exist");
         return instance.getFirst();
     }
 
-    /** The URL's path without trailing slashes; empty for a bare origin or a URL that cannot be read. */
-    private static String path(@Nullable String serverUrl) {
-        if (serverUrl == null) return "";
-        try {
-            String path = new URI(serverUrl.trim()).getPath();
-            if (path == null) return "";
-            int end = path.length();
-            while (end > 0 && path.charAt(end - 1) == '/') end--;
-            return path.substring(0, end);
-        } catch (URISyntaxException unreadable) {
-            return "";
-        }
-    }
+    private record ProviderInstance(String type, @Nullable String serverUrl) {}
 
-    private record ProviderInstance(String type, Optional<String> origin, String path) {}
-
-    private record ProviderAlias(long id, Optional<String> origin, String path) {}
+    private record ProviderAlias(long id, @Nullable String serverUrl) {}
 
     public void suppress(
             PersonScope scope, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
@@ -299,30 +266,16 @@ public class IdentityRestrictionService
     @Override
     public Set<Long> suppressedAccountIds(Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Set.of();
-        return new NamedParameterJdbcTemplate(jdbc)
-                        .query("""
-            SELECT a.id, p.server_url, requested.server_url, a.status IN ('DELETING','DELETED') AS deleting, p.type
+        // Restrictions already cover each alias. Joining back through every provider on the same host
+        // would let a bare login origin connect two different legacy GitLab paths.
+        return Set.copyOf(new NamedParameterJdbcTemplate(jdbc).queryForList("""
+            SELECT DISTINCT a.id
             FROM account a
             LEFT JOIN identity i ON i.account_id=a.id
-            LEFT JOIN identity_provider requested ON requested.id=i.provider_id
-            LEFT JOIN identity_provider p ON p.type=requested.type
-            LEFT JOIN identity_restriction s ON s.provider_id=p.id
-              AND s.provider_user_key=i.provider_user_key AND s.kind='ERASED'
-              AND (s.team_key=i.team_key OR (p.type='OUTLINE' AND s.team_key=''))
-            WHERE a.id IN (:accountIds) AND (a.status IN ('DELETING','DELETED') OR s.id IS NOT NULL)
-            """, Map.of("accountIds", accountIds), (rs, row) -> {
-                            String type = rs.getString(5);
-                            boolean suppressed = rs.getBoolean(4)
-                                    || (type != null && ProviderNamespace.same(type, rs.getString(2), rs.getString(3)));
-                            return new AccountRestriction(rs.getLong(1), suppressed);
-                        })
-                        .stream()
-                        .filter(AccountRestriction::suppressed)
-                        .map(AccountRestriction::accountId)
-                        .collect(Collectors.toUnmodifiableSet());
+            WHERE a.id IN (:accountIds) AND (a.status IN ('DELETING','DELETED')
+                OR public.person_identity_erased(i.provider_id, i.provider_user_key, i.team_key))
+            """, Map.of("accountIds", accountIds), Long.class));
     }
-
-    private record AccountRestriction(long accountId, boolean suppressed) {}
 
     @Override
     public boolean isSourceSuppressed(long workspaceId, String itemKind, long sourceId) {

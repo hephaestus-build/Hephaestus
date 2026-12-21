@@ -15,11 +15,14 @@ class ProviderNamespaceTest extends BaseUnitTest {
         "OIDC, https://kc.example.org/realms/school, https://kc.example.org/realms/other, false",
         "OIDC, https://kc.example.org/realms/school, https://kc.example.org, false",
         "OIDC, https://kc.example.org, https://kc.example.org/, false",
+        "GITLAB, https://gitlab.example.org/a, https://GitLab.example.org:443/b/, false",
+        "GITLAB, https://gitlab.example.org/a, https://GitLab.example.org:443/a/, true",
+        "GITLAB, https://gitlab.example.org/a, https://GitLab.example.org:443/, true",
         "GITLAB, https://gitlab.example.org, https://GitLab.example.org/, true",
         "OUTLINE, https://wiki.example.org, https://wiki.example.org:443, true",
         "GITLAB, https://gitlab.example.org, https://gitlab.example.com, false",
     })
-    void shouldKeepTheIssuerPathOnlyWhenTheProviderIsOidc(
+    void shouldCompareStoredProviderNamespaces(
             String type, String serverUrl, String otherServerUrl, boolean same) {
         assertThat(ProviderNamespace.same(type, serverUrl, otherServerUrl)).isEqualTo(same);
     }
