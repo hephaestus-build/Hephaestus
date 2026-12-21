@@ -146,6 +146,7 @@ export {
 	adminGetRestoreBarrierOptions,
 	adminGetRestoreBarrierQueryKey,
 } from "./react-query/adminGetRestoreBarrier.gen.js";
+export { adminHoldRestoreSendsMutation } from "./react-query/adminHoldRestoreSends.gen.js";
 export {
 	adminListAuthEventsInfiniteOptions,
 	adminListAuthEventsInfiniteQueryKey,

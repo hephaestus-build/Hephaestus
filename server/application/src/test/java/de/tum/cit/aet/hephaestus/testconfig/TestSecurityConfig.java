@@ -31,8 +31,8 @@ public class TestSecurityConfig {
     private static final String IMPERSONATION_JTI = "11111111-1111-1111-1111-111111111111";
     private static final String NUMERIC_JTI = "22222222-2222-2222-2222-222222222222";
 
-    /** Mock sessions are recently authenticated. StepUpGateIntegrationTest covers stale authentication
-     * using the real issuer and decoder. Named fixtures must be linked during setup; decoding is read-only. */
+    /** Mock sessions are recent unless the token names a stale sign-in. StepUpGateIntegrationTest covers the real
+     * issuer and decoder. Named fixtures must be linked during setup. Decoding is read-only. */
     @Bean
     @Primary
     public JwtDecoder mockJwtDecoder(
@@ -99,6 +99,10 @@ public class TestSecurityConfig {
                         .expiresAt(Instant.now().plusSeconds(3600))
                         .build();
             }
+            if (token.startsWith("mock-jwt-stale-admin-")) {
+                return numericSubject(
+                        token, token.substring("mock-jwt-stale-admin-".length()), Instant.EPOCH, "app_admin");
+            }
             // "mock-jwt-admin-<accountId>": an instance administrator.
             if (token.startsWith("mock-jwt-admin-")) {
                 return numericSubject(token, token.substring("mock-jwt-admin-".length()), "app_admin");
@@ -159,6 +163,10 @@ public class TestSecurityConfig {
     }
 
     private static Jwt numericSubject(String token, String sub, String... roles) {
+        return numericSubject(token, sub, Instant.now(), roles);
+    }
+
+    private static Jwt numericSubject(String token, String sub, Instant signedInAt, String... roles) {
         return Jwt.withTokenValue(token)
                 .header("alg", "HS256")
                 .header("typ", "JWT")
@@ -167,7 +175,7 @@ public class TestSecurityConfig {
                 .claim("aud", "test-audience")
                 .claim("jti", mockTokenId(token))
                 .claim("roles", Arrays.asList(roles))
-                .claim("auth_time", Instant.now().getEpochSecond())
+                .claim("auth_time", signedInAt.getEpochSecond())
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(3600))
                 .build();

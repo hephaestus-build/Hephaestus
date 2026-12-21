@@ -28,6 +28,14 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = "SELECT NOT " + RestoreBarrier.DOWN, nativeQuery = true)
     boolean isUp();
 
+    /** Locks the barrier row only if it was raised at {@code heldSince} and lifted at {@code liftedAt}. */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since = :heldSince AND lifted_at = :liftedAt FOR UPDATE) b
+            """, nativeQuery = true)
+    int lockIfLifted(@Param("heldSince") Instant heldSince, @Param("liftedAt") Instant liftedAt);
+
     /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
     @WorkspaceAgnostic("Writes the instance's one barrier row")
     @Query(value = """

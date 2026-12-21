@@ -293,6 +293,13 @@ Each end takes a share lock on the barrier row, so a lift or a new restore canno
 The audit event is written before the first end, because the stop uses one transaction for each check.
 An action under a live attempt lease stays pending.
 
+After the lift, an instance admin can hold sends again from now (`POST /admin/restore-barrier/hold`).
+The request names the lift with the exact `heldSince` and `liftedAt` strings from the report.
+The transaction locks that lift and calls `RestoreBarrier.raise` to mark all live actions.
+It then records the previous hold and lift times, the new hold time and the number of marked actions in the audit log.
+If the audit write fails, the transaction rolls back the new hold and its marks.
+A stopped send stays stopped.
+
 `RestoreBarrierReport` shows the barrier, the count of each outcome and the marked actions, with no payload or recipient.
 
 The raise also marks an action that an attempt holds under a live lease.

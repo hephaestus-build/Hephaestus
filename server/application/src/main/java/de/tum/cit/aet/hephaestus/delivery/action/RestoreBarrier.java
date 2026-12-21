@@ -41,6 +41,8 @@ public class RestoreBarrier implements RestoreBarrierQuery {
         return barrier.isUp();
     }
 
+    public record Raised(Instant heldSince, int marked) {}
+
     /**
      * Recovery runs with the other servers stopped. A restart of the same restore keeps the checks already made,
      * even if the barrier has since lifted. A barrier from the backup predates the replay and must be replaced.
@@ -58,17 +60,16 @@ public class RestoreBarrier implements RestoreBarrierQuery {
      * too: the lease rule cannot tell an attempt that runs now from a lease that the restore brought back. Its check
      * waits until the attempt releases the lease or the lease runs out.
      *
-     * @return the barrier's time, which each marked action names
+     * @return the barrier's time and the number of actions it marked
      */
     @Transactional
-    public Instant raise(ActionAdmission admission) {
+    public Raised raise(ActionAdmission admission) {
         return raiseAndMark(admission);
     }
 
-    private Instant raiseAndMark(ActionAdmission admission) {
+    private Raised raiseAndMark(ActionAdmission admission) {
         Instant heldSince = barrier.raise();
-        barrier.mark(heldSince, REPEAT, admission.json());
-        return heldSince;
+        return new Raised(heldSince, barrier.mark(heldSince, REPEAT, admission.json()));
     }
 
     private static List<String> kinds(RestoreTreatment treatment) {

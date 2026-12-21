@@ -3497,12 +3497,57 @@ paths:
       summary: Get the restore barrier and the sends it marked
       tags:
       - Restore Barrier
+  /admin/restore-barrier/hold:
+    post:
+      description: Needs an instance admin with a recent sign-in. Marks the live sends
+        of every workspace. Sends whose checks were stopped stay stopped.
+      operationId: adminHoldRestoreSends
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldRestoreSendsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreHoldRaised"
+          description: The new hold and the count of marked sends
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The hold is still up, or the barrier changed"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The audit trail is unavailable, and no new hold started"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Hold sends again from now
+      tags:
+      - Restore Barrier
   /admin/restore-barrier/stop-checks:
     post:
       description: "Needs an instance admin with a recent sign-in. Each pending check\
-        \ of the named barrier ends as unproven, and its send is not sent. The stop\
-        \ is final. A check under a live attempt stays pending and counts in stillPending:\
-        \ wait for the attempt to end, then stop again."
+        \ of the named barrier ends as unproven, and its send is not sent. A new hold\
+        \ leaves stopped sends alone. A check under a live attempt stays pending and\
+        \ counts in stillPending: wait for the attempt to end, then stop again."
       operationId: adminStopRestoreChecks
       requestBody:
         content:
@@ -22818,6 +22863,7 @@ components:
       - LOGIN_PROVIDER_DELETED
       - SILENT_MODE_CHANGED
       - RESTORE_CHECKS_STOPPED
+      - RESTORE_HOLD_RAISED
       - OPERATOR_STATEMENT_CHANGED
       - PERSON_DATA_NAMESPACE_REMEDIED
       - PUBLIC_ACTIVITY_CHANGED
@@ -27221,6 +27267,17 @@ components:
       type: string
       enum:
       - RULE_BASED
+    HoldRestoreSendsRequest:
+      type: object
+      properties:
+        heldSince:
+          type: string
+          description: The heldSince string as read
+        liftedAt:
+          type: string
+          description: "The liftedAt string as read, or null while held"
+      required:
+      - heldSince
     HostCoverage:
       allOf:
       - $ref: "#/components/schemas/ResultCoverage"
@@ -34137,7 +34194,9 @@ components:
             $ref: "#/components/schemas/RestoreOutcomeCount"
         heldSince:
           type: string
-          format: date-time
+          description: "When the barrier was raised, to the microsecond. It names\
+            \ the barrier: send it back as read. A date type that keeps milliseconds\
+            \ only changes it."
         liftCounts:
           type: array
           description: The counts when the barrier lifted
@@ -34145,7 +34204,8 @@ components:
             $ref: "#/components/schemas/RestoreOutcomeCount"
         liftedAt:
           type: string
-          format: date-time
+          description: "When the barrier lifted, to the microsecond. Send it back\
+            \ as read."
         sends:
           $ref: "#/components/schemas/CursorPageDTORestoreSend"
         someNotListed:
@@ -34179,6 +34239,17 @@ components:
       required:
       - stillPending
       - stopped
+    RestoreHoldRaised:
+      type: object
+      properties:
+        heldSince:
+          type: string
+        marked:
+          type: integer
+          format: int32
+      required:
+      - heldSince
+      - marked
     RestoreNotice:
       type: object
       description: |-
@@ -38781,8 +38852,8 @@ components:
       properties:
         heldSince:
           type: string
-          format: date-time
-          description: "The heldSince of the barrier whose checks to stop, as read"
+          description: "The heldSince of the barrier whose checks to stop, unchanged\
+            \ as read"
       required:
       - heldSince
     SubmittedVersion:
