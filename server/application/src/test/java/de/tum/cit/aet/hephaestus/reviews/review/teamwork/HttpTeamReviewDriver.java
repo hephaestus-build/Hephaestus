@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +42,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final Map<Long, String> editors = new HashMap<>();
     /** The item of each submission, by its request key. A team has one item in this journey. */
     private final Map<UUID, Long> items = new HashMap<>();
+    /** The review of each version, by version id. */
+    private final Map<UUID, UUID> reviews = new HashMap<>();
 
     private @Nullable UUID team;
     private @Nullable UUID setup;
@@ -182,7 +185,9 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .expectBody(Requested.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(requested).reviewId();
+        var review = Objects.requireNonNull(requested).reviewId();
+        reviews.put(version, review);
+        return review;
     }
 
     @Override
@@ -284,15 +289,53 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public void withdraw(long member, UUID version) {
-        throw unwritten();
+        http.delete()
+                .uri(workspace + "/team-projects/{team}/versions/{version}", Objects.requireNonNull(team), version)
+                .headers(h -> h.setBearerAuth(session(member)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
     }
 
     @Override
     public Served served(long person, UUID version) {
-        throw unwritten();
+        var content = new ArrayList<String>();
+        var versionRead = get(person, "/team-projects/" + Objects.requireNonNull(team) + "/versions/" + version);
+        if (versionRead.status() == 200) {
+            var read = Objects.requireNonNull(versionRead.body());
+            read.path("version").path("title").asStringOpt().ifPresent(content::add);
+            for (var snapshot : read.path("snapshots")) {
+                content.add(snapshot.path("document").asString());
+                for (var element : snapshot.path("elements")) {
+                    content.add(element.path("label").asString());
+                    content.add(element.path("text").asString());
+                }
+            }
+        }
+        var reviewRead = get(person, "/reviews/" + Objects.requireNonNull(reviews.get(version)) + "/results");
+        if (reviewRead.status() == 200) {
+            for (var observation : Objects.requireNonNull(reviewRead.body()).path("content")) {
+                content.add(observation.path("summary").asString());
+                for (var anchor : observation.path("anchors"))
+                    anchor.path("label").asStringOpt().ifPresent(content::add);
+            }
+        }
+        return new Served(versionRead.status(), reviewRead.status(), content);
     }
 
-    private static AssertionError unwritten() {
-        return new AssertionError("This step has no code yet");
+    /** The body only of a read that answered 200. */
+    private record Answer(int status, @Nullable JsonNode body) {}
+
+    /** A read as the person, whatever its status. */
+    private Answer get(long person, String path) {
+        var result = http.get()
+                .uri(workspace + path)
+                .headers(h -> h.setBearerAuth(session(person)))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+        int status = result.getStatus().value();
+        return new Answer(status, status == 200 ? Objects.requireNonNull(result.getResponseBody()) : null);
     }
 }
