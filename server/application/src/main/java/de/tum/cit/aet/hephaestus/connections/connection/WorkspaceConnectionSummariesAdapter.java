@@ -21,7 +21,6 @@ class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummarie
     private static final String SLACK_HOSTS = ".slack.com";
     private final ConnectionRepository connectionRepository;
 
-
     WorkspaceConnectionSummariesAdapter(ConnectionRepository connectionRepository) {
         this.connectionRepository = connectionRepository;
     }

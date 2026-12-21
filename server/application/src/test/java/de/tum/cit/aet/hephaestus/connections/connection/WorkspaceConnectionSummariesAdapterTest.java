@@ -29,7 +29,6 @@ import org.mockito.Mock;
 
 class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
 
-
     @Mock
     private ConnectionRepository connections;
 
@@ -54,8 +53,7 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
         assertThat(adapter.listings(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         1L,
-                        new Listing(
-                                null, Set.of("slack.com", ".slack.com", "docs.example.org")),
+                        new Listing(null, Set.of("slack.com", ".slack.com", "docs.example.org")),
                         2L,
                         new Listing(null, Set.of())));
         verify(connections, times(1)).findActiveWorkspaceConfigs(any());
@@ -71,11 +69,8 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
                         new WorkspaceConfigRow(3L, IntegrationKind.GITLAB, gitlab)));
 
         assertThat(adapter.listings(List.of(3L)))
-                .containsExactlyEntriesOf(Map.of(
-                        3L,
-                        new Listing(
-                                IntegrationKind.GITHUB,
-                                Set.of("github.com", "gitlab.example.org"))));
+                .containsExactlyEntriesOf(
+                        Map.of(3L, new Listing(IntegrationKind.GITHUB, Set.of("github.com", "gitlab.example.org"))));
     }
 
     @Test

@@ -44,7 +44,8 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 workspaceMembershipRepository,
                 sourceConnection,
                 connectionSummaries,
-                new ModelLinkHosts(connectionSummaries, "http://localhost:4200", new PublicWorkspaceHostProperties(false, "")),
+                new ModelLinkHosts(
+                        connectionSummaries, "http://localhost:4200", new PublicWorkspaceHostProperties(false, "")),
                 publicActivityPolicy,
                 new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
                 "http://localhost:4200",
@@ -59,10 +60,13 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void messagesAndWorkspaceListingsAllowOnlyThisWorkspacesConnectionsAndTheInstance() {
         var local = new ModelLinkHosts(
-                connectionSummaries, "https://App.example.org:8443", new PublicWorkspaceHostProperties(true, "app.example.org"));
+                connectionSummaries,
+                "https://App.example.org:8443",
+                new PublicWorkspaceHostProperties(true, "app.example.org"));
         var listing = new WorkspaceConnectionSummaries.Listing(null, Set.of("docs.example.org"));
         when(connectionSummaries.listings(Set.of(1L))).thenReturn(Map.of(1L, listing));
-        when(connectionSummaries.listings(Set.of(2L))).thenReturn(Map.of(2L, new WorkspaceConnectionSummaries.Listing(null, Set.of())));
+        when(connectionSummaries.listings(Set.of(2L)))
+                .thenReturn(Map.of(2L, new WorkspaceConnectionSummaries.Listing(null, Set.of())));
 
         assertThat(local.forWorkspace(1L))
                 .isEqualTo(local.withInstanceHosts(listing.providerHosts()))
