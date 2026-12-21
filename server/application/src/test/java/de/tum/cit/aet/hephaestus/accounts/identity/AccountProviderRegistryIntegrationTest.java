@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.identity.connect;
+package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,9 +28,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class RegistrationToGitProviderResolverIntegrationTest extends BaseIntegrationTest {
+class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private RegistrationToGitProviderResolver resolver;
+    private AccountProviderRegistry resolver;
 
     @Autowired
     private IdentityProviderRepository providers;

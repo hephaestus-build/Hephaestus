@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRegistration;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.identity.connect.RegistrationToGitProviderResolver;
+import de.tum.cit.aet.hephaestus.accounts.identity.AccountProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,7 +25,7 @@ class SourceProviderRoleContextTest {
                         IdentityProviderQuery.class,
                         IdentityProviderRegistration.class,
                         SourceProviderNamespaces.class,
-                        RegistrationToGitProviderResolver.class)
+                        AccountProviderRegistry.class)
                 .withBean(ScmIdentityLookup.class, () -> mock(ScmIdentityLookup.class))
                 .withBean(IdentityProviderLookup.WorkspaceSources.class, () -> mock(IdentityProviderLookup.WorkspaceSources.class))
                 .withBean(IdentityProviderRepository.class, () -> mock(IdentityProviderRepository.class))
@@ -35,7 +35,7 @@ class SourceProviderRoleContextTest {
                         .hasNotFailed()
                         .hasSingleBean(IdentityProviderLookup.class)
                         .hasSingleBean(IdentityProviderLookup.Registration.class)
-                        .hasSingleBean(RegistrationToGitProviderResolver.class)
+                        .hasSingleBean(AccountProviderRegistry.class)
                         .hasSingleBean(SourceProviderNamespaces.class));
     }
 }
