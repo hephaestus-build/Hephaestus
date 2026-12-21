@@ -134,7 +134,19 @@ public class AgentActions {
         return uncertainty.resolveErased(workspaceId, prefixes);
     }
 
+    /**
+     * Moves every action of an unclaimed account to the account that claims it. A pending action still runs, a started
+     * write keeps the proof that it may have reached its provider, and an ended action keeps its history. The rows are
+     * locked in id order before they move, the order in which the restore barrier locks them, so those two never wait for
+     * each other in a cycle.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void absorbAccount(long claimedAccountId, long unclaimedAccountId) {
+        store.absorbAccount(claimedAccountId, unclaimedAccountId);
+    }
+
     public record RestoreCopy(
+            String laneKey,
             String idempotencyKey,
             ActionState state,
             boolean started,

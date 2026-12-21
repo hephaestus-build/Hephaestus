@@ -56,7 +56,7 @@ Then the action exists exactly when the change commits.
 | `laneKey` | Actions with the same key never run at the same time, and run in id order. Use one key for every write to one target, and enqueue them under the target's lock when their order matters. |
 | `idempotencyKey` | The natural key of the effect. A second enqueue with the same key returns the first action and changes nothing. |
 | `payload` | What the adapter needs, as JSON. Keep it to identifiers where the adapter can read the rest. |
-| `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. |
+| `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. A claim of an unclaimed account moves it to the claiming account. |
 | `nativeRecipient` | The verified `PersonIdentity` that the effect addresses. Set it for a provider recipient who can have no Hephaestus account. Erasure matches its exact provider, team and subject, including after the payload is cleared. |
 | `maxAttempts` | The attempts before the action ends `FAILED` with `ATTEMPTS_EXHAUSTED`. |
 | `expiresAt` | When an action is no longer worth carrying out, if it has not started or if a lost lease wrote nothing. |
@@ -237,6 +237,15 @@ The native recipient stays after payload clearing, so erasure can find an unlink
 Account purge and the instance-admin person job both reach it.
 A pending action is then never carried out.
 A write that already passed its fence still reaches the provider, as it would have a moment earlier.
+
+When a person claims an unclaimed account, `ActionAccountAbsorptionContributor` moves its actions in the transaction of the claim.
+It locks them in id order first, as the restore barrier does, so those two never wait for each other in a cycle.
+A send that ends or settles locks its action and then its owner, and the claim locks the owner first, so the database can end a rare cycle on one owner. It aborts one transaction, the send or the claim, and nothing is half moved. If the claim aborts, that sign-in fails and the claim runs again at the next sign-in.
+A pending action still runs, and a started write keeps the proof that it may have reached the provider.
+The database refuses any other change of `subjectAccountId`.
+The keys and the lane of a moved action still name the unclaimed account, because the markers at the provider carry them.
+They stay so when another unclaimed account of the same person joins the same account later: only an unclaimed account is the source of a join.
+So read the lane of an existing copy from the payload of its action or from its stored marker, and never compute it from the current account.
 
 ## The restore barrier
 

@@ -68,7 +68,10 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
             throw new IllegalArgumentException("The feedback does not own the found copy lane.");
         String target = targets.find(workspaceId, Objects.requireNonNull(row.getItemId()))
                 .orElseThrow();
-        if (!new WorkCopyDelivery(workspaceId, target, accountId).lane().equals(copyLane))
+        // The copy lane names the account that the copy was queued for, which a claim can change since. The lane of the
+        // action names only the work, so a match of that lane with the current target still proves the same target.
+        if (!new WorkCopyDelivery(workspaceId, target, accountId).lane().equals(copyLane)
+                && !FeedbackSendQueue.workLane(workspaceId, target).equals(source.laneKey()))
             throw new IllegalArgumentException("The provider target changed since the copy was enqueued.");
 
         var planned = copies.lockByFeedbackId(workspaceId, feedbackId).stream()

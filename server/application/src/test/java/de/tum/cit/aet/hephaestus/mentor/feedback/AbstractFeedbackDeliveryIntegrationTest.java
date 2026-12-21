@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -10,7 +11,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -78,6 +82,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -270,6 +275,47 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 Map.of(),
                 null,
                 null);
+    }
+
+    /** Prepares the feedback for an author whom only a sync knows. {@link #claimAuthor} lets them sign in. */
+    protected PersonIdentity prepareForAnUnclaimedAuthor() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        developerId = unclaimedMember(identity);
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        prepare(false);
+        return identity;
+    }
+
+    protected void claimAuthor(long claimed, PersonIdentity identity) {
+        people.absorbUnclaimed(verifiedClaim(claimed, developerId, identity));
+        developerId = claimed;
+        assertThat(current().getDeveloperId()).isEqualTo(claimed);
+    }
+
+    /** The same person has a second account that only a sync knows, and it joins the claimed account too. */
+    protected void claimAnotherAccountOfTheAuthor(long claimed) {
+        // The claimed account has one identity of each provider, so the second account comes from another GitLab
+        // server.
+        var otherServer = gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.org")
+                .orElseGet(() -> gitProviderRepository.save(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.org")));
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(otherServer.getId()), UUID.randomUUID().toString(), null);
+        people.absorbUnclaimed(verifiedClaim(claimed, unclaimedMember(identity), identity));
+    }
+
+    private long unclaimedMember(PersonIdentity identity) {
+        long accountId = people.ensureHuman(identity, "Unclaimed author").requireAccountId();
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                workspace.getId(),
+                accountId);
+        return accountId;
     }
 
     protected Feedback current() {
