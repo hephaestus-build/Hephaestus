@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import java.io.IOException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -89,6 +90,20 @@ public record GitHubProperties(@Valid App app) {
         /** An installation needs both values to verify the account that authorized it. */
         public boolean hasUserAuthorization() {
             return clientId != null && clientSecret != null;
+        }
+
+        /** The App signs its token requests with this key. Without it, an installation cannot sync. */
+        public boolean hasSigningKey() {
+            if (privateKey != null && !privateKey.isBlank()) {
+                return true;
+            }
+            try {
+                return privateKeyLocation != null
+                        && privateKeyLocation.exists()
+                        && privateKeyLocation.contentLength() > 0;
+            } catch (IOException _) {
+                return false;
+            }
         }
 
         private static @Nullable String blankToNull(@Nullable String value) {

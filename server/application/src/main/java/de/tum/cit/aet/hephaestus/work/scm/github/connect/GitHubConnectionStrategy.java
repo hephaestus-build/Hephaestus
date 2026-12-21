@@ -43,8 +43,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     private static final String SETUP_ACTION_REQUEST = "request";
     private static final String SETUP_ACTION_INSTALL = "install";
 
-    private final @Nullable String installationUrl;
-    private final long appId;
+    private final GitHubProperties.App app;
     private final OAuthStateService oauthStateService;
     private final GitHubAppUserAuthorizationClient userAuthorization;
     private final ScmWorkspaceContentEraser contentEraser;
@@ -54,8 +53,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
             OAuthStateService oauthStateService,
             GitHubAppUserAuthorizationClient userAuthorization,
             ScmWorkspaceContentEraser contentEraser) {
-        this.installationUrl = gitHubProperties.app().installationUrl();
-        this.appId = gitHubProperties.app().id();
+        this.app = gitHubProperties.app();
         this.oauthStateService = oauthStateService;
         this.userAuthorization = userAuthorization;
         this.contentEraser = contentEraser;
@@ -68,7 +66,8 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
 
     @Override
     public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
-        if (appId <= 0 || installationUrl == null) {
+        String installationUrl = app.installationUrl();
+        if (app.id() <= 0 || installationUrl == null || !app.hasSigningKey()) {
             throw new IllegalStateException(
                     "We could not start the GitHub App installation because it is not set up on this instance. Ask your instance operator to set it up.");
         }
@@ -161,7 +160,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
                     + "can connect its installation.");
         }
         ConnectionConfig.GitHubAppConfig config =
-                new ConnectionConfig.GitHubAppConfig(installationId, appId, login, null, Set.of());
+                new ConnectionConfig.GitHubAppConfig(installationId, app.id(), login, null, Set.of());
         return new ConnectFinalization.Completed(Long.toString(installationId), null, login, config);
     }
 

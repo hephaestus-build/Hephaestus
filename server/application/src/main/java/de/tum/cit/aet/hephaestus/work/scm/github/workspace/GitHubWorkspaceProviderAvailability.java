@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 /**
  * Exposes the GitHub-App installation URL to the workspace creation wizard.
  *
- * <p>Offer installation only if the App can also verify the account that authorized it.
+ * <p>Offer installation only if the App can also sync it and verify the account that authorized it.
  */
 @Component
 public class GitHubWorkspaceProviderAvailability implements WorkspaceProviderAvailability {
@@ -28,7 +28,7 @@ public class GitHubWorkspaceProviderAvailability implements WorkspaceProviderAva
     @Override
     public Optional<String> hintUrl() {
         var app = gitHubProperties.app();
-        if (app.id() > 0 && app.hasUserAuthorization()) {
+        if (app.id() > 0 && app.hasSigningKey() && app.hasUserAuthorization()) {
             return Optional.ofNullable(app.installationUrl());
         }
         return Optional.empty();
