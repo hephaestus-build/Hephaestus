@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.InstallationBudgetChoice;
+import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.InstallationUsageDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -59,7 +61,18 @@ public class LlmUsageAdminService {
                 usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
                         .map(row -> toRollup(row, month, isCurrentMonth))
                         .toList();
-        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces);
+        var budget = usageRepository.installationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+        var spend = usageRepository.installationSpend(window.from(), window.to());
+        var installation = new InstallationUsageDTO(
+                budget.monthlyUsd(),
+                budget.origin() == null
+                        ? InstallationBudgetChoice.NOT_CHOSEN
+                        : InstallationBudgetChoice.valueOf(budget.origin()),
+                spend.getConfirmedUsd(),
+                new LlmUnmeasuredUsageDTO(spend.getUnmeasuredCalls(), spend.getUpperBoundUsd()),
+                spend.getUnknown(),
+                window.to());
+        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, installation);
     }
 
     /** Sets the host's cap on this workspace. The audit write joins this transaction. */

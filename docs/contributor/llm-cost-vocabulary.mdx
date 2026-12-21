@@ -318,6 +318,18 @@ Chat-completion calls multiply their output bound by the requested completion co
 The proxy accepts explicit text input and client-run tools.
 It refuses images, audio, files and provider-stored input because request bytes cannot bound their token counts.
 
+## Rule 12 — The installation budget covers instance model tests and report drafts
+
+`LlmUsageEventRepository.installationSpend` counts instance-funded probes and product feedback drafts without a workspace.
+A personal call stays outside this budget even after erasure clears its payer.
+Never add the workspace totals to the installation total.
+
+The proxy locks the installation budget row before it locks the model.
+The spend check and the ledger insert use the same database time after those locks.
+Only `NO_CHARGE` bypasses a missing choice or a finite budget.
+A choice with no amount permits calls without a spend check.
+See [Installation budget](/admin/ai-providers#installation-budget) for the upgrade rule.
+
 ## Where the words are enforced
 
 | Concern | Owner |

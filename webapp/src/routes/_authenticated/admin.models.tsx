@@ -364,7 +364,7 @@ function AdminLlmPage() {
 			void invalidateModels();
 			setDialog(closedIf(saved));
 			toast.success(editing ? "Model updated" : "Model added");
-			warnUntestedToolChoice(testError);
+			warnUntestedToolChoice(testError, "instance");
 		} catch (error) {
 			void invalidateModels();
 			if (error instanceof AdminLlmModelSaveError && error.modelId != null) {
@@ -545,7 +545,7 @@ function AdminLlmPage() {
 						? {
 								supported: allModels.find((model) => model.id === modelDialog.model.id)
 									?.forcedToolChoice,
-								test: toolChoiceTestState(modelDialog.model.id, capabilityProbe),
+								test: toolChoiceTestState(modelDialog.model.id, capabilityProbe, "instance"),
 								onProbe: () => capabilityProbe.mutate({ path: { id: modelDialog.model.id } }),
 							}
 						: undefined

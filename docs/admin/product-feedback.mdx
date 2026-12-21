@@ -36,7 +36,9 @@ A private report also leaves the instance when GitHub filing is enabled.
 
 The default daily draft limit is 50.
 Each account also has a limit of five drafts per day.
-A report's first admitted model call counts toward the draft budget, including a failed call.
+A report's first admitted model call counts toward the daily limits, including a failed call.
+Each call also counts toward the [installation budget](./ai-providers#installation-budget).
+If that budget blocks a draft, the draft outcome is `budget_blocked`. The refusal uses no new daily allowance.
 Choose a model with an available pool and provider connection.
 Use the [routing evaluation](/contributor/product-feedback#routing-evaluation) to assess the model before public use.
 

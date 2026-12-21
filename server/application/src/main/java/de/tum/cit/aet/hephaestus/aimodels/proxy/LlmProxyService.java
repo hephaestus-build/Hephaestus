@@ -612,12 +612,23 @@ class LlmProxyService {
                 return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
-                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(held.purse);
-                // The purse that refused, not always the route's: a turn at unknown rates is instance-funded.
-                String reason = attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                        ? "The report draft allowance is unavailable."
-                        : ProxyAccounting.budgetReachedMessage(held.purse);
-                return refusal(spendingRefusal, held.refusal, reason);
+                if (held.purse == null)
+                    return refusal(spendingRefusal, held.refusal, "The report draft allowance is unavailable.");
+                accounting.budgetHeld(held.purse, routing.workspaceId());
+                // A turn at unknown rates is instance-funded even on an own-provider route.
+                if (routing.workspaceId() != null)
+                    return refusal(spendingRefusal, held.refusal, ProxyAccounting.budgetReachedMessage(held.purse));
+                if (attempt.sourceType() == UsageSourceType.PROBE)
+                    return refusal(
+                            spendingRefusal,
+                            held.refusal,
+                            "The installation budget blocked this test. Check AI usage.");
+                accounting.refused(held.refusal);
+                return errors.providerError(
+                        spendingRefusal,
+                        "draft_budget",
+                        "The installation budget blocked this draft.",
+                        held.refusal.name());
             } catch (RuntimeException failure) {
                 // The call never reached its provider, so the provider's health takes no failure from it.
                 permit.released();

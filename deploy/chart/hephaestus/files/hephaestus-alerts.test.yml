@@ -786,6 +786,8 @@ tests:
     input_series:
       - series: 'llm_budget_blocked_total{job="hephaestus",instance="server:9090",surface="model_call",cap="instance"}'
         values: "0+1x30"
+      - series: 'llm_budget_blocked_total{job="hephaestus",instance="server:9090",surface="model_call",cap="installation"}'
+        values: "0+1x30"
       - series: 'llm_budget_blocked_total{job="hephaestus",instance="server:9090",surface="conversation"}'
         values: "0 0 1x30"
     alert_rule_test:
@@ -801,6 +803,13 @@ tests:
               cap: instance
             exp_annotations:
               summary: LLM budget admission kept refusing work for 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              surface: model_call
+              cap: installation
+            exp_annotations:
+              summary: The installation budget blocked model tests or report drafts for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: personal grants refused as unbounded for 15 minutes fire, other refusals do not

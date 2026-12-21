@@ -111,6 +111,9 @@ export const draftReport: KindRunner = async ({ assignment, gateway, signal }) =
 			if (error?.includes("draft_deadline:") === true) {
 				return { leaseLost: false, outcome: "completed", cause: "model_timeout" };
 			}
+			if (error?.includes("draft_budget:") === true) {
+				return { leaseLost: false, outcome: "completed", cause: "budget_blocked" };
+			}
 			if (error?.includes("draft_quota:") === true) {
 				return { leaseLost: false, outcome: "completed", cause: "quota_exhausted" };
 			}

@@ -158,6 +158,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // instance.
             "provenance_signing_key",
             "label",
+            "llm_budget",
             "llm_call_permit",
             "llm_call_pool",
             "llm_connection",

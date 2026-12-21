@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -22,4 +24,22 @@ public record AdminLlmUsageReportDTO(
         FxRateInfoDTO fx,
 
         @NonNull @Schema(description = "One row per workspace, including workspaces with no ledger activity this month")
-        List<AdminWorkspaceLlmUsageDTO> workspaces) {}
+        List<AdminWorkspaceLlmUsageDTO> workspaces,
+
+        @NonNull InstallationUsageDTO installation) {
+
+    /** The current choice and the selected month's spend on instance model tests and report drafts. */
+    public record InstallationUsageDTO(
+            @Nullable BigDecimal monthlyBudgetUsd,
+            @NonNull InstallationBudgetChoice choice,
+            @NonNull BigDecimal confirmedCostUsd,
+            @NonNull LlmUnmeasuredUsageDTO unmeasured,
+            @NonNull Boolean unknown,
+            @NonNull Instant resetsAt) {}
+
+    public enum InstallationBudgetChoice {
+        NOT_CHOSEN,
+        UPGRADE,
+        ADMIN
+    }
+}

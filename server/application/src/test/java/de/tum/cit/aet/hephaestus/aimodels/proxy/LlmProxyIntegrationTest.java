@@ -321,6 +321,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .addHeader("Content-Type", "application/json")
                     .body("{}")
                     .build());
+            if (!byo) allowInstallationCalls();
             ConnectionRef ref = probeModel(upstream, protocol, byo);
             var capacity = admittingPermits();
             var policy = probePolicy();
@@ -427,6 +428,44 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             }
             Mockito.verify(capacity, Mockito.times(2))
                     .acquire(anyLong(), Mockito.eq(AgentRunBand.BACKGROUND), any(), any(), any());
+        }
+    }
+
+    private void allowInstallationCalls() {
+        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1})
+    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModel(int cap) throws Exception {
+        if (cap >= 0) jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', ?, 'ADMIN', 0)", cap);
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            upstream.enqueue(new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}")
+                    .build());
+            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, false);
+            var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
+            UUID probe = UUID.randomUUID();
+            var blocked = gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody());
+            assertThat(blocked.refusal()).isEqualTo("BUDGET");
+            assertThat(blocked.body()).isEqualTo("The installation budget blocked this test. Check AI usage.");
+            assertThat(upstream.getRequestCount()).isZero();
+            String sql = "SELECT pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?";
+            assertThat(jdbc.queryForList(sql, String.class, probe)).isEmpty();
+            var price = new LlmModelPrice();
+            price.setModel(modelRepository
+                    .findById(Objects.requireNonNull(ref.modelId()))
+                    .orElseThrow());
+            price.setPricingMode(PricingMode.NO_CHARGE);
+            price.setNote("Self-hosted");
+            price.setEffectiveFrom(Instant.now());
+            modelPrices.saveAndFlush(price);
+            assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
+                            .status())
+                    .isEqualTo(200);
+            assertThat(jdbc.queryForList(sql, String.class, probe)).containsExactly("NO_CHARGE");
         }
     }
 
@@ -656,6 +695,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRespectConnectionHealthWithoutSamplingDiagnosticSuccessesAndFailures() throws Exception {
+        allowInstallationCalls();
         try (var upstream = new MockWebServer()) {
             upstream.start();
             for (int status : List.of(200, 500, 200, 500))
@@ -703,9 +743,17 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * The proxy writes it into the call and holds the call's bound with it.
      */
     @ParameterizedTest
-    @CsvSource({"200,100,ADMIN", "429,100,ADMIN", "200,0,ADMIN", "200,100,DISCOVERED", "200,100,OVERRIDE"})
-    void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(int providerStatus, int dailyLimit, String limits)
-            throws Exception {
+    @CsvSource({
+        "200,100,ADMIN,true",
+        "429,100,ADMIN,true",
+        "200,0,ADMIN,true",
+        "200,100,DISCOVERED,true",
+        "200,100,OVERRIDE,true",
+        "200,100,ADMIN,false"
+    })
+    void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(
+            int providerStatus, int dailyLimit, String limits, boolean chosen) throws Exception {
+        if (chosen) allowInstallationCalls();
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -808,6 +856,25 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         request,
                         response,
                         (incoming, outgoing) -> result.set(proxy.proxy(request, response, headers, body)));
+                if (!chosen) {
+                    assertThat(Objects.requireNonNull(result.get()).getBody())
+                            .asString()
+                            .contains("draft_budget:");
+                    assertThat(upstream.getRequestCount()).isZero();
+                    assertThat(jdbc.queryForList("SELECT id FROM llm_usage_event WHERE run_id=?", lease.runId()))
+                            .isEmpty();
+                    assertThat(jdbc.queryForMap(
+                                    "SELECT draft_admitted_at FROM product_feedback_filing WHERE feedback_id=?",
+                                    report))
+                            .containsEntry("draft_admitted_at", null);
+                    assertThat(meterRegistry
+                                    .get(AgentMetrics.LLM_BUDGET_BLOCKED)
+                                    .tags("surface", "model_call", "cap", "installation")
+                                    .counter()
+                                    .count())
+                            .isEqualTo(1);
+                    return;
+                }
                 if (dailyLimit == 0) {
                     var refused = Objects.requireNonNull(result.get());
                     assertThat(refused.getStatusCode().value()).isEqualTo(429);
