@@ -299,6 +299,27 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFreeAReassignedSlugWhenBothTeamsKeepTheFormerOrganizationLogin() throws Exception {
+        var edited = loadPayload("team.org.edited");
+        var holder = storePreviousTeam(gitProvider, 777L, edited);
+        holder.setOrganization("FormerOrganization");
+        teamRepository.saveAndFlush(holder);
+        handler.dispatchEvent(loadPayload("team.org.created"));
+        var renamed = teamRepository
+                .findByNativeIdAndProviderId(required(edited.team().id()), gitProviderId())
+                .orElseThrow();
+        renamed.setOrganization("FormerOrganization");
+        teamRepository.saveAndFlush(renamed);
+
+        handler.dispatchEvent(edited);
+
+        assertThat(teamRepository.findById(renamed.getId()).orElseThrow().getSlug())
+                .isEqualTo(edited.team().slug());
+        assertThat(teamRepository.findById(holder.getId()).orElseThrow().getSlug())
+                .isEqualTo("RENAMED_" + holder.getId());
+    }
+
+    @Test
     void shouldNotLetADelayedEditTakeBackAReassignedSlug() throws Exception {
         var edited = loadPayload("team.org.edited");
         var current = storePreviousTeam(gitProvider, 777L, edited);
@@ -427,6 +448,18 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(current.getReadersListedAt()).isNull();
         assertThat(current.getReadersGeneration()).isGreaterThan(repository.getReadersGeneration() + 1);
+    }
+
+    @Test
+    void shouldStoreAConfirmedRepositoryRoleWhenTheTeamKeepsTheFormerOrganizationLogin() throws Exception {
+        var team = storeFixtureTeam();
+        team.setOrganization("FormerOrganization");
+        teamRepository.saveAndFlush(team);
+        githubReportsRepositoryRole("maintain");
+
+        handler.dispatchEvent(loadPayload("team.repo.added_to_repository"));
+
+        assertThat(storedPermission(team)).isPresent();
     }
 
     @Test

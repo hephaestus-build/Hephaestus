@@ -240,11 +240,8 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
-        var teamOpt = teamRepository.findByNativeIdAndProviderIdAndOrganizationIgnoreCaseAndSlugIgnoreCase(
-                Objects.requireNonNull(teamDto.id()),
-                providerId,
-                event.organization().login(),
-                teamDto.slug());
+        var teamOpt = teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(
+                Objects.requireNonNull(teamDto.id()), providerId, teamDto.slug());
         if (teamOpt.isEmpty()) {
             // A role for another team at this slug cannot keep the original team's reader proof alive.
             if (event.actionType() == GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) {

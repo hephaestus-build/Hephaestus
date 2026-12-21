@@ -172,8 +172,8 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         boolean removal = event.actionType() == GitHubEventAction.Membership.REMOVED;
         if ((!removal || role != null)
                 && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
-            var stored = teamRepository.findByNativeIdAndProviderIdAndOrganizationIgnoreCaseAndSlugIgnoreCase(
-                    teamId, providerId, event.organization().login(), teamDto.slug());
+            var stored =
+                    teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(teamId, providerId, teamDto.slug());
             if (stored.isPresent() && role != null) {
                 storeMembership(stored.get(), user, role);
                 return;

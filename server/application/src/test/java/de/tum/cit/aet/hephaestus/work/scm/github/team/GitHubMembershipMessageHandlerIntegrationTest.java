@@ -283,6 +283,18 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldStoreAConfirmedMembershipWhenTheTeamKeepsTheFormerOrganizationLogin() throws Exception {
+        var added = loadPayload("membership.added");
+        createTestTeam(required(added.team().id()), added.team().slug());
+        testTeam.setOrganization("FormerOrganization");
+        teamRepository.saveAndFlush(testTeam);
+
+        handle(added);
+
+        assertThat(memberIsStored(added)).isTrue();
+    }
+
+    @Test
     void shouldNotGiveTheOldTeamAMembershipConfirmedForItsFormerSlug() throws Exception {
         var added = loadPayload("membership.added");
         createTestTeam(required(added.team().id()), "moved-team");

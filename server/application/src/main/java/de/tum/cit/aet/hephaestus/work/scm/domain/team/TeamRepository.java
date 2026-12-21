@@ -23,10 +23,12 @@ import org.springframework.stereotype.Repository;
 public interface TeamRepository extends JpaRepository<Team, Long> {
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
-    /** Hold the organization and slug that GitHub checked for this team until the grant commits. */
+    /**
+     * Hold the slug that GitHub checked for this team until the grant commits. The stored organization is not
+     * compared: it keeps its earlier login after GitHub renames the organization.
+     */
     @Lock(LockModeType.PESSIMISTIC_READ)
-    Optional<Team> findByNativeIdAndProviderIdAndOrganizationIgnoreCaseAndSlugIgnoreCase(
-            long nativeId, long providerId, String organization, String slug);
+    Optional<Team> findByNativeIdAndProviderIdAndSlugIgnoreCase(long nativeId, long providerId, String slug);
 
     /** The writer reads the row back in its own transaction before it fills in the provider's team details. */
     @Modifying
@@ -60,9 +62,10 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         });
 
         if (slug != null && !slug.equals(team.getSlug())) {
-            if (organization != null && organization.equals(team.getOrganization())) {
-                // Release the old slug before assigning it. A unique constraint failure aborts the transaction.
-                findByOrganizationAndSlugAndProviderId(organization, slug, providerId)
+            if (team.getOrganization() != null) {
+                // Release the old slug before assigning it. A unique constraint failure aborts the transaction. The
+                // constraint covers the stored organization, which can differ from the current login after a rename.
+                findByOrganizationAndSlugAndProviderId(team.getOrganization(), slug, providerId)
                         .filter(previous -> previous.getNativeId() != nativeId)
                         .ifPresent(previous -> {
                             previous.setSlug("RENAMED_" + previous.getId());
