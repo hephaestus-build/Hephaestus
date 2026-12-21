@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -55,6 +57,9 @@ class RunModelCallsAdapterTest {
     private static final UUID ATTEMPT = UUID.fromString("2d0b4f8e-5a3c-4f3b-9a51-0c7d6e9f1b22");
     private static final Instant DEADLINE = Instant.parse("2026-12-06T10:10:00Z");
     private static final UUID REVIEW = UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10");
+    /** The session of the review that the call sends, which the gateway passes on to the attempt's fence unread. */
+    private static final String PART = "WORK_PLACE";
+
     private static final ModelRoute ROUTE = new ModelRoute(
             WORKSPACE,
             5L,
@@ -107,6 +112,7 @@ class RunModelCallsAdapterTest {
         assertThat(routing.getValue().workspaceId()).isEqualTo(WORKSPACE);
         assertThat(routing.getValue().connectionScope()).isEqualTo(UsageFundingSource.WORKSPACE);
         assertThat(routing.getValue().outputLimit()).isEqualTo(2_048L);
+        assertThat(routing.getValue().part()).isEqualTo(PART);
         var sent = mapper.readTree(body.getValue());
         assertThat(sent.path("system").asString()).isEqualTo("You review work.");
         assertThat(sent.path("tool_choice").path("name").asString()).isEqualTo("check_package");
@@ -308,6 +314,21 @@ class RunModelCallsAdapterTest {
     }
 
     /**
+     * A 200 whose body is no JSON object is the provider's fault: a refusal that passes, not a failure of the runner
+     * and not an answer without a call. An empty body is one, and Jackson reads it without an exception.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"choices\":[{", "", "null", "[]"})
+    void shouldRefuseAnAnswerThatIsNoJsonObject(String body) {
+        routed(LlmApiProtocol.OPENAI_COMPLETIONS, false);
+        doReturn(ResponseEntity.ok(body.getBytes(StandardCharsets.UTF_8)))
+                .when(proxy)
+                .serve(any(), any(), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("RESPONSE_UNREADABLE", false));
+    }
+
+    /**
      * A refusal that a later claim would meet again ends the attempt with its rule: the budget, a policy, a provider's
      * client error. Capacity, a timeout, a rate limit and a server error pass, so a later claim asks again.
      */
@@ -477,6 +498,6 @@ class RunModelCallsAdapterTest {
     }
 
     private static RunModelCalls.Call call(boolean lean) {
-        return new RunModelCalls.Call(ATTEMPT, 4L, REVIEW, DEADLINE, ROUTE, PROMPT, lean);
+        return new RunModelCalls.Call(ATTEMPT, 4L, REVIEW, DEADLINE, ROUTE, PROMPT, PART, lean);
     }
 }

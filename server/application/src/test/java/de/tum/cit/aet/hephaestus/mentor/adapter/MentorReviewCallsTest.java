@@ -27,7 +27,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** A sealed review's mentor call: on the route as it stands now, with the gateway's answer unchanged. */
+/**
+ * A sealed review's mentor call: on the route as it stands now, naming the session that it sends, with the gateway's
+ * answer unchanged.
+ */
 @Tag("unit")
 class MentorReviewCallsTest {
     private static final long WORKSPACE = 3L;
@@ -86,6 +89,7 @@ class MentorReviewCallsTest {
                                 "check_package",
                                 "Check the complete draft.",
                                 "{\"type\":\"object\"}"),
+                        "WORK_PLACE",
                         true)))
                 .thenReturn(answer);
 

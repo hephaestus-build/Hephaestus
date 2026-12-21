@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.ChecksFull;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewOnWork;
@@ -138,7 +139,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
                 .count();
         if (workspaceId <= 0
-                || authored > 30
+                || authored > OnWorkFeedback.MAX_DRAFTS
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
                                 || !draft.reviewId().equals(reviewId))

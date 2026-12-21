@@ -24,6 +24,19 @@ public enum ReviewOutcome {
     NO_CHECK_IN,
     ANSWER_INVALID,
     DIGEST_CONFLICT,
+    /** The model gateway refused the call: a spent or held budget, or the attempt's call bound. */
+    LIMIT_REACHED,
+    /** The model gateway refused the call: its time ran out. */
+    TIMED_OUT,
+    /** The model gateway refused the call: the gateway or the provider had no capacity for it. */
+    NO_CAPACITY,
+    /** The provider refused the call because the request was too large. */
+    TOO_LONG,
+    /** The provider gave no answer to the call, as for a server error. */
+    PROVIDER_UNAVAILABLE,
+    /** The provider refused the call with a final client error, such as a revoked key. */
+    PROVIDER_REFUSED,
+    /** No call was due, or the request failed before one could decide. */
     NOT_RUN,
     /** Not one of the review's own observations fits the mentor's input budget, so nothing could rest on them. */
     TOO_LARGE,

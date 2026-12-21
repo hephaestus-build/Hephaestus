@@ -70,7 +70,7 @@ public class FeedbackPreparationService {
         String rendered = page == null
                 ? draft.body()
                 : PracticePageFeedbackBody.render(page.title(), page.body(), page.nextStep());
-        if ((rendered != null && rendered.length() > 8000)
+        if ((rendered != null && rendered.length() > PracticePageFeedbackBody.MAX_LENGTH)
                 || draft.copies().stream()
                                 .filter(copy -> copy.kind() == FeedbackCopyKind.LINE_NOTE
                                         || copy.kind() == FeedbackCopyKind.FILE_NOTE)

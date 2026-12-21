@@ -32,6 +32,7 @@ public interface RunModelCalls {
      * @param reviewId the sealed review that the attempt answers, for the call's log lines
      * @param deadline when the call must end: the attempt's lease
      * @param route the attempt's route as it stands now; a route that names another model by then is not called
+     * @param part the part of the attempt's work that the call sends, whose read the attempt's fence checks again
      * @param lean the call asks the model for no reasoning, so that its output limit goes to the answer. A model with no
      *     reasoning effort to lower answers {@link Answer.Cut} without a call
      */
@@ -42,6 +43,7 @@ public interface RunModelCalls {
             Instant deadline,
             ModelRoute route,
             Prompt prompt,
+            String part,
             boolean lean) {}
 
     /**

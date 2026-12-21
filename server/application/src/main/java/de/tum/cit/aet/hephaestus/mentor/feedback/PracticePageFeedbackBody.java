@@ -4,6 +4,9 @@ import org.jspecify.annotations.Nullable;
 
 public final class PracticePageFeedbackBody {
 
+    /** The longest rendered text that preparation admits. */
+    public static final int MAX_LENGTH = 8000;
+
     static final String HEADLINE_PREFIX = "### ";
     static final String NEXT_STEP_PREFIX = "**Try next:** ";
 
