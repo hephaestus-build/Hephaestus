@@ -25,7 +25,6 @@ de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission$C
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x6
 de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.work.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.context.MergeReadinessContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1

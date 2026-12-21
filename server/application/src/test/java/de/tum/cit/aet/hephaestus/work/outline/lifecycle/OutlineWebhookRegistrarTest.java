@@ -10,20 +10,25 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -56,7 +61,10 @@ import org.mockito.Mock;
 class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 7L;
+    private static final long CONNECTION_ID = 11L;
     private static final String SERVER_URL = "https://outline.example.test";
+    private static final Grant GRANT = new Grant(
+            new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", CONNECTION_ID), SERVER_URL, 3L, 5L);
     private static final String API_ORIGIN = "https://heph.example.com/";
     private static final String ROUTING_SECRET = "outline-route-test-routing-secret-0123456789";
     private static final OutlineRouteCredential CREDENTIAL = credential(ROUTING_SECRET);
@@ -65,13 +73,10 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     private static final String ROUTE = CREDENTIAL.issue().route();
 
     @Mock
-    private ConnectionService connectionService;
+    private OutlineAccess access;
 
     @Mock
     private OutlineApiClient outlineApiClient;
-
-    @Mock
-    private Connection connection;
 
     @Mock
     private ConnectionQueries connectionQueries;
@@ -83,7 +88,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
     private OutlineWebhookRegistrar registrar(String externalUrl) {
         return new OutlineWebhookRegistrar(
-                connectionService,
+                access,
                 registrations,
                 outlineApiClient,
                 CREDENTIAL,
@@ -101,19 +106,16 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         lenient()
                 .when(registrations.completeRegistration(anyLong(), anyLong(), any(), any()))
                 .thenReturn(true);
-        // An ACTIVE connection takes the update; the tests that need a disconnected one override this.
-        lenient().when(connectionService.updateConfig(anyLong(), any(), any())).thenReturn(Optional.of(connection));
     }
 
     private void stubActiveConnection(ConnectionConfig config) {
-        when(connection.getConfig()).thenReturn(config);
-        when(connectionService.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(connection));
-    }
-
-    private void stubToken() {
-        when(connectionService.findActiveBearerToken(WORKSPACE_ID, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(new BearerToken("tok", null)));
+        var install = new Install(GRANT, () -> Optional.of(new BearerToken("tok", null)));
+        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
+                .thenReturn(Optional.of(install));
+        lenient().when(access.current(GRANT)).thenReturn(Optional.of(install));
+        when(connectionQueries.findReferenced(GRANT.ref()))
+                .thenReturn(Optional.of(new ConnectionView(
+                        CONNECTION_ID, IntegrationKind.OUTLINE, IntegrationState.ACTIVE, config, "team-1", null)));
     }
 
     private void stubCreateReturning(String subscriptionId) {
@@ -142,7 +144,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_registersAndStoresSubscriptionWhenNoneStored() {
         stubActiveConnection(config(null, null));
-        stubToken();
         stubCreateReturning("sub-99");
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
@@ -176,7 +177,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_deletesTheNewSubscriptionWhenTheConnectionLeftActiveMeanwhile() {
         stubActiveConnection(config(null, null));
-        stubToken();
         stubCreateReturning("sub-99");
         when(registrations.completeRegistration(anyLong(), anyLong(), any(), any()))
                 .thenReturn(false);
@@ -190,7 +190,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_deletesTheNewSubscriptionWhenStoringItFails() {
         stubActiveConnection(config(null, null));
-        stubToken();
         stubCreateReturning("sub-99");
         when(registrations.completeRegistration(anyLong(), anyLong(), any(), any()))
                 .thenThrow(new IllegalStateException("optimistic lock"));
@@ -207,7 +206,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         var routed = new ConnectionQueries.WebhookRoute(WORKSPACE_ID, ROUTE);
         when(connectionQueries.findActiveOutlineRoutes()).thenReturn(List.of(unrouted, routed));
         stubActiveConnection(config(null, null));
-        stubToken();
         stubCreateReturning("sub-99");
 
         var registrar = registrar(API_ORIGIN);
@@ -228,7 +226,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_skipsWhenRoutingCredentialsAreMissing() {
         new OutlineWebhookRegistrar(
-                        connectionService,
+                        access,
                         registrations,
                         outlineApiClient,
                         credential(""),
@@ -238,26 +236,23 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                         meters)
                 .ensureSubscription(WORKSPACE_ID);
 
-        verify(connectionService, never()).findActive(anyLongMatcher(), any());
+        verifyNoInteractions(access);
     }
 
     @Test
     void ensureSubscription_leavesAHealthyStoredSubscriptionAlone() {
         stubActiveConnection(config("sub-1", ROUTE));
-        stubToken();
         when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of(upstream("sub-1", true)));
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
         verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
-        verify(connectionService, never()).updateConfig(anyLongMatcher(), any(), any());
         // Nothing changed upstream — the scope consumer must not be poked.
     }
 
     @Test
     void ensureSubscription_projectsTheRouteOfAHealthyStoredSubscription() {
         stubActiveConnection(config("sub-1", ROUTE));
-        stubToken();
         when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of(upstream("sub-1", true)));
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
@@ -269,7 +264,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     void ensureSubscription_reRegistersWhenUpstreamDisabledTheStoredSubscription() {
         // Outline auto-disables a subscription after 25 consecutive delivery failures — self-heal it.
         stubActiveConnection(config("sub-1", ROUTE));
-        stubToken();
         when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok"))
                 .thenReturn(List.of(upstream("sub-1", false)));
         stubCreateReturning("sub-2");
@@ -292,21 +286,18 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_keepsTheOldSubscriptionWhenRegisteringItsReplacementFails() {
         stubActiveConnection(config("sub-1", null));
-        stubToken();
         when(outlineApiClient.createWebhookSubscription(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new OutlineApiException("boom"));
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
-        verify(connectionService, never()).updateConfig(anyLongMatcher(), any(), any());
     }
 
     @Test
     void ensureSubscription_replacesASubscriptionWithoutARoute() {
         // Registered before routes existed: it posts to the shared path, where no delivery verifies.
         stubActiveConnection(config("sub-1", null));
-        stubToken();
         stubCreateReturning("sub-2");
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
@@ -322,7 +313,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                 .issue()
                 .route();
         stubActiveConnection(config("sub-1", retired));
-        stubToken();
         stubCreateReturning("sub-2");
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
@@ -335,7 +325,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_replacesASubscriptionPostingToAnotherUrl() {
         stubActiveConnection(config("sub-1", ROUTE));
-        stubToken();
         when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok"))
                 .thenReturn(List.of(upstream("sub-1", true, "https://old.example.com/webhooks/outline/" + ROUTE)));
         stubCreateReturning("sub-2");
@@ -350,7 +339,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_reRegistersWhenTheStoredSubscriptionVanishedUpstream() {
         stubActiveConnection(config("sub-1", ROUTE));
-        stubToken();
         when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of());
         stubCreateReturning("sub-2");
 
@@ -362,18 +350,35 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void ensureSubscription_doesNotChurnWhenTheUpstreamCannotBeListed() {
         stubActiveConnection(config("sub-1", ROUTE));
-        stubToken();
         when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenThrow(new OutlineApiException("boom"));
 
         assertThatCode(() -> registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID))
                 .doesNotThrowAnyException();
 
         verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
-        verify(connectionService, never()).updateConfig(anyLongMatcher(), any(), any());
         // An unverifiable upstream changes nothing — don't churn the scope consumer either.
     }
 
-    private static long anyLongMatcher() {
-        return anyLong();
+    @Test
+    void shouldLeaveTheNewSubscriptionAloneWhenTheConnectionChangedDuringTheCheck() {
+        stubActiveConnection(config("sub-1", ROUTE));
+        when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenAnswer(call -> {
+            when(access.current(GRANT)).thenReturn(Optional.empty());
+            return List.of();
+        });
+
+        registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
+
+        verifyNoInteractions(registrations);
+        verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldSendNoKeyWhenTheWorkspaceHasNoSingleUsableConnection() {
+        when(access.find(any())).thenReturn(Optional.empty());
+
+        registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
+
+        verifyNoInteractions(outlineApiClient, registrations);
     }
 }
