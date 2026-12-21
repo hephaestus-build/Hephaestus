@@ -2440,14 +2440,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private static RunModelBudgets blockedBudgets(LlmBudgetBlockReason reason) {
+        var budgets = mock(RunModelBudgets.class);
+        var decision = new LlmBudgetDecision(reason, reason);
+        when(budgets.verdict(anyLong(), any())).thenAnswer(call -> {
+            var route = call.getArgument(1, ModelRoute.class);
+            return decision.forFunding(route == null ? null : route.funding());
+        });
+        return budgets;
+    }
+
     @Test
     void shouldHoldPartlyStagedWorkWhileItsBudgetCanBeRaised() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any()))
-                .thenAnswer(
-                        call -> new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED)
-                                .forFunding(call.getArgument(1)));
+        var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
         var snapshots = mock(ReviewJobAssignments.class);
         when(snapshots.hasStaged(any())).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
@@ -2808,11 +2814,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
                 "a".repeat(64),
                 job.getId());
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any()))
-                .thenAnswer(
-                        call -> new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED)
-                                .forFunding(call.getArgument(1)));
+        var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
         var assignmentSnapshots = mock(ReviewJobAssignments.class);
         when(assignmentSnapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
