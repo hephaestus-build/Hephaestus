@@ -110,6 +110,9 @@ spec:
             - archive_timeout=60s
             - -c
             - archive_command=pgbackrest --stanza=hephaestus archive-push %p
+            {{- else if eq (include "hephaestus.backupReadOnly" .) "true" }}
+            - -c
+            - archive_mode=off
             {{- end }}
             - -c
             - {{ printf "superuser_reserved_connections=%d" (int $connections.superuserReserved) | quote }}

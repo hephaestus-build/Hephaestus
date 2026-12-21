@@ -265,6 +265,7 @@ It must write nothing there.
 The clone has the identity of the source database, and the chart uses one repository path and stanza.
 Thus, a clone that archives its WAL adds a timeline to the source's backups.
 Its scheduled backups can also expire a full backup of the source.
+
 With `postgresql.backup.readOnly: true`, the chart archives no WAL and renders no stanza Job and no scheduled backups.
 The privacy journal of the clone stays in its database.
 The clone then reports that it has no backup, and the alert `HephaestusBackupNotConfigured` fires.

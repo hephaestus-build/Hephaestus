@@ -509,22 +509,26 @@ await test("a restore drill on a clone reads the backups and writes nothing to t
 			)
 			.map((resource) => `${String(kindOf(resource))}/${nameOf(resource)}`)
 			.toSorted(byCodePoint);
-	const archives = (resources: Resource[]) =>
-		list(get(podSpec(workload(resources, "postgresql")), "containers", 0, "args")).some((arg) =>
+	const archiveSettings = (resources: Resource[]) =>
+		list(get(podSpec(workload(resources, "postgresql")), "containers", 0, "args")).filter((arg) =>
 			String(arg).startsWith("archive_"),
 		);
 
 	// The clone restores from the repository: the restore Job alone, no stanza Job and no scheduled backups.
-	const restoring = rendered([...drill, { postgresql: { backup: { restore: { enabled: true } } } }]);
+	const restoring = rendered([
+		...drill,
+		{ postgresql: { backup: { restore: { enabled: true } } } },
+	]);
 	assert.deepEqual(backupJobs(restoring), ["Job/heph-postgresql-backup-restore-1"]);
 
 	// After the restore, PostgreSQL replays the WAL from the repository and pushes none to it.
 	const clone = rendered(drill);
 	assert.deepEqual(backupJobs(clone), []);
-	assert.equal(archives(clone), false);
+	assert.deepEqual(archiveSettings(clone), ["archive_mode=off"]);
 	assert.ok(
 		clone.some(
-			(resource) => kindOf(resource) === "ConfigMap" && componentOf(resource) === "postgresql-backup",
+			(resource) =>
+				kindOf(resource) === "ConfigMap" && componentOf(resource) === "postgresql-backup",
 		),
 		"archive-get reads the repository from this configuration",
 	);
@@ -539,9 +543,15 @@ await test("a restore drill on a clone reads the backups and writes nothing to t
 
 	// The installation that owns the backups keeps writing to them.
 	const live = rendered(source);
-	assert.equal(archives(live), true);
-	assert.equal(envValue(workload(live, "server"), "HEPHAESTUS_DATABASE_BACKUP_COVERAGE"), "SCHEDULED");
-	assert.equal(envValue(workload(live, "server"), "HEPHAESTUS_PRIVACY_JOURNAL_BUCKET"), "hephaestus-backups");
+	assert.ok(archiveSettings(live).includes("archive_mode=on"));
+	assert.equal(
+		envValue(workload(live, "server"), "HEPHAESTUS_DATABASE_BACKUP_COVERAGE"),
+		"SCHEDULED",
+	);
+	assert.equal(
+		envValue(workload(live, "server"), "HEPHAESTUS_PRIVACY_JOURNAL_BUCKET"),
+		"hephaestus-backups",
+	);
 });
 
 await test("a restore states whether it runs on a clone, and a clone refuses a journal bucket", () => {
@@ -557,7 +567,10 @@ await test("a restore states whether it runs on a clone, and a clone refuses a j
 	];
 	const unstated = render([...source, { postgresql: { backup: { restore: { enabled: true } } } }]);
 	assert.equal(unstated.ok, false);
-	assert.match(unstated.stderr, /postgresql\.backup\.restore\.enabled needs postgresql\.backup\.readOnly/u);
+	assert.match(
+		unstated.stderr,
+		/postgresql\.backup\.restore\.enabled needs postgresql\.backup\.readOnly/u,
+	);
 
 	const journal = render([
 		...source,
@@ -567,9 +580,15 @@ await test("a restore states whether it runs on a clone, and a clone refuses a j
 	assert.equal(journal.ok, false);
 	assert.match(journal.stderr, /clear privacyJournal\.bucket/u);
 
-	const withoutBackups = render([...layersFor("small"), { postgresql: { backup: { readOnly: true } } }]);
+	const withoutBackups = render([
+		...layersFor("small"),
+		{ postgresql: { backup: { readOnly: true } } },
+	]);
 	assert.equal(withoutBackups.ok, false);
-	assert.match(withoutBackups.stderr, /postgresql\.backup\.readOnly needs postgresql\.backup\.enabled/u);
+	assert.match(
+		withoutBackups.stderr,
+		/postgresql\.backup\.readOnly needs postgresql\.backup\.enabled/u,
+	);
 });
 
 await test("the restore guide sets readOnly for a clone and clears it for the live installation", () => {
@@ -757,7 +776,12 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 		const restoring = rendered([
 			...layersFor(name),
 			api,
-			{ postgresql: { backup: { ...backup, readOnly: false, restore: { enabled: true } }, majorVersion: 19 } },
+			{
+				postgresql: {
+					backup: { ...backup, readOnly: false, restore: { enabled: true } },
+					majorVersion: 19,
+				},
+			},
 		]);
 		const stanza = resources.find(
 			(resource) => kindOf(resource) === "Job" && nameOf(resource).includes("-stanza-"),
