@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -29,7 +27,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private ConnectionService connectionService;
+    private ActiveConnectionGuard activeConnections;
 
     @Autowired
     private ConnectionRepository connections;
@@ -38,7 +36,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
 
     @BeforeEach
     void createResolver() {
-        resolver = new SlackWorkspaceResolver(connectionService, mock(ActiveConnectionGuard.class));
+        resolver = new SlackWorkspaceResolver(activeConnections);
     }
 
     @Test
@@ -80,42 +78,19 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldNameTheWorkspaceOfASuspendedConnectionForAnUninstall() {
-        Workspace workspace = workspace();
-        connect(workspace, "T-PAUSED", IntegrationState.SUSPENDED);
+    void shouldNameNoWorkspaceForASuspendedConnection() {
+        connect(workspace(), "T-PAUSED", IntegrationState.SUSPENDED);
 
         assertThat(resolver.resolveWorkspaceId("T-PAUSED")).isEmpty();
-        assertThat(resolver.resolveWorkspaceIdForUninstall("T-PAUSED")).contains(workspace.getId());
     }
 
     @Test
-    void shouldNameTheActiveWorkspaceForAnUninstallWhenAnotherConnectionOfTheTeamIsSuspended() {
-        connect(workspace(), "T-BOTH", IntegrationState.SUSPENDED);
-        Workspace active = workspace();
-        connect(active, "T-BOTH", IntegrationState.ACTIVE);
-
-        assertThat(resolver.resolveWorkspaceIdForUninstall("T-BOTH")).contains(active.getId());
-    }
-
-    @Test
-    void shouldNameNoWorkspaceForAnUninstallWhenTwoSuspendedConnectionsHoldTheTeam() {
-        connect(workspace(), "T-TWICE", IntegrationState.SUSPENDED);
-        connect(workspace(), "T-TWICE", IntegrationState.SUSPENDED);
-        connect(workspace(), "T-GONE", IntegrationState.UNINSTALLED);
-
-        assertThat(resolver.resolveWorkspaceIdForUninstall("T-TWICE")).isEmpty();
-        assertThat(resolver.resolveWorkspaceIdForUninstall("T-GONE")).isEmpty();
-    }
-
-    @Test
-    void shouldNameTheActiveWorkspaceForAnUninstallBesideSeveralSuspendedOnes() {
-        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
+    void shouldNameTheActiveWorkspaceBesideSeveralSuspendedOnes() {
         connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
         connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
         Workspace active = workspace();
         connect(active, "T-MANY", IntegrationState.ACTIVE);
 
-        assertThat(resolver.resolveWorkspaceIdForUninstall("T-MANY")).contains(active.getId());
         assertThat(resolver.resolveWorkspaceId("T-MANY")).contains(active.getId());
     }
 

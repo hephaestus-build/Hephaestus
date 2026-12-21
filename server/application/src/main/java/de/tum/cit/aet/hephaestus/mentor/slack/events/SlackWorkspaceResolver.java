@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,11 +17,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackWorkspaceResolver {
 
-    private final ConnectionService connectionRepository;
     private final ActiveConnectionGuard activeConnections;
 
-    public SlackWorkspaceResolver(ConnectionService connectionRepository, ActiveConnectionGuard activeConnections) {
-        this.connectionRepository = connectionRepository;
+    public SlackWorkspaceResolver(ActiveConnectionGuard activeConnections) {
         this.activeConnections = activeConnections;
     }
 
@@ -31,15 +28,7 @@ public class SlackWorkspaceResolver {
      * means the one-active-per-team index was bypassed; picking either would route events to an arbitrary tenant.
      */
     public Optional<Long> resolveWorkspaceId(String teamId) {
-        return connectionRepository.findOwningWorkspaceId(IntegrationKind.SLACK, teamId, false);
-    }
-
-    /**
-     * The workspace of the ACTIVE or SUSPENDED Slack connection for {@code teamId}, for an uninstall: a suspended
-     * connection can return to ACTIVE, so it must not keep what the person granted or Slack mirrored.
-     */
-    public Optional<Long> resolveWorkspaceIdForUninstall(String teamId) {
-        return connectionRepository.findOwningWorkspaceId(IntegrationKind.SLACK, teamId, true);
+        return activeConnections.findOwner(IntegrationKind.SLACK, teamId);
     }
 
     /**

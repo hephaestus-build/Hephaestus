@@ -8,7 +8,6 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessa
 
 # Connections owns connections.connection.Connection. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
 de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1

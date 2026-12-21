@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.consumer.IntegrationPoisonHandler;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumerProperties;
@@ -144,9 +143,6 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionService connectionService;
-
-    @Autowired
     private SlackWorkspaceContentEraser eraser;
 
     @Autowired
@@ -251,7 +247,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                new SlackWorkspaceResolver(connectionService, activeConnections),
+                new SlackWorkspaceResolver(activeConnections),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),

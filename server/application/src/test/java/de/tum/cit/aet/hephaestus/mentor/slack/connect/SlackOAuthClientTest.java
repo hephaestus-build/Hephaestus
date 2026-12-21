@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -204,6 +206,54 @@ class SlackOAuthClientTest extends BaseUnitTest {
         assertThatThrownBy(() -> client.grantedScopes("xoxb-invalid"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessage("invalid_auth");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"token_revoked", "account_inactive"})
+    void shouldCallATokenRevokedOnlyWhenSlackSaysThatItEnded(String error) {
+        answer("{\"ok\":false,\"error\":\"" + error + "\"}");
+
+        assertThat(client.isRevoked("T1", new BearerToken("xoxb-old", null))).isTrue();
+    }
+
+    @Test
+    void shouldNotCallATokenRevokedWhenSlackAcceptsItForTheTeam() {
+        answer("{\"ok\":true,\"team_id\":\"T1\",\"user_id\":\"U1\"}");
+
+        assertThat(client.isRevoked("T1", new BearerToken("xoxb-new", null))).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"ok\":false,\"error\":\"invalid_auth\"}",
+                "{\"ok\":false,\"error\":\"service_unavailable\"}",
+                "{\"ok\":false}",
+                "{\"ok\":true}",
+                "{\"ok\":true,\"team_id\":\"T2\",\"user_id\":\"U1\"}"
+            })
+    void shouldDecideNothingAboutATokenWhenSlackGivesNoClearAnswer(String body) {
+        answer(body);
+
+        assertThatThrownBy(() -> client.isRevoked("T1", new BearerToken("xoxb-unclear", null)))
+                .isInstanceOf(SlackOAuthException.class);
+    }
+
+    @Test
+    void shouldReportAnOutageDuringATokenCheckAsTransient() {
+        slackMock.enqueue(new MockResponse.Builder().code(503).build());
+
+        assertThatThrownBy(() -> client.isRevoked("T1", new BearerToken("xoxb-outage", null)))
+                .satisfies(failure ->
+                        assertThat(TransientFailures.isTransient(failure)).isTrue());
+    }
+
+    private void answer(String body) {
+        slackMock.enqueue(new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .body(body)
+                .build());
     }
 
     private static <T> T required(@Nullable T value) {

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,10 +25,10 @@ public class SlackTokensRevokedMessageHandler extends AbstractSlackEnvelopeHandl
 
     private static final Logger log = LoggerFactory.getLogger(SlackTokensRevokedMessageHandler.class);
 
-    private final SlackUninstallService uninstallService;
+    private final SlackRemoval uninstallService;
 
     public SlackTokensRevokedMessageHandler(
-            SlackUninstallService uninstallService, EventPayloadDeserializer deserializer) {
+            SlackRemoval uninstallService, EventPayloadDeserializer deserializer) {
         super("tokens_revoked", deserializer);
         this.uninstallService = uninstallService;
     }

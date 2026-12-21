@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -32,8 +33,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -125,25 +126,6 @@ public class ConnectionService {
     public List<Connection> findActiveConnections(long workspaceId, IntegrationKind kind) {
         return connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspaceId, IntegrationState.ACTIVE, List.of(kind));
-    }
-
-    /**
-     * The workspace that owns a provider instance: the one ACTIVE connection or, when none is active and
-     * {@code includeSuspended} is set, the only SUSPENDED one. A suspended connection holds its credentials and returns
-     * to ACTIVE on a new authorization, so an uninstall must reach it. One read decides, so a connection that changes
-     * state while it runs counts once. Two owners of the same rank name none.
-     */
-    @Transactional(readOnly = true)
-    public Optional<Long> findOwningWorkspaceId(IntegrationKind kind, String instanceKey, boolean includeSuspended) {
-        if (instanceKey.isBlank()) return Optional.empty();
-        var live = connectionRepository.findLiveOwners(kind, instanceKey, Limit.of(3));
-        var active = live.stream()
-                .filter(owner -> owner.state() == IntegrationState.ACTIVE)
-                .toList();
-        if (active.size() > 1) return Optional.empty();
-        if (active.size() == 1) return Optional.of(active.getFirst().workspaceId());
-        if (!includeSuspended || live.size() != 1) return Optional.empty();
-        return Optional.of(live.getFirst().workspaceId());
     }
 
     /**
@@ -551,6 +533,33 @@ public class ConnectionService {
     @Transactional
     public Connection transition(Connection connection, TransitionRequest req) {
         return applyTransition(connection, req, null, /* fenceOnActiveSyncJob */ false, /* retainForTeardown */ false);
+    }
+
+    /**
+     * The provider already removed the installation. Only a new transition authorizes local cleanup, and only then is
+     * the result present. {@code refused} names the credential that the provider no longer accepts. A reconnect after
+     * that answer changes the credential, so this compares it under the row lock and asks the caller to check again.
+     */
+    @Transactional
+    public Optional<Connection> uninstallFromProvider(
+            Connection connection, TransitionRequest req, CredentialFence refused) {
+        if (req.next() != IntegrationState.UNINSTALLED) {
+            throw new IllegalArgumentException("Provider removal must transition to UNINSTALLED");
+        }
+        var ending = new AtomicBoolean();
+        Connection ended = applyTransition(
+                connection,
+                req,
+                locked -> {
+                    if (!refused.matches(locked)) {
+                        throw new OptimisticLockingFailureException(
+                                "Connection " + locked.getId() + " changed after the provider refused its credential");
+                    }
+                    ending.set(true);
+                },
+                /* fenceOnActiveSyncJob */ false,
+                /* retainForTeardown */ false);
+        return ending.get() ? Optional.of(ended) : Optional.empty();
     }
 
     /**

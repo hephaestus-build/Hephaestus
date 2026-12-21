@@ -278,26 +278,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("state") IntegrationState state,
             Limit limit);
 
-    /** A live connection of a provider instance: its workspace and whether it is ACTIVE or SUSPENDED. */
-    record LiveOwner(long workspaceId, IntegrationState state) {}
-
-    /**
-     * The ACTIVE and SUSPENDED connections of one provider instance, ACTIVE first, in one snapshot, so a connection that
-     * changes state while a caller decides counts once. Cross-workspace by design, like the read above.
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$LiveOwner(
-                c.workspace.id, c.state)
-              FROM Connection c
-             WHERE c.kind = :kind AND c.instanceKey = :instanceKey
-               AND c.state IN (de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE,
-                               de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.SUSPENDED)
-             ORDER BY CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
-                           THEN 0 ELSE 1 END, c.workspace.id
-            """)
-    List<LiveOwner> findLiveOwners(
-            @Param("kind") IntegrationKind kind, @Param("instanceKey") String instanceKey, Limit limit);
-
     /**
      * Resolves the ACTIVE Outline Connection that registered {@code subscriptionId} — a single
      * indexed probe on {@code ix_connection_outline_subscription} (a partial expression index on

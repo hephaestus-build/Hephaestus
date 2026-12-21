@@ -33,9 +33,16 @@ public class ActiveConnectionGuard {
         Optional<Connection> active = connections.findActive(workspaceId, kind);
         if (active.isEmpty()) return Optional.empty();
         connections.acquireLifecycleLock(Objects.requireNonNull(active.get().getId()), workspaceId);
+        if (!findOwner(kind, instanceKey).equals(Optional.of(workspaceId))) return Optional.empty();
+        return Optional.ofNullable(work.get());
+    }
+
+    /** The workspace of the only ACTIVE connection for {@code instanceKey}. Two of them name no workspace. */
+    @Transactional(readOnly = true)
+    public Optional<Long> findOwner(IntegrationKind kind, String instanceKey) {
+        if (instanceKey.isBlank()) return Optional.empty();
         List<Long> owners = connections.findWorkspaceIdsByKindAndInstanceKeyAndState(
                 kind, instanceKey, IntegrationState.ACTIVE, Limit.of(2));
-        if (!owners.equals(List.of(workspaceId))) return Optional.empty();
-        return Optional.ofNullable(work.get());
+        return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
     }
 }

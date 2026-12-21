@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.preferences;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.reset;
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -24,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.slack.adapter.SlackAccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -38,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.PersonalContextGrants;
+import de.tum.cit.aet.hephaestus.workspaces.handler.IntegrationDispatchScope;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
@@ -121,7 +128,13 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     private SlackPersonalContextService personalContext;
 
     @Autowired
-    private SlackUninstallService uninstall;
+    private SlackRemoval uninstall;
+
+    @Autowired
+    private SlackOAuthClient slackOAuthClient;
+
+    @Autowired
+    private CredentialBundleConverter credentialConverter;
 
     @Autowired
     private AccountExportRepository exports;
@@ -389,9 +402,15 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         put(1).expectStatus().isOk().expectBody(Void.class);
         var suspended = connections.findById(connection).orElseThrow();
         ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        suspended.setCredentials(new BearerToken("xoxb-suspended", null), credentialConverter);
         connections.saveAndFlush(suspended);
+        when(slackOAuthClient.isRevoked(any(), any())).thenReturn(true);
 
-        uninstall.onUninstall(team, "app_uninstalled", "EvGrant" + connection);
+        new IntegrationDispatchScope(workspace.getId()).call(() -> {
+            uninstall.onUninstall(team, "app_uninstalled", "EvGrant" + connection);
+            return null;
+        });
+        reset(slackOAuthClient);
 
         assertThat(rows()).isZero();
     }

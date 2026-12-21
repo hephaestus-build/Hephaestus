@@ -162,13 +162,17 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     void shouldTakeTheBindingGuardBeforeATransitionErasesOrWrites() {
         JavaMethod transition = classes.get(ConnectionService.class)
                 .getMethod(
-                        "applyTransition",
+                        "transitionUnderLock",
                         Connection.class,
                         ConnectionService.TransitionRequest.class,
                         Consumer.class,
                         boolean.class,
-                        boolean.class);
+                        boolean.class,
+                        ConnectionService.CredentialFence.class);
         int guard = firstCall(transition, ConnectionRepository.class, "lockBindingGuard");
+        assertThat(firstCall(transition, ConnectionRepository.class, "acquireLifecycleLock"))
+                .as("the lifecycle lock comes before the binding guard")
+                .isLessThan(guard);
         assertThat(guard)
                 .as("the guard comes before the erasure")
                 .isLessThan(firstCall(transition, Consumer.class, "accept"));

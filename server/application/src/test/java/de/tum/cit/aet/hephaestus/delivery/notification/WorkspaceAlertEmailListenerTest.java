@@ -94,7 +94,10 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(message.to()).isEqualTo("admin@example.org");
         assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
         assertThat(message.text())
-                .contains("Slack in workspace Owned", "https://hephaestus.example/w/owned/admin/settings");
+                .contains(
+                        "Slack in workspace Owned",
+                        "Hephaestus deleted the messages",
+                        "https://hephaestus.example/w/owned/admin/settings");
         assertThat(message.html())
                 .contains("Slack", ">Owned</span>", "href=\"https://hephaestus.example/w/owned/admin/settings\"");
     }
