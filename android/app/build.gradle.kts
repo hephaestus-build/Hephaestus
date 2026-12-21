@@ -10,7 +10,7 @@ java {
 android {
     namespace = "de.tum.cit.aet.hephaestus"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {

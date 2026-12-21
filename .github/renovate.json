@@ -302,6 +302,12 @@
 			"enabled": false
 		},
 		{
+			"description": "The Kotlin template states the versions that OpenAPI Generator writes into its own build, so they move with the generator pin: docs/contributor/ci-cd.mdx § Client generator round trip",
+			"matchManagers": ["gradle"],
+			"matchFileNames": ["scripts/client-generators/kotlin/build.gradle.kts"],
+			"enabled": false
+		},
+		{
 			"description": "Offer a cluster leg's node image the patches of its own minor, which a newer minor would otherwise hide",
 			"matchDepNames": ["docker.io/rancher/k3s", "docker.io/kindest/node"],
 			"separateMinorPatch": true
