@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
-import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.GroupRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 

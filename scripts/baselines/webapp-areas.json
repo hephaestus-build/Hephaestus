@@ -237,13 +237,7 @@
 		"id": "practices>reviews:PracticeIntro>practice-profile-blocks",
 		"owner": "practices",
 		"reason": "A product module of practices uses practice-profile-blocks from reviews.",
-		"removeWhen": "LabelledBlock and LevelLead move to the shared base."
-	},
-	{
-		"id": "practices>reviews:WorkspacePracticeDefinitionPreview>practice-profile-blocks",
-		"owner": "practices",
-		"reason": "A product module of practices uses practice-profile-blocks from reviews.",
-		"removeWhen": "LabelledBlock moves to the shared base."
+		"removeWhen": "LevelLead moves to the shared base."
 	},
 	{
 		"id": "practices>reviews:bundled-practices.stories>practice-profile-blocks",

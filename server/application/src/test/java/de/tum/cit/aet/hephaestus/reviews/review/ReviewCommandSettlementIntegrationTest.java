@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -86,6 +88,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ActionExecutor executor;
+
     @BeforeEach
     void allowReplies() {
         jdbc.update("""
@@ -141,12 +146,24 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
+        // The listener queues the reply; the outbox posts it.
+        ActionTestSupport.drain(executor, jdbc);
 
         assertThat(target.replies().on(target.thread()))
+                .filteredOn(comment -> !comment.id().equals(target.command()))
                 .singleElement()
-                .satisfies(reply -> assertThat(reply.body())
-                        .startsWith("Hephaestus did not start a review: " + reason)
-                        .doesNotContain("private test detail"));
+                .satisfies(reply -> {
+                    assertThat(reply.body())
+                            .startsWith("Hephaestus did not start a review: " + reason)
+                            .doesNotContain("private test detail");
+                    assertThat(jdbc.queryForMap("""
+                            SELECT state, attempts, readback_ref FROM agent_action
+                            WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'
+                            """, target.event().workspaceId()))
+                            .containsEntry("state", "DONE")
+                            .containsEntry("attempts", 1)
+                            .containsEntry("readback_ref", reply.id());
+                });
         assertThat(publicationStatus(publication)).isEmpty();
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         target.event().workspaceId(), target.event().itemId()))
@@ -183,9 +200,14 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);
         String address = isGitHub ? repository + "#1" : "gid://gitlab/MergeRequest/" + item + " " + discussion;
         var event = new BotCommandReceivedEvent(kind, workspace.getId(), item, providerId, author, item, address);
-        return isGitHub
-                ? new ReplyTarget(event, github.threads(), ScriptedGitHub.pullRequest(repository, 1))
-                : new ReplyTarget(event, gitlab.threads(), discussion);
+        // The reply first reads the thread: a command that is gone gets no answer.
+        if (isGitHub) {
+            github.personComment(repository, 1, item, "@hephaestus review");
+            return new ReplyTarget(
+                    event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
+        }
+        gitlab.personNote("gid://gitlab/MergeRequest/" + item, discussion, item, "@hephaestus review");
+        return new ReplyTarget(event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
     }
 
     private UUID publish(BotCommandReceivedEvent event) {
@@ -203,5 +225,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         return jdbc.queryForList("SELECT status FROM event_publication WHERE id=?", String.class, id);
     }
 
-    private record ReplyTarget(BotCommandReceivedEvent event, ScriptedCommentThreads replies, String thread) {}
+    private record ReplyTarget(
+            BotCommandReceivedEvent event, ScriptedCommentThreads replies, String thread, String command) {}
 }

@@ -29,11 +29,15 @@ public class ProductFeedbackCleanup {
     @Column(name = "repository", nullable = false, length = 200)
     private String repository;
 
-    @Column(name = "repository_id", nullable = false)
-    private long repositoryId;
+    /**
+     * Null when erasure did not know the repository's ids: it never reads GitHub. The scrub then resolves them from the
+     * repository's name and keeps them.
+     */
+    @Column(name = "repository_id")
+    private @Nullable Long repositoryId;
 
-    @Column(name = "installation_id", nullable = false)
-    private long installationId;
+    @Column(name = "installation_id")
+    private @Nullable Long installationId;
 
     /** The report's marker, to find an issue whose create had an unclear result. */
     @Column(nullable = false)
@@ -78,8 +82,8 @@ public class ProductFeedbackCleanup {
 
     ProductFeedbackCleanup(
             String repository,
-            long repositoryId,
-            long installationId,
+            @Nullable Long repositoryId,
+            @Nullable Long installationId,
             UUID marker,
             @Nullable Long issueNumber,
             boolean publicIssue,

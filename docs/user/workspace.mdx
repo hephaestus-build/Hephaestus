@@ -299,7 +299,10 @@ A closed workspace is suspended, and its settings say that it is closed. They of
 
 - If the workspace belongs to a GitHub organization, install the Hephaestus app again on that organization to reopen it. The workspace resumes by itself, unless an admin also suspended it.
 - A workspace of a personal GitHub account does not reopen. A new installation on that account makes a new workspace.
-- To remove its data, delete it as [Delete a workspace](#delete-a-workspace) describes.
+- To remove its data at once, delete it as [Delete a workspace](#delete-a-workspace) describes.
+- To have it erased later, an owner selects **Erase in 30 days** and confirms. If you have not signed in recently, Hephaestus asks you to sign in again first. The settings then show the erasure date to every admin.
+  Until that date, an owner can select **Keep workspace**. A new installation on the organization also reopens it.
+  On or soon after that date, Hephaestus erases the workspace as a deletion does. First, GitHub must confirm that the app is gone.
 
 ## Remove saved support resources
 

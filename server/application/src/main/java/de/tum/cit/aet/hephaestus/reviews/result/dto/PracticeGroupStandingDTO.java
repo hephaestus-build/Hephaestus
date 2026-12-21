@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.GuidanceSource;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;

@@ -12,6 +12,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -46,9 +47,12 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
     }
 
     @Override
-    public void removeBeforePurge(long workspaceId) {
+    public void removeBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
         Instant deadline = clock.instant().plus(REMOVAL_BUDGET);
         for (Connection connection : connections.findByWorkspaceId(workspaceId)) {
+            // A connection that a reopening added comes only from a read after the reopening committed, and this check
+            // then stops before it.
+            if (!stillRemoving.getAsBoolean()) return;
             ConnectionStrategy strategy = strategies.get(connection.getKind());
             // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its
             // removal waits for authorization.

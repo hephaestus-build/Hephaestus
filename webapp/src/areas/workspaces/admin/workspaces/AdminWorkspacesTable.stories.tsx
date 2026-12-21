@@ -54,6 +54,7 @@ const meta = preview.meta({
 		workspaces,
 		loading: false,
 		hasSearch: false,
+		onAppointOwner: fn(),
 	},
 });
 
@@ -94,6 +95,43 @@ export const WithheldMemberCount = meta.story({
 	play: async ({ canvas }) => {
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
 		await expect(within(suspended).getByText("Fewer than 5")).toBeVisible();
+	},
+});
+
+/**
+ * An account deletion removed the last owner of an active workspace. The page counts it, marks it, and
+ * offers the appointment of an owner. A suspended workspace without an owner is marked but offers no
+ * appointment, since its members cannot be read until one of its admins resumes it.
+ */
+export const WithoutOwner = meta.story({
+	args: {
+		workspaces: [
+			activeWorkspace,
+			{
+				...activeWorkspace,
+				id: 4,
+				workspaceSlug: "lab",
+				displayName: "Lab",
+				ownerLogin: undefined,
+				hasOwner: false,
+			},
+			{ ...suspendedWorkspace, hasOwner: false },
+			deletedWorkspace,
+		],
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("1 workspace has no owner")).toBeVisible();
+		await expect(canvas.getAllByText("No owner")).toHaveLength(2);
+		await expect(
+			canvas.queryByRole("button", { name: "Appoint owner of Intro Course" }),
+		).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("button", { name: "Appoint owner of AET" }),
+		).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Appoint owner of Lab" }));
+		await expect(args.onAppointOwner).toHaveBeenCalledWith(
+			expect.objectContaining({ workspaceSlug: "lab" }),
+		);
 	},
 });
 

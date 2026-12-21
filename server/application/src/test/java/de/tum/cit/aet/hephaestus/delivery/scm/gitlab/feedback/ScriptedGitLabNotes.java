@@ -45,10 +45,13 @@ public final class ScriptedGitLabNotes {
     public static final String SERVER = "https://gitlab.scripted.test";
 
     private static final String BOT = "gid://gitlab/User/1";
+    private static final String PERSON = "gid://gitlab/User/2";
     private static final Pattern DISCUSSIONS = Pattern.compile(".*/merge_requests/(\\d+)/discussions(?:/(d\\d+))?");
     private static final Pattern VERSIONS = Pattern.compile(".*/merge_requests/(\\d+)/versions(?:/(\\d+))?");
 
     private final ScriptedCommentThreads threads = new ScriptedCommentThreads("gid://gitlab/Note/");
+    private final Map<String, Set<String>> commandDiscussions = new ConcurrentHashMap<>();
+    private final Set<String> personNotes = ConcurrentHashMap.newKeySet();
     private final SummaryWriter channel;
     private boolean rejectPositions;
     private final List<Map<String, Object>> drafts = new ArrayList<>();
@@ -272,6 +275,16 @@ public final class ScriptedGitLabNotes {
         return channel;
     }
 
+    /** A person's note that opens a discussion of a merge request, as a review command does. */
+    public void personNote(String mergeRequest, String discussion, long noteId, String body) {
+        String id = "gid://gitlab/DiscussionNote/" + noteId;
+        personNotes.add(id);
+        commandDiscussions
+                .computeIfAbsent(mergeRequest, ignored -> ConcurrentHashMap.newKeySet())
+                .add(discussion);
+        threads.publish(discussion, id, body);
+    }
+
     public ScriptedCommentThreads threads() {
         return threads;
     }
@@ -464,6 +477,8 @@ public final class ScriptedGitLabNotes {
     }
 
     private Mono<ClientGraphQlResponse> answer(Request request) {
+        // The reply sink sends this read as an inline document, not by name.
+        if (request.document().contains("query CommandReplies(")) return commandReplies(request.text("id"));
         return switch (request.document()) {
             case "GetFeedbackMergeRequestHead" -> {
                 int iid = iid(request);
@@ -522,15 +537,27 @@ public final class ScriptedGitLabNotes {
                 threads.write(
                         request.text("discussionId"),
                         request.text("body"),
-                        id -> Map.of(
-                                "createNote.note.id",
-                                id,
-                                "createNote.errors",
-                                List.of(),
-                                "createNote",
-                                Map.of("note", Map.of("id", id), "errors", List.of())));
+                        id -> Map.of("createNote", Map.of("note", Map.of("id", id), "errors", List.of())));
             default -> Mono.error(new IllegalStateException("Unscripted GitLab document " + request.document()));
         };
+    }
+
+    private Mono<ClientGraphQlResponse> commandReplies(String mergeRequest) {
+        var notes = new ArrayList<Map<String, Object>>();
+        for (var discussion : commandDiscussions.getOrDefault(mergeRequest, Set.of()))
+            for (var note : threads.on(discussion))
+                notes.add(Map.of(
+                        "id",
+                        note.id(),
+                        "body",
+                        note.body(),
+                        "discussion",
+                        Map.of("id", discussion),
+                        "author",
+                        Map.of("id", personNotes.contains(note.id()) ? PERSON : BOT)));
+        var page = Map.of("nodes", notes, "pageInfo", Map.of("hasNextPage", false));
+        return Mono.just(GraphQlResponses.of(
+                Map.of("currentUser", Map.of("id", BOT), "mergeRequest", Map.of("notes", page)), List.of()));
     }
 
     void internal(String noteId) {

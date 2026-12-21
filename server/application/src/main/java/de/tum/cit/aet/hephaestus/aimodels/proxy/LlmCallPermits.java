@@ -669,7 +669,7 @@ public class LlmCallPermits {
             meters.pool(pool).tokens(band, usage);
         }
 
-        /** The whole usage of a call that ended on its own, which replaces its debit when the permit closes. */
+        /** The provider's final token counts replace the debit when the permit closes. */
         public void settled(ProxyTokenUsage usage, LlmApiProtocol protocol) {
             reportedInputTokens = usage.rateInputTokens(protocol);
             reportedOutputTokens = usage.outputTokens();

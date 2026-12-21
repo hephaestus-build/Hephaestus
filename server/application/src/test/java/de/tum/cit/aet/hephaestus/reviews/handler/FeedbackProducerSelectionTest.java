@@ -64,6 +64,7 @@ class FeedbackProducerSelectionTest {
             new ItemRef(1, 2, new ItemKind("scm.pull_request_review"), 20L, null, null);
     private static final ItemRef DOCUMENT = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
     private static final long AUTHOR = 42;
+    private static final long REVIEWER = 43;
     private static final ItemRef TEAM_ITEM = new ItemRef(1, 3, new ItemKind("team.board"), 30L, null, null);
     private static final long TEAM_SOURCE = 30L;
     private static final UUID TEAM = UUID.randomUUID();
@@ -107,17 +108,43 @@ class FeedbackProducerSelectionTest {
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());
     }
 
+    /** ADR 0160, amendment of 2026-12-14, item 3: the one person whom the review concerns gets it, privately. */
     @Test
-    void shouldKeepAnIssueOrAReviewOfAPullRequestOnLegacyUntilItsRouteShips() {
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+    void shouldGiveAnIssueToItsAuthorsMentorAndAPullRequestReviewToTheReviewers() {
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(null, null));
+        assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
+                .as("an issue")
+                .isEqualTo(choice(FeedbackProducer.MENTOR, FeedbackProducerReason.OWNER_BOUND));
+        assigned(assignment(REVIEWER, AboutRole.REVIEWER));
+        assertThat(choose(review(PULL_REQUEST_REVIEW, ReviewOrigin.EVENT)))
+                .as("a pull request review")
+                .isEqualTo(choice(FeedbackProducer.MENTOR, FeedbackProducerReason.OWNER_BOUND));
 
-        for (var item : List.of(ISSUE, PULL_REQUEST_REVIEW))
-            assertThat(choose(review(item, ReviewOrigin.REQUEST)))
-                    .as("%s keeps its private feedback", item.kind())
-                    .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
-        verify(pins, times(2)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
+        verify(intake).admit(argThat(review -> review.accountId() == AUTHOR));
+        verify(intake).admit(argThat(review -> review.accountId() == REVIEWER));
+        verify(intake, never()).admitWorkPlace(any());
+        verify(pins, times(2)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.MENTOR);
+    }
+
+    /** Neither takes a comment, so without its one qualifying person such a review has nobody to write to. */
+    @Test
+    void shouldKeepOnlyTheObservationsOfAnIssueOrAPullRequestReviewWithoutItsOnePerson() {
+        assigned(assignment(null, AboutRole.AUTHOR));
+        assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
+                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_LINKED_AUTHOR));
+        assigned(assignment(REVIEWER, AboutRole.REVIEWER), assignment(REVIEWER + 1, AboutRole.REVIEWER));
+        assertThat(choose(review(PULL_REQUEST_REVIEW, ReviewOrigin.EVENT)))
+                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.SEVERAL_AUTHORS));
         verify(intake, never()).admit(any());
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+
+        assigned(assignment(REVIEWER, AboutRole.REVIEWER));
+        for (var refusal : SealedReviewHandoff.Refusal.values()) {
+            when(intake.admit(any())).thenReturn(new SealedReviewHandoff.Outcome.Refused(refusal));
+            assertThat(choose(review(PULL_REQUEST_REVIEW, ReviewOrigin.EVENT)))
+                    .as(refusal.name())
+                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.valueOf(refusal.name())));
+        }
+        verify(intake, never()).admitWorkPlace(any());
     }
 
     /**
@@ -203,13 +230,13 @@ class FeedbackProducerSelectionTest {
 
     @Test
     void shouldKeepEveryRouteWithoutACutoverOnLegacy() {
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, AboutRole.ASSIGNEE));
         assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
-                .as("an issue")
+                .as("a practice about an assignee keeps its private page")
                 .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
-        assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, AboutRole.REVIEWER));
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, AboutRole.MERGER));
         assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
-                .as("a practice about a reviewer keeps its private page")
+                .as("a practice about who merged keeps its private page")
                 .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
         verify(intake, never()).admit(any());
     }

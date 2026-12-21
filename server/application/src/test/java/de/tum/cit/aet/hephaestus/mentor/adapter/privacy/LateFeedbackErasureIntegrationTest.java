@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
@@ -29,7 +28,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -52,9 +50,6 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticesPersonDataCatalog practices;
 
-    @Autowired
-    private FeedbackErasure erasure;
-
     private Scenario scenario;
     private PersonScope person;
 
@@ -63,13 +58,6 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario(DefinitionTestFixtures.definition());
         person = new PersonScope(scenario.account().getId(), List.of(), List.of());
-    }
-
-    /** The locks of the copy check must last until the caller's delete, so a call outside a transaction must not run. */
-    @Test
-    void shouldRefuseToLockFeedbackForErasureOutsideTheCallersTransaction() {
-        assertThatThrownBy(() -> erasure.lockForErasure(scenario.workspace().getId(), List.of(UUID.randomUUID())))
-                .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797801520000-1" author="hephaestus">
+        <addColumn tableName="review_batch">
+            <column defaultValueComputed="'{}'" name="skip_reason_counts" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql><![CDATA[
+ALTER TABLE review_batch ADD CONSTRAINT ck_review_batch_skip_reason_counts CHECK (
+    CASE WHEN jsonb_typeof(skip_reason_counts) = 'object' THEN
+        (skip_reason_counts - ARRAY[
+            'BOT_AUTHOR', 'BOT_REVIEWER', 'GATE_WITHHELD', 'ITEM_INELIGIBLE', 'ITEM_NOT_VISIBLE',
+            'NO_ACTIVE_PRACTICE', 'OUT_OF_REVIEW_SCOPE', 'PRACTICES_DISABLED', 'REF_UNSUPPORTED',
+            'REQUEST_CONFLICT', 'SOURCE_UNAVAILABLE'
+        ]::text[]) = '{}'::jsonb
+        AND NOT jsonb_path_exists(
+            skip_reason_counts,
+            'strict $.* ? (@.type() != "number" || @ < 1 || @ > 2147483647 || @ != @.floor())'
+        )
+    ELSE false END
+);
+        ]]></sql>
+        <rollback>
+            <dropColumn tableName="review_batch" columnName="skip_reason_counts"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

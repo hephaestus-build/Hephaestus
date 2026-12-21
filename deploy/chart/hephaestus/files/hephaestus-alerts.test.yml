@@ -2497,8 +2497,8 @@ tests:
             exp_annotations:
               summary: The bundled PostgreSQL has no scheduled backup
               description: >-
-                No recovery point exists. Enable postgresql.backup, or set postgresql.backup.externallyManaged: true if
-                you back up the database another way.
+                On a restore drill clone, keep the repository read-only. On a live installation, enable chart backups
+                or set postgresql.backup.externallyManaged: true if you back up the database another way.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: the chart's scheduled backup stays silent
@@ -2527,8 +2527,8 @@ tests:
             exp_annotations:
               summary: The bundled PostgreSQL has no scheduled backup
               description: >-
-                No recovery point exists. Enable postgresql.backup, or set postgresql.backup.externallyManaged: true if
-                you back up the database another way.
+                On a restore drill clone, keep the repository read-only. On a live installation, enable chart backups
+                or set postgresql.backup.externallyManaged: true if you back up the database another way.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 150m
         alertname: HephaestusBackupNotConfigured
@@ -5746,6 +5746,30 @@ tests:
             exp_annotations:
               summary: A node has less than 10 % of its memory available
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a closed workspace that waits two days past its erasure date fires, and clears once erased
+    interval: 1m
+    input_series:
+      - series: 'workspace_erasure_overdue_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "172000x10 173000x30 stale"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusClosedWorkspaceErasureOverdue
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusClosedWorkspaceErasureOverdue
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: HephaestusClosedWorkspaceErasureOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A closed workspace has waited more than two days past its erasure date
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 45m
+        alertname: HephaestusClosedWorkspaceErasureOverdue
+        exp_alerts: []
 
   - name: a repository proof that keeps waiting past a missed daily sync fires, and clears once proven
     interval: 1m

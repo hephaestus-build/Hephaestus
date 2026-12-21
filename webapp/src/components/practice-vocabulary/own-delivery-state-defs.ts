@@ -42,6 +42,13 @@ export function isPartialDelivery(feedback: DeliveryFacts): boolean {
 	);
 }
 
+/** The delivered and the partly delivered feedback: the only feedback the developer pages name. */
+export function exposedFeedback<TFeedback extends DeliveryFacts>(
+	feedback: TFeedback[],
+): TFeedback[] {
+	return feedback.filter((piece) => piece.state === "DELIVERED" || isPartialDelivery(piece));
+}
+
 export function partialDeliveryDescription(feedback: DeliveryFacts): string {
 	return definitionFor(PARTIAL_DELIVERY_DEFS, feedback.state).description;
 }

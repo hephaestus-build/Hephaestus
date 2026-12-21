@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Unknown;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import java.net.URI;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -60,7 +61,7 @@ final class GitHubProductFeedbackApi {
                                 .withRedirects(HttpRedirects.DONT_FOLLOW)))
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
     }
 

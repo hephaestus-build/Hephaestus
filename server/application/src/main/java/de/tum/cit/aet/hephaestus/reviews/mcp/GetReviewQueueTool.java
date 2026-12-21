@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewQueueService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
@@ -30,8 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewQueueTool implements McpTool {
 
-    private static final String OUTPUT_SCHEMA =
-            """
+    private static final String OUTPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
              "required": ["asOf", "running", "waiting", "oldestWaitingSince", "heldForBudget", "head", "finishedLastHour", "finishedLastDay", "finishedPerHourLastDay"],
              "properties": {
@@ -51,7 +49,7 @@ class GetReviewQueueTool implements McpTool {
                      "heldForBudget": {"type": "boolean"},
                      "item": %2$s,
                      "since": {"type": "string", "format": "date-time", "description": "When the job became available to run."}}}}}}
-            """.formatted(ReviewQueueService.HEAD_SIZE, McpProjections.ITEM_REFERENCE_SCHEMA);
+            """.formatted(ReviewQueueService.HEAD_SIZE, ItemReference.SCHEMA);
 
     private final ReviewQueueService queue;
     private final McpSchema.Tool definition;
@@ -109,13 +107,13 @@ class GetReviewQueueTool implements McpTool {
         }
     }
 
-    record Job(UUID reviewId, String status, boolean heldForBudget, McpProjections.ItemReference item, Instant since) {
+    record Job(UUID reviewId, String status, boolean heldForBudget, ItemReference item, Instant since) {
         static Job of(ReviewQueueItemDTO job) {
             return new Job(
                     job.reviewId(),
                     job.status().name(),
                     job.heldForBudget(),
-                    McpProjections.ItemReference.of(job.item()),
+                    ItemReference.of(job.item()),
                     job.since());
         }
     }

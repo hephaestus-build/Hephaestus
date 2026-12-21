@@ -6,7 +6,6 @@ export const unansweredRequestDebt: ReadonlySet<string> = new Set([
 	"src/areas/connections/admin/integrations/OutlineIntegration.test.tsx",
 	"src/areas/mentor/hooks/conversation-cache.test.ts",
 	"src/areas/practices/hooks/use-practice-catalog-mutations.test.tsx",
-	"src/areas/reviews/hooks/use-practice-group-detail.test.tsx",
 	"src/routes/-chrome-route.test.tsx",
 	"src/routes/-consent-route.test.tsx",
 	"src/routes/-conversation-panel-availability-route.test.tsx",

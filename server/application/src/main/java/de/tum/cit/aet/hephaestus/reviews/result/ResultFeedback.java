@@ -6,8 +6,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 /** The feedback that rests on a result, as its developer may see it. The mentor holds the feedback and answers. */
+@NamedInterface(name = "result", propagate = false)
 public interface ResultFeedback {
 
     /**

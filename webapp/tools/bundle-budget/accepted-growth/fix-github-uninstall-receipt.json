@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"growthBytes": 1045,
+			"acceptedBy": "branch fix/github-uninstall-receipt",
+			"reason": "The settings of a closed workspace get the owner's erasure date: the confirmation dialog, the sign-in confirmation and their two requests. Only the settings page of a suspended workspace shows them."
+		}
+	]
+}

@@ -47,7 +47,6 @@ operations de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationConfigurati
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads feedback of mentor x1
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback of mentor x18
 operations de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository reads feedback of mentor x1
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads feedback of mentor x4
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads feedback of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback of mentor x1
@@ -58,7 +57,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository r
 
 # Mentor owns feedback_basis and has no read port for this use yet.
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback_basis of mentor x11
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads feedback_basis of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback_basis of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultRepository reads feedback_basis of mentor x5
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository reads feedback_basis of mentor x7
@@ -67,7 +65,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.review.TeamAudience reads feedback_bas
 reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository reads feedback_basis of mentor x3
 
 # Mentor owns feedback_copy and has no read port for this use yet.
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads feedback_copy of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository reads feedback_copy of mentor x1
 
 # Mentor owns feedback_decision and has no read port for this use yet.
@@ -85,7 +82,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatal
 mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads identity of accounts x1
 
 # Accounts owns identity_provider and has no read port for this use yet.
-connections de.tum.cit.aet.hephaestus.connections.connection.ExactPersonIdentityResolver reads identity_provider of accounts x2
 connections de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog reads identity_provider of accounts x1
 integration de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange reads identity_provider of accounts x2
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads identity_provider of accounts x1
@@ -128,12 +124,9 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads m
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads practice of practices x4
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads practice of practices x1
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads practice of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads practice of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository reads practice of practices x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads practice of practices x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewQueriesImpl reads practice of practices x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueriesImpl reads practice of practices x3
-reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository reads practice of practices x2
 workspaces de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository reads practice of practices x2
 
 # Mentor owns practice_advice and has no read port for this use yet.
@@ -141,18 +134,13 @@ reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository rea
 
 # Practices owns practice_group and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads practice_group of practices x4
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads practice_group of practices x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads practice_group of practices x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewQueriesImpl reads practice_group of practices x1
 
 # Practices owns practice_version and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads practice_version of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads practice_version of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryRepository reads practice_version of practices x4
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads practice_version of practices x2
-reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository reads practice_version of practices x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueriesImpl reads practice_version of practices x4
-reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository reads practice_version of practices x2
 
 # Reviews owns problem and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads problem of reviews x2
@@ -238,6 +226,3 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository reads 
 
 # AI Models owns workspace_llm_model and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads workspace_llm_model of aimodels x1
-
-# Practices owns workspace_practice_repository and has no read port for this use yet.
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads workspace_practice_repository of practices x1

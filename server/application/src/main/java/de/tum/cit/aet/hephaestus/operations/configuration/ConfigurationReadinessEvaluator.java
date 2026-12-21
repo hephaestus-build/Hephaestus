@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.configuration;
 
-import de.tum.cit.aet.hephaestus.agentruns.image.ImageReference;
+import de.tum.cit.aet.hephaestus.platform.image.ImageReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.DocsSite;
 import java.net.URI;

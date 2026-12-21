@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.model;
 
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import jakarta.persistence.Column;
 import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
@@ -136,6 +137,19 @@ public class PracticeVersion {
     public String getReviewDigest() {
         return Objects.requireNonNull(
                 reviewDigest, "Persist the practice version before reading its generated digest.");
+    }
+
+    /** The record copies the stored definition once and protects it on each read. */
+    public PracticeVersionFacts reviewFacts() {
+        return new PracticeVersionFacts(
+                workspaceId,
+                Objects.requireNonNull(id),
+                practice.getId(),
+                practice.getSlug(),
+                number,
+                name,
+                getReviewDigest(),
+                definition);
     }
 
     public JsonNode getDefinition() {

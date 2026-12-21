@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 
@@ -59,6 +60,9 @@ public final class WorkspaceAuditSnapshots {
     /** {@code roleSource} is null in rows written before the source was recorded. */
     public record RoleSnapshot(
             @Nullable String role, boolean hidden, @Nullable String roleSource) implements ConfigAuditSnapshot {}
+
+    /** The date on which a closed workspace is erased, or null while none is set. */
+    public record ErasureSnapshot(@Nullable Instant eraseAfter) implements ConfigAuditSnapshot {}
 
     public record StatusSnapshot(@Nullable String status) implements ConfigAuditSnapshot {
         public static StatusSnapshot of(Workspace w) {

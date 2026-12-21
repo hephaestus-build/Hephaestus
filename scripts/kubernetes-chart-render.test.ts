@@ -567,7 +567,12 @@ await test("no container holds text that Kubernetes rewrites, beyond the referen
 		rendered([
 			...layersFor("small"),
 			sandboxLayer,
-			{ postgresql: { backup: { ...backup, restore: { enabled: true } }, majorVersion: 19 } },
+			{
+				postgresql: {
+					backup: { ...backup, readOnly: false, restore: { enabled: true } },
+					majorVersion: 19,
+				},
+			},
 		]),
 	];
 	// The one reference that the chart makes on purpose: the management listener binds to the Pod's address.

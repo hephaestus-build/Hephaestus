@@ -118,7 +118,6 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ admitted_at
         TIMESTAMPTZ completed_at
-        TIMESTAMPTZ public_review_at
         JSONB report
         JSONB inventory_receipt
         UUID request_key UK
@@ -173,6 +172,7 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
         VARCHAR(64) request_digest
         UUID request_key UK
+        JSONB skip_reason_counts "NOT NULL"
     }
 
     ReviewBatchTarget {
@@ -238,9 +238,6 @@ erDiagram
         INTEGER exit_code
         TEXT error_message
         VARCHAR(32) cancellation_reason
-        TIMESTAMPTZ conversation_prepared_at
-        TIMESTAMPTZ practice_page_prepared_at
-        VARCHAR(64) public_review_digest
         INTEGER admission_attempt
         VARCHAR(64) admission_digest
         TIMESTAMPTZ started_at

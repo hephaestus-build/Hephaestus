@@ -598,16 +598,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             when(resolver.resolveProxyCredential(any()))
                     .thenReturn(credential("openai-completions", LlmAuthMode.BEARER));
             var servletResponse = new MockHttpServletResponse();
-            HttpServletResponse response = servletResponse;
             boolean clientDisconnected = outcome.equals("CLIENT_DISCONNECTED");
-            if (clientDisconnected) {
-                var disconnected = mock(HttpServletResponse.class);
-                var output = mock(ServletOutputStream.class);
-                when(disconnected.getOutputStream()).thenReturn(output);
-                when(disconnected.getStatus()).thenReturn(200);
-                doThrow(new IOException("private-client-detail")).when(output).write(any(byte[].class));
-                response = disconnected;
-            }
+            HttpServletResponse response = clientDisconnected ? disconnectedClient() : servletResponse;
             var result = service.proxy(
                     request("POST", "/internal/llm/chat/completions"),
                     response,
@@ -637,6 +629,16 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 return true;
             }));
         }
+    }
+
+    /** The proxy has read the provider's chunk when the write to the client fails. */
+    private static HttpServletResponse disconnectedClient() throws IOException {
+        var disconnected = mock(HttpServletResponse.class);
+        var output = mock(ServletOutputStream.class);
+        when(disconnected.getOutputStream()).thenReturn(output);
+        when(disconnected.getStatus()).thenReturn(200);
+        doThrow(new IOException("private-client-detail")).when(output).write(any(byte[].class));
+        return disconnected;
     }
 
     /**
@@ -1305,7 +1307,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 throws Exception {
             var permit = mock(LlmCallPermits.Permit.class);
             when(permit.revoked()).thenReturn(Mono.never());
-            when(callLedger.open(any(), any(), any(), any())).thenThrow(new ProxyCallLedger.BudgetHeld(refusal));
+            when(callLedger.open(any(), any(), any(), any()))
+                    .thenThrow(new ProxyCallLedger.BudgetHeld(refusal, UsageFundingSource.INSTANCE));
 
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
@@ -1314,6 +1317,29 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.body()).contains("Shared-model budget reached");
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).complete(any(), any(), any(), any());
+        }
+
+        /** The hold judges the purse of the call's row, so the answer and the counter name that purse, not the route's. */
+        @Test
+        void shouldNameThePurseThatHeldTheCallNotTheRoutes() throws Exception {
+            var permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            assertThat(streamingRouting().connectionScope()).isEqualTo(UsageFundingSource.INSTANCE);
+            when(callLedger.open(any(), any(), any(), any()))
+                    .thenThrow(new ProxyCallLedger.BudgetHeld(ProxyRefusal.BUDGET, UsageFundingSource.WORKSPACE));
+
+            var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(429);
+            assertThat(answer.body()).contains("Own-provider budget reached");
+            assertThat(streamingMeterRegistry
+                            .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", "byo")
+                            .count())
+                    .isEqualTo(1.0);
+            assertThat(streamingMeterRegistry
+                            .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", "instance")
+                            .count())
+                    .isZero();
         }
 
         @Test
@@ -2093,6 +2119,139 @@ class LlmProxyServiceTest extends BaseUnitTest {
             return streamingMeterRegistry
                     .counter("llm.proxy.usage.missing", "sourceType", UsageSourceType.REVIEW_JOB.name())
                     .count();
+        }
+
+        private record Reports(String intermediate, String last) {
+            String both() {
+                return intermediate + last;
+            }
+        }
+
+        private static Reports reports(LlmApiProtocol protocol) {
+            return switch (protocol) {
+                case ANTHROPIC_MESSAGES -> new Reports("""
+                        data: {"type":"message_start","message":{"usage":{"input_tokens":100,"output_tokens":1}}}
+
+                        data: {"type":"message_delta","usage":{"output_tokens":4}}
+
+                        """, """
+                        data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":40}}
+
+                        """);
+                case OPENAI_COMPLETIONS -> new Reports("""
+                        data: {"choices":[{"delta":{"content":"hi"}}],"usage":{"prompt_tokens":100,"completion_tokens":4}}
+
+                        """, USAGE_FRAME);
+                case OPENAI_RESPONSES -> new Reports("""
+                        data: {"type":"response.in_progress","response":{"usage":{"input_tokens":100,"output_tokens":4}}}
+
+                        """, """
+                        data: {"type":"response.completed","response":{"usage":{"input_tokens":100,"output_tokens":40}}}
+
+                        """);
+            };
+        }
+
+        @ParameterizedTest
+        @EnumSource(LlmApiProtocol.class)
+        void shouldKeepTheBoundWhenTheClientDisconnectsBeforeUsage(LlmApiProtocol protocol) throws Exception {
+            var permit = relay(protocol, ": keep-alive\n\n", true);
+            assertBoundKept(permit);
+        }
+
+        @ParameterizedTest
+        @EnumSource(LlmApiProtocol.class)
+        void shouldKeepTheBoundWhenTheClientDisconnectsAfterIntermediateUsage(LlmApiProtocol protocol)
+                throws Exception {
+            var permit = relay(protocol, reports(protocol).intermediate(), true);
+            assertBoundKept(permit);
+        }
+
+        @ParameterizedTest
+        @EnumSource(LlmApiProtocol.class)
+        void shouldKeepTheBoundWhenTheStreamEndsWithOnlyIntermediateUsage(LlmApiProtocol protocol) throws Exception {
+            var permit = relay(protocol, reports(protocol).intermediate(), false);
+            assertBoundKept(permit);
+        }
+
+        @ParameterizedTest
+        @EnumSource(LlmApiProtocol.class)
+        void shouldSettleOnFinalUsageWhenTheClientDisconnectsAfterItArrives(LlmApiProtocol protocol) throws Exception {
+            var permit = relay(protocol, reports(protocol).both(), true);
+            assertFinalUsage(permit, protocol);
+        }
+
+        @ParameterizedTest
+        @EnumSource(LlmApiProtocol.class)
+        void shouldSettleOnFinalUsageWhenTheStreamEndsNormally(LlmApiProtocol protocol) throws Exception {
+            var permit = relay(protocol, reports(protocol).both(), false);
+            assertFinalUsage(permit, protocol);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldSettleWhenUsageArrivesWithTheFinishReason(boolean disconnect) throws Exception {
+            var protocol = LlmApiProtocol.OPENAI_COMPLETIONS;
+            var frames = reports(protocol).intermediate() + """
+                    data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":40}}
+
+                    """;
+            assertFinalUsage(relay(protocol, frames, disconnect), protocol);
+        }
+
+        @Test
+        void shouldSettleOnFinalUsageWhenAnEarlierReportWasMalformed() throws Exception {
+            var protocol = LlmApiProtocol.OPENAI_COMPLETIONS;
+            var permit = relay(protocol, """
+                    data: {"choices":[{"delta":{"content":"hi"}}],"usage":{"prompt_tokens":100,"completion_tokens":-1}}
+
+                    """ + USAGE_FRAME, true);
+            assertFinalUsage(permit, protocol);
+            assertThat(streamingMeterRegistry
+                            .counter(
+                                    AgentMetrics.LLM_PROXY_USAGE_UNPARSEABLE,
+                                    "sourceType",
+                                    UsageSourceType.REVIEW_JOB.name())
+                            .count())
+                    .isEqualTo(1.0);
+        }
+
+        private LlmCallPermits.Permit relay(LlmApiProtocol protocol, String frames, boolean disconnect)
+                throws IOException {
+            var service = controllerWith(streaming(Flux.just(sse(frames))));
+            var route = routing(protocol.wire());
+            authenticate(route);
+            var auth = protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? LlmAuthMode.API_KEY : LlmAuthMode.BEARER;
+            stubCredential(route, credential(protocol.wire(), auth));
+            var permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            when(streamingPermits.acquire(eq(42L), any(), any(), any(), any())).thenReturn(permit);
+
+            HttpServletResponse response = disconnect ? disconnectedClient() : new MockHttpServletResponse();
+            byte[] body = protocol == LlmApiProtocol.OPENAI_RESPONSES
+                    ? "{\"stream\":true,\"input\":[]}".getBytes(StandardCharsets.UTF_8)
+                    : STREAM_REQUEST;
+            assertThat(service.proxy(
+                            request("POST", "/internal/llm" + protocol.upstreamPath()),
+                            response,
+                            new HttpHeaders(),
+                            body))
+                    .isNull();
+            verify(permit).outcome(disconnect ? "cancelled" : "completed");
+            return permit;
+        }
+
+        private void assertBoundKept(LlmCallPermits.Permit permit) {
+            verify(callLedger).complete(any(), eq(CALL), isNull(), any());
+            verify(permit, never()).settled(any(), any());
+            assertThat(missingUsage()).isEqualTo(1.0);
+        }
+
+        private void assertFinalUsage(LlmCallPermits.Permit permit, LlmApiProtocol protocol) {
+            verify(callLedger)
+                    .complete(any(), eq(CALL), eq(new LlmUsageRecorder.CallUsage(100, 40, 0, 0, 0, 0)), any());
+            verify(permit).settled(new ProxyTokenUsage(100, 40, 0, 0, 0), protocol);
+            assertThat(missingUsage()).isZero();
         }
 
         @Test

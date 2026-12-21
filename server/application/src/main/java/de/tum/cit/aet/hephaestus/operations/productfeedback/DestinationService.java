@@ -258,7 +258,9 @@ class DestinationService {
         if (publicIssues > 0)
             needs.add(count(publicIssues, "public issue", "public issues") + " can still be made private");
         if (erased > 0)
-            needs.add(count(erased, "erased public issue", "erased public issues") + " still wait to move there");
+            // A record can also name a publication that may not exist; only its scrub can tell.
+            needs.add(count(erased, "erasure cleanup", "erasure cleanups")
+                    + " can still find a public issue to move there");
         if (!needs.isEmpty())
             throw invalid("Keep a private repository: " + String.join(", and ", needs)
                     + ". You can replace it with another private repository.");

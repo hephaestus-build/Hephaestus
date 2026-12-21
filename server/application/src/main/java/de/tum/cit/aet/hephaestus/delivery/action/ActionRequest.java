@@ -67,6 +67,7 @@ public record ActionRequest(
             JsonNode payload,
             Options options) {
         String prefix = switch (kind) {
+            case REVIEW_COMMAND_REPLY -> "reply";
             case EMAIL -> "email";
             case DELIVER_FEEDBACK, EDIT_FEEDBACK -> "work";
             case SLACK_POST, SLACK_REPLY_DELETE -> "slack";

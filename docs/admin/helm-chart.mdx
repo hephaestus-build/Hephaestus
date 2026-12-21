@@ -38,7 +38,7 @@ Conversation turn leases and person erasure compare times that different hosts w
 | `server` | Deployment, 2 replicas by default | The server: the web app, the API, the provider webhook receiver, sync, delivery, and with `sandbox.enabled` the sandboxes and their gateway. `server.stopped: true` stops it and keeps `server.replicas`, which also sizes PostgreSQL's connections. |
 | `migration` | Job, one for each Helm revision | The server image in its migrate run mode. It applies the database migrations of the release and exits. |
 | `postgresql` | StatefulSet, with `postgresql.bundled` | The release PostgreSQL image, with `pg_partman` and pgBackRest. |
-| `postgresql-backup` | CronJobs, with `postgresql.backup.enabled` | Full and differential pgBackRest backups ([Back up the database](./backup-restore#back-up-the-database)). |
+| `postgresql-backup` | CronJobs with `postgresql.backup.enabled`, except on a clone with `postgresql.backup.readOnly: true` | Full and differential pgBackRest backups ([Back up the database](./backup-restore#back-up-the-database)). |
 | `postgresql-exporter` | Deployment, with `postgresql.metrics.enabled` | The PostgreSQL metrics exporter ([Database metrics](./monitoring#turn-on-database-metrics)). |
 | `route` | HTTPRoute | Every path to the server ([Gateway routes](#gateway-routes)). |
 | `agent-image` | DaemonSet, with `sandbox.enabled` | Keeps the agent image on each sandbox node ([The agent image on the sandbox nodes](./sandboxes#the-agent-image-on-the-sandbox-nodes)). |
@@ -369,12 +369,16 @@ Each pod meets the Kubernetes Restricted Pod Security Standard:
 - A non-root user, `RuntimeDefault` seccomp, and no privilege escalation.
 - All capabilities dropped and a read-only root filesystem.
 - No host path, host network, or container runtime socket.
-- No service account token, except on three Pods. The server has one with `sandbox.enabled`, `postgresql.backup.enabled` or `networkPolicy.kubernetesApi`. The agent-sandbox controller and the VictoriaMetrics Pod of the monitoring stack also have one.
+- Only three types of Pods can have a service account token.
+  The server has one when the chart schedules backups, when you enable sandboxes or when you set `networkPolicy.kubernetesApi.cidr`.
+  The agent-sandbox controller and the VictoriaMetrics Pod of the monitoring stack also have one.
 
 The server's service account has up to three Roles, and only with the feature that needs it:
 
 - With `sandbox.enabled`: the sandbox Role, in the sandbox namespace only ([Sandboxes](./sandboxes)).
-- With `postgresql.backup.enabled`: `get` on the two backup CronJobs `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff`, by name, in the release namespace. No `list`, no `watch`, and no other resource.
+- When the chart schedules backups, the server can use `get` on two CronJobs in the release namespace.
+  The Role names only `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff`.
+  The Role grants no `list` or `watch` permission and no access to other resources.
   The server reads when the last backup succeeded, for `HephaestusBackupStale` ([Backup metrics](./metrics#backup-metrics)).
   A backup that never runs, such as a Job that waits `Pending`, fails no Job. Only its CronJob shows that no backup succeeded.
 - With any of these, or with `networkPolicy.kubernetesApi` alone: `get` on Pods and ReplicaSets in the release namespace. No `list`, no `watch`, and no other resource.

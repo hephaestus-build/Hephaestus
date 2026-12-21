@@ -49,7 +49,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.time.Clock;
@@ -384,6 +387,23 @@ class WorkPlaceCompositionsAdapterTest {
         return ((WorkPlaceCompositions.Session.Open) session.orElseThrow()).prompt();
     }
 
+    /** An issue and a pull request review take no comment, so their silence on the work says nothing about a pass. */
+    @ParameterizedTest
+    @ValueSource(strings = {"scm.issue", "scm.pull_request_review"})
+    void shouldTellAnItemWithNoWorkPlaceFromNothingToSay(String kind) {
+        when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
+        reviewed(kind);
+
+        assertThat(adapter.silence(SEALED)).contains(WorkPlaceCompositions.Silence.NO_WORK_PLACE);
+        verify(admitted, never()).forAttempt(anyLong(), any(), any(), anyInt());
+    }
+
+    private void reviewed(String kind) {
+        var review = mock(ReviewSnapshot.class);
+        when(review.item()).thenReturn(new ItemRef(WORKSPACE, 2, new ItemKind(kind), 20L, null, null));
+        when(assignments.review(any())).thenReturn(review);
+    }
+
     private static ReviewJob job() {
         var job = new ReviewJob();
         job.setId(JOB);
@@ -471,6 +491,7 @@ class WorkPlaceCompositionsAdapterTest {
     @Test
     void shouldTellAMissingLinkedAuthorAndAWithholdingSettingFromNothingToSay() {
         when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
+        reviewed("scm.pull_request");
         var notMet = result(ResultOutcome.NOT_MET);
         var met = result(ResultOutcome.MET);
         when(admitted.forAttempt(anyLong(), any(), any(), anyInt())).thenReturn(List.of(notMet, met));

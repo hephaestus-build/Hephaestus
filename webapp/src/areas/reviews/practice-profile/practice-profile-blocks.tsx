@@ -1,7 +1,6 @@
 import { ClipboardCheckIcon } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import type { ReactNode } from "react";
 
-import { SectionLabel } from "@/components/common/SectionLabel";
 import {
 	Empty,
 	EmptyDescription,
@@ -51,25 +50,4 @@ export function GroupWithoutPractices() {
  */
 export function LevelLead({ children }: { children: ReactNode }) {
 	return <p className="max-w-2xl text-sm text-pretty break-words">{children}</p>;
-}
-
-export interface LabelledBlockProps {
-	label: string;
-	/** `h3` inside a section that has its own heading, `h4` inside a record sheet's section. */
-	as?: "h2" | "h3" | "h4";
-	className?: string;
-	children: ReactNode;
-}
-
-/** A block under its small label, named by it. */
-export function LabelledBlock({ label, as = "h2", className, children }: LabelledBlockProps) {
-	const id = useId();
-	return (
-		<section className={className} aria-labelledby={id}>
-			<SectionLabel as={as} id={id}>
-				{label}
-			</SectionLabel>
-			{children}
-		</section>
-	);
 }

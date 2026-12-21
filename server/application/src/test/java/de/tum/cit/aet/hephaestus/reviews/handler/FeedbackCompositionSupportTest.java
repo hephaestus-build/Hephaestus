@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -67,7 +67,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
             feedback,
             mock(PreparedReviewQuery.class),
-            mock(ReviewAssignmentStore.class),
+            mock(CompositionRecords.class),
             history,
             copies,
             feedbackHistory,

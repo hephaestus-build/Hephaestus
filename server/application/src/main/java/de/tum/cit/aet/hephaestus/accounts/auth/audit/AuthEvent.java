@@ -169,6 +169,9 @@ public class AuthEvent {
         // A change of where a workspace's practices are edited, refused for want of a recent sign-in; the change
         // itself is on the workspace's config audit trail.
         PRACTICE_REPOSITORY_CHANGE,
+        // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
+        // itself is on the workspace's config audit trail.
+        WORKSPACE_LLM_CONNECTION_CHANGE,
         // Instance LLM catalog: GLOBAL, so the workspace-scoped config trail cannot carry it.
         LLM_CONNECTION_CREATED,
         LLM_CONNECTION_UPDATED,
@@ -185,6 +188,10 @@ public class AuthEvent {
         LOGIN_PROVIDER_DELETED,
         // Instance emergency brake: GLOBAL, so the workspace-scoped config trail cannot carry it.
         SILENT_MODE_CHANGED,
+        // An instance admin ended the pending restore checks as unproven; details carry how many.
+        RESTORE_CHECKS_STOPPED,
+        // An instance admin held sends again; details carry the previous and new barrier times and the actions marked.
+        RESTORE_HOLD_RAISED,
         // Who runs this server, its declaration that it is not the employer, and its support resources.
         OPERATOR_STATEMENT_CHANGED,
         // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.

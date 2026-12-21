@@ -8,11 +8,11 @@ public enum FeedbackProducerReason {
     GATE_CLOSED,
     /** The workspace does not select the mentor. */
     NOT_SELECTED,
-    /** An issue, a pull request review, or a practice about someone other than the author: its route ships later. */
+    /** A practice about someone other than the review's one person, such as who merged: its route ships later. */
     UNSUPPORTED_ROUTE,
-    /** No author practice names a linked person. */
+    /** No practice about the author, or about the reviewer of a pull request review, names a linked person. */
     NO_LINKED_AUTHOR,
-    /** The author practices name more than one person. */
+    /** Those practices name more than one person. */
     SEVERAL_AUTHORS,
     /** The author's account has not signed in yet. A blocked or deleting author records {@link #OWNER_REFUSED}. */
     AUTHOR_INACTIVE,

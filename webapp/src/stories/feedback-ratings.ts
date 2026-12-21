@@ -13,7 +13,7 @@ import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
-} from "@/areas/reviews/profile/reviews";
+} from "@/components/practice-vocabulary/feedback-response";
 import type {
 	FeedbackBand,
 	FeedbackRatingProps,

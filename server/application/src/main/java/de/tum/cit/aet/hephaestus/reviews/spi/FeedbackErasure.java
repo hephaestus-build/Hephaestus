@@ -18,14 +18,6 @@ public interface FeedbackErasure {
      */
     void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds);
 
-    /**
-     * Locks the whole quiet-edit lineages of these feedback in the caller's transaction and returns every revision, for
-     * the caller to delete together (ADR 0184). Refuses while a copy of one may still be written. It also ends the
-     * hold that their uncertain writes have on later sends to the same work, so the caller deletes every revision in
-     * the same transaction.
-     */
-    List<UUID> lockForErasure(long workspaceId, Collection<UUID> feedbackIds);
-
     /** Call it before the results are deleted. It locks them in id order and refuses to run without a transaction. */
     void beforeResultsDeleted(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause);
 
@@ -38,4 +30,19 @@ public interface FeedbackErasure {
      * still be written, or one of its sends or thread changes has not ended.
      */
     void deleteExpired(long workspaceId, Instant cutoff);
+
+    /**
+     * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, each with its
+     * whole quiet-edit lineage (ADR 0184), and returns the rows deleted. It locks and checks their copies as {@link
+     * #requireAcknowledged} does, runs {@link #beforeResultsDeleted}, and, unless {@code cause} is {@link
+     * AdviceStaleCause#RETENTION}, redacts the answers that showed the feedback in a conversation. It refuses to run
+     * without a transaction.
+     */
+    int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause);
+
+    /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */
+    void requireWorkspaceAcknowledged(long workspaceId);
+
+    /** Deletes all feedback of the workspace and returns the rows deleted. It refuses to run without a transaction. */
+    int deleteWorkspaceFeedback(long workspaceId);
 }

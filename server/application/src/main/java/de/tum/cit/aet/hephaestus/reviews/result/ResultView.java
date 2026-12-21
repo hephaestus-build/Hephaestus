@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "result", propagate = false)
 public record ResultView(
         ResultFacts result,
         PracticeFacts practice,

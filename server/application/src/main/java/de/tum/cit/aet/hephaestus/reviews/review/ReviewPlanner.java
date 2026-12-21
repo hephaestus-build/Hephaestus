@@ -101,7 +101,9 @@ class ReviewPlanner {
         if (request.kind() == ReviewKind.SCAN) {
             if (!coverage.admitsRepositoryItem(workspace, ref.itemId()))
                 throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.REPOSITORY_OUT_OF_SCOPE);
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        ReviewRefusal.REPOSITORY_OUT_OF_SCOPE,
+                        ReviewRequestReason.OUT_OF_REVIEW_SCOPE);
             if (!items.isScanScope(ref.kind()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_REPOSITORY);
@@ -121,6 +123,11 @@ class ReviewPlanner {
                             || request.practiceIds().contains(p.id()))
                     .sorted(Comparator.comparingLong(PracticeFacts::id))
                     .toList();
+            if (selected.isEmpty())
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        ReviewRefusal.PRACTICES_NOT_ELIGIBLE,
+                        ReviewRequestReason.NO_ACTIVE_PRACTICE);
         } else if (request.origin() == ReviewOrigin.TRIAL) {
             // Loaded by its id, as a draft practice is loaded nowhere else; the trial tries the version it names. A
             // practice deleted since the trial named it answers as a practice that never existed.
@@ -278,11 +285,9 @@ class ReviewPlanner {
     private PracticeVersionFacts trialVersion(ReviewRequest request, PracticeFacts practice) {
         var named = request.practiceVersionId();
         if (named == null) return practice.current();
-        var pin = practices.versions(request.workspaceId(), Set.of(named)).get(named);
-        if (pin == null
-                || pin.workspaceId() != request.workspaceId()
-                || pin.practiceId() != practice.id()
-                || pin.id() != named) throw new EntityNotFoundException("Practice", named);
+        var pin = PracticeVersionFacts.pinned(
+                practices.versions(request.workspaceId(), Set.of(named)), practice.id(), named);
+        if (pin == null) throw new EntityNotFoundException("Practice", named);
         return pin;
     }
 

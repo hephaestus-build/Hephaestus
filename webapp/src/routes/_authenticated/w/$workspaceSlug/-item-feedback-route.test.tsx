@@ -92,7 +92,23 @@ describe("the page a comment on the work links to", () => {
 
 		await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("heading", { name: "Your feedback on pull request #902" });
+		// The page takes its reviews and the feedback under them from the route, with the controls.
+		screen.getByText(/Only you see your answers and notes/u);
+		screen.getByRole("group", { name: /^Your response to the feedback/u });
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
+	});
+
+	it("says nothing of answering when the reader has no feedback on the work", async () => {
+		server.use(
+			http.get(REVIEWS_PATH, () =>
+				HttpResponse.json({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 }),
+			),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+
+		await screen.findByText("You have no feedback on this work", undefined, ROUTE_RENDER_WAIT);
+		screen.getByRole("heading", { name: "Your feedback on this work" });
+		expect(screen.queryByText(/Only you see your answers and notes/u)).toBeNull();
 	});
 
 	/** The endpoint answers with a flat Spring page; reading it as anything else ends the feed at one page. */

@@ -10,13 +10,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -55,13 +54,10 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private FeedbackBasisRepository basisRows;
 
     @Autowired
-    private ResultRepository results;
+    private ResultFactsQuery results;
 
     @Autowired
-    private ResultViewQuery views;
-
-    @Autowired
-    private ReviewResultQueryService resultPresentation;
+    private FeedbackViews views;
 
     @Autowired
     private FeedbackQueryRepository queries;
@@ -235,7 +231,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
 
     // Substitute only the policy without adding a Spring context for this visibility matrix.
     private FeedbackListReadQuery query(ResultVisibilityPolicy policy) {
-        var snapshots = new FeedbackBasisRead(basisRows, results, views, policy, resultPresentation);
+        var snapshots = new FeedbackBasisRead(basisRows, results, policy, views);
         return new FeedbackListReadQuery(queries, snapshots, references, copies, visibility, mapper);
     }
 

@@ -2,7 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -14,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -39,6 +45,9 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemIndexService items;
+
+    @Autowired
+    private ReviewPracticeAssignments practices;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -138,6 +147,26 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         assertThat(byDefault.permits(owner, scan)).isTrue();
     }
 
+    /** A scan pin that Practices does not answer for cannot be checked, so no model call runs for it. */
+    @Test
+    void shouldRefuseAScanWhosePinnedVersionIsMissing() {
+        var scanned = scans.scenario();
+        long owner = Objects.requireNonNull(scanned.owner().workspace().getId());
+        UUID scan = scans.scan(scanned, ReviewStatus.RUNNING, Instant.now()).getId();
+        var nothing = mock(ReviewPracticeAssignments.class);
+        when(nothing.scanScopes(anyLong(), anySet())).thenReturn(Map.of());
+        TeamAiPermission rule = id -> {
+            asked.add(id);
+            return true;
+        };
+
+        assertThat(listing(owner).permits(owner, scan)).isTrue();
+        asked.clear();
+        assertThat(new TeamAiReviewCheckService(reviews, nothing, items, rule).permits(owner, scan))
+                .isFalse();
+        assertThat(asked).isEmpty();
+    }
+
     /** P3 C6: only a kind under {@code team.} is team work, so a near name does not ask the rule. */
     @Test
     void shouldTreatOnlyAKindUnderTheTeamPrefixAsTeamWork() {
@@ -172,7 +201,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPassOnAFailureOfTheRuleInsteadOfAnswering() {
         UUID review = review(item("team.item"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
-        var check = new TeamAiReviewCheckService(reviews, items, id -> {
+        var check = new TeamAiReviewCheckService(reviews, practices, items, id -> {
             throw new IllegalStateException("The rule cannot be read");
         });
 
@@ -191,7 +220,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
             asked.add(id);
             return List.of(permitted).contains(id);
         };
-        return new TeamAiReviewCheckService(reviews, items, rule);
+        return new TeamAiReviewCheckService(reviews, practices, items, rule);
     }
 
     private void teamMentor(long workspaceId, boolean on) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -182,8 +183,24 @@ class ProxyBudgetGateTest extends BaseUnitTest {
             when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.INSTANCE, bound))
                     .thenReturn(LlmBudgetHold.EXHAUSTED);
 
-            assertThat(gate.holdRefusal(routing(UsageFundingSource.INSTANCE), bound))
+            assertThat(gate.holdRefusal(routing(UsageFundingSource.INSTANCE), UsageFundingSource.INSTANCE, bound))
                     .isEqualTo(ProxyRefusal.BUDGET);
+        }
+
+        /**
+         * A turn whose rates cannot be read opens an instance-funded row on an own-provider route. The hold judges the
+         * purse that the row counts under, so the instance cap refuses the row it would otherwise take in.
+         */
+        @Test
+        void shouldHoldTheRowsPurseNotTheRoutes() {
+            var bound = new BigDecimal("0.10");
+            when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.INSTANCE, bound))
+                    .thenReturn(LlmBudgetHold.EXHAUSTED);
+
+            assertThat(gate.holdRefusal(routing(UsageFundingSource.WORKSPACE), UsageFundingSource.INSTANCE, bound))
+                    .isEqualTo(ProxyRefusal.BUDGET);
+            verify(budgetService, never())
+                    .hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, bound);
         }
 
         @Test
@@ -191,7 +208,7 @@ class ProxyBudgetGateTest extends BaseUnitTest {
             when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, null))
                     .thenReturn(LlmBudgetHold.FITS);
 
-            assertThat(gate.holdRefusal(routing(UsageFundingSource.WORKSPACE), null))
+            assertThat(gate.holdRefusal(routing(UsageFundingSource.WORKSPACE), UsageFundingSource.WORKSPACE, null))
                     .isNull();
         }
 
@@ -209,7 +226,8 @@ class ProxyBudgetGateTest extends BaseUnitTest {
                     Instant.now().plusSeconds(60),
                     null);
 
-            assertThat(gate.holdRefusal(noWorkspace, BigDecimal.ONE)).isNull();
+            assertThat(gate.holdRefusal(noWorkspace, UsageFundingSource.INSTANCE, BigDecimal.ONE))
+                    .isNull();
             verifyNoInteractions(budgetService);
         }
 

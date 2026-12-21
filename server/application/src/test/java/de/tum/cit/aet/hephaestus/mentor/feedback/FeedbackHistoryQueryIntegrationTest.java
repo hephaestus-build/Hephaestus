@@ -63,6 +63,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -343,6 +344,62 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
         assertThat(read.entries()).isEmpty();
         assertThat(read.hasMore()).isTrue();
+    }
+
+    /**
+     * Both reads list the newest pieces first, a tie by ID, and stop at the limit. The private composition reads one
+     * row past it to say that more exist; the developer's own history reads on when a withdrawn piece leaves its page
+     * short.
+     */
+    @Test
+    void shouldListTheNewestPiecesInOrderAcrossThePageBoundary() {
+        var proof = negativeResult();
+        authorize(proof);
+        var rows = new ArrayList<Feedback>();
+        for (var offset : List.of(3, 2, 2, 1)) {
+            var at = AT.plusSeconds(offset);
+            var row = feedback.saveAndFlush(Feedback.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .reviewId(reviewId)
+                    .itemId(itemId)
+                    .developerId(developerId)
+                    .destination(
+                            rows.size() % 2 == 0 ? FeedbackDestination.PRACTICE_PAGE : FeedbackDestination.CONVERSATION)
+                    .state(FeedbackState.DELIVERED)
+                    .body("Advice " + offset)
+                    .createdAt(at)
+                    .deliveredAt(at)
+                    .build());
+            bind(row, proof);
+            rows.add(row);
+        }
+        // PostgreSQL orders UUIDs as unsigned bytes, which is the order of their lowercase text.
+        var newestFirst = rows.stream()
+                .sorted(Comparator.comparing(Feedback::getCreatedAt)
+                        .thenComparing(row -> row.getId().toString())
+                        .reversed())
+                .map(Feedback::getId)
+                .toList();
+
+        var page = history.forPrivateComposition(workspace.getId(), reviewId, developerId, routes(proof), 2)
+                .orElseThrow();
+        var all = history.forPrivateComposition(workspace.getId(), reviewId, developerId, routes(proof), 4)
+                .orElseThrow();
+
+        assertThat(page.entries())
+                .extracting(entry -> entry.feedback().feedbackId())
+                .containsExactlyElementsOf(newestFirst.subList(0, 2));
+        assertThat(page.hasMore()).isTrue();
+        assertThat(all.entries())
+                .extracting(entry -> entry.feedback().feedbackId())
+                .containsExactlyElementsOf(newestFirst);
+        assertThat(all.hasMore()).isFalse();
+
+        when(visibility.withdrawn(workspace.getId(), newestFirst.get(1))).thenReturn(true);
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT, 2))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(newestFirst.get(0), newestFirst.get(2));
     }
 
     @Test

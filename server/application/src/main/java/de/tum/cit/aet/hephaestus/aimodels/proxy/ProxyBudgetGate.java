@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
@@ -66,13 +67,16 @@ class ProxyBudgetGate {
      * workspace's hold lock, not the cached verdict, so a call that opened a moment ago on any replica counts. Runs in
      * the transaction that opens the call's row, immediately before the insert. An unattributable route (no workspace
      * id) fails open.
+     *
+     * @param purse the funding source of the call's row, which can differ from the route's: a turn whose rates cannot be
+     *     read opens an instance-funded row on any route
      */
     @Nullable
-    ProxyRefusal holdRefusal(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
+    ProxyRefusal holdRefusal(ProxyRouting routing, UsageFundingSource purse, @Nullable BigDecimal boundUsd) {
         Long workspaceId = routing.workspaceId();
         if (workspaceId == null) return null;
         UsageSourceType source = routing.attempt().sourceType();
-        return refusal(budgetService.hold(workspaceId, source, routing.connectionScope(), boundUsd), source);
+        return refusal(budgetService.hold(workspaceId, source, purse, boundUsd), source);
     }
 
     /**

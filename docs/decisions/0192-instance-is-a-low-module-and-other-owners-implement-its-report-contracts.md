@@ -39,7 +39,7 @@ A report about the instance can count the rows of other owners. It does this thr
 - **Public usage figures.** One counting contract of Instance. Each owner implements its counts and returns only aggregates.
 - **Reports about Hephaestus.** Instance owns the report and the decision to file it. AI Models implements the drafting contract. Delivery implements the filing contract with its SCM adapters. The product-report types in AI Models and in `work.scm.spi` go away.
 
-Support shares move to the Mentor, which owns the conversation that a share copies.
+Support shares move to the Mentor because it owns the conversation turn that each share references. A share stores no message text ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), decision 6).
 
 Silent mode is an instance setting. Its query moves from `connections.egress` to a published interface of Instance, which Connections and the Mentor read.
 The report types in Delivery (`ProductFeedbackNotificationQuery` and the `ProductFeedback*Event` types) become a published interface and events of Instance, which Delivery reads.

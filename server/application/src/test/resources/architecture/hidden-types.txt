@@ -3,7 +3,7 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Accounts has no interface with accounts.identity.IdentityProvider yet.
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x8
+de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
@@ -31,10 +31,8 @@ de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncSer
 de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
 de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x10
 de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x4
 de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
@@ -45,7 +43,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor -> de.tum.c
 de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x5
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x9
@@ -53,8 +50,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscuss
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor$CommentContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x5
 de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabPushCommits -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
@@ -71,27 +66,26 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver -> de.tu
 de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
 
 # Accounts has no interface with accounts.identity.IdentityProviderRepository yet.
-de.tum.cit.aet.hephaestus.connections.connection.IdentityProviderQuery -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x7
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x11
+de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x5
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x5
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x7
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics$Job yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x3
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper$Rule -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics$Outcome yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x1
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper$Run -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
@@ -201,7 +195,7 @@ de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hep
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x2
 
 # Connections has no interface with connections.connection.ConnectionConfig$GitHubPatConfig yet.
-de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x2
+de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x1
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x1
@@ -415,25 +409,12 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor -> 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion x3
 
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x2
-de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
 de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x4
-de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabSubgroupMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x2
-de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
 
 # Connections has no interface with connections.connection.api.ConnectionAdminService yet.
 de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService x7
@@ -502,43 +483,8 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessa
 # Delivery has no interface with delivery.scm.gitlab.workspace.GitLabCommentReplySink yet.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink x1
 
-# Practices has no interface with practices.dto.FeedbackSourceCountDTO yet.
-de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x2
-de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService$GroupStandingInput -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
-de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
-
-# Practices has no interface with practices.dto.GroupRefDTO yet.
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x1
-de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeCountsDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x1
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDetailDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
-
-# Practices has no interface with practices.mcp.McpProjections yet.
-de.tum.cit.aet.hephaestus.calibration.mcp.McpTrial -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x2
-de.tum.cit.aet.hephaestus.calibration.mcp.McpTrialCodes -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ListRepositoriesTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ReviewStatusProjection -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-
-# Practices has no interface with practices.mcp.McpProjections$ItemReference yet.
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewQueueTool$Job -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x4
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x1
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewTool$Result -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x3
-de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool$Review -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x3
-
 # Practices has no interface with practices.review.feedbackmode.FeedbackModeResolver yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-
-# Practices has no interface with practices.web.QueryFilterSupport yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryFilter -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
-de.tum.cit.aet.hephaestus.reviews.result.ResultFeedFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
-de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
 
 # Work has no interface with work.context.EvidenceCollectionException yet.
 de.tum.cit.aet.hephaestus.reviews.job.PreparationFailure -> de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException x1
@@ -786,7 +732,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit
 
 # Reviews has no interface with reviews.agent.job.ReviewJobRepository yet.
 de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
-de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x6
+de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x4
 de.tum.cit.aet.hephaestus.mentor.handler.MentorReviewSeals -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
@@ -804,7 +750,6 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1

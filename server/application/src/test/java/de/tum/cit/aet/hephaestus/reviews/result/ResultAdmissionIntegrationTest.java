@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -53,6 +54,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -60,6 +62,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -82,7 +85,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -219,6 +221,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewAssignmentStore assignments;
 
     @Autowired
+    EndedVersionAssignments endedVersions;
+
+    @Autowired
     ReviewItemRepository memberRows;
 
     @Autowired
@@ -231,7 +236,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewPracticeRepository pinnedPractices;
 
     @Autowired
-    ReviewSnapshotQuery snapshots;
+    CompositionRecords compositionRecords;
+
+    @Autowired
+    PublicReviewTimes publicReviewTimes;
 
     @Autowired
     ReviewAssignmentQuery executable;
@@ -955,6 +963,136 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         null));
     }
 
+    /** How a trial's run ends its one membership, through the production path that ends it that way. */
+    enum TrialEnd {
+        KEPT_AT_ADMISSION("DONE", null),
+        REFUSED_AT_ADMISSION("DONE", null),
+        POLICY_AT_ADMISSION("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
+        REFUSED_AT_STAGING("DONE", null),
+        POLICY_AT_STAGING("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
+        // The port that ReviewOutputService.prepareStage records a verification refusal through.
+        REFUSED_AT_VERIFICATION("DONE", null),
+        COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE"),
+        VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE"),
+        // An ended version seals the review before capture decides the practice, so the practice is still queued.
+        VERSION_ENDED_WHILE_QUEUED("WITHHELD", "VERSION_UNAVAILABLE"),
+        LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
+        STAGED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
+        FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED"),
+        CAPTURE_FAILED("FAILED", "PREPARATION_FAILED");
+
+        final String practice;
+        final @Nullable String reason;
+
+        TrialEnd(String practice, @Nullable String reason) {
+            this.practice = practice;
+            this.reason = reason;
+        }
+    }
+
+    /**
+     * A trial's practice ends done exactly when its run produced a candidate, kept or refused on any path, and withheld
+     * with its membership's reason otherwise. Closure decides it, so a decision during the run cannot contradict it.
+     */
+    @ParameterizedTest
+    @EnumSource(TrialEnd.class)
+    void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        if (end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING) teamAudience(pending);
+        running(pending, 1);
+        long ws = pending.review().getWorkspaceId();
+        var id = new ReviewAssignmentId(
+                pending.review().getId(),
+                scenario.practice().getId(),
+                scenario.item().getId());
+        var kept = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        var malformed = new ResultCandidate(
+                kept.practiceId(),
+                kept.practiceVersionId(),
+                kept.itemId(),
+                kept.itemVersion(),
+                kept.developerId(),
+                kept.outcome(),
+                " ",
+                kept.explanation(),
+                kept.evidence(),
+                kept.example(),
+                kept.coverage(),
+                kept.problems());
+        switch (end) {
+            case KEPT_AT_ADMISSION, POLICY_AT_ADMISSION ->
+                store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(kept));
+            case REFUSED_AT_ADMISSION -> store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(malformed));
+            case REFUSED_AT_STAGING -> stageWithAnswers(pending, malformed);
+            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageWithAnswers(pending, kept);
+            case REFUSED_AT_VERIFICATION ->
+                assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
+            case COPY_REFUSED -> {
+                stageWithAnswers(pending, kept);
+                staging.refuseCopy(ws, pending.jobId(), 1, id);
+            }
+            case VERSION_ENDED ->
+                new TransactionTemplate(transactions)
+                        .executeWithoutResult(
+                                status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
+            case VERSION_ENDED_WHILE_QUEUED -> {
+                assertThat(jdbc.sql("UPDATE review_practice SET status = 'QUEUED', capture_decision = NULL"
+                                        + " WHERE workspace_id = :ws AND review_id = :review")
+                                .param("ws", ws)
+                                .param("review", id.reviewId())
+                                .update())
+                        .isOne();
+                new TransactionTemplate(transactions)
+                        .executeWithoutResult(
+                                status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
+            }
+            case LISTED_AT_CLOSURE -> {}
+            case FAILED_IN_THE_RUN ->
+                assignments.fail(ws, id, pending.jobId(), ReviewStopReason.EXECUTION_FAILED, "The run failed.");
+            case CAPTURE_FAILED ->
+                assignments.capture(
+                        ws,
+                        id.reviewId(),
+                        pending.jobId(),
+                        1,
+                        List.of(new ReviewCaptureDecision(
+                                id.practiceId(),
+                                ReviewPracticeStatus.FAILED,
+                                "PREPARATION_FAILED",
+                                JsonNodeFactory.instance.objectNode().put("status", "FAILED"))));
+        }
+        settle(pending);
+        boolean complete = end == TrialEnd.KEPT_AT_ADMISSION;
+        service.complete(
+                ws,
+                id.reviewId(),
+                new ReviewCompletion(
+                        complete ? ReviewStatus.COMPLETE : ReviewStatus.PARTIAL,
+                        complete ? null : ReviewStopReason.EXECUTION_INCOMPLETE,
+                        Instant.now(),
+                        pending.review().getOrderedAt()));
+
+        var practice = jdbc.sql("""
+                        SELECT r.admitted_at IS NOT NULL AS admitted, rp.status, rp.reason FROM review r
+                        JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
+                        WHERE r.workspace_id = :ws AND r.id = :review
+                        """)
+                .param("ws", ws)
+                .param("review", id.reviewId())
+                .query((row, n) ->
+                        new PracticeEnd(row.getBoolean("admitted"), row.getString("status"), row.getString("reason")))
+                .single();
+        assertThat(practice.admitted()).isEqualTo(end == TrialEnd.KEPT_AT_ADMISSION);
+        assertThat(practice.status()).isEqualTo(end.practice);
+        assertThat(practice.reason()).isEqualTo(end.reason);
+    }
+
+    private record PracticeEnd(
+            boolean admitted,
+            @Nullable String status,
+            @Nullable String reason) {}
+
     @Test
     void shouldAdmitTheCandidateOfATrialOfADraftPractice() {
         // Every query hides a draft; admission must still find the practice that the trial pinned.
@@ -1181,8 +1319,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         pending.review().getId(),
                         scenario.practice().getId())
                 .orElseThrow();
-        assertThat(pinned.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(pinned.getReason()).isEqualTo("quote_unverified");
+        // The refusal stays on the membership; closure decides the practice from it when the review ends.
+        assertThat(pinned.getStatus()).isEqualTo(ReviewPracticeStatus.READY);
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD quote_unverified");
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                         scenario.workspace().getId(), pending.review().getId()))
                 .isEmpty();
@@ -1194,29 +1333,24 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldKeepTheFirstPublicAcceptanceOnTheProductReview() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         admit(pending, ResultOutcome.MET);
+        var workspaceId = scenario.workspace().getId();
+        var reviewId = pending.review().getId();
         var acceptedAt = Instant.now();
-        assertThat(assignments.publicReviewed(
-                        scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 1, acceptedAt))
-                .isTrue();
-        var recorded = snapshots
-                .publicReviewedAt(scenario.workspace().getId(), pending.review().getId())
-                .orElseThrow();
-        assertThat(assignments.publicReviewed(
-                        scenario.workspace().getId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        acceptedAt.plusSeconds(60)))
-                .isFalse();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
+                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt, "a".repeat(64)));
+        var recorded =
+                publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId)).get(reviewId);
+        assertThat(recorded).isNotNull();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
+                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt.plusSeconds(60), "b".repeat(64)));
+        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
         admissions.removeRuntime(pending);
-        assertThat(snapshots.publicReviewedAt(
-                        scenario.workspace().getId(), pending.review().getId()))
-                .contains(recorded);
-        assertThat(snapshots.publicReviewedAt(
-                        scenario.workspace().getId() + 1, pending.review().getId()))
+        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
+        assertThat(publicReviewTimes.acceptedAt(workspaceId + 1, List.of(reviewId)))
                 .isEmpty();
-        assertThat(reviews.findById(pending.review().getId()).orElseThrow().getCompletedAt())
-                .isNull();
+        assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isNull();
     }
 
     @Test

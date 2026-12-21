@@ -9,9 +9,9 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.BucketCount;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.CellReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.FeedbackCount;
@@ -39,7 +39,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
     private final TeamContentReader teamContent = mock(TeamContentReader.class);
-    private final PracticeRepository practices = mock(PracticeRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ReviewOverviewService service =
             new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC), teamContent);
 
@@ -265,7 +265,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 practice(13L, "describe-the-change", "Describe the change"),
                 practice(10L, "naming", "naming"),
                 practice(11L, "tests-first", "Tests first"));
-        when(practices.findByWorkspaceId(WORKSPACE)).thenReturn(listed);
+        when(practices.inUse(WORKSPACE)).thenReturn(listed);
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -276,14 +276,19 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 .allSatisfy(row -> assertThat(row.results()).isNull());
     }
 
-    private static Practice practice(long id, String slug, String name) {
-        var version = projection(PracticeVersion.class);
-        when(version.getName()).thenReturn(name);
-        var practice = projection(Practice.class);
-        when(practice.getId()).thenReturn(id);
-        when(practice.getSlug()).thenReturn(slug);
-        when(practice.getCurrentVersion()).thenReturn(version);
-        return practice;
+    private static PracticeFacts practice(long id, String slug, String name) {
+        var facts = ReviewTestData.practice(WORKSPACE, id, slug);
+        var current = facts.current();
+        var version = new PracticeVersionFacts(
+                WORKSPACE,
+                current.id(),
+                id,
+                slug,
+                current.number(),
+                name,
+                current.reviewDigest(),
+                current.definition());
+        return new PracticeFacts(WORKSPACE, id, slug, facts.kind(), facts.position(), null, version);
     }
 
     private void statuses(StatusCount... rows) {

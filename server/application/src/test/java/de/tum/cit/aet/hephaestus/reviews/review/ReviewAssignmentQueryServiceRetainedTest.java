@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -67,7 +67,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
             reviews,
             mock(ReviewPracticeRepository.class),
             items,
-            mock(PracticeVersionRepository.class),
+            mock(ReviewPracticeQueries.class),
             itemQuery,
             json,
             mock(FeedbackModeQuery.class),

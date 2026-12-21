@@ -350,7 +350,9 @@ An in-flight write finishes or reconciles under the normal rules.
 
 Erasure integrates with `PersonDataCatalog`, `AccountErasureContributor`, and `WorkspacePurgeContributor`.
 Before source rows are deleted, the same transaction copies the reconciliation envelope to `product_feedback_cleanup`.
-It retains repository and installation IDs, marker, payload hash, deadline, known issue number, and required actions, without report text or account identity.
+It retains the repository name, marker, payload hash, deadline, known issue number, and required actions, without report text or account identity.
+It also retains the repository and installation IDs when erasure knows them.
+A record that names only the repository gets its IDs when its scrub resolves the name ([Product-feedback restore checks](./outbox.mdx#product-feedback-restore-checks)).
 External cleanup runs asynchronously after reconciliation.
 
 It cancels held reports, moves public issues to private, replaces issue text, and closes private issues.

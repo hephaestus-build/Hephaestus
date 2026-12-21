@@ -13,19 +13,36 @@ import org.jspecify.annotations.Nullable;
  * sign-in issuer: it is no integration, so it has no {@link IntegrationKind}, connection, sync or activity.
  */
 public enum IdentityProviderType {
-    GITHUB(IntegrationKind.GITHUB, true),
-    GITLAB(IntegrationKind.GITLAB, true),
-    SLACK(IntegrationKind.SLACK, false),
-    OUTLINE(IntegrationKind.OUTLINE, false),
-    FIGMA(IntegrationKind.FIGMA, false),
-    OIDC(null, false);
+    GITHUB(IntegrationKind.GITHUB, true, TeamKey.NONE),
+    GITLAB(IntegrationKind.GITLAB, true, TeamKey.NONE),
+    SLACK(IntegrationKind.SLACK, false, TeamKey.REQUIRED),
+    OUTLINE(IntegrationKind.OUTLINE, false, TeamKey.OPTIONAL),
+    FIGMA(IntegrationKind.FIGMA, false, TeamKey.NONE),
+    OIDC(null, false, TeamKey.NONE);
+
+    /** An optional team key narrows an instance-wide subject to one verified workspace. */
+    public enum TeamKey {
+        NONE,
+        REQUIRED,
+        OPTIONAL
+    }
 
     private final @Nullable IntegrationKind kind;
     private final boolean scm;
+    private final TeamKey teamKey;
 
-    IdentityProviderType(@Nullable IntegrationKind kind, boolean scm) {
+    IdentityProviderType(@Nullable IntegrationKind kind, boolean scm, TeamKey teamKey) {
         this.kind = kind;
         this.scm = scm;
+        this.teamKey = teamKey;
+    }
+
+    /** Only a known provider can accept a native workspace key on a retained identity. */
+    public static TeamKey teamKeyFor(String providerType) {
+        for (var type : values()) {
+            if (type.name().equals(providerType)) return type.teamKey;
+        }
+        return TeamKey.NONE;
     }
 
     /**

@@ -77,6 +77,23 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     FeedbackBasisRepository basis;
 
+    @Autowired
+    ReviewLineageRepository rows;
+
+    /** The ids of a review's results, as many as asked for, and none of another workspace's review. */
+    @Test
+    void shouldListTheIdsOfAReviewsResultsUpToTheLimit() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        long other =
+                requireNonNull(data.inAnotherWorkspace(scenario).workspace().getId());
+
+        assertThat(rows.findResultsOfReview(result.getWorkspaceId(), result.getReviewId(), 100))
+                .containsExactly(result.getId());
+        assertThat(rows.findResultsOfReview(result.getWorkspaceId(), result.getReviewId(), 0))
+                .isEmpty();
+        assertThat(rows.findResultsOfReview(other, result.getReviewId(), 100)).isEmpty();
+    }
+
     @Test
     void shouldRetainExactProblemBasisWithoutAttributingFeedbackToItsSibling() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,11 +13,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -43,12 +47,59 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAnswerOnThePullRequestInPlainTextWithALinkAndItsMarker() {
+    void shouldFindOurReplyOnALaterPageAndIgnoreACopiedMarker() {
         var client = mock(HttpGraphQlClient.class);
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
         when(pullRequestNodes.resolve(1L, "acme", "widgets", 7)).thenReturn("PR_node");
+        when(provider.forScope(1L)).thenReturn(client);
+        when(client.document(anyString())).thenReturn(spec);
+        when(spec.variables(any())).thenReturn(spec);
+        when(spec.execute()).thenReturn(Mono.just(response));
+        when(response.isValid()).thenReturn(true);
+        when(response.getErrors()).thenReturn(List.of());
+        when(response.field("node.comments")).thenReturn(field);
+        when(field.getValue())
+                .thenReturn(
+                        Map.of(
+                                "pageInfo",
+                                Map.of("hasNextPage", true, "endCursor", "next"),
+                                "nodes",
+                                List.of(Map.of(
+                                        "id",
+                                        "command",
+                                        "fullDatabaseId",
+                                        "5000000000",
+                                        "body",
+                                        "marker",
+                                        "viewerDidAuthor",
+                                        false))),
+                        Map.of(
+                                "pageInfo",
+                                Map.of("hasNextPage", false),
+                                "nodes",
+                                List.of(Map.of(
+                                        "id",
+                                        "reply",
+                                        "fullDatabaseId",
+                                        77,
+                                        "body",
+                                        "answer\nmarker",
+                                        "viewerDidAuthor",
+                                        true))));
+        assertThat(sink().read(1L, ADDRESS, "5000000000", "marker"))
+                .isEqualTo(new Target("PR_node", null, true, "reply"));
+        verify(spec).variable("after", "next");
+        verifyNoInteractions(egressGuard);
+    }
+
+    @Test
+    void shouldAnswerOnThePullRequestInPlainTextWithALinkAndItsMarker() {
+        var client = mock(HttpGraphQlClient.class);
+        var spec = mock(GraphQlClient.RequestSpec.class);
+        var response = mock(ClientGraphQlResponse.class);
+        var field = mock(ClientResponseField.class);
         when(provider.forScope(1L)).thenReturn(client);
         when(client.documentName("AddPullRequestComment")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
@@ -58,7 +109,13 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         when(response.field("addComment.commentEdge.node.id")).thenReturn(field);
         when(field.getValue()).thenReturn("IC_node");
 
-        sink().reply(1L, 42L, ADDRESS, "Nothing changed. Ask @someone");
+        assertThat(sink().reply(
+                                1L,
+                                42L,
+                                new Target("PR_node", null, true, null),
+                                "Nothing changed. Ask @someone",
+                                "marker"))
+                .isEqualTo("IC_node");
 
         verify(spec).variable("subjectId", "PR_node");
         var body = ArgumentCaptor.forClass(Object.class);
@@ -68,12 +125,14 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                 // Posted text: a name never notifies anyone.
                 .contains("`@someone`")
                 .contains("/feedback/42")
-                .endsWith(ScmFeedbackFormatter.REQUEST_ANSWER_MARKER);
+                .endsWith(ScmFeedbackFormatter.REQUEST_ANSWER_MARKER + "\nmarker");
     }
 
     @Test
     void shouldPostNothingForAnAddressItCannotRead() {
-        sink().reply(1L, 42L, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc", "text");
+        assertThatThrownBy(() ->
+                        sink().read(1L, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc", "44", "marker"))
+                .isInstanceOf(FeedbackDeliveryException.class);
 
         verifyNoInteractions(provider, pullRequestNodes, egressGuard);
     }
@@ -84,7 +143,8 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                 .when(egressGuard)
                 .requireDeliveryAllowed("github.answer-request-comment");
 
-        sink().reply(1L, 42L, ADDRESS, "text");
+        assertThatThrownBy(() -> sink().reply(1L, 42L, new Target("PR_node", null, true, null), "text", "marker"))
+                .isInstanceOf(OutboundEgressSuppressedException.class);
 
         verifyNoInteractions(provider, pullRequestNodes);
     }

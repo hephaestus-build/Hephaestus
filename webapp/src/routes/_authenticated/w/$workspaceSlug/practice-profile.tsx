@@ -21,12 +21,15 @@ import {
 } from "@/areas/reviews/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
-	REVIEW_PAGE_SIZE,
 	usePracticeGroupDetail,
 } from "@/areas/reviews/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/areas/reviews/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/areas/reviews/hooks/use-practice-profile-overview";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
+import {
+	REVIEW_PAGE_SIZE,
+	usePracticeReviewHistory,
+} from "@/areas/reviews/hooks/use-practice-review-history";
 import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
 import { ProfileFocusFooter } from "@/areas/reviews/practice-focus/profile-focus-footer";
@@ -49,6 +52,10 @@ import {
 } from "@/areas/reviews/practice-profile/observation-filter";
 import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/practice-profile/practice-folds";
 import {
+	practiceObservationsTab,
+	practiceTimeframe,
+} from "@/areas/reviews/practice-profile/practice-level-slots";
+import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	openLevelId,
 	observationFilters,
@@ -65,6 +72,7 @@ import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
 } from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
@@ -79,6 +87,7 @@ import { firstRunApplies, ProfileFirstRun } from "@/areas/reviews/practice-profi
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import { ObservationFeedback } from "@/areas/reviews/profile/ObservationFeedback";
 import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
@@ -224,9 +233,15 @@ function PracticeProfile() {
 	const detail = usePracticeGroupDetail({
 		workspaceSlug,
 		groupSlug: openLevelId(detailStack, "practice-group"),
-		practiceSlug: openLevelId(detailStack, "practice"),
+		practiceSlug: openPracticeSlug,
 		practiceStandings,
 		reviewedPractices,
+	});
+	const reviewHistory = usePracticeReviewHistory({
+		workspaceSlug,
+		groupSlug: openLevelId(detailStack, "practice-group"),
+		practiceSlug: openPracticeSlug,
+		practiceStandings,
 		since:
 			search.observationSince === undefined
 				? undefined
@@ -360,6 +375,43 @@ function PracticeProfile() {
 		state: page,
 	} satisfies PracticeProfilePageProps;
 
+	// The practice level's parts that the route draws: the standing and guidance, the Observations
+	// tab from the review history, and the timeframe over both tabs.
+	const practiceParts: PracticeLevelParts = {
+		...practiceLevelParts(detail),
+		observations: practiceObservationsTab({
+			practice: detail.practice,
+			feed: reviewHistory,
+			filter: observationFilter,
+			onFilterChange: (filter) =>
+				setView({
+					observation: filter.observationId,
+					observationQuery: filter.query,
+					observationOutcome: filter.outcome,
+					observationSince: filter.since,
+					observationWork: filter.workId,
+				}),
+			selected: selectedObservationState(
+				askedObservation,
+				observationFilter.observationId,
+				openPracticeSlug,
+			),
+			renderObservation: (result) => (
+				<OwnObservationDetail
+					workspaceSlug={workspaceSlug}
+					resultId={result.id}
+					practiceSlug={result.practiceSlug}
+				/>
+			),
+			skeletonRows: REVIEW_PAGE_SIZE,
+		}),
+		// The timeframe keeps the observation a link asked for open while the server reads
+		// another range.
+		timeframe: practiceTimeframe(now, search.observationSince, (observationSince) =>
+			setView({ observationSince }),
+		),
+	};
+
 	return (
 		<>
 			<PracticeProfilePage {...pageProps} />
@@ -381,13 +433,14 @@ function PracticeProfile() {
 						emptyGroups={emptyGroups}
 					/>
 				}
+				groupLevel={(level) => <PracticeGroupDetailLevel {...level} />}
 				onClose={stackControls.close}
 				groups={groups}
 				emptyGroups={emptyGroups}
 				groupStandings={groupStandings}
 				state={page}
 				feedbackCards={feedback.cards}
-				practiceParts={practiceLevelParts(detail)}
+				practiceParts={practiceParts}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
 				renderCopy={renderCopy}
@@ -396,20 +449,6 @@ function PracticeProfile() {
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
 				markedFeedbackId={search.feedbackCard}
-				renderObservation={(result) => (
-					<OwnObservationDetail
-						workspaceSlug={workspaceSlug}
-						resultId={result.id}
-						practiceSlug={result.practiceSlug}
-					/>
-				)}
-				observationFilter={observationFilter}
-				selectedObservation={selectedObservationState(
-					askedObservation,
-					observationFilter.observationId,
-					openPracticeSlug,
-				)}
-				skeletonRows={REVIEW_PAGE_SIZE}
 				reviewsLevel={(level) => (
 					<ProfileReviewsLevel
 						{...level}
@@ -509,7 +548,7 @@ function practiceLevelParts({
 	practice,
 	described,
 	guidance,
-}: PracticeGroupDetail): PracticeLevelParts {
+}: PracticeGroupDetail): Omit<PracticeLevelParts, "observations" | "timeframe"> {
 	const words = practice ?? described ?? NO_WORDS;
 	const note =
 		practice !== undefined && isNeverApplied(practice) ? NEVER_APPLIED.description : undefined;
@@ -615,25 +654,30 @@ function OwnObservationDetail({
 	return (
 		<ReviewResultDetails
 			result={result.data}
-			feedbackLinks={{
-				// The practice level this observation is open in: its Feedback tab holds the card. The
-				// observation stays the Observations tab's filter, as a review's link sets it, so the way
-				// back to the tab finds it open again.
-				practicePage: (feedbackId) => (
-					<Link
-						to="."
-						resetScroll={false}
-						search={(previous) => ({
-							...previous,
-							...observationLinkSearch(result.data),
-							practiceTab: "feedback",
-							// The card this observation's feedback became, which the tab shows and marks.
-							feedbackCard: feedbackId,
-						})}
-					/>
-				),
-				conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
-			}}
+			renderFeedback={(feedback) => (
+				<ObservationFeedback
+					feedback={feedback}
+					links={{
+						// The practice level this observation is open in: its Feedback tab holds the card.
+						// The observation stays the Observations tab's filter, as a review's link sets it, so
+						// the way back to the tab finds it open again.
+						practicePage: (feedbackId) => (
+							<Link
+								to="."
+								resetScroll={false}
+								search={(previous) => ({
+									...previous,
+									...observationLinkSearch(result.data),
+									practiceTab: "feedback",
+									// The card this observation's feedback became, which the tab shows and marks.
+									feedbackCard: feedbackId,
+								})}
+							/>
+						),
+						conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
+					}}
+				/>
+			)}
 		/>
 	);
 }

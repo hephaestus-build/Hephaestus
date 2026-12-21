@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from "react";
 import type {
 	EvidenceCitation,
 	OpenQuestion,
+	OwnFeedbackRef,
 	ResultDetail,
 	ResultExample,
 	ResultList,
@@ -23,6 +24,7 @@ import {
 	type Freshness,
 } from "@/components/practice-vocabulary/claim-currentness";
 import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
+import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -37,11 +39,6 @@ import {
 	toEvidenceLocations,
 } from "./evidence";
 import { EvidenceFileBlock } from "./EvidenceFileBlock";
-import {
-	exposedFeedback,
-	type ObservationFeedbackLinks,
-	ObservationFeedback,
-} from "./ObservationFeedback";
 import { resultSummary } from "./reviews";
 
 // The reviewer's words are the content under each label, so they take the foreground, as the
@@ -92,6 +89,11 @@ export interface ReviewResultRowProps {
 	work?: ReactNode;
 	/** Full observation content, read lazily by the route when this row opens. */
 	details?: ReactNode;
+	/**
+	 * The feedback a full result was the basis of, in the row's own detail when `details` is absent;
+	 * see `ReviewResultDetails`.
+	 */
+	renderFeedback?: ObservationFeedbackSlot;
 	/**
 	 * The observation a link asked for: the current one (aria-current). It has no arrival highlight;
 	 * a search match keeps its bar (`matched`).
@@ -174,11 +176,17 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 	);
 }
 
-/**
- * The feedback an observation shows: only what has a confirmed first exposure.
- */
-function deliveredFeedback(result: ResultList | ResultDetail) {
-	return isResultDetail(result) ? exposedFeedback(result.feedback) : [];
+/** Draws the feedback an observation was the basis of: only what has a confirmed first exposure. */
+type ObservationFeedbackSlot = (feedback: OwnFeedbackRef[]) => ReactNode;
+
+/** The feedback an observation shows: none without a way to draw it. */
+function deliveredFeedback(
+	result: ResultList | ResultDetail,
+	renderFeedback: ObservationFeedbackSlot | undefined,
+) {
+	return isResultDetail(result) && renderFeedback !== undefined
+		? exposedFeedback(result.feedback)
+		: [];
 }
 
 export function ReviewResultRow({
@@ -187,6 +195,7 @@ export function ReviewResultRow({
 	showPracticeName = true,
 	work,
 	details,
+	renderFeedback,
 	selected = false,
 	matched = false,
 }: ReviewResultRowProps) {
@@ -195,7 +204,7 @@ export function ReviewResultRow({
 	const note = claimCurrentnessNote(result);
 	const markedIncorrect = result.markedIncorrectAt != null;
 	const reasons = reasonsOf(result);
-	const feedback = deliveredFeedback(result);
+	const feedback = deliveredFeedback(result, renderFeedback);
 	const hasWorkLine = rendersContent(work);
 	const hasBody =
 		rendersContent(details) ||
@@ -285,7 +294,7 @@ export function ReviewResultRow({
 				</div>
 				<CollapsibleContent className="border-t bg-sidebar">
 					<div className="flex min-w-0 flex-col gap-4 px-4 pt-3.5 pb-4">
-						{details ?? <ReviewResultDetails result={result} />}
+						{details ?? <ReviewResultDetails result={result} renderFeedback={renderFeedback} />}
 					</div>
 				</CollapsibleContent>
 			</Collapsible>
@@ -318,17 +327,20 @@ export function ObservationDetailSkeleton() {
 /** The observation body has one owner, whether its row carries full data or reads it on opening. */
 export function ReviewResultDetails({
 	result,
-	feedbackLinks,
+	renderFeedback,
 }: {
 	result: ResultList | ResultDetail;
-	/** Where feedback that lives in Hephaestus opens; see `ObservationFeedback`. */
-	feedbackLinks?: ObservationFeedbackLinks;
+	/**
+	 * The feedback this observation was the basis of, as the caller draws it: where each piece went
+	 * and the way to read it there. Without it the observation lists no feedback.
+	 */
+	renderFeedback?: ObservationFeedbackSlot;
 }) {
 	const markedIncorrect = result.markedIncorrectAt != null;
 	const reason = isResultDetail(result) ? result.markedIncorrectReason : null;
 	const note = claimCurrentnessNote(result);
 	const reasons = reasonsOf(result);
-	const feedback = deliveredFeedback(result);
+	const feedback = deliveredFeedback(result, renderFeedback);
 	if (!markedIncorrect && note === undefined && !hasReasons(reasons) && feedback.length === 0) {
 		return (
 			<p className="text-sm text-muted-foreground">
@@ -359,7 +371,7 @@ export function ReviewResultDetails({
 					{/* Which feedback this observation gave, where it went and its delivery state, each in a
 					    box with the way to read it there. No response controls: the reader answers the
 					    feedback where it is. */}
-					<ObservationFeedback feedback={feedback} links={feedbackLinks} />
+					{renderFeedback?.(feedback)}
 				</DetailSection>
 			)}
 		</>

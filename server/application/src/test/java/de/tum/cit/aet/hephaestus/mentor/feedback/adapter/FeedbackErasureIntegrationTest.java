@@ -1,0 +1,209 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Reviews erase results through {@link FeedbackErasure}, so the mentor's feedback rows go through its own port, in
+ * the caller's transaction. Each case asserts on rows.
+ */
+class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private FeedbackErasure erasure;
+
+    private Scenario scenario;
+    private Scenario other;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario();
+        other = data.scenario();
+    }
+
+    @Test
+    void shouldDeleteOnlyTheFeedbackThatCitesTheErasedResults() {
+        UUID erased = result(scenario);
+        UUID kept = result(data.onOtherWork(scenario));
+        UUID otherWorkspace = result(other);
+        UUID citing = feedback(scenario, erased);
+        UUID copy = copy(scenario, citing, "PLANNED", null);
+        UUID remaining = feedback(scenario, kept);
+        UUID foreign = feedback(other, otherWorkspace);
+
+        int deleted = transactions.execute(status ->
+                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), AdviceStaleCause.RETENTION));
+
+        assertThat(deleted).isOne();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback_basis WHERE feedback_id=?", citing))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining))
+                .as("feedback of another result stays")
+                .isOne();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", foreign))
+                .as("feedback of another workspace stays")
+                .isOne();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", erased))
+                .as("Reviews delete their own results")
+                .isOne();
+    }
+
+    @Test
+    void shouldDeleteNothingWhenNoFeedbackCitesTheResults() {
+        UUID erased = result(scenario);
+        UUID kept = result(data.onOtherWork(scenario));
+        UUID remaining = feedback(scenario, kept);
+
+        int deleted = transactions.execute(status ->
+                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), AdviceStaleCause.WITHDRAWAL));
+
+        assertThat(deleted).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining)).isOne();
+    }
+
+    @Test
+    void shouldRefuseAndKeepTheFeedbackWhenACopyMayBeOutsideHephaestus() {
+        UUID erased = result(scenario);
+        UUID citing = feedback(scenario, erased);
+        copy(scenario, citing, "WRITE_STARTED", Instant.now());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.eraseBasedOn(
+                        scenario.workspace().getId(), List.of(erased), AdviceStaleCause.WITHDRAWAL)))
+                .isInstanceOf(PersonDataCopyUnresolved.class)
+                .hasMessageContaining("unresolved provider write");
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isOne();
+    }
+
+    @Test
+    void shouldRefuseToEraseOutsideTheCallersTransaction() {
+        UUID erased = result(scenario);
+        UUID citing = feedback(scenario, erased);
+
+        assertThatThrownBy(() -> erasure.eraseBasedOn(
+                        scenario.workspace().getId(), List.of(erased), AdviceStaleCause.WITHDRAWAL))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> erasure.requireWorkspaceAcknowledged(
+                        scenario.workspace().getId()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() ->
+                        erasure.deleteWorkspaceFeedback(scenario.workspace().getId()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isOne();
+    }
+
+    @Test
+    void shouldDeleteAllFeedbackOfTheWorkspaceOnly() {
+        UUID mine = feedback(scenario, result(scenario));
+        UUID second = feedback(scenario, result(data.onOtherWork(scenario)));
+        UUID foreign = feedback(other, result(other));
+        UUID copy = copy(scenario, mine, "PLANNED", null);
+
+        int deleted = Objects.requireNonNull(transactions.execute(status -> {
+            erasure.requireWorkspaceAcknowledged(scenario.workspace().getId());
+            return erasure.deleteWorkspaceFeedback(scenario.workspace().getId());
+        }));
+
+        assertThat(deleted).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM feedback WHERE id IN (?, ?)", mine, second))
+                .isZero();
+        assertThat(count(
+                        "SELECT count(*) FROM feedback_basis WHERE workspace_id=?",
+                        scenario.workspace().getId()))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", foreign)).isOne();
+    }
+
+    @Test
+    void shouldRefuseTheWorkspaceCheckWhenACopyMayBeOutsideHephaestus() {
+        UUID mine = feedback(scenario, result(scenario));
+        copy(scenario, mine, "WRITE_STARTED", Instant.now());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.requireWorkspaceAcknowledged(
+                        scenario.workspace().getId())))
+                .isInstanceOf(PersonDataCopyUnresolved.class)
+                .hasMessageContaining("unresolved provider write");
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", mine)).isOne();
+    }
+
+    private UUID result(Scenario in) {
+        return data.result(in, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+                .getId();
+    }
+
+    private UUID feedback(Scenario in, UUID resultId) {
+        UUID id = UUID.randomUUID();
+        var result =
+                jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
+        jdbc.update(
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
+                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY','erasure-canary',?)",
+                id,
+                in.workspace().getId(),
+                result.get("review_id"),
+                result.get("item_id"),
+                result.get("person_account_id"),
+                Timestamp.from(Instant.now()));
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,0)",
+                UUID.randomUUID(),
+                in.workspace().getId(),
+                id,
+                resultId,
+                result.get("person_account_id"));
+        return id;
+    }
+
+    private UUID copy(Scenario in, UUID feedback, String state, @Nullable Instant writeStartedAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,?,?)",
+                id,
+                in.workspace().getId(),
+                feedback,
+                state,
+                writeStartedAt == null ? null : Timestamp.from(writeStartedAt));
+        return id;
+    }
+
+    private long count(String sql, Object... arguments) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
+    }
+}

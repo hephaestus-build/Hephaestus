@@ -76,6 +76,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.mentor.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease;
@@ -159,6 +160,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -224,6 +226,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -331,6 +334,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobRepository jobs;
+
+    @Autowired
+    private CompositionRecords compositionRecords;
+
+    @Autowired
+    private PublicReviewTimes publicReviewTimes;
 
     @Autowired
     private WorkPlaceCompositions workPlaces;
@@ -507,6 +516,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // A new instance starts silenced, and so does the test database; these tests assert what is posted.
         silencedBefore = settings.get().isSilentModeEngaged();
         silence(false);
+    }
+
+    private @Nullable String publicDigest(UUID jobId) {
+        var found = PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT public_review_digest FROM composition_record WHERE job_id = ?", String.class, jobId);
+        return found.isEmpty() ? null : found.getFirst();
     }
 
     @Test
@@ -3943,8 +3959,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), id))
                     .isEmpty();
             assertThat(sendQueue.current(review.workspaceId(), id)).isEmpty();
-            assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getPublicReviewDigest())
-                    .isNull();
+            assertThat(publicDigest(review.identity().jobId())).isNull();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
             assertThatThrownBy(() -> compositionAdmissions.publishPackage(review.identity(), proposal))
@@ -4092,8 +4107,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     assertThat(refused.reason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED));
             assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
                     .isEmpty();
-            assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getPublicReviewDigest())
-                    .isNull();
+            assertThat(publicDigest(review.identity().jobId())).isNull();
 
             var context = compositionAdmissions
                     .publicFeedbackHistory(review.identity())
@@ -4152,8 +4166,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(send.getAction()).isEqualTo(FeedbackSendAction.POST);
                 assertThat(send.getState()).isEqualTo(FeedbackSendState.PENDING);
             });
-            assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getPublicReviewDigest())
-                    .isEqualTo(prepared.packageDigest());
+            assertThat(publicDigest(review.identity().jobId())).isEqualTo(prepared.packageDigest());
+            assertThat(publicReviewTimes.acceptedAt(review.workspaceId(), List.of(review.reviewId())))
+                    .containsEntry(review.reviewId(), prepared.preparedAt().truncatedTo(ChronoUnit.MICROS));
 
             ActionTestSupport.drain(executor, jdbc);
 
@@ -4219,8 +4234,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
                             review.workspaceId(), review.reviewId()))
                     .isEmpty();
-            assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getPublicReviewDigest())
-                    .isNull();
+            assertThat(publicDigest(review.identity().jobId())).isNull();
             assertThat(
                             compositionAdmissions
                                     .publishPackage(review.identity(), composition(response, SUMMARY, context))
@@ -5147,7 +5161,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     job, review.identity(), toolCall(session, "publish_package", draft("0".repeat(64)), deadline));
             assertThat(unchecked.published()).isFalse();
             assertThat(unchecked.text()).startsWith("Unknown draftId");
-            assertThat(assignments.publicReviewed(job)).isFalse();
+            assertThat(compositionRecords.publicReviewed(job.getWorkspaceId(), job.getReviewId()))
+                    .isFalse();
 
             var published = sessions.tool(
                     job, review.identity(), toolCall(session, "publish_package", draft(draftId), deadline));

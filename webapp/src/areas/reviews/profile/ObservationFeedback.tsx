@@ -13,6 +13,7 @@ import {
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import {
+	exposedFeedback,
 	isPartialDelivery,
 	partialDeliveryDescription,
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
@@ -92,11 +93,6 @@ export function ObservationFeedback({ feedback: given, links }: ObservationFeedb
 			))}
 		</ul>
 	);
-}
-
-/** The delivered and the partly delivered feedback: the only feedback the developer pages name. */
-export function exposedFeedback(feedback: OwnFeedbackRef[]): OwnFeedbackRef[] {
-	return feedback.filter((piece) => piece.state === "DELIVERED" || isPartialDelivery(piece));
 }
 
 /** The way to the feedback where it lives: its comment on the work, or its place in Hephaestus. */

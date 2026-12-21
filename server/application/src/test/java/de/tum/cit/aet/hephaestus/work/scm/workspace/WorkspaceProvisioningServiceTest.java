@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -98,7 +97,7 @@ class WorkspaceProvisioningServiceTest {
     private IdentityProviderLookup identityProviders;
 
     @Mock
-    private SourceProviderNamespaces sourceNamespaces;
+    private IdentityProviderLookup.Registration sourceNamespaces;
 
     @Mock
     private MembershipRepository workspaceMembershipRepository;

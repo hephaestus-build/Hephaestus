@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.teamwork;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -17,12 +18,8 @@ interface TeamReviewDriver {
     /** An element of the version that the observation cites, by the label that the version's index gave it. */
     record Anchor(UUID version, String element, @Nullable String label) {}
 
-    /**
-     * What a person's reads of one version give: the status of the version read and of the read of its review's
-     * observations, and every text that either serves (title, snapshot, element labels and texts, observation summaries
-     * and anchor labels).
-     */
-    record Served(int version, int review, List<String> content) {}
+    /** What one read gives a person: its status and every text in its body, whatever the status. */
+    record Answer(int status, List<String> texts) {}
 
     /** Staff create a team project and answer its id. */
     UUID createTeamProject(String name);
@@ -63,5 +60,12 @@ interface TeamReviewDriver {
 
     void withdraw(long member, UUID version);
 
-    Served served(long person, UUID version);
+    /** The comparison state of the review with its baseline, as the member reads it. */
+    String comparison(long member, UUID review);
+
+    /**
+     * Every read of the team's versions and reviews that the person can make, by name: the version lists, each version,
+     * and for each review its observations, comparison, discussion and, if the person paired an editor, its read there.
+     */
+    Map<String, Answer> reads(long person);
 }

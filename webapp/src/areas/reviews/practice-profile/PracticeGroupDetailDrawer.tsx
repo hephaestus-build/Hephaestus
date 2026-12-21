@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 
-import type { GroupRef, PracticeGroupStanding, ResultList } from "@/api/types.gen";
+import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
 import type { PracticeGroupDetail } from "@/areas/reviews/hooks/use-practice-group-detail";
 import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import type {
 	FeedbackRatingProps,
@@ -17,7 +18,6 @@ import { hasText } from "@/lib/text";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import type { PracticeTab } from "./feedback-search";
-import type { ObservationFilter, SelectedObservationState } from "./observation-filter";
 import { practicePatternOf } from "./practice-pattern";
 import {
 	openLevelId,
@@ -25,32 +25,25 @@ import {
 	REVIEWS_OF_YOUR_WORK,
 } from "./practice-profile-search";
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
-import {
-	PracticeGroupDetailLevel,
-	type PracticeGroupDetailLevelProps,
-} from "./PracticeGroupDetailLevel";
+import { PracticePatternLine } from "./PracticePatternLine";
 
-/** The selection inside an open level; each is cleared when its level closes. */
+/**
+ * The selection inside an open level that the drawer writes; each is cleared when its level closes.
+ * The Observations tab and the timeframe write their own, from the route.
+ */
 interface PracticeGroupDetailSelection {
 	practiceTab?: PracticeTab;
-	/**
-	 * The observation a link asked for, read on its own so it shows whatever review pages have
-	 * loaded. It opens alone; see `observation-filter.ts`.
-	 */
-	observation?: string;
-	/** The Observations tab's text filter: words, work (such as "#15") and problems. */
-	observationQuery?: string;
-	/** The Observations tab's outcome filter. */
-	observationOutcome?: ObservationFilter["outcome"];
-	/** How far back the Observations tab reaches; absent is every observation. */
-	observationSince?: ObservationFilter["since"];
 	/** The feedback card a link asked for on the Feedback tab, by its feedback id: shown and marked. */
 	feedbackCard?: string;
-	/** The work an observation link narrowed the Observations tab to, by its id. */
-	observationWork?: string;
 }
 
-export type GroupLevelOverview = Pick<PracticeGroupDetailLevelProps, "practiceSentences">;
+/**
+ * One sentence per practice of a group, keyed by slug; a practice without one shows only its
+ * name.
+ */
+export interface GroupLevelOverview {
+	practiceSentences?: Record<string, FeedbackTextSegment[][] | undefined>;
+}
 
 /** Where a level sits in the drawer, for a level the route draws. */
 export interface DrawerLevel {
@@ -58,8 +51,31 @@ export interface DrawerLevel {
 	path: LevelPath;
 }
 
-/** The parts of the practice level that the route draws: the standing, and the guidance. */
-export type PracticeLevelParts = Pick<PracticeDetailLevelProps, "chips" | "guide" | "guidanceOnly">;
+/** The open group's level, as the drawer reads it from the stack and the page's state. */
+export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
+	/** Absent for a slug the page does not list. */
+	group?: GroupRef;
+	standing?: PracticeGroupStanding;
+	practices: PracticeStanding[];
+	/** The practice whose level is open over the group's. */
+	openPracticeSlug?: string;
+	onOpenPractice: (practiceSlug: string) => void;
+	/** The label beside a practice's name: the pattern of its open card, if it has one. */
+	practiceLabel: (practiceSlug: string) => ReactNode;
+	loading: boolean;
+	error?: unknown;
+	onRetry?: () => void;
+	pending: boolean;
+}
+
+/**
+ * The parts of the practice level that the route draws: the standing, the guidance, the
+ * Observations tab and the timeframe.
+ */
+export type PracticeLevelParts = Pick<
+	PracticeDetailLevelProps,
+	"chips" | "guide" | "guidanceOnly" | "observations" | "timeframe"
+>;
 
 export interface PracticeGroupDetailDrawerProps {
 	/** What the open group and practice levels show. */
@@ -71,6 +87,8 @@ export interface PracticeGroupDetailDrawerProps {
 	detailStack: DetailStackEntry<PracticeProfileDetailLevelKind>[];
 	/** The "All practice groups" level's table, which marks the group open over it. */
 	allPracticeGroups: ReactNode;
+	/** The open group's standing and its practices, as a level at the place the drawer gives it. */
+	groupLevel: (level: GroupLevel) => ReactNode;
 	/** Called with the depth to close down to. */
 	onClose: (depth: number) => void;
 	/** Pushes the practice level over the group. */
@@ -90,7 +108,7 @@ export interface PracticeGroupDetailDrawerProps {
 	state: LoadState;
 	/** The developer's practice feedback, for the practice level's Feedback tab. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
-	/** The practice level's standing and guidance, for the practice open in `detail`. */
+	/** The practice level's parts that the route draws, for the practice open in `detail`. */
 	practiceParts: PracticeLevelParts;
 	/**
 	 * The sentence under each practice on a group's level; without it the rows show the practice
@@ -113,13 +131,6 @@ export interface PracticeGroupDetailDrawerProps {
 	practiceTab: PracticeTab;
 	/** The feedback card a link asked for on the practice level's Feedback tab. */
 	markedFeedbackId?: string;
-	renderObservation?: (result: ResultList) => ReactNode;
-	/** The practice level's observation filter, from the route's search. */
-	observationFilter?: ObservationFilter;
-	/** The observation a link asked for, read on its own by the route. */
-	selectedObservation?: SelectedObservationState;
-	/** How many rows the practice level's feed draws while its first page loads. */
-	skeletonRows: number;
 	/** The reviews of the developer's work, as a level at the place the drawer gives it. */
 	reviewsLevel: (level: DrawerLevel) => ReactNode;
 	/** One review, as a level at the place the drawer gives it. */
@@ -146,6 +157,7 @@ export function PracticeGroupDetailDrawer({
 	detail,
 	detailStack,
 	allPracticeGroups,
+	groupLevel,
 	onClose,
 	onOpenPractice,
 	groups,
@@ -161,10 +173,6 @@ export function PracticeGroupDetailDrawer({
 	onOpenObservation,
 	practiceTab,
 	markedFeedbackId,
-	renderObservation,
-	observationFilter,
-	selectedObservation,
-	skeletonRows,
 	reviewsLevel,
 	reviewLevel,
 	onSelectionChange,
@@ -179,14 +187,11 @@ export function PracticeGroupDetailDrawer({
 	const openGroup = findGroup(openGroupSlug);
 	const openStanding = hasText(openGroupSlug) ? groupStandings[openGroupSlug] : undefined;
 	const load = loadProps(state);
-	// Each practice of the group to the pattern of its open card.
-	const patternsOf = (practices: readonly { slug: string }[]) =>
-		Object.fromEntries(
-			practices.map((practice) => [
-				practice.slug,
-				practicePatternOf(feedbackCards ?? [], practice.slug),
-			]),
-		);
+	// The label beside each practice of the group: the pattern of its open card.
+	const practiceLabel = (practiceSlug: string) => {
+		const pattern = practicePatternOf(feedbackCards ?? [], practiceSlug);
+		return pattern && <PracticePatternLine pattern={pattern} />;
+	};
 	// A level behind is named by what it shows. The practice level is the deepest, so it is never
 	// behind another.
 	const labelOf = (entry: DetailStackEntry<PracticeProfileDetailLevelKind>): string => {
@@ -222,20 +227,18 @@ export function PracticeGroupDetailDrawer({
 						);
 					}
 					case "practice-group": {
-						return (
-							<PracticeGroupDetailLevel
-								nested={level.nested}
-								path={pathAt(level.depth)}
-								group={openGroup}
-								standing={openStanding}
-								practices={detail.practices}
-								{...(hasText(openGroupSlug) ? groupOverview?.(openGroupSlug) : undefined)}
-								openPracticeSlug={openPracticeSlug}
-								onOpenPractice={onOpenPractice}
-								patterns={patternsOf(detail.practices)}
-								{...load}
-							/>
-						);
+						return groupLevel({
+							nested: level.nested,
+							path: pathAt(level.depth),
+							group: openGroup,
+							standing: openStanding,
+							practices: detail.practices,
+							...(hasText(openGroupSlug) ? groupOverview?.(openGroupSlug) : undefined),
+							openPracticeSlug,
+							onOpenPractice,
+							practiceLabel,
+							...load,
+						});
 					}
 					case "practice": {
 						return (
@@ -245,25 +248,11 @@ export function PracticeGroupDetailDrawer({
 								practice={detail.practice}
 								described={detail.described}
 								{...practiceParts}
-								feed={detail.feed}
-								renderObservation={renderObservation}
-								observationFilter={observationFilter}
-								onObservationFilterChange={(filter) =>
-									onSelectionChange({
-										observation: filter.observationId,
-										observationQuery: filter.query,
-										observationOutcome: filter.outcome,
-										observationSince: filter.since,
-										observationWork: filter.workId,
-									})
-								}
-								selectedObservation={selectedObservation}
 								feedbackCards={feedbackCards}
 								ratingProps={ratingProps}
 								renderCopy={renderCopy}
 								renderCopyWhileClosed={renderCopyWhileClosed}
 								onOpenObservation={onOpenObservation}
-								skeletonRows={skeletonRows}
 								// The group level is under the practice's whenever the group is known, so a
 								// card's group name goes back to it.
 								onOpenGroup={openGroup && (() => onClose(groupIndex + 1))}
@@ -274,7 +263,6 @@ export function PracticeGroupDetailDrawer({
 								markedFeedbackId={markedFeedbackId}
 								onFeedbackArrivalShown={() => onSelectionChange({ feedbackCard: undefined })}
 								onTabChange={(tab) => onSelectionChange({ practiceTab: tab })}
-								responses={detail.responses}
 								{...load}
 							/>
 						);

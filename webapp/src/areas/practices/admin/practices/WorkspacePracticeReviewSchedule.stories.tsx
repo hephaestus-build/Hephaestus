@@ -281,6 +281,8 @@ export const RunLimitReached = meta.story({
 				scheduleId: schedule().id,
 				itemKind: "scm.repository",
 				status: "BUDGET_EXHAUSTED",
+				skippedCount: 2,
+				skipReasonCounts: [{ reason: "OUT_OF_REVIEW_SCOPE", count: 2 }],
 				from: null,
 				to: null,
 				budgetUsd: "1",
@@ -290,6 +292,9 @@ export const RunLimitReached = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Run limit reached")).toBeVisible();
+		await expect(
+			canvas.getByText("2 skipped. 2 — The work is outside the workspace’s review scope."),
+		).toBeVisible();
 		await expect(canvas.getByText(/Later scheduled checks can start new runs/u)).toBeVisible();
 		await expect(canvas.getByText("Schedule on")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Resume/u })).not.toBeInTheDocument();

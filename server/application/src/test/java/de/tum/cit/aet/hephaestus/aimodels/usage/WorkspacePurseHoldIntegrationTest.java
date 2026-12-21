@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -231,6 +232,25 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(usage.personalSpend(0L, month.from(), month.to()).getShared())
                 .as("a workspace's call never enters the personal purse")
                 .isEqualByComparingTo(personal);
+    }
+
+    /**
+     * A REPEATABLE READ transaction reads the spend from its first statement's snapshot, before the lock, so two holds
+     * could share one headroom. The hold refuses it, and a READ COMMITTED call after it holds.
+     */
+    @Test
+    void shouldRefuseAHoldInARepeatableReadTransaction() {
+        long workspace = workspace("hold-isolation", null, "1.00");
+        var repeatable = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+
+        assertThatThrownBy(() -> repeatable.executeWithoutResult(tx ->
+                        budget.hold(workspace, UsageSourceType.MENTOR_ATTEMPT, UsageFundingSource.WORKSPACE, DIME)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("READ COMMITTED");
+        assertThat(open(workspace, OWN_PROVIDER, DIME).verdict())
+                .as("the default isolation holds")
+                .isEqualTo(LlmBudgetHold.FITS);
     }
 
     private record Opened(LlmBudgetHold verdict, @Nullable UUID call) {}

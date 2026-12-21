@@ -3,30 +3,31 @@ import { CircleDashedIcon, CircleHelpIcon, TrendingDownIcon, TrendingUpIcon } fr
 import type { PracticeStanding } from "@/api/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
+import { TREND_LABEL } from "@/components/practice-vocabulary/standing-words";
 
 export type TrendDirection = NonNullable<PracticeStanding["direction"]>;
 /** The direction compares recent reviewed work with the work before it. */
 export const PRACTICE_TREND_DEFS: StatusDefs<TrendDirection> = {
 	IMPROVING: {
-		label: "Met more often",
+		label: TREND_LABEL.IMPROVING,
 		icon: TrendingUpIcon,
 		badgeVariant: "success",
 		description: "Your recent work meets this practice more often than before.",
 	},
 	DECLINING: {
-		label: "Met less often",
+		label: TREND_LABEL.DECLINING,
 		icon: TrendingDownIcon,
 		badgeVariant: "destructive",
 		description: "Your recent work meets this practice less often than before.",
 	},
 	UNCERTAIN: {
-		label: "No clear direction",
+		label: TREND_LABEL.UNCERTAIN,
 		icon: CircleHelpIcon,
 		badgeVariant: "secondary",
 		description: "No clear direction yet between your recent work and the work before it.",
 	},
 	INSUFFICIENT_EVIDENCE: {
-		label: "Not enough to compare",
+		label: TREND_LABEL.INSUFFICIENT_EVIDENCE,
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
 		description: "A trend needs more reviewed work. So far there is too little.",

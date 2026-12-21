@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.math.BigDecimal;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +25,7 @@ public class ReviewBatchSubmitter {
     public sealed interface SubmissionOutcome {
         record Submitted() implements SubmissionOutcome {}
 
-        record Skipped() implements SubmissionOutcome {}
+        record Skipped(ReviewBatchSkipReason reason) implements SubmissionOutcome {}
 
         record Deferred() implements SubmissionOutcome {}
 
@@ -38,7 +40,7 @@ public class ReviewBatchSubmitter {
     /** Not transactional: a scan's request pins the repository, which fetches its mirror, outside any transaction. */
     public SubmissionOutcome offer(ReviewBatch batch, long itemId, @Nullable BigDecimal budgetUsd) {
         var item = items.find(batch.getWorkspaceId(), itemId);
-        if (item.isEmpty()) return new SubmissionOutcome.Skipped();
+        if (item.isEmpty()) return new SubmissionOutcome.Skipped(ReviewBatchSkipReason.ITEM_NOT_VISIBLE);
         ReviewKind kind = scanScopes.contains(item.orElseThrow().kind()) ? ReviewKind.SCAN : ReviewKind.ITEM;
         if (ledger.existsByWorkspaceIdAndBatchIdAndItemIdAndStatusNot(
                 batch.getWorkspaceId(), batch.getId(), itemId, ReviewStatus.CANCELLED))
@@ -61,9 +63,13 @@ public class ReviewBatchSubmitter {
                 case MODEL_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND);
                 // The work or the practices changed while the request read the work: the next tick tries again.
                 case SCAN_ACTIVE, VERSION_CHANGED, PRACTICES_CHANGED -> new SubmissionOutcome.Deferred();
-                // One person's AI choice leaves out that person's work. The batch goes on with the next item.
-                case SOURCE_UNAVAILABLE, ITEM_INELIGIBLE, REQUEST_CONFLICT, REF_UNSUPPORTED, MEMBER_AI_DECLINED ->
-                    new SubmissionOutcome.Skipped();
+                case SOURCE_UNAVAILABLE -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.SOURCE_UNAVAILABLE);
+                case REQUEST_CONFLICT -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REQUEST_CONFLICT);
+                case REF_UNSUPPORTED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REF_UNSUPPORTED);
+                case ITEM_INELIGIBLE -> new SubmissionOutcome.Skipped(ineligibleReason(refusal.eventReason()));
+                // One person's AI choice leaves out that person's work. The batch goes on with the next item. The
+                // choice is private, so the batch counts it as work that no practice could review.
+                case MEMBER_AI_DECLINED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE);
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
                 case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                     throw new IllegalStateException("A batch review has no review setup", refusal);
@@ -72,5 +78,18 @@ public class ReviewBatchSubmitter {
             };
         }
         return new SubmissionOutcome.Submitted();
+    }
+
+    private static ReviewBatchSkipReason ineligibleReason(@Nullable ReviewRequestReason reason) {
+        return switch (reason) {
+            case BOT_AUTHOR -> ReviewBatchSkipReason.BOT_AUTHOR;
+            case BOT_REVIEWER -> ReviewBatchSkipReason.BOT_REVIEWER;
+            case GATE_WITHHELD -> ReviewBatchSkipReason.GATE_WITHHELD;
+            case ITEM_NOT_VISIBLE -> ReviewBatchSkipReason.ITEM_NOT_VISIBLE;
+            case NO_ACTIVE_PRACTICE, MEMBER_AI_DECLINED -> ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;
+            case OUT_OF_REVIEW_SCOPE -> ReviewBatchSkipReason.OUT_OF_REVIEW_SCOPE;
+            case PRACTICES_DISABLED -> ReviewBatchSkipReason.PRACTICES_DISABLED;
+            case null, default -> ReviewBatchSkipReason.ITEM_INELIGIBLE;
+        };
     }
 }

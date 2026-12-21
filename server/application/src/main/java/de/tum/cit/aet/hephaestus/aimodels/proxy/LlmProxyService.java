@@ -612,10 +612,11 @@ class LlmProxyService {
                 return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
-                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(routing);
+                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(held.purse);
+                // The purse that refused, not always the route's: a turn at unknown rates is instance-funded.
                 String reason = attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                         ? "The report draft allowance is unavailable."
-                        : ProxyAccounting.budgetReachedMessage(routing.connectionScope());
+                        : ProxyAccounting.budgetReachedMessage(held.purse);
                 return refusal(spendingRefusal, held.refusal, reason);
             } catch (RuntimeException failure) {
                 // The call never reached its provider, so the provider's health takes no failure from it.
@@ -861,8 +862,8 @@ class LlmProxyService {
     }
 
     /**
-     * Settles a call whose stream wrote the response: one outcome, and the usage the stream reported up to its end.
-     * Its status and bytes are the answer, so no body of our own follows.
+     * The transport outcome and the provider's final usage report are independent.
+     * The stream's status and bytes are the answer, so no body of our own follows.
      */
     private @Nullable ResponseEntity<?> settleStream(
             ProxyRouting routing,
@@ -895,19 +896,17 @@ class LlmProxyService {
             }
         }
         if (served) {
+            ProxyTokenUsage usage = tap.finalUsage();
             if (tap.hasMalformedUsage()) {
                 accounting.recordMalformedUsage(attempt);
-                row.measured(null);
-            } else {
-                ProxyTokenUsage usage = tap.finalUsage();
-                if (usage == null) accounting.recordMissingUsage(attempt);
-                row.measured(usage);
+            } else if (usage == null) {
+                accounting.recordMissingUsage(attempt);
+            }
+            row.measured(usage);
+            if (usage != null) {
                 tagUsage(span, usage);
-                if (usage != null) {
-                    poolPermit.tokens(usage);
-                    // What a cut stream reported is less than the provider counts, so it keeps its bound.
-                    if (outcome == ProxyStreamingUtils.StreamOutcome.COMPLETED) poolPermit.settled(usage, protocol);
-                }
+                poolPermit.tokens(usage);
+                poolPermit.settled(usage, protocol);
             }
         }
         return null;

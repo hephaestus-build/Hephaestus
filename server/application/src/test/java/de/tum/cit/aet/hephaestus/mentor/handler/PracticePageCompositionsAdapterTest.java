@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -234,6 +235,34 @@ class PracticePageCompositionsAdapterTest {
             order.verify(sealed).forOwner(review.workspaceId(), review.reviewId(), ACCOUNT);
         }
         order.verifyNoMoreInteractions();
+    }
+
+    /**
+     * A frozen assignment that is gone refuses the page's read as a refused text, a conflict or a lost copy does: the
+     * page then records its own silence, and the claim does not repeat the paid work call.
+     */
+    @Test
+    void shouldRefuseThePageReadWhenAFrozenAssignmentIsGone() {
+        results(1);
+        support(List.of());
+        when(admissions.practiceSlugs(any())).thenThrow(new JobPreparationException("The assignment is gone"));
+
+        assertThat(adapter.prompt(review, ACCOUNT)).isEmpty();
+    }
+
+    /** The check reads the assignments again, and a gone one refuses the answer instead of failing the call. */
+    @Test
+    void shouldRefuseTheCheckWhenAFrozenAssignmentIsGone() {
+        var row = results(1).getFirst();
+        support(List.of());
+        Prompt prompt = open();
+        when(admissions.practiceSlugs(any())).thenThrow(new JobPreparationException("The assignment is gone"));
+
+        assertThat(adapter.call(review, ACCOUNT, prompt, prompt.toolName(), withhold("practice-1", row)))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused ->
+                                assertThat(refused.reason()).isEqualTo(WorkPlaceCompositions.CheckRefusal.PLACE_GONE));
     }
 
     private String withhold(String slug, AdmittedResultSnapshot row) {

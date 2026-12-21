@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -107,7 +108,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     /**
-     * The seal's own rule ({@link WorkPlaceScope#saysNothing}) over the job's admitted results, then whether a Not met
+     * Whether the item has a work place, then the seal's own rule ({@link WorkPlaceScope#saysNothing}) over the job's
+     * admitted results, then whether a Not met
      * result stays private only for its missing linked author, or only for its practice's feedback mode or the work
      * copy setting. It reads only each result's outcome, author and public flag, so no text leaves and no copy is
      * indexed.
@@ -117,6 +119,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         return Objects.requireNonNull(transactions.execute(status -> {
             var job = job(review);
             if (job == null) return Optional.<Silence>empty();
+            if (!FeedbackProducerSelection.PULL_REQUEST.equals(
+                    assignments.review(job).item().kind())) return Optional.of(Silence.NO_WORK_PLACE);
             var rows = admitted.forAttempt(
                     job.getWorkspaceId(), job.getReviewId(), job.getId(), ResultAdmissionService.citationAttempt(job));
             if (!WorkPlaceScope.saysNothing(projection.results(job, rows).stream()

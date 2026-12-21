@@ -20,6 +20,12 @@ public interface FeedbackReviews {
     /** The composition records of these reviews, read in one query. A missing review has no record. */
     List<CompositionTrace> traces(long workspaceId, Collection<UUID> reviewIds);
 
+    /**
+     * The id of a review that the reader may read. A missing review, another person's trial and a review outside the
+     * reader's teams read as unknown (404). A review of an ended submitted version reads as gone (410).
+     */
+    UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId, TeamContent content);
+
     /** What occasioned the review and when it was ordered. */
     @NamedInterface(name = "review", propagate = false)
     record Timing(ReviewOrigin origin, Instant orderedAt) {}

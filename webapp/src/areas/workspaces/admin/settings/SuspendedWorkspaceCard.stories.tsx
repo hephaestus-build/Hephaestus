@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -59,6 +59,62 @@ export const Closed = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText(/install the app again/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Resume workspace" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Erase in 30 days" })).toBeNull();
+	},
+});
+
+const ownerErasure = { pending: false, onSchedule: fn(), onCancel: fn() };
+
+/** An owner confirms that the closed workspace may be erased in 30 days. */
+export const ClosedOwner = meta.story({
+	args: { closed: true, erasure: ownerErasure },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Erase in 30 days" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toHaveTextContent(/erase applied software engineering in 30 days/iu);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Erase in 30 days" }));
+		await expect(args.erasure?.onSchedule).toHaveBeenCalledOnce();
+	},
+});
+
+/** The erasure date is set. Every admin reads it; an owner can keep the workspace. */
+export const ErasureDateSet = meta.story({
+	args: { closed: true, eraseAfter: new Date("2027-01-20T10:00:00Z"), erasure: ownerErasure },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByText(/erases this workspace on or soon after 20 January 2027/iu),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Keep workspace" }));
+		await expect(args.erasure?.onCancel).toHaveBeenCalledOnce();
+		await expect(args.erasure?.onSchedule).not.toHaveBeenCalled();
+	},
+});
+
+/** The change of the erasure date is under way: the button cannot send it twice. */
+export const ErasurePending = meta.story({
+	args: { closed: true, erasure: { ...ownerErasure, pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Erase in 30 days" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** The server refused the change of the erasure date and says why. */
+export const ErasureFailed = meta.story({
+	args: {
+		closed: true,
+		erasure: {
+			...ownerErasure,
+			error: "Only a closed workspace can be erased this way. Delete it in its settings instead.",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			/could not change the erasure date/iu,
+		);
+		await expect(canvas.getByRole("button", { name: "Erase in 30 days" })).toBeEnabled();
 	},
 });
 

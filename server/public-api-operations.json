@@ -209,6 +209,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/status/erasure",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		"access": "internal"
 	},
@@ -372,6 +376,14 @@
 	},
 	{
 		"operation": "GET /admin/release",
+		"access": "public",
+		"callers": [
+			"webapp",
+			"operator"
+		]
+	},
+	{
+		"operation": "GET /admin/restore-barrier",
 		"access": "public",
 		"callers": [
 			"webapp",
@@ -1524,6 +1536,22 @@
 		]
 	},
 	{
+		"operation": "POST /admin/restore-barrier/hold",
+		"access": "public",
+		"callers": [
+			"webapp",
+			"operator"
+		]
+	},
+	{
+		"operation": "POST /admin/restore-barrier/stop-checks",
+		"access": "public",
+		"callers": [
+			"webapp",
+			"operator"
+		]
+	},
+	{
 		"operation": "POST /admin/settings/public-usage/withdrawals",
 		"access": "public",
 		"callers": [
@@ -2113,6 +2141,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/status/erasure",
 		"access": "internal"
 	},
 	{

@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,6 +158,39 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                 .isFalse();
     }
 
+    @Test
+    void shouldKeepTheConnectionsThatTheRemovalHasNotReachedWhenItsReasonEnds() {
+        Workspace workspace = workspace();
+        long firstProject = projectId();
+        long secondProject = projectId();
+        Connection first = gitLabConnection(workspace, Map.of(firstProject, 41L));
+        // A workspace has one active source connection; a suspended one is removed all the same.
+        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.SUSPENDED);
+        var asked = new AtomicInteger();
+
+        // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
+        providerRemoval.removeBeforePurge(workspace.getId(), () -> asked.getAndIncrement() == 0);
+
+        assertThat(asked).hasValue(2);
+        boolean firstKept = !"UNINSTALLED".equals(stateOf(first));
+        assertThat(stateOf(firstKept ? second : first)).isEqualTo("UNINSTALLED");
+        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "SUSPENDED");
+        Connection kept = firstKept ? first : second;
+        long keptProject = firstKept ? firstProject : secondProject;
+        assertThat(credentialKept(kept)).isTrue();
+        assertThat(gitlab.get(keptProject)).as("its hook stays at GitLab").isNotEmpty();
+        assertThat(openRemovals(kept)).isEmpty();
+        assertThat(state(workspace)).isEqualTo("ACTIVE");
+    }
+
+    private String stateOf(Connection connection) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
+                String.class,
+                connection.getWorkspace().getId(),
+                connection.getId()));
+    }
+
     private Workspace workspace() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         var owner = persistUser("removal-owner-" + suffix);
@@ -169,6 +203,10 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private Connection gitLabConnection(Workspace workspace, Map<Long, Long> hooks) {
+        return gitLabConnection(workspace, hooks, IntegrationState.ACTIVE);
+    }
+
+    private Connection gitLabConnection(Workspace workspace, Map<Long, Long> hooks, IntegrationState state) {
         long groupId = projectId();
         var config = new ConnectionConfig.GitLabConfig(ORIGIN, groupId, null, Set.of(), null);
         for (var hook : hooks.entrySet()) {
@@ -180,7 +218,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             Connection connection = new Connection(workspace, IntegrationKind.GITLAB, Long.toString(groupId), stored);
             connection.setCredentials(new BearerToken("removal-token", null), converter);
-            ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+            ConnectionFixtures.reachState(connection, state);
             return connections.saveAndFlush(connection);
         }));
     }

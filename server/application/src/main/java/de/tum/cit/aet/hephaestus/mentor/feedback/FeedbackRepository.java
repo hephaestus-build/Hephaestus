@@ -110,6 +110,20 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             nativeQuery = true)
     int deleteByWorkspaceIdAndIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
+    /** The feedback whose basis cites one of these results. */
+    @Query(value = """
+        SELECT DISTINCT f.id FROM feedback f JOIN feedback_basis b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
+        WHERE f.workspace_id = :workspaceId AND b.result_id = ANY(CAST(:resultIds AS uuid[]))
+        """, nativeQuery = true)
+    List<UUID> idsBasedOn(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
+
+    @Query(value = "SELECT id FROM feedback WHERE workspace_id = :workspaceId ORDER BY id", nativeQuery = true)
+    List<UUID> idsOfWorkspace(@Param("workspaceId") long workspaceId);
+
+    @Modifying
+    @Query(value = "DELETE FROM feedback WHERE workspace_id = :workspaceId", nativeQuery = true)
+    int deleteOfWorkspace(@Param("workspaceId") long workspaceId);
+
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
     /** Feedback by id, as today's routes show it: a team review's feedback reads as unknown. */

@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
-import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -17,14 +16,14 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ItemTraceDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -43,9 +42,8 @@ public class ItemTraceQueryService {
     private final ReviewSummaryQueryService reviewQuery;
     private final ReviewPracticeRepository assignments;
     private final ResultRepository results;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
-    private final WorkspaceReviewDefaultsProvider defaults;
+    private final ReviewPracticeQueries practices;
+    private final FeedbackModeQuery feedbackModes;
     private final JsonMapper json;
     private final ItemTraceRepository ledger;
 
@@ -53,7 +51,7 @@ public class ItemTraceQueryService {
         var item = requireItem(ws, itemId);
         var history = reviewsForItem(ws, itemId, readerAccountId);
         var resultRows = results.findOutsideTeamReviews(ws, itemId);
-        var practiceRows = practices.findByWorkspaceIdAndKind(ws, new ItemKind(item.kind()));
+        var practiceRows = practices.inUseForKind(ws, new ItemKind(item.kind()));
         // Each review's assignments, the versions they pinned and each review's reference are read once for the trace.
         Map<UUID, Map<Long, ReviewPractice>> assignedByReview = new HashMap<>();
         if (!history.isEmpty())
@@ -67,35 +65,29 @@ public class ItemTraceQueryService {
                 .flatMap(byPractice -> byPractice.values().stream())
                 .map(ReviewPractice::getPracticeVersionId)
                 .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<Long, PracticeVersion> versionById = versionIds.isEmpty()
-                ? Map.of()
-                : versions.findByWorkspaceIdAndIdIn(ws, versionIds).stream()
-                        .collect(Collectors.toMap(
-                                version -> Objects.requireNonNull(version.getId()), Function.identity()));
+                .collect(Collectors.toSet());
+        var versionById = practices.versions(ws, versionIds);
         var refs = reviewQuery.refs(ws, history);
-        var defaultMode = defaults.forWorkspace(ws).defaultFeedbackMode();
+        var modes = feedbackModes.effectiveModes(
+                ws, practiceRows.stream().map(PracticeFacts::id).toList());
         var trace = practiceRows.stream()
                 .map(p -> {
                     Review review = history.stream()
                             .filter(r -> assignedByReview
                                     .getOrDefault(r.getId(), Map.of())
-                                    .containsKey(p.getId()))
+                                    .containsKey(p.id()))
                             .findFirst()
                             .orElse(null);
                     var assigned = review == null
                             ? null
                             : assignedByReview
                                     .getOrDefault(review.getId(), Map.of())
-                                    .get(p.getId());
-                    var version = assigned == null || assigned.getPracticeVersionId() == null
-                            ? null
-                            : versionById.get(assigned.getPracticeVersionId());
+                                    .get(p.id());
                     if (review != null && assigned == null) return null;
-                    var raw = version == null && review == null
-                            ? p.getCurrentVersion().getDefinition()
-                            : version == null ? null : version.getDefinition();
+                    var version = assigned == null
+                            ? p.current()
+                            : PracticeVersionFacts.pinned(versionById, p.id(), assigned.getPracticeVersionId());
+                    var raw = version == null ? null : version.definition();
                     boolean known = raw != null
                             && raw.has("about")
                             && raw.path("reviewOn").isObject();
@@ -106,15 +98,15 @@ public class ItemTraceQueryService {
                             ? json.convertValue(raw.path("about"), AboutRole.class)
                             : null;
                     return PracticeTraceDeriver.derive(new TraceInputs(
-                            p.getSlug(),
+                            p.slug(),
                             reviewOn,
                             about,
                             known,
-                            FeedbackModeResolver.effectiveModeOf(p, defaultMode),
+                            modes.getOrDefault(p.id(), FeedbackMode.OFF),
                             review == null ? null : refs.get(review.getId()),
                             assigned,
                             resultRows.stream()
-                                    .filter(r -> r.getPracticeId() == p.getId()
+                                    .filter(r -> r.getPracticeId() == p.id()
                                             && (review == null
                                                     || r.getReviewId().equals(review.getId())))
                                     .toList()));

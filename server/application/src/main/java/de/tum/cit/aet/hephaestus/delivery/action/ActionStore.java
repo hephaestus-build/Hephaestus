@@ -302,6 +302,10 @@ class ActionStore {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
     }
 
+    void absorbAccount(long claimedAccountId, long unclaimedAccountId) {
+        actions.absorbAccount(claimedAccountId, unclaimedAccountId);
+    }
+
     List<LaneAction> newestWithKeyPrefixes(long workspaceId, Collection<String> prefixes) {
         return actions
                 .newestWithKeyPrefixes(workspaceId, prefixes.stream().distinct().toArray(String[]::new))
