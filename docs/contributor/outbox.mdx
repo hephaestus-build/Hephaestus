@@ -330,14 +330,26 @@ So the new command finds the public issue and records it, and it creates no seco
 
 A replayed erasure always runs first, so the report can be erased before the follow-up reads the comment again.
 Erasure does not read GitHub, so it cannot know whether a private issue was published.
-So for a private issue without a recorded promotion, erasure keeps the two promotion records in the public destination, by its name only.
-Their ids stay empty (`CleanupRecords.keepPromotion`).
+So for a private issue without a recorded promotion, erasure keeps the two promotion records in the public destination, by its name only (`CleanupRecords.keepPromotion`).
+The backup can also hold the filing before its private issue existed, and then erasure cannot derive a promotion marker.
+When the scrub of the report's own record finds that issue, it keeps the two records, unless a record already names the marker (`CleanupRecords.keepPromotionsOfFound`).
 
-Before the scrub reads the record, it resolves the ids from the name and keeps them.
+Before the scrub reads such a record, it resolves the ids from the name and keeps them.
 Then it finds the issue by its promotion marker and scrubs it, as for a frozen recipient.
-A record whose repository shows no issue with its marker ends with no maintainer step.
 If the name does not resolve, the record stays: no read can prove that the issue is absent.
 After 30 days, a maintainer takes the step, with the repository name and the marker as its locator.
+
+A move to private keeps the marker.
+So before a promotion record ends, its scrub also reads the private destination for a moved copy, as the restore check does.
+If that read cannot complete, the scrub tries again.
+A record that neither repository shows ends with no maintainer step.
+
+Each record names the public destination that is set when the record is kept.
+If the destination changed after the backup, a publication in the earlier destination is not covered: the record reads only the current one.
+A filing also keeps only one predecessor, and each publication replaces it.
+So after publish, make private, allow public and publish again, the filing no longer names the original private issue.
+Erasure keeps no record for that issue, nor for an earlier issue that the report passed through.
+Issue #7114 tracks both limits.
 
 The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
 
