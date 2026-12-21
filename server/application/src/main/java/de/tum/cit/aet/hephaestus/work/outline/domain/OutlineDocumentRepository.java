@@ -88,8 +88,11 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             nativeQuery = true)
     List<Long> lockIdsOfWorkspace(@Param("workspaceId") long workspaceId);
 
-    /** Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    /**
+     * Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. It must not clear
+     * the persistence context, because a workspace purge goes on to change the workspace it loaded.
+     */
+    @Modifying(flushAutomatically = true)
     @Query(
             value =
                     "DELETE FROM outline_document WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
