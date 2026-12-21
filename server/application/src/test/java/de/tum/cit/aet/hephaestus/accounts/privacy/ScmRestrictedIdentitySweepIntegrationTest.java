@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -52,7 +52,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     private ScmPersonDataCatalog catalog;
 
     @Autowired
-    private IntegrationCoreConnectionPersonDataCatalog coreCatalog;
+    private ItemEventPersonDataCatalog itemEventCatalog;
 
     @Autowired
     private ErasureRequestRows requestRows;
@@ -285,7 +285,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted =
-                new ScmRestrictedIdentitySweep(jdbc, catalog, coreCatalog, requestRows, transactions, meters, clock);
+                new ScmRestrictedIdentitySweep(jdbc, catalog, itemEventCatalog, requestRows, transactions, meters, clock);
         assertThat(age(meters)).isZero();
         clock.advance(Duration.ofMinutes(20));
         assertThat(age(meters)).isEqualTo(1200.0);
@@ -307,7 +307,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted =
-                new ScmRestrictedIdentitySweep(jdbc, catalog, coreCatalog, requestRows, transactions, meters, clock);
+                new ScmRestrictedIdentitySweep(jdbc, catalog, itemEventCatalog, requestRows, transactions, meters, clock);
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long organization = organization();

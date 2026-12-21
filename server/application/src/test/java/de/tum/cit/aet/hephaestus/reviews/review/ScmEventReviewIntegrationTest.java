@@ -46,7 +46,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -259,7 +259,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     SharedEventRecorder applicationEvents;
 
     @Autowired
-    IntegrationCoreConnectionPersonDataCatalog itemEventCatalog;
+    ItemEventPersonDataCatalog itemEventCatalog;
 
     @Autowired
     IdentityProviderRepository providers;

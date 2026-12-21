@@ -388,9 +388,6 @@ de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x4
 
-# Connections has no interface with connections.connection.IntegrationCoreConnectionPersonDataCatalog yet.
-de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog x1
-
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
 de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3

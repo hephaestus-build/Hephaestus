@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmPersonWriteListener;
@@ -74,7 +74,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
     static final List<String> MEMBERSHIPS =
             List.of("organization_membership", "team_membership", "repository_collaborator");
-    /** The item event actor store. The integration core owns its table, so the sweep finds its rows by the store. */
+    /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     static final String ACTOR = "item_event";
     /** The stores that link a person to an item: assignee, reviewer, merger, thread resolver and actor (#6188). */
     static final List<String> LINKS = List.of(
@@ -111,7 +111,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     public ScmRestrictedIdentitySweep(
             JdbcTemplate jdbc,
             ScmPersonDataCatalog scmCatalog,
-            IntegrationCoreConnectionPersonDataCatalog coreCatalog,
+            ItemEventPersonDataCatalog itemEventCatalog,
             ErasureRequestRows requests,
             PlatformTransactionManager transactions,
             MeterRegistry meters,
@@ -122,7 +122,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         this.clock = clock;
         // Only the two catalogs that own the repaired stores: some other catalogs depend on the SCM writers that notify
         // this sweep, so taking every catalog would make a bean cycle.
-        this.stores = Stream.<PersonDataCatalog>of(scmCatalog, coreCatalog)
+        this.stores = Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
                 .flatMap(catalog -> catalog.contributors().stream())
                 .filter(store -> store.store().equals(PROFILE)
                         || MEMBERSHIPS.contains(store.store())
