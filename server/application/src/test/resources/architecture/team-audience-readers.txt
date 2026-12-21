@@ -25,6 +25,7 @@ FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a 
 FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
 FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamFeedbackAudience.feedbackShown, the gate and readback the pieces they write; ids only
+FeedbackCopyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
 FeedbackCopyRepository#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED the conversation claims and the send transaction read the copy they write
@@ -64,6 +65,8 @@ FeedbackRepository#findLastConfirmedSummary ALL_ROWS NEVER_SERVED the composer's
 FeedbackRepository#findNewestEdits ONE_REVIEW FeedbackCardService follows the repair edits of the cards' on-work feedback (rows of reviews whose practice-page feedback findShownByIds returned, or that findSuperseded returned under TeamAudience.FEEDBACK)
 FeedbackRepository#findNewestOnWork ONE_REVIEW FeedbackCardService reads the on-work feedback of each review whose practice-page feedback findShownByIds returned under TeamAudience.FEEDBACK
 FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
+FeedbackRepository#idsBasedOn ALL_ROWS NEVER_SERVED erasure finds the feedback that rests on the results it erases; ids only
+FeedbackRepository#idsOfWorkspace ALL_ROWS NEVER_SERVED the workspace purge finds every feedback row it deletes; ids only
 FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admission ask whether the edit target's oldest revision is past the retention cutoff; a boolean
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
@@ -80,18 +83,15 @@ ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM review
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated results and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
-PracticesPrivacyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 PracticesPrivacyRepository#conversationResultIds ALL_ROWS NEVER_SERVED erasure of conversation-derived results, every audience
 PracticesPrivacyRepository#conversationResultIdsForDeveloper ALL_ROWS NEVER_SERVED erasure of one person's conversation-derived results, every audience
 PracticesPrivacyRepository#conversationResultIdsForThreads ALL_ROWS NEVER_SERVED erasure of the results of erased conversation threads, every audience
 PracticesPrivacyRepository#documentResultIds ALL_ROWS NEVER_SERVED erasure of document-derived results, every audience
-PracticesPrivacyRepository#feedbackForResults ALL_ROWS NEVER_SERVED erasure removes the feedback that rests on erased results
 PracticesPrivacyRepository#hasAccountResults ALL_ROWS NEVER_SERVED account absorption checks that no result still names the absorbed account
 PracticesPrivacyRepository#lockAccountResults ALL_ROWS NEVER_SERVED account absorption locks both accounts' results
 PracticesPrivacyRepository#lockAccountReviews ALL_ROWS NEVER_SERVED account absorption locks both accounts' reviews
 PracticesPrivacyRepository#lockWorkspaceResults ALL_ROWS NEVER_SERVED the workspace purge locks every result before it deletes them
 PracticesPrivacyRepository#scmResultIds ALL_ROWS NEVER_SERVED erasure of SCM-derived results when a mirror is erased, every audience
-PracticesPrivacyRepository#workspaceFeedbackIds ALL_ROWS NEVER_SERVED the workspace purge deletes every feedback row
 ProblemLineageRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED no production caller; ResultAdmissionIntegrationTest reads the lineage that the admission wrote
 ProblemLineageRepository#namesAny ALL_ROWS NEVER_SERVED the thread resolver job asks whether a result proved a cited problem gone; a boolean within one practice, item and person
 ProblemRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA callers show a problem only through its result: history through its readable results, review lineage through findReadable, the result route after ResultQueryFilter.readableBy; the preparation store reads one of the review being written

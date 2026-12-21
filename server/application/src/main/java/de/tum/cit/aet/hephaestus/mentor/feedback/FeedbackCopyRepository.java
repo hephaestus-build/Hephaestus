@@ -34,6 +34,22 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         """)
     List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons);
 
+    /** A conversation copy of feedback: the turn that claimed it and the answer that a receipt bound, where known. */
+    interface ChatCopy {
+        @Nullable
+        UUID getTurn();
+
+        @Nullable
+        UUID getEntry();
+    }
+
+    @Query(value = """
+        SELECT c.conversation_turn_id AS turn, c.conversation_entry_id AS entry FROM feedback_copy c
+        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[])) AND c.kind = 'CHAT_TURN'
+          AND (c.conversation_turn_id IS NOT NULL OR c.conversation_entry_id IS NOT NULL)
+        """, nativeQuery = true)
+    List<ChatCopy> chatCopiesOf(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
+
     record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
     /**
