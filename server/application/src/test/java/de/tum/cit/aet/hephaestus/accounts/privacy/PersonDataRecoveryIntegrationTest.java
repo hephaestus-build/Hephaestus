@@ -177,8 +177,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "123.1234567"})
-    void shouldRefuseARestorePointFinerThanAMicrosecond(String point, CapturedOutput output)
-            throws Exception {
+    void shouldRefuseARestorePointFinerThanAMicrosecond(String point, CapturedOutput output) throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
                 """.formatted(point));

@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -198,7 +199,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             }
             // PostgreSQL keeps microseconds. A finer point would no longer match the manifest after it is stored.
             reason = FailureReason.RESTORE_POINT_PRECISION;
-            if (manifest.restorePoint().getNano() % 1_000 != 0) throw new IllegalStateException();
+            if (!manifest.restorePoint().truncatedTo(ChronoUnit.MICROS).equals(manifest.restorePoint()))
+                throw new IllegalStateException();
             reason = FailureReason.MANIFEST_INVALID;
             List<Replay> declared = new ArrayList<>();
             Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
