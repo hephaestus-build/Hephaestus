@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.AfterEach;
@@ -265,8 +265,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 })
                 .thenReturn(false);
 
+        // The inbox tries the notice again after any transient failure, and the second check asks about the new token.
         assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvRace"))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                .isInstanceOf(TransientDataAccessException.class);
         assertKept(conversation);
 
         uninstall(TEAM, "app_uninstalled", "EvRace");
