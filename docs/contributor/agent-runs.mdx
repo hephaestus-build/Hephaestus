@@ -598,6 +598,7 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
   | `retireAll` | Review retention deletes ended runs by id, in every workspace. The owner retires its own with `retire`. |
   | `moveQueued` | The owner names and orders the subject of a server run. A move would break the owner's key, such as `place:`. |
   | `releaseHolds` | Only the owner offers a server run. A hold of a server run ends at its own delay. |
+
 - Two database triggers tie a Mentor attempt and its model calls to one server run.
   An attempt links only a server answer or feedback run of its own workspace.
   A Mentor call names the run that its attempt links.
