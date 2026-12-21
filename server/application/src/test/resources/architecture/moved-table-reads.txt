@@ -41,7 +41,6 @@ agentruns de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository reads conve
 
 # The platform owns event_publication and has no read port for this use yet.
 accounts de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog reads event_publication of platform x2
-operations de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationConfiguration reads event_publication of platform x1
 
 # Mentor owns feedback and has no read port for this use yet.
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads feedback of mentor x1

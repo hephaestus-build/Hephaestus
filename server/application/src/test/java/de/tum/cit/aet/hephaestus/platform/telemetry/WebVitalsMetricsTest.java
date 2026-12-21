@@ -1,12 +1,12 @@
-package de.tum.cit.aet.hephaestus.operations.webvitals;
+package de.tum.cit.aet.hephaestus.platform.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Navigation;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Page;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Region;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Vital;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.WebVitalDTO;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Navigation;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Page;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Region;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Vital;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.WebVitalDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.concurrent.TimeUnit;

@@ -1,11 +1,11 @@
-package de.tum.cit.aet.hephaestus.operations.browserfaults;
+package de.tum.cit.aet.hephaestus.platform.telemetry;
 
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.BrowserFaultDTO;
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.ErrorType;
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.Kind;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Page;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.BrowserFaultDTO;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.ErrorType;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.Kind;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Page;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 public class BrowserFaultRecorder {
 
     /** The operator's switch, `BROWSER_FAULT_REPORTS`, off by default. Off, there is no endpoint and no meter. */
-    static final String ENABLED = "hephaestus.features.flags.browser-fault-reports";
+    public static final String ENABLED = "hephaestus.features.flags.browser-fault-reports";
 
     private static final Logger log = LoggerFactory.getLogger(BrowserFaultRecorder.class);
 
@@ -50,6 +50,14 @@ public class BrowserFaultRecorder {
                 .description("Failures that readers met in the browser")
                 .tags("kind", kind, "page", page, "error_type", errorType)
                 .register(registry);
+    }
+
+    public void refused(String reason) {
+        Counter.builder(CoreMetrics.BROWSER_FAULTS_REFUSED)
+                .description("Browser fault reports refused before they were read")
+                .tag("reason", reason)
+                .register(registry)
+                .increment();
     }
 
     public void record(BrowserFaultDTO fault, boolean signedIn) {
