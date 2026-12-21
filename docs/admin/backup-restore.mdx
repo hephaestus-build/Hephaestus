@@ -196,6 +196,10 @@ Choose the procedure for the destination:
 - [Isolated restore drill](#isolated-restore-drill): a disposable, isolated clone. It locks down the clone before any migration or server starts.
 - [Recover the live installation](#recover-the-live-installation): the production instance. Do not lock down the live database.
 
+A restore needs `postgresql.backup.readOnly`.
+Set it to `true` on a clone and `false` on the installation that owns the backups.
+Without it, the chart refuses to render the restore.
+
 Stop the servers with `server.stopped=true`, not with `server.replicas=0`.
 The chart sizes `max_connections` from `server.replicas`, and PostgreSQL rejects recovery below the source setting.
 On a replacement host, use the source's `server.replicas`, or set `postgresql.parameters.max_connections` to the source's `SHOW max_connections` until WAL replay finishes.
@@ -256,8 +260,21 @@ Run the clone on its own host or cluster, with its own database, domain and cred
 A different release name or namespace alone does not isolate it.
 Its lockdown SQL changes the control settings of the clone.
 
+The clone reads the backups of the source installation from the same bucket.
+It must write nothing there.
+The clone has the identity of the source database, and the chart uses one repository path and stanza.
+Thus, a clone that archives its WAL adds a timeline to the source's backups.
+Its scheduled backups can also expire a full backup of the source.
+With `postgresql.backup.readOnly: true`, the chart archives no WAL and renders no stanza Job and no scheduled backups.
+The privacy journal of the clone stays in its database.
+The clone then reports that it has no backup, and the alert `HephaestusBackupNotConfigured` fires.
+
+Give the clone a bucket credential that can only read.
+Then a mistake in the values cannot change the source's backups.
+
 1. Add the values of [Deny external egress](#deny-external-egress) to your site values.
-   Keep them for the whole drill.
+   Also add `postgresql.backup.readOnly: true`, and remove `privacyJournal.bucket`.
+   Keep these values for the whole drill.
 2. Upgrade the release with `postgresql.backup.restore.enabled=true`.
    Set `postgresql.backup.restore.time` to restore the database as it was at that time, for example `2026-10-24 18:00:00+00`.
    Leave it empty to restore the latest backup and every archived WAL segment.
@@ -335,7 +352,8 @@ An account that you create after the restore sees no banner.
    Until then, the restored database can accept sessions that you revoked and accounts that you suspended after the backup.
 2. Keep a copy of the failed data. Record the chosen recovery point and the expected lost writes.
 3. Add the values of [Deny external egress](#deny-external-egress) to your site values.
-4. Do steps 2 to 5 of the [isolated restore drill](#isolated-restore-drill).
+4. Do steps 2 to 5 of the [isolated restore drill](#isolated-restore-drill), with `postgresql.backup.readOnly: false`.
+   The recovered installation owns the backups and archives its WAL again.
    Do not apply `restore-clone-lockdown.sql` to the live database.
 5. Turn on silent mode in the restored database, and read it back.
    The backup keeps the silent mode setting that it had, so it can be off.

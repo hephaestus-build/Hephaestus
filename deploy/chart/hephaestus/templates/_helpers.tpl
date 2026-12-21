@@ -535,7 +535,10 @@ matchExpressions:
 {{- $journal := .Values.privacyJournal -}}
 {{- $storage := dict "bucket" $journal.bucket "endpoint" $journal.endpoint "region" $journal.region
     "port" $journal.port "uriStyle" $journal.uriStyle "cidr" $journal.cidr "privateCa" $journal.privateCa -}}
-{{- if and (not $journal.bucket) .Values.postgresql.backup.enabled -}}
+{{- if and $journal.bucket (eq (include "hephaestus.backupReadOnly" .) "true") -}}
+{{- fail "postgresql.backup.readOnly keeps the privacy journal of a restore drill in its database: clear privacyJournal.bucket, which can be the journal of the installation that you restored (docs/admin/backup-restore.mdx § Isolated restore drill)" -}}
+{{- end -}}
+{{- if and (not $journal.bucket) (eq (include "hephaestus.backupWrites" .) "true") -}}
   {{- $backup := .Values.postgresql.backup.s3 -}}
   {{- $privateCa := $journal.privateCa -}}
   {{- if and (not $privateCa) $backup.privateCa -}}
@@ -733,6 +736,21 @@ PostgreSQL volume.
 */}}
 {{- define "hephaestus.restoring" -}}
 {{- and .Values.postgresql.bundled .Values.postgresql.backup.enabled .Values.postgresql.backup.restore.enabled -}}
+{{- end -}}
+
+{{/*
+"true" when the release only reads the backup repository: an isolated restore drill on a clone. The clone has the
+source's system identifier, and the repository path and stanza are fixed, so anything that it wrote would land in
+the source's backups.
+*/}}
+{{- define "hephaestus.backupReadOnly" -}}
+{{- $backup := .Values.postgresql.backup -}}
+{{- and .Values.postgresql.bundled $backup.enabled (eq (toString $backup.readOnly) "true") -}}
+{{- end -}}
+
+{{/* "true" when the release writes to the backup repository: the WAL archive, the stanza and the scheduled backups. */}}
+{{- define "hephaestus.backupWrites" -}}
+{{- and .Values.postgresql.bundled .Values.postgresql.backup.enabled (ne (include "hephaestus.backupReadOnly" .) "true") -}}
 {{- end -}}
 
 {{/* CPU quantities in millicores, for resident role reservations. */}}
@@ -1213,7 +1231,7 @@ drain. docs/admin/kubernetes.mdx § Sandbox prerequisites.
 needs the Kubernetes API, with only the Role of templates/postgresql-backup.yaml.
 */}}
 {{- define "hephaestus.backupsRead" -}}
-{{- and .Values.postgresql.bundled .Values.postgresql.backup.enabled -}}
+{{- include "hephaestus.backupWrites" . -}}
 {{- end -}}
 
 {{/*
@@ -1223,7 +1241,7 @@ PostgreSQL.
 */}}
 {{- define "hephaestus.backupCoverage" -}}
 {{- if not .Values.postgresql.bundled -}}EXTERNAL
-{{- else if .Values.postgresql.backup.enabled -}}SCHEDULED
+{{- else if eq (include "hephaestus.backupWrites" .) "true" -}}SCHEDULED
 {{- else if .Values.postgresql.backup.externallyManaged -}}EXTERNAL
 {{- else -}}NONE
 {{- end -}}

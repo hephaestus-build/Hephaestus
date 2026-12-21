@@ -14,7 +14,13 @@ Run the sandbox isolation gate against each sandbox template before you connect 
 {{ else -}}
 The sandboxes are off (sandbox.enabled=false), so practice reviews and conversation turns do not run.
 {{ end -}}
-{{ if eq (include "hephaestus.backupCoverage" .) "NONE" }}
+{{ if eq (include "hephaestus.backupReadOnly" .) "true" }}
+This release is the clone of a restore drill (postgresql.backup.readOnly=true). It reads the backups and writes
+nothing to their bucket, so it takes no backup of its own, and the alert HephaestusBackupNotConfigured fires:
+
+  https://docs.hephaestus.build/admin/backup-restore#isolated-restore-drill
+
+{{ else if eq (include "hephaestus.backupCoverage" .) "NONE" }}
 WARNING: the bundled PostgreSQL has no backup. postgresql.backup.enabled is false, so the chart does
 not archive the WAL and takes no backup. If the PostgreSQL volume is lost, all data of every
 workspace is lost, and the alert HephaestusBackupNotConfigured fires. Enable the chart's pgBackRest

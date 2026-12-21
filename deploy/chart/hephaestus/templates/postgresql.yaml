@@ -102,7 +102,8 @@ spec:
             # a client that does not.
             - -c
             - ssl_groups=X25519MLKEM768:X25519:prime256v1
-            {{- if $backup }}
+            {{- /* A restore drill replays WAL from the repository and pushes none to it. */}}
+            {{- if eq (include "hephaestus.backupWrites" .) "true" }}
             - -c
             - archive_mode=on
             - -c
