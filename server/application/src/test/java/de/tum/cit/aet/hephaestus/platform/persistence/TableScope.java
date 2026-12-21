@@ -108,6 +108,7 @@ enum TableScope {
                         "basis_source_edge",
                         "card_command",
                         "composer_transcript_part",
+                        "composition_record",
                         "connection",
                         "connection_activity",
                         "connection_audit",

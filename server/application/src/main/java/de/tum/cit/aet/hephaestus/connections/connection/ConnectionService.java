@@ -343,8 +343,7 @@ public class ConnectionService {
     }
 
     private static boolean movesNamespace(ConnectionConfig current, ConnectionConfig next) {
-        return !Objects.equals(
-                SourceProviderNamespaces.configuredUrl(current), SourceProviderNamespaces.configuredUrl(next));
+        return !Objects.equals(current.configuredUrl(), next.configuredUrl());
     }
 
     /** Explicit project stops also survive a paused connection and its later resumption. */
@@ -401,6 +400,9 @@ public class ConnectionService {
             if (c.getConfig() instanceof ConnectionConfig.GitLabConfig cfg) {
                 c.setConfig(cfg.withTokenMetadata(null));
             }
+            // A manual save has no provider response. Retire the previous warning before the listener can
+            // announce that the provider accepted the new token.
+            if (expected == null) c.supersedeCredentialProblem();
             eventPublisher.publishEvent(new ConnectionCredentialsReplacedEvent(c.getId(), workspaceId, kind));
             return Optional.of(new BearerTokenReplacement(connectionRepository.save(c), replacedExisting));
         });

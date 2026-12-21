@@ -117,8 +117,6 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
-de/tum/cit/aet/hephaestus/connections/connection/ExactPersonIdentityResolver.java OUTLINE x3
-de/tum/cit/aet/hephaestus/connections/connection/ExactPersonIdentityResolver.java SLACK x1
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x2

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -33,6 +34,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * Workspace-admin management of "your AI provider" — a workspace's own, tenant-scoped LLM connection.
  * Mutations are gated on the instance-wide {@code allow_workspace_connections} switch inside
  * {@link WorkspaceLlmConnectionService}.
+ *
+ * <p>Create and update store the provider key and decide where the workspace's code and questions go, so they ask
+ * for a recent sign-in, as the instance console does.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -66,6 +70,7 @@ public class WorkspaceLlmConnectionController {
             description = "A connection with this slug already exists in this workspace",
             content = @Content(schema = @Schema(hidden = true)))
     @RequireAtLeastWorkspaceAdmin
+    @RequiresRecentSignIn(refusal = "WORKSPACE_LLM_CONNECTION_CHANGE")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_LLM_CONNECTION")
     public ResponseEntity<WorkspaceLlmConnectionDTO> create(
             WorkspaceContext workspaceContext, @Valid @RequestBody CreateWorkspaceLlmConnectionRequestDTO request) {
@@ -86,6 +91,7 @@ public class WorkspaceLlmConnectionController {
             description = "Connection not found",
             content = @Content(schema = @Schema(hidden = true)))
     @RequireAtLeastWorkspaceAdmin
+    @RequiresRecentSignIn(refusal = "WORKSPACE_LLM_CONNECTION_CHANGE")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_LLM_CONNECTION")
     public ResponseEntity<WorkspaceLlmConnectionDTO> update(
             WorkspaceContext workspaceContext,

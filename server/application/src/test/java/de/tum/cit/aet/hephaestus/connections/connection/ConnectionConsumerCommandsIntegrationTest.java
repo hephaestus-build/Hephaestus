@@ -8,12 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
@@ -53,13 +51,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private SourceProviderNamespaces namespaces;
 
     @Autowired
-    private IdentityProviderLookup providers;
+    private IdentityProviderLookup.Registration registration;
 
     @Autowired
     private PlatformTransactionManager transactions;
-
-    @Autowired
-    private SharedEventRecorder events;
 
     @Autowired
     private ConnectionQueries queries;
@@ -171,19 +166,6 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
-    /** A mirror's provider row is a new instance row too, so it is registered once and inherits the restrictions. */
-    @Test
-    void shouldRetainTheMirrorProviderSpellingAndRegisterItsInstance() {
-        String spelling = "HTTPS://mirror-" + UUID.randomUUID() + ".example.test:443/";
-        long id = namespaces.createIdentityProvider(IdentityProviderType.GITLAB, spelling);
-        assertThat(providers.findId(IdentityProviderType.GITLAB, spelling)).contains(id);
-        assertThat(providers.findById(id))
-                .contains(new IdentityProviderLookup.Provider(id, IdentityProviderType.GITLAB, spelling));
-        assertThat(events.stream(
-                        PersonProviderInstanceRegistered.class, PersonProviderInstanceRegistered::providerId, id))
-                .hasSize(1);
-    }
-
     @Test
     void shouldKeepTheConfigReplacementAndItsAdmissionReadInTheHeldWorkspace() {
         var connection = activeConnection();
@@ -216,7 +198,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldResolveTheMirrorReferenceInEachWritersOwnPersistenceContext() {
         var writer = new TransactionTemplate(transactions);
-        long id = Objects.requireNonNull(writer.execute(status -> namespaces.createIdentityProvider(
+        long id = Objects.requireNonNull(writer.execute(status -> registration.createIdentityProvider(
                 IdentityProviderType.GITLAB, "https://writer-" + UUID.randomUUID() + ".example.test")));
         var independent = new TransactionTemplate(transactions);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

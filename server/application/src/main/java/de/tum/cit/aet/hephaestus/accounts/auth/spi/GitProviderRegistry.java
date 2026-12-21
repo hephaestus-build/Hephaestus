@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/** Provider-owned identity lookup. Display data comes from the current provider mirror. */
+/** Accounts resolves provider identities. Work supplies display data from the current mirror. */
 public interface GitProviderRegistry {
     long resolveProviderId(String providerTypeName, String baseUrl);
 

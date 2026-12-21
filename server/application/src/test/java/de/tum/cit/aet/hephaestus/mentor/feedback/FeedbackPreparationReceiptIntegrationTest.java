@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -117,6 +118,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -235,6 +237,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
     }
 
+    private @Nullable Instant publicReviewAt() {
+        var found = PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT public_review_at FROM composition_record WHERE workspace_id = ? AND review_id = ?"
+                                + " AND public_review_at IS NOT NULL",
+                        Timestamp.class,
+                        workspace.getId(),
+                        reviewId);
+        return found.isEmpty() ? null : found.getFirst().toInstant();
+    }
+
     @Test
     void shouldCheckTheWholePackageWithoutWritingFeedbackCopiesReceiptsOrSends() {
         var proposals = List.of(draft(true), conversation(developerId));
@@ -283,7 +296,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .allSatisfy(piece -> assertThat(piece.preparedAt()).isEqualTo(reversed.preparedAt()));
         assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId), draft(true))))
                 .isEqualTo(reversed);
-        assertThat(reviews.findById(reviewId).orElseThrow().getPublicReviewAt()).isNull();
+        assertThat(publicReviewAt()).isNull();
         assertThat(provider.summaryCreates).isZero();
         assertThat(provider.noteCreates).isZero();
     }
@@ -307,10 +320,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(feedback.findById(invalid.id())).isEmpty();
         assertThat(sends.findById(feedbackId)).isEmpty();
         assertThat(children()).isEmpty();
-        assertThat(reviews.findByIdAndWorkspaceId(reviewId, workspace.getId())
-                        .orElseThrow()
-                        .getPublicReviewAt())
-                .isNull();
+        assertThat(publicReviewAt()).isNull();
         assertThat(reviews.findById(reviewId)
                         .orElseThrow()
                         .getChecks()
@@ -326,7 +336,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(empty.pieces()).isEmpty();
         assertThat(empty.packageDigest()).isEqualTo(digests.orderedPackageDigest(List.of()));
         var review = reviews.findById(reviewId).orElseThrow();
-        assertThat(review.getPublicReviewAt()).isNull();
+        assertThat(publicReviewAt()).isNull();
         assertThat(Instant.parse(review.getChecks()
                         .path("feedbackPreparationReceipts")
                         .path(empty.packageDigest())
@@ -339,7 +349,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldPreparePrivateFeedbackWithoutClaimingPublicCompletion() {
         var prepared = store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId)));
         assertThat(prepared.pieces()).hasSize(1);
-        assertThat(reviews.findById(reviewId).orElseThrow().getPublicReviewAt()).isNull();
+        assertThat(publicReviewAt()).isNull();
         assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId))))
                 .isEqualTo(prepared);
     }
@@ -478,15 +488,19 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldRetainThePublicCompletionAndOtherChecksWhenRecordingPreparation() {
         var publicAt = AT.plusSeconds(60);
         jdbc.update(
-                "UPDATE review SET"
-                        + " public_review_at=?,checks=jsonb_build_object('retained',true)"
-                        + " WHERE workspace_id=? AND id=?",
-                Timestamp.from(publicAt),
+                "UPDATE review SET checks=jsonb_build_object('retained',true) WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 reviewId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO composition_record (id, workspace_id, review_id, public_review_at)"
+                                + " VALUES (gen_random_uuid(), ?, ?, ?)",
+                        workspace.getId(),
+                        reviewId,
+                        Timestamp.from(publicAt));
         var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         var retained = reviews.findById(reviewId).orElseThrow();
-        assertThat(retained.getPublicReviewAt()).isEqualTo(publicAt);
+        assertThat(publicReviewAt()).isEqualTo(publicAt);
         assertThat(retained.getChecks().path("retained").asBoolean()).isTrue();
         assertThat(Instant.parse(retained.getChecks()
                         .path("feedbackPreparationReceipts")

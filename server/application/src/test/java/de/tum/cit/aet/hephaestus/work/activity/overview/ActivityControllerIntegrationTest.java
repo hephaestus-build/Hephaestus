@@ -474,10 +474,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .forRepository(monitor.getNativeId());
             var newer = syncTargets.beginReadersProof(
                     workspace.getId(), monitor.getId(), monitor.getNativeId(), providerId);
-            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, source, newer);
+            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, providerId, newer);
             assertThat(page().people()).isEmpty();
 
-            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, source, older);
+            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, older);
 
             var result = page();
             assertThat(result.people()).isEmpty();
@@ -515,7 +515,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             gitLabProjects.processGraphQlResponse(
                     privateAnswer,
                     null,
-                    provider,
+                    providerId,
                     syncTargets.beginReadersProof(observer.getId(), monitorId, monitored.getNativeId(), providerId));
             assertThat(page().people()).isEmpty();
 
@@ -523,9 +523,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .beginRepositoryReads(workspace.getId(), providerId)
                     .forRepository(monitored.getNativeId());
             var newer = syncTargets.beginReadersProof(observer.getId(), monitorId, monitored.getNativeId(), providerId);
-            assertThat(gitLabProjects.processGraphQlResponse(privateAnswer, null, provider, newer))
+            assertThat(gitLabProjects.processGraphQlResponse(privateAnswer, null, providerId, newer))
                     .isNotNull();
-            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, provider, delayed);
+            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, delayed);
 
             assertThat(page().people()).isEmpty();
             assertThat(repositoryRepository
@@ -559,10 +559,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var a = syncTargets
                     .beginRepositoryReads(workspace.getId(), providerId)
                     .forRepository(nativeId);
-            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, source, a);
+            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, providerId, a);
 
             var freshB = syncTargets.beginReadersProof(b.getId(), otherId, nativeId, providerId);
-            gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, source, freshB);
+            gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, freshB);
 
             assertThat(repositoryRepository
                             .findById(monitored.getId())
@@ -639,7 +639,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             assertThat(page().people()).hasSize(newerPublicRead ? 1 : 0);
             if (!newerPublicRead) {
-                var response = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, source, delayed);
+                var response =
+                        gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, delayed);
                 assertThat(Objects.requireNonNull(response).applied()).isFalse();
                 assertThat(page().people()).isEmpty();
             }

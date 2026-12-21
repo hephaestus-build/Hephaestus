@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -215,7 +214,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(UserRepository.class),
                 erasure,
                 context.getBean(IdentityProviderLookup.class),
-                context.getBean(SourceProviderNamespaces.class),
+                context.getBean(IdentityProviderLookup.Registration.class),
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 connections,
@@ -271,7 +270,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(UserRepository.class),
                 context.getBean(ErasedScmPeople.class),
                 context.getBean(IdentityProviderLookup.class),
-                context.getBean(SourceProviderNamespaces.class),
+                context.getBean(IdentityProviderLookup.Registration.class),
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 owner,

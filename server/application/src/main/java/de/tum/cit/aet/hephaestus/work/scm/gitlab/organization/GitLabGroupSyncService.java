@@ -6,9 +6,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractEntityId;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -61,7 +60,7 @@ public class GitLabGroupSyncService {
     private final GitLabGroupProcessor groupProcessor;
     private final GitLabProjectProcessor projectProcessor;
     private final GitLabProperties gitLabProperties;
-    private final SourceProviderNamespaces providerNamespaces;
+    private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
 
     public GitLabGroupSyncService(
@@ -70,34 +69,15 @@ public class GitLabGroupSyncService {
             GitLabGroupProcessor groupProcessor,
             GitLabProjectProcessor projectProcessor,
             GitLabProperties gitLabProperties,
-            SourceProviderNamespaces providerNamespaces,
+            IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.groupProcessor = groupProcessor;
         this.projectProcessor = projectProcessor;
         this.gitLabProperties = gitLabProperties;
-        this.providerNamespaces = providerNamespaces;
+        this.identityProviders = identityProviders;
         this.admission = admission;
-    }
-
-    /**
-     * Resolves the GitLab provider entity from the database for {@code serverUrl}.
-     * Falls back to the configured default ({@code hephaestus.integration.gitlab.default-server-url})
-     * only when the caller has no per-workspace URL to pass. That fallback stamps the default
-     * instance on rows that may live on another one, so a caller that knows the workspace's URL
-     * passes it.
-     *
-     * @param serverUrl  the per-workspace GitLab base URL (e.g. {@code https://gitlab.lrz.de}),
-     *                   or {@code null} to fall back to the global default
-     * @throws IllegalStateException if no GitLab provider row exists for the URL
-     */
-    private IdentityProvider resolveProvider(@Nullable String serverUrl) {
-        String effective = (serverUrl == null || serverUrl.isBlank()) ? gitLabProperties.defaultServerUrl() : serverUrl;
-        return providerNamespaces
-                .findForMirror(IdentityProviderType.GITLAB, effective)
-                .orElseThrow(() -> new IllegalStateException(
-                        "IdentityProvider not found for type=GITLAB, serverUrl=" + effective));
     }
 
     /**
@@ -143,8 +123,12 @@ public class GitLabGroupSyncService {
         Set<Long> listedNativeIds = new HashSet<>();
 
         try {
-            IdentityProvider provider = resolveProvider(serverUrl);
-            Long providerId = Objects.requireNonNull(provider.getId());
+            String effectiveUrl =
+                    serverUrl == null || serverUrl.isBlank() ? gitLabProperties.defaultServerUrl() : serverUrl;
+            long providerId = identityProviders
+                    .findId(IdentityProviderType.GITLAB, effectiveUrl)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "IdentityProvider not found for type=GITLAB, serverUrl=" + effectiveUrl));
             var read = admission.captureConnection(scopeId, providerId).orElse(null);
             if (read == null) {
                 return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, List.of(), 0, 0);
@@ -245,14 +229,10 @@ public class GitLabGroupSyncService {
                         long nativeId = extractEntityId(project.id());
                         listedNativeIds.add(nativeId);
                         var applied = admission.discover(
-                                read,
-                                nativeId,
-                                Objects.requireNonNull(project.fullPath()),
-                                provider.getServerUrl(),
-                                () -> {
+                                read, nativeId, Objects.requireNonNull(project.fullPath()), effectiveUrl, () -> {
                                     Long projectOrg = resolveProjectOrganization(project, root, providerId);
                                     return Optional.ofNullable(projectProcessor.processGraphQlResponse(
-                                            project, projectOrg, provider, metadata.forRepository(nativeId)));
+                                            project, projectOrg, providerId, metadata.forRepository(nativeId)));
                                 });
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
@@ -349,7 +329,7 @@ public class GitLabGroupSyncService {
                         scopeId,
                         groupFullPath,
                         topLevelOrganization,
-                        provider,
+                        effectiveUrl,
                         read,
                         syncedRepositories,
                         listedNativeIds);
@@ -427,7 +407,7 @@ public class GitLabGroupSyncService {
             Long scopeId,
             String groupFullPath,
             Long topLevelOrganization,
-            IdentityProvider provider,
+            String serverUrl,
             GitLabProjectAdmission.ConnectionRead read,
             Map<Long, Repository> syncedRepositories,
             Set<Long> listedNativeIds) {
@@ -492,9 +472,12 @@ public class GitLabGroupSyncService {
                                 read,
                                 nativeId,
                                 Objects.requireNonNull(project.fullPath()),
-                                provider.getServerUrl(),
+                                serverUrl,
                                 () -> Optional.ofNullable(projectProcessor.processGraphQlResponse(
-                                        project, topLevelOrganization, provider, metadata.forRepository(nativeId))));
+                                        project,
+                                        topLevelOrganization,
+                                        read.providerId(),
+                                        metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
                                 var stored = applied.get().get();

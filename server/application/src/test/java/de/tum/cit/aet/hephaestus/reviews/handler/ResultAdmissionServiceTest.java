@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSo
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery;
@@ -159,10 +160,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
     private final PublicHistoryContentSource history = mock(PublicHistoryContentSource.class);
+    private final CompositionRecords records = mock(CompositionRecords.class);
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
             feedback,
             mock(PreparedReviewQuery.class),
-            members,
+            records,
             mock(ResultHistoryQuery.class),
             mock(HistoryCopies.class),
             mock(FeedbackHistoryQuery.class),
@@ -358,9 +360,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .containsExactly(feedbackId);
         assertThat(response.packageDigest()).isEqualTo("package-digest");
         assertThat(response.preparedAt()).isEqualTo(preparedAt);
-        assertThat(job.getPublicReviewDigest()).isEqualTo("package-digest");
         verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
-        verify(members).publicReviewed(1, job.getReviewId(), job.getId(), 0, preparedAt);
+        verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, preparedAt, "package-digest");
     }
 
     @Test
@@ -567,8 +568,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var response = answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null));
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
                 .isEmpty();
-        assertThat(job.getPublicReviewDigest()).isEqualTo("empty-package");
-        verify(members).publicReviewed(1, job.getReviewId(), job.getId(), 0, acceptedAt);
+        verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, acceptedAt, "empty-package");
     }
 
     @Test
@@ -581,8 +581,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
         answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null));
-        assertThat(job.getPublicReviewDigest()).isNull();
-        verifyNoInteractions(members);
+        verifyNoInteractions(records);
     }
 
     @Test
