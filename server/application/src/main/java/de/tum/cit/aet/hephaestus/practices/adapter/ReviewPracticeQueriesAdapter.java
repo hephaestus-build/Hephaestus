@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
@@ -27,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPracticeAssignments {
+class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPracticeAssignments, ReviewPracticeGroups {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
@@ -94,6 +95,11 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
         return groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(workspaceId).stream()
                 .map(ReviewPracticeQueriesAdapter::group)
                 .toList();
+    }
+
+    @Override
+    public boolean groupExists(long workspaceId, String slug) {
+        return groups.existsByWorkspaceIdAndSlug(workspaceId, slug);
     }
 
     private static Stream<PracticeFacts> active(List<Practice> rows) {

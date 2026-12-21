@@ -18,15 +18,15 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.review.DormantBinding;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.framework.DeclaredItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
@@ -34,14 +34,12 @@ import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 class FixtureIntegrationBootstrapTest extends BaseUnitTest {
@@ -102,8 +100,8 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     void aPracticeStaysLiveWhileAnyOneOfItsEventsIsCovered() {
         // Not dormant just because one of two watched events is unreachable — that would make the
         // dormancy report noise.
-        PracticeRepository repository = mock(PracticeRepository.class);
-        when(repository.findByWorkspaceId(WORKSPACE_ID))
+        ReviewPracticeQueries repository = mock(ReviewPracticeQueries.class);
+        when(repository.inUse(WORKSPACE_ID))
                 .thenReturn(List.of(
                         practiceBoundTo(FixtureIntegration.WIDGET_ASSEMBLED, FixtureIntegration.WIDGET_SHIPPED)));
         PracticeItemEventCoverage practiceCoverage = new PracticeItemEventCoverage(
@@ -169,9 +167,9 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 Map.of(FixtureIntegration.WIDGET, Set.of(CopyCapability.SUMMARY)));
     }
 
-    private static PracticeItemEventCoverage practiceCoverage(boolean connected, Practice... practices) {
-        PracticeRepository repository = mock(PracticeRepository.class);
-        when(repository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(practices));
+    private static PracticeItemEventCoverage practiceCoverage(boolean connected, PracticeFacts... practices) {
+        ReviewPracticeQueries repository = mock(ReviewPracticeQueries.class);
+        when(repository.inUse(WORKSPACE_ID)).thenReturn(List.of(practices));
         return new PracticeItemEventCoverage(
                 coverage(connected),
                 new PracticeItemOptions(FixtureIntegration.itemCatalog()),
@@ -179,14 +177,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 new JsonMapper());
     }
 
-    private static Practice practiceBoundTo(ItemEventName... events) {
-        Practice practice = new Practice();
-        practice.setId(1L);
-        practice.setSlug("assemble-widgets-carefully");
-        var workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        practice.setWorkspace(workspace);
-        practice.setKind(FixtureIntegration.WIDGET);
+    private static PracticeFacts practiceBoundTo(ItemEventName... events) {
         var definition = new PracticeDefinition(
                 "Assemble widgets carefully",
                 new ReviewOn(List.of(events), Map.of()),
@@ -200,7 +191,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 false,
                 new PracticeGuidance(null, null, null, null, null),
                 null);
-        practice.setCurrentVersion(TestEntities.version(practice, 1, new ObjectMapper().valueToTree(definition), null));
-        return practice;
+        return ReviewTestData.practice(
+                WORKSPACE_ID, 1L, "assemble-widgets-carefully", definition, FixtureIntegration.WIDGET);
     }
 }

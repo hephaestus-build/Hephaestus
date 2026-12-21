@@ -502,42 +502,8 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessa
 # Delivery has no interface with delivery.scm.gitlab.workspace.GitLabCommentReplySink yet.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink x1
 
-# Practices has no interface with practices.dto.FeedbackSourceCountDTO yet.
-de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x2
-de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService$GroupStandingInput -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
-de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
-
-# Practices has no interface with practices.dto.GroupRefDTO yet.
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x1
-de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeCountsDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x1
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDetailDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
-
-# Practices has no interface with practices.mcp.McpProjections yet.
-de.tum.cit.aet.hephaestus.calibration.mcp.McpTrial -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x2
-de.tum.cit.aet.hephaestus.calibration.mcp.McpTrialCodes -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ListRepositoriesTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ReviewStatusProjection -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
-
-# Practices has no interface with practices.mcp.McpProjections$ItemReference yet.
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewQueueTool$Job -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x4
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x1
-de.tum.cit.aet.hephaestus.reviews.mcp.GetReviewTool$Result -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x3
-de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x1
-de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool$Review -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x3
-
 # Practices has no interface with practices.review.feedbackmode.FeedbackModeResolver yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-
-# Practices has no interface with practices.web.QueryFilterSupport yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryFilter -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
-de.tum.cit.aet.hephaestus.reviews.result.ResultFeedFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
-de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
-de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
 
 # Work has no interface with work.context.EvidenceCollectionException yet.
 de.tum.cit.aet.hephaestus.reviews.job.PreparationFailure -> de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException x1

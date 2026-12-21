@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
-import de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport;
+import de.tum.cit.aet.hephaestus.platform.web.TimeWindow;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -31,7 +31,7 @@ public record ReviewResultFilterParams(
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
         Instant to) {
     public ResultQueryFilter toFilter() {
-        QueryFilterSupport.requireWindow(from, to);
+        new TimeWindow(from, to);
         if (itemKind != null) new ItemKind(itemKind);
         return new ResultQueryFilter(
                 reviewId,

@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ScanRequestService {
     private final ReviewService service;
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final ScanReportService reports;
     private final ScanQueryService query;
     private final JsonMapper json;
@@ -34,15 +34,14 @@ public class ScanRequestService {
     public ScanSummaryDTO start(long workspaceId, long actorId, UUID key, StartScanRequestDTO request) {
         long repository = PracticeReviewCoverageService.positiveId(request.repositoryItemId());
         var budget = request.budgetUsd();
-        var selected = request.practiceSlugs() == null
+        var slugs = request.practiceSlugs();
+        var selected = slugs == null
                 ? List.<Long>of()
-                : practices.findByWorkspaceId(workspaceId).stream()
-                        .filter(p -> request.practiceSlugs().contains(p.getSlug()))
-                        .map(Practice::getId)
+                : practices.idsInUse(workspaceId, Set.copyOf(slugs)).values().stream()
                         .sorted()
                         .toList();
-        if (request.practiceSlugs() != null
-                && selected.size() != request.practiceSlugs().size())
+        // A repeated or unknown slug leaves the selection shorter than the request.
+        if (slugs != null && selected.size() != slugs.size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select practices from this workspace.");
         // A replay carries the digest of its first request, whose ref and version the frozen scan already matched.
         var id = service.request(ReviewRequest.builder()

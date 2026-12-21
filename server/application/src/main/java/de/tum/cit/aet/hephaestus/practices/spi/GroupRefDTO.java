@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.practices.dto;
+package de.tum.cit.aet.hephaestus.practices.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.practices.mcp;
+package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,12 +12,11 @@ import org.junit.jupiter.api.Test;
  * An item reference names an item by its repository and number, never by text its author wrote (ADR 0110 § Data
  * contract).
  */
-class McpProjectionsTest extends BaseUnitTest {
+class ItemReferenceTest extends BaseUnitTest {
 
     private static @Nullable String labelOf(
             IntegrationKind provider, String kind, String label, @Nullable String container) {
-        return McpProjections.ItemReference.of(
-                        new ItemRefDTO("7", kind, null, provider, label, null, null, container, null, null))
+        return ItemReference.of(new ItemRefDTO("7", kind, null, provider, label, null, null, container, null, null))
                 .label();
     }
 

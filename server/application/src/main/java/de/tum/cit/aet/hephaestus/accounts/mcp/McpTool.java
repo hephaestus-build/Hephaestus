@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.mcp;
 
 import io.modelcontextprotocol.spec.McpSchema;
+import java.time.Instant;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One tool of the workspace MCP endpoint. It runs on the request thread, under the request's workspace
@@ -22,4 +24,19 @@ public interface McpTool {
 
     /** Runs the tool. The arguments have passed the input schema. */
     McpSchema.CallToolResult call(Map<String, Object> arguments);
+
+    /**
+     * A stored reason goes out only when it is code-shaped, otherwise as UNKNOWN, never as text that a developer or a
+     * provider wrote (ADR 0110 § Data contract).
+     */
+    static @Nullable String code(@Nullable String stored) {
+        if (stored == null) {
+            return null;
+        }
+        return stored.matches("[A-Z][A-Z0-9_]{0,63}") ? stored : "UNKNOWN";
+    }
+
+    static @Nullable String time(@Nullable Instant instant) {
+        return instant == null ? null : instant.toString();
+    }
 }

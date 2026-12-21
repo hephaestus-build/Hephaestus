@@ -16,10 +16,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.scan.ScanRequestService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 
 # Practices has no port for the rows behind practices.PracticeVersionRepository yet.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
