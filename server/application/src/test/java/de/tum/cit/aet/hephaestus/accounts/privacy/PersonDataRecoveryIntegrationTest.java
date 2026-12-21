@@ -176,8 +176,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "\"2026-01-01T00:00:00.1234560Z\"", "123.1234560"})
-    void shouldRefuseMoreThanSixFractionalDigitsInTheRestorePoint(String point, CapturedOutput output)
+    @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "123.1234567"})
+    void shouldRefuseARestorePointFinerThanAMicrosecond(String point, CapturedOutput output)
             throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
@@ -185,7 +185,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh)
-                    .hasStackTraceContaining("Use at most six fractional digits for restorePoint.");
+                    .hasStackTraceContaining("Give restorePoint to the microsecond at most.");
             assertThat(processing).isFalse();
         }
         assertThat(output).contains("RESTORE_POINT_PRECISION");

@@ -27,7 +27,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +38,6 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.cfg.JsonNodeFeature;
 
 /**
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
@@ -56,7 +54,6 @@ import tools.jackson.databind.cfg.JsonNodeFeature;
 @ConditionalOnServerRole
 final class PersonDataRecovery implements SmartLifecycle {
     private static final int MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
-    private static final Pattern EXCESS_FRACTIONAL_DIGITS = Pattern.compile("\\.[0-9]{7}");
 
     enum FailureReason {
         RUNTIME_ROLE,
@@ -180,11 +177,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             long size = Files.size(path);
             reason = FailureReason.MANIFEST_INVALID;
             if (size > MAX_MANIFEST_BYTES) throw new IllegalStateException();
-            // Preserve fractional digits in numeric timestamps until the restore point passes validation.
-            JsonNode tree = mapper.reader()
-                    .with(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                    .without(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
-                    .readTree(Files.readAllBytes(path));
+            JsonNode tree = mapper.readTree(Files.readAllBytes(path));
             // The version comes first: an earlier manifest has other fields, and it must not read as a broken one.
             reason = FailureReason.MANIFEST_VERSION;
             if (!tree.path("version").isIntegralNumber()
@@ -192,10 +185,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             }
             reason = FailureReason.MANIFEST_INVALID;
-            if (exceedsRestorePointPrecision(tree.path("restorePoint"))) {
-                reason = FailureReason.RESTORE_POINT_PRECISION;
-                throw new IllegalStateException();
-            }
             ObjectReader strict = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
@@ -207,6 +196,10 @@ final class PersonDataRecovery implements SmartLifecycle {
                     || manifest.noLaterFacts() != facts.isEmpty()) {
                 throw new IllegalStateException();
             }
+            // PostgreSQL keeps microseconds. A finer point would no longer match the manifest after it is stored.
+            reason = FailureReason.RESTORE_POINT_PRECISION;
+            if (manifest.restorePoint().getNano() % 1_000 != 0) throw new IllegalStateException();
+            reason = FailureReason.MANIFEST_INVALID;
             List<Replay> declared = new ArrayList<>();
             Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
             for (var fact : facts) {
@@ -271,18 +264,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("person_data.recovery.reason", reason)
                     .log("Erasure recovery blocked startup: {}", reason);
             String advice = reason == FailureReason.RESTORE_POINT_PRECISION
-                    ? "Use at most six fractional digits for restorePoint."
+                    ? "Give restorePoint to the microsecond at most."
                     : "Check the private manifest and erasure receipts.";
             throw new IllegalStateException(
                     "Erasure recovery is incomplete (" + reason + "). Keep all other roles stopped. " + advice);
         }
-    }
-
-    /** PostgreSQL stores microseconds. Binding to Instant first would lose trailing fractional zeros. */
-    private static boolean exceedsRestorePointPrecision(JsonNode point) {
-        if (point.isString())
-            return EXCESS_FRACTIONAL_DIGITS.matcher(point.stringValue()).find();
-        return point.isFloatingPointNumber() && point.decimalValue().scale() > 6;
     }
 
     /**
