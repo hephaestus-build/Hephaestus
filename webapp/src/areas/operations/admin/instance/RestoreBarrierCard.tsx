@@ -28,6 +28,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { formatNumber } from "@/lib/numbers";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { RESTORE_OUTCOME_DEFS, RESTORE_SEND_KIND_LABELS } from "./restore-barrier-defs";
@@ -43,39 +44,40 @@ export type RestoreBarrierCardState =
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| ({ status: "ready"; barrier: RestoreBarrierView } & MorePages);
 
-/** The answer to the last stop. A failure without words of its own here goes to a toast. */
-export type RestoreStopOutcome =
+/** Keep the timestamps the admin saw when opening the dialog, even if a refresh finishes before confirmation. */
+export type RestoreChange =
+	| { action: "stop"; heldSince: string }
+	| { action: "hold"; heldSince: string; liftedAt: string };
+
+export type RestoreChangeOutcome =
 	| { status: "stopped"; stopped: number; stillPending: number }
-	/** The hold ended or a new restore started after the list was read. */
-	| { status: "changed" }
-	/** The stop could not be recorded, so it changed nothing. */
-	| { status: "unavailable" };
+	| { status: "held"; marked: number }
+	| { status: "changed" | "unavailable"; action: RestoreChange["action"] };
 
 export interface RestoreBarrierCardProps {
 	state: RestoreBarrierCardState;
-	stopOutcome?: RestoreStopOutcome;
-	stopping: boolean;
+	outcome?: RestoreChangeOutcome;
+	pending: boolean;
 	onRefresh: () => void;
-	/** Takes the barrier's `heldSince` as read: the string names the barrier to the microsecond. */
-	onStop: (heldSince: string) => void;
+	onConfirm: (change: RestoreChange) => void;
 }
 
 const SEND_COLUMNS = ["w-40", "w-28", "w-32", "w-20"] as const;
 
 function sendsLabel(count: number): string {
-	return count === 1 ? "1 send" : `${count} sends`;
+	return count === 1 ? "1 send" : `${formatNumber(count)} sends`;
 }
 
 /**
- * The sends that a database restore held, for an instance admin: what each check found, and a stop for checks that
- * cannot end. Instance console only: a restore holds the sends of every workspace.
+ * The sends that a database restore held, for an instance admin: what each check found, and how to stop the checks
+ * or hold sends again. Instance console only: a restore holds the sends of every workspace.
  */
 export function RestoreBarrierCard({
 	state,
-	stopOutcome,
-	stopping,
+	outcome,
+	pending,
 	onRefresh,
-	onStop,
+	onConfirm,
 }: RestoreBarrierCardProps) {
 	return (
 		<Card>
@@ -114,12 +116,7 @@ export function RestoreBarrierCard({
 					/>
 				)}
 				{state.status === "ready" && (
-					<ReadyBarrier
-						state={state}
-						stopOutcome={stopOutcome}
-						stopping={stopping}
-						onStop={onStop}
-					/>
+					<ReadyBarrier state={state} outcome={outcome} pending={pending} onConfirm={onConfirm} />
 				)}
 			</CardContent>
 		</Card>
@@ -128,28 +125,27 @@ export function RestoreBarrierCard({
 
 function ReadyBarrier({
 	state,
-	stopOutcome,
-	stopping,
-	onStop,
+	outcome,
+	pending,
+	onConfirm,
 }: Omit<RestoreBarrierCardProps, "state" | "onRefresh"> & {
 	state: Extract<RestoreBarrierCardState, { status: "ready" }>;
 }) {
 	const { barrier } = state;
-	const [confirming, setConfirming] = useState(false);
+	const { heldSince, liftedAt } = barrier;
+	const [confirming, setConfirming] = useState<RestoreChange | null>(null);
 	return (
 		<div className="flex flex-col gap-4">
 			{state.refreshFailure !== undefined && (
 				<QueryErrorAlert title="This list may be out of date" {...state.refreshFailure} />
 			)}
-			<AlertRegion>
-				{stopOutcome !== undefined && <StopOutcome outcome={stopOutcome} />}
-			</AlertRegion>
+			<AlertRegion>{outcome !== undefined && <ChangeOutcome outcome={outcome} />}</AlertRegion>
 			{barrier.state === "NONE" ? (
 				<p className="text-sm text-muted-foreground">No restore has held sends on this server.</p>
 			) : (
 				<>
 					<BarrierSummary barrier={barrier} />
-					{barrier.state === "UP" && (
+					{barrier.state === "UP" && heldSince !== undefined && (
 						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 							<p className="text-sm text-muted-foreground">
 								If GitHub, GitLab or Slack cannot answer, you can stop the checks that still wait.
@@ -157,10 +153,25 @@ function ReadyBarrier({
 							<Button
 								type="button"
 								variant="destructive-outline"
-								pending={stopping}
-								onClick={() => setConfirming(true)}
+								pending={pending}
+								onClick={() => setConfirming({ action: "stop", heldSince })}
 							>
-								{stopping ? "Stopping…" : "Stop the checks…"}
+								{pending ? "Stopping…" : "Stop the checks…"}
+							</Button>
+						</div>
+					)}
+					{barrier.state === "LIFTED" && heldSince !== undefined && liftedAt !== undefined && (
+						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+							<p className="text-sm text-muted-foreground">
+								You can start a new hold for sends that are still on their way.
+							</p>
+							<Button
+								type="button"
+								variant="outline"
+								pending={pending}
+								onClick={() => setConfirming({ action: "hold", heldSince, liftedAt })}
+							>
+								{pending ? "Starting hold…" : "Hold sends again…"}
 							</Button>
 						</div>
 					)}
@@ -168,16 +179,17 @@ function ReadyBarrier({
 				</>
 			)}
 			<ConfirmDialog
-				subject={confirming ? barrier : null}
-				title={() => "Stop the checks?"}
-				description="Each send that still waits for its check is not sent, and stays listed as not proven. You cannot undo this. A send can only come again from where it started, such as a new review or a new message."
-				confirmLabel="Stop the checks"
-				onConfirm={(shown) => {
-					if (shown.heldSince !== undefined) {
-						onStop(shown.heldSince);
-					}
-				}}
-				onClose={() => setConfirming(false)}
+				subject={confirming}
+				title={({ action }) => (action === "hold" ? "Hold sends again?" : "Stop the checks?")}
+				description={({ action }) =>
+					action === "hold"
+						? "Hephaestus will hold sends across every workspace from now until the new checks end. Sends whose checks you stopped stay stopped."
+						: "Hephaestus will not send anything whose check you stop. Each stopped send stays listed as not proven. You can hold sends again later. This does not restart a stopped send."
+				}
+				confirmLabel={({ action }) => (action === "hold" ? "Hold sends again" : "Stop the checks")}
+				confirmVariant={({ action }) => (action === "hold" ? "default" : "destructive")}
+				onConfirm={onConfirm}
+				onClose={() => setConfirming(null)}
 			/>
 		</div>
 	);
@@ -226,7 +238,7 @@ function OutcomeCounts({ counts }: { counts: RestoreOutcomeCount[] }) {
 					<dt>
 						<StatusBadge def={definitionFor(RESTORE_OUTCOME_DEFS, outcome)} />
 					</dt>
-					<dd className="text-sm font-medium tabular-nums">{sends}</dd>
+					<dd className="text-sm font-medium tabular-nums">{formatNumber(sends)}</dd>
 				</div>
 			))}
 		</dl>
@@ -299,15 +311,27 @@ function HeldSendRow({ send }: { send: RestoreSend }) {
 	);
 }
 
-function StopOutcome({ outcome }: { outcome: RestoreStopOutcome }) {
+function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 	switch (outcome.status) {
+		case "held": {
+			return (
+				<Alert variant="success">
+					<AlertTitle>New hold started</AlertTitle>
+					<AlertDescription>
+						{outcome.marked === 0
+							? "There were no sends to hold."
+							: `Hephaestus held ${sendsLabel(outcome.marked)}.`}
+					</AlertDescription>
+				</Alert>
+			);
+		}
 		case "changed": {
 			return (
 				<Alert variant="warning">
 					<AlertTitle>The held sends changed</AlertTitle>
 					<AlertDescription>
-						The hold ended, or a new restore started, after you loaded this list. Nothing was
-						stopped. Check the list again before you stop the checks.
+						{outcome.action === "hold" ? "No new hold started." : "Nothing was stopped."} Review the
+						list before you try again.
 					</AlertDescription>
 				</Alert>
 			);
@@ -315,9 +339,11 @@ function StopOutcome({ outcome }: { outcome: RestoreStopOutcome }) {
 		case "unavailable": {
 			return (
 				<Alert variant="destructive">
-					<AlertTitle>Nothing was stopped</AlertTitle>
+					<AlertTitle>
+						{outcome.action === "hold" ? "No new hold started" : "Nothing was stopped"}
+					</AlertTitle>
 					<AlertDescription>
-						Hephaestus could not record the stop, so it changed nothing. Try again in a moment.
+						Hephaestus could not record the change. Try again in a moment.
 					</AlertDescription>
 				</Alert>
 			);

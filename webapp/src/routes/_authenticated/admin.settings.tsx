@@ -11,6 +11,7 @@ import {
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
 	adminGetRestoreBarrierInfiniteOptions,
+	adminHoldRestoreSendsMutation,
 	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
 	adminSendTestEmailMutation,
@@ -44,7 +45,8 @@ import {
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
-	type RestoreStopOutcome,
+	type RestoreChange,
+	type RestoreChangeOutcome,
 } from "@/areas/operations/admin/instance/RestoreBarrierCard";
 import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
@@ -244,7 +246,7 @@ function WorkspaceSettingsPage() {
 		operatorStatement = { status: "error", error: statementQuery.error, ...retryStatement };
 	}
 
-	// Read on open, after a stop and on Refresh. The barrier changes only after a restore, so nothing polls it.
+	// Read on open, after a stop or hold, and on Refresh.
 	const barrierOptions = adminGetRestoreBarrierInfiniteOptions({
 		query: { size: RESTORE_SENDS_PAGE },
 	});
@@ -259,34 +261,49 @@ function WorkspaceSettingsPage() {
 		barrierQuery.fetchStatus,
 	);
 	const restoreBarrier = infiniteListState(barrierQuery, restoreBarrierView, barrierPausedNextPage);
-	const [stopOutcome, setStopOutcome] = useState<RestoreStopOutcome>();
+	const [barrierOutcome, setBarrierOutcome] = useState<RestoreChangeOutcome>();
 	const rereadBarrier = async () =>
 		queryClient.invalidateQueries({ queryKey: barrierOptions.queryKey });
+	function barrierFailed(action: RestoreChange["action"], error: unknown) {
+		const stepUp = stepUpChallengeOf(error);
+		if (stepUp) {
+			setChallenge(stepUp);
+			return;
+		}
+		const status = problemStatusOf(error);
+		if (status === 409) {
+			setBarrierOutcome({ status: "changed", action });
+			void rereadBarrier();
+			return;
+		}
+		if (status === 503) {
+			setBarrierOutcome({ status: "unavailable", action });
+			return;
+		}
+		toast.error(
+			problemDetailOf(
+				error,
+				action === "hold"
+					? "We could not hold sends again. Try again."
+					: "We could not stop the checks. Try again.",
+			),
+		);
+	}
 	const stopMutation = useMutation({
 		...adminStopRestoreChecksMutation(),
-		onMutate: () => setStopOutcome(undefined),
 		onSuccess: (data) => {
-			setStopOutcome({ status: "stopped", ...data });
+			setBarrierOutcome({ status: "stopped", ...data });
 			void rereadBarrier();
 		},
-		onError: (error) => {
-			const stepUp = stepUpChallengeOf(error);
-			if (stepUp) {
-				setChallenge(stepUp);
-				return;
-			}
-			const status = problemStatusOf(error);
-			if (status === 409) {
-				setStopOutcome({ status: "changed" });
-				void rereadBarrier();
-				return;
-			}
-			if (status === 503) {
-				setStopOutcome({ status: "unavailable" });
-				return;
-			}
-			toast.error(problemDetailOf(error, "We could not stop the checks. Try again."));
+		onError: (error) => barrierFailed("stop", error),
+	});
+	const holdMutation = useMutation({
+		...adminHoldRestoreSendsMutation(),
+		onSuccess: ({ marked }) => {
+			setBarrierOutcome({ status: "held", marked });
+			void rereadBarrier();
 		},
+		onError: (error) => barrierFailed("hold", error),
 	});
 
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
@@ -405,12 +422,20 @@ function WorkspaceSettingsPage() {
 				{body}
 				<RestoreBarrierCard
 					state={restoreBarrier}
-					stopOutcome={stopOutcome}
-					stopping={stopMutation.isPending}
+					outcome={barrierOutcome}
+					pending={stopMutation.isPending || holdMutation.isPending}
 					onRefresh={() => {
 						void barrierQuery.refetch();
 					}}
-					onStop={(heldSince) => stopMutation.mutate({ body: { heldSince } })}
+					onConfirm={(change) => {
+						setBarrierOutcome(undefined);
+						const { heldSince } = change;
+						if (change.action === "hold") {
+							holdMutation.mutate({ body: { heldSince, liftedAt: change.liftedAt } });
+						} else {
+							stopMutation.mutate({ body: { heldSince } });
+						}
+					}}
 				/>
 				<InstanceOperatorStatementCard
 					state={operatorStatement}

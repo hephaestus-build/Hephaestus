@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { RestoreSend } from "@/api/types.gen";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
@@ -13,6 +13,8 @@ import {
 
 /** The server keeps microseconds, and the card sends this string back unchanged. */
 const HELD_SINCE = `${hoursBefore(5).toISOString().slice(0, -1)}456Z`;
+
+const LIFTED_AT = `${hoursBefore(2).toISOString().slice(0, -1)}789Z`;
 
 function send(
 	index: number,
@@ -52,7 +54,7 @@ const UP: RestoreBarrierView = {
 const LIFTED: RestoreBarrierView = {
 	state: "LIFTED",
 	heldSince: HELD_SINCE,
-	liftedAt: hoursBefore(2),
+	liftedAt: LIFTED_AT,
 	counts: [
 		{ outcome: "ABSENT", sends: 1 },
 		{ outcome: "FOUND", sends: 1 },
@@ -93,19 +95,21 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		state: ready({ state: "NONE", counts: [], someNotListed: false, sends: [] }),
-		stopping: false,
+		pending: false,
 		onRefresh: fn(),
-		onStop: fn(),
+		onConfirm: fn(),
 	},
 });
 
 const STOP = "Stop the checks…";
+const HOLD = "Hold sends again…";
 
 /** Before any restore the card says so in one line, and offers no stop. */
 export const NoRestore = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("No restore has held sends on this server.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: STOP })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: HOLD })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Refresh" }));
 		await expect(args.onRefresh).toHaveBeenCalledOnce();
 	},
@@ -136,11 +140,12 @@ export const Holding = meta.story({
 		await expect(canvas.getByText(/Holding sends since/u)).toBeVisible();
 		const table = canvas.getByRole("table", { name: "Held sends" });
 		await expect(table).toBeVisible();
-		await expect(canvas.getAllByRole("row")).toHaveLength(UP.sends.length + 1);
+		await expect(canvas.getAllByRole("row")).toHaveLength(6);
 		await expect(canvas.getByRole("cell", { name: "Feedback on the work" })).toBeVisible();
 		await expect(canvas.getAllByText("Waiting for its check")).toHaveLength(3);
 		await expect(canvas.getAllByText("Not shown")).toHaveLength(2);
 		await expect(canvas.getByRole("button", { name: STOP })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: HOLD })).toBeNull();
 	},
 });
 
@@ -165,18 +170,18 @@ export const ManySends = meta.story({
 	},
 });
 
-/** The stop asks first and says that it is final. Confirming sends the time exactly as it was read. */
+/** A new hold leaves stopped sends alone. Confirming sends the time exactly as it was read. */
 export const ConfirmTheStop = meta.story({
 	args: { state: ready(UP) },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: STOP }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Stop the checks?" });
-		await expect(dialog).toHaveTextContent("You cannot undo this.");
+		await expect(dialog).toHaveTextContent("This does not restart a stopped send.");
 		await expect(dialog).toHaveTextContent("stays listed as not proven");
-		await expect(args.onStop).not.toHaveBeenCalled();
+		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Stop the checks" }));
-		await expect(args.onStop).toHaveBeenCalledOnce();
-		await expect(args.onStop).toHaveBeenCalledWith(HELD_SINCE);
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({ action: "stop", heldSince: HELD_SINCE });
 	},
 });
 
@@ -186,18 +191,18 @@ export const KeepWaiting = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: STOP }));
 		await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-		await expect(args.onStop).not.toHaveBeenCalled();
+		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await expect(canvas.getByRole("button", { name: STOP })).toBeVisible();
 	},
 });
 
 export const Stopping = meta.story({
-	args: { state: ready(UP), stopping: true },
+	args: { state: ready(UP), pending: true },
 	play: async ({ args, canvas, userEvent }) => {
 		const stop = canvas.getByRole("button", { name: "Stopping…" });
 		await userEvent.click(stop);
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
-		await expect(args.onStop).not.toHaveBeenCalled();
+		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
 });
 
@@ -209,7 +214,7 @@ export const StillPending = meta.story({
 			{(updated) => (
 				<RestoreBarrierCard
 					{...args}
-					stopOutcome={updated ? { status: "stopped", stopped: 1, stillPending: 1 } : undefined}
+					outcome={updated ? { status: "stopped", stopped: 1, stillPending: 1 } : undefined}
 				/>
 			)}
 		</ApplyAlertUpdate>
@@ -224,17 +229,18 @@ export const StillPending = meta.story({
 
 /** Every check ended: the hold lifted, and the stopped sends stay listed as not proven. */
 export const Stopped = meta.story({
-	args: { state: ready(LIFTED), stopOutcome: { status: "stopped", stopped: 1, stillPending: 0 } },
+	args: { state: ready(LIFTED), outcome: { status: "stopped", stopped: 1, stillPending: 0 } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checks stopped")).toBeVisible();
 		await expect(canvas.getByText(/1 send will not be sent. It stays listed/u)).toBeVisible();
 		await expect(canvas.getByText("checks-stopped")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: HOLD })).toBeVisible();
 	},
 });
 
 /** The answer 409: the hold ended or a new restore started after the read. The route has read the list again. */
 export const BarrierChanged = meta.story({
-	args: { state: ready(UP), stopOutcome: { status: "changed" } },
+	args: { state: ready(UP), outcome: { status: "changed", action: "stop" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The held sends changed")).toBeVisible();
 		await expect(canvas.getByText(/Nothing was stopped/u)).toBeVisible();
@@ -243,7 +249,7 @@ export const BarrierChanged = meta.story({
 
 /** The answer 503: the stop could not be recorded, so nothing changed. */
 export const TryAgainLater = meta.story({
-	args: { state: ready(UP), stopOutcome: { status: "unavailable" } },
+	args: { state: ready(UP), outcome: { status: "unavailable", action: "stop" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing was stopped")).toBeVisible();
 		await expect(canvas.getByText(/Try again in a moment/u)).toBeVisible();
@@ -259,6 +265,78 @@ export const Lifted = meta.story({
 		await expect(canvas.getAllByText("Not proven")).toHaveLength(2);
 		await expect(canvas.queryByRole("button", { name: STOP })).toBeNull();
 		await expect(canvas.queryByText("Some sends are no longer listed")).toBeNull();
+	},
+});
+
+/** The new hold starts from now. The two strings identify the lift that the admin saw. */
+export const ConfirmTheHold = meta.story({
+	args: { state: ready(LIFTED) },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: HOLD }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Hold sends again?" });
+		await expect(dialog).toHaveTextContent("across every workspace");
+		await expect(dialog).toHaveTextContent("Sends whose checks you stopped stay stopped.");
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Hold sends again" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({
+			action: "hold",
+			heldSince: HELD_SINCE,
+			liftedAt: LIFTED_AT,
+		});
+	},
+});
+
+export const CancelTheHold = meta.story({
+	args: { state: ready(LIFTED) },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: HOLD }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Hold sends again?" });
+		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+	},
+});
+
+export const StartingHold = meta.story({
+	args: { state: ready(LIFTED), pending: true },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Starting hold…" }));
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+	},
+});
+
+export const HeldAgain = meta.story({
+	args: { state: ready(UP), outcome: { status: "held", marked: 5 } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("New hold started")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus held 5 sends.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: STOP })).toBeVisible();
+	},
+});
+
+export const NoSendsToHold = meta.story({
+	args: { state: ready({ ...UP, counts: [], sends: [] }), outcome: { status: "held", marked: 0 } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("There were no sends to hold.")).toBeVisible();
+	},
+});
+
+export const HoldChanged = meta.story({
+	args: { state: ready(UP), outcome: { status: "changed", action: "hold" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The held sends changed")).toBeVisible();
+		await expect(canvas.getByText(/No new hold started/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: HOLD })).toBeNull();
+	},
+});
+
+export const HoldUnavailable = meta.story({
+	args: { state: ready(LIFTED), outcome: { status: "unavailable", action: "hold" } },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No new hold started")).toBeVisible();
+		await expect(canvas.getByText(/Try again in a moment/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: HOLD })).toBeVisible();
 	},
 });
 

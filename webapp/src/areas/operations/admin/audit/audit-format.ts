@@ -75,6 +75,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	LOGIN_PROVIDER_DELETED: "Login provider deleted",
 	SILENT_MODE_CHANGED: "Silent mode changed",
 	RESTORE_CHECKS_STOPPED: "Restore checks stopped",
+	RESTORE_HOLD_RAISED: "Sends held again",
 	OPERATOR_STATEMENT_CHANGED: "Operator statement changed",
 	PUBLIC_ACTIVITY_CHANGED: "Public activity publication changed",
 	PUBLIC_USAGE_CHANGED: "Hephaestus in numbers turned on or off",

@@ -882,6 +882,8 @@ describe("silent mode settings read", () => {
 /** The server keeps microseconds: a stop names the barrier by this string, exactly as read. */
 const HELD_SINCE = "2026-12-21T08:00:00.123456Z";
 
+const LIFTED_AT = "2026-12-21T08:18:00.654321Z";
+
 function heldSend(id: string, kind: string) {
 	return {
 		id,
@@ -903,7 +905,9 @@ function heldBarrier(content: ReturnType<typeof heldSend>[], nextCursor?: string
 }
 
 /** Answers the instance reads around the card, and each barrier read from `pages` by its cursor. */
-function serveBarrier(pages: Record<string, ReturnType<typeof heldBarrier>>) {
+function serveBarrier(
+	pages: Record<string, ReturnType<typeof heldBarrier> & { liftedAt?: string }>,
+) {
 	const reads: URL[] = [];
 	server.use(
 		http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
@@ -917,16 +921,23 @@ function serveBarrier(pages: Record<string, ReturnType<typeof heldBarrier>>) {
 	return reads;
 }
 
-/** Answers each stop with `answer`, and keeps each body it was sent. */
-function serveStop(answer: () => Response) {
+function serveBarrierChange(path: "hold" | "stop-checks", answer: () => Response) {
 	const bodies: unknown[] = [];
 	server.use(
-		http.post("*/admin/restore-barrier/stop-checks", async ({ request }) => {
+		http.post(`*/admin/restore-barrier/${path}`, async ({ request }) => {
 			bodies.push(await request.json());
 			return answer();
 		}),
 	);
 	return bodies;
+}
+
+async function holdSendsAgain(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(
+		await screen.findByRole("button", { name: "Hold sends again…" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("alertdialog", { name: "Hold sends again?" });
+	await user.click(within(dialog).getByRole("button", { name: "Hold sends again" }));
 }
 
 async function stopTheChecks(user: ReturnType<typeof userEvent.setup>) {
@@ -945,6 +956,72 @@ describe("sends held after a restore", () => {
 
 	const first = heldSend("00000000-0000-4000-8000-000000000001", "DELIVER_FEEDBACK");
 	const second = heldSend("00000000-0000-4000-8000-000000000002", "SLACK_POST");
+
+	const lifted = { ...heldBarrier([]), state: "LIFTED", liftedAt: LIFTED_AT, counts: [] };
+
+	it("holds sends again with both timestamps exactly as read and refreshes the list", async () => {
+		const user = userEvent.setup();
+		const pages: Record<string, ReturnType<typeof heldBarrier>> = { "": lifted };
+		const reads = serveBarrier(pages);
+		const bodies = serveBarrierChange("hold", () => {
+			const heldSince = "2026-12-21T09:00:00.333333Z";
+			pages[""] = { ...heldBarrier([first, second]), heldSince };
+			return HttpResponse.json({ state: "UP", heldSince, marked: 2 });
+		});
+		renderRouteAt("/admin/settings");
+
+		await holdSendsAgain(user);
+
+		await screen.findByText("Hephaestus held 2 sends.");
+		await screen.findByRole("button", { name: "Stop the checks…" });
+		expect(bodies).toStrictEqual([{ heldSince: HELD_SINCE, liftedAt: LIFTED_AT }]);
+		await waitFor(() => expect(reads).toHaveLength(2));
+	});
+
+	it("refreshes the list after a conflicting hold", async () => {
+		const user = userEvent.setup();
+		const reads = serveBarrier({ "": lifted });
+		serveBarrierChange("hold", () =>
+			HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 }),
+		);
+		renderRouteAt("/admin/settings");
+
+		await holdSendsAgain(user);
+
+		await screen.findByText(/No new hold started/u);
+		await waitFor(() => expect(reads).toHaveLength(2));
+	});
+
+	it("keeps the hold action available when the audit write fails", async () => {
+		const user = userEvent.setup();
+		serveBarrier({ "": lifted });
+		serveBarrierChange("hold", () =>
+			HttpResponse.json({ status: 503, title: "Service Unavailable" }, { status: 503 }),
+		);
+		renderRouteAt("/admin/settings");
+
+		await holdSendsAgain(user);
+
+		await screen.findByText("No new hold started");
+		screen.getByRole("button", { name: "Hold sends again…" });
+	});
+
+	it("asks for a fresh sign-in before holding sends again", async () => {
+		const user = userEvent.setup();
+		serveBarrier({ "": lifted });
+		serveBarrierChange("hold", () =>
+			HttpResponse.json(
+				{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+				{ status: 403 },
+			),
+		);
+		renderRouteAt("/admin/settings");
+
+		await holdSendsAgain(user);
+
+		await screen.findByRole("dialog", { name: "Confirm access" });
+		expect(screen.queryByText("New hold started")).toBeNull();
+	});
 
 	it("lists the held sends one page at a time", async () => {
 		const user = userEvent.setup();
@@ -966,7 +1043,9 @@ describe("sends held after a restore", () => {
 	it("stops the checks of the barrier it read, by the heldSince string as read, and reads it again", async () => {
 		const user = userEvent.setup();
 		const reads = serveBarrier({ "": heldBarrier([first]) });
-		const bodies = serveStop(() => HttpResponse.json({ stopped: 1, stillPending: 0 }));
+		const bodies = serveBarrierChange("stop-checks", () =>
+			HttpResponse.json({ stopped: 1, stillPending: 0 }),
+		);
 		renderRouteAt("/admin/settings");
 
 		await stopTheChecks(user);
@@ -979,7 +1058,7 @@ describe("sends held after a restore", () => {
 	it("says when a send was still on its way", async () => {
 		const user = userEvent.setup();
 		serveBarrier({ "": heldBarrier([first]) });
-		serveStop(() => HttpResponse.json({ stopped: 0, stillPending: 1 }));
+		serveBarrierChange("stop-checks", () => HttpResponse.json({ stopped: 0, stillPending: 1 }));
 		renderRouteAt("/admin/settings");
 
 		await stopTheChecks(user);
@@ -990,7 +1069,7 @@ describe("sends held after a restore", () => {
 	it("reads the barrier again when it changed after the read", async () => {
 		const user = userEvent.setup();
 		const reads = serveBarrier({ "": heldBarrier([first]) });
-		serveStop(() =>
+		serveBarrierChange("stop-checks", () =>
 			HttpResponse.json(
 				{ status: 409, title: "Conflict", detail: "The restore barrier changed. Read it again." },
 				{ status: 409 },
@@ -1007,7 +1086,7 @@ describe("sends held after a restore", () => {
 	it("says that nothing was stopped when the stop cannot be recorded", async () => {
 		const user = userEvent.setup();
 		serveBarrier({ "": heldBarrier([first]) });
-		serveStop(() =>
+		serveBarrierChange("stop-checks", () =>
 			HttpResponse.json({ status: 503, title: "Service Unavailable" }, { status: 503 }),
 		);
 		renderRouteAt("/admin/settings");
@@ -1020,7 +1099,7 @@ describe("sends held after a restore", () => {
 	it("asks for a fresh sign-in when the stop needs one", async () => {
 		const user = userEvent.setup();
 		serveBarrier({ "": heldBarrier([first]) });
-		const bodies = serveStop(() =>
+		const bodies = serveBarrierChange("stop-checks", () =>
 			HttpResponse.json(
 				{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
 				{ status: 403 },
