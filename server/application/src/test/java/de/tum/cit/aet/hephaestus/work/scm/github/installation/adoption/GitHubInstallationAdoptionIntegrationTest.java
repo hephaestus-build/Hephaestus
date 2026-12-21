@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -43,7 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -54,7 +56,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestPropertySource(properties = "hephaestus.workspace.creation-policy=ADMIN_ONLY")
 class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    @MockitoBean
+    /** A spy, because the server's start matches the bean to GitHub's declaration. */
+    @MockitoSpyBean
     private GitHubAppTokenService appTokens;
 
     @Autowired
@@ -178,7 +181,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     void shouldRefuseToAdoptAnInstallationThatGitHubNoLongerHas() {
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
-        when(appTokens.installation(installationId)).thenThrow(new InstallationNotFoundException(installationId));
+        doThrow(new InstallationNotFoundException(installationId))
+                .when(appTokens)
+                .installation(installationId);
 
         adopt(admin, HttpStatus.CONFLICT);
 
@@ -189,13 +194,14 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     void shouldRefuseToAdoptASuspendedInstallation() {
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
-        when(appTokens.installation(installationId))
-                .thenReturn(new AppInstallation(
+        doReturn(new AppInstallation(
                         installationId,
                         "Organization",
                         new AppInstallation.Account(accountId, login, null),
                         "selected",
-                        Instant.now()));
+                        Instant.now()))
+                .when(appTokens)
+                .installation(installationId);
 
         adopt(admin, HttpStatus.CONFLICT);
 
@@ -206,13 +212,14 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     void shouldRefuseToAdoptAnInstallationThatMovedToAnotherAccount() {
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
-        when(appTokens.installation(installationId))
-                .thenReturn(new AppInstallation(
+        doReturn(new AppInstallation(
                         installationId,
                         "Organization",
                         new AppInstallation.Account(accountId + 1, login, null),
                         "selected",
-                        null));
+                        null))
+                .when(appTokens)
+                .installation(installationId);
 
         adopt(admin, HttpStatus.CONFLICT);
 
@@ -488,14 +495,15 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void givenGitHubConfirms(String targetType) {
-        when(appTokens.installation(installationId))
-                .thenReturn(new AppInstallation(
+        doReturn(new AppInstallation(
                         installationId,
                         targetType,
                         new AppInstallation.Account(accountId, login, null),
                         "selected",
-                        null));
-        when(appTokens.isInstallationMarkedSuspended(anyLong())).thenReturn(false);
+                        null))
+                .when(appTokens)
+                .installation(installationId);
+        doReturn(false).when(appTokens).isInstallationMarkedSuspended(anyLong());
     }
 
     private void givenTheCodeProves(long githubUserId, boolean accessible) {

@@ -15,9 +15,8 @@ import org.jspecify.annotations.Nullable;
  * "no auth available" signal and surface back to user / suspend retry rather than
  * crash.
  *
- * <p>For credentials that need minting (GitHub App installation tokens, OAuth refresh),
- * combine with {@link TokenRefresher} — the bundle returned here is pure data; mint
- * and refresh happen via that separate SPI.
+ * <p>The bundle is pure data. The adapter mints or renews a token itself, and declares that as
+ * {@link Capability#TOKEN_REFRESH}.
  */
 public interface ApiCredentialProvider {
     IntegrationKind kind();
@@ -57,7 +56,7 @@ public interface ApiCredentialProvider {
      * Installation-based app credential identity (e.g. GitHub App, future GitLab/Bitbucket
      * App). Carries the installation identifier and the issuer (the JWT-spec term for the
      * entity issuing tokens; for GitHub this is the App ID). Actual access tokens are
-     * minted lazily by {@link TokenRefresher} using these two fields plus the platform's
+     * minted lazily by the adapter using these two fields plus the platform's
      * private signing key. Kept vendor-neutral so the SPI does not pin to "GitHub" by name.
      */
     record InstallationCredential(long installationId, String issuer) implements CredentialBundle {}

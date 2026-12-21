@@ -3,31 +3,26 @@ package de.tum.cit.aet.hephaestus.delivery.framework;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.TokenRefresher;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Startup-time validation that every declared {@link Capability} has its required
- * per-kind SPI beans wired. Throws so misconfigurations surface immediately, not at
- * the first request.
+ * Stops the server's start when an adapter's declared capabilities and its {@link CapabilityImplementation} beans
+ * differ, so that a wrong declaration does not wait for the first request.
  *
  * <p>Also the single place the review contract is enforced, via {@link ReviewContractValidator}; violations
  * are collected before anything throws so an operator sees every problem in one message.
@@ -39,35 +34,29 @@ public class IntegrationFrameworkBootstrap {
     private static final Logger log = LoggerFactory.getLogger(IntegrationFrameworkBootstrap.class);
 
     private final IntegrationManifestRegistry manifests;
+    private final List<CapabilityImplementation> implementations;
+    private final List<SubjectParser> subjectParsers;
     private final List<WebhookSignatureVerifier> signatureVerifiers;
     private final List<SubjectKeyDeriver> subjectKeyDerivers;
-    private final List<SubjectParser> subjectParsers;
     private final List<ApiCredentialProvider> credentialProviders;
-    private final List<TokenRefresher> tokenRefreshers;
-    private final List<SummaryWriter> feedbackChannels;
-    private final List<LineNoteWriter> inlineFeedbackChannels;
     private final ReviewContractValidator reviewContract;
     private final IntegrationKindRouting sharedWebhookRoutes;
 
     public IntegrationFrameworkBootstrap(
             IntegrationManifestRegistry manifests,
+            List<CapabilityImplementation> implementations,
+            List<SubjectParser> subjectParsers,
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers,
-            List<SubjectParser> subjectParsers,
             List<ApiCredentialProvider> credentialProviders,
-            List<TokenRefresher> tokenRefreshers,
-            List<SummaryWriter> feedbackChannels,
-            List<LineNoteWriter> inlineFeedbackChannels,
             ReviewContractValidator reviewContract,
             IntegrationKindRouting sharedWebhookRoutes) {
         this.manifests = manifests;
+        this.implementations = implementations;
+        this.subjectParsers = subjectParsers;
         this.signatureVerifiers = signatureVerifiers;
         this.subjectKeyDerivers = subjectKeyDerivers;
-        this.subjectParsers = subjectParsers;
         this.credentialProviders = credentialProviders;
-        this.tokenRefreshers = tokenRefreshers;
-        this.feedbackChannels = feedbackChannels;
-        this.inlineFeedbackChannels = inlineFeedbackChannels;
         this.reviewContract = reviewContract;
         this.sharedWebhookRoutes = sharedWebhookRoutes;
     }
@@ -80,6 +69,8 @@ public class IntegrationFrameworkBootstrap {
         violations.addAll(reviewContract.validateDescriptors());
         for (IntegrationKind kind : manifests.registeredKinds()) {
             IntegrationManifest manifest = manifests.manifestFor(kind).orElseThrow();
+            var declared = manifest.capabilities().declared();
+            checkUndeclared(kind, declared, violations);
             if (!manifest.enabled()) {
                 // A disabled integration wires none of the required beans, so running these checks
                 // would just report the feature flag back as violations; see
@@ -87,8 +78,7 @@ public class IntegrationFrameworkBootstrap {
                 log.info("Integration {} is disabled; skipping its capability and provenance checks", kind);
                 continue;
             }
-            Set<Capability> declared = manifest.declaredCapabilities();
-            checkRequired(kind, declared, violations);
+            checkImplemented(kind, declared, violations);
             violations.addAll(reviewContract.validateContribution(manifest));
         }
         if (!violations.isEmpty()) {
@@ -100,66 +90,38 @@ public class IntegrationFrameworkBootstrap {
                 manifests.registeredKinds().size());
     }
 
-    private void checkRequired(IntegrationKind kind, Set<Capability> declared, List<String> violations) {
-        // Universal: every registered kind needs a credential provider.
-        require(kind, "ApiCredentialProvider", anyMatchKind(credentialProviders, p -> p.kind() == kind), violations);
-
-        if (declared.contains(Capability.WEBHOOK_INGEST)) {
-            // No WebhookSecretSource check here: Slack resolves its signing secret via
-            // SlackSignatureVerifier, not this SPI, so requiring it would fail Slack's boot;
-            // GitHub still self-validates at construction time in its WebhookSignatureVerifier.
-            // A kind with its own receiver endpoint (GitLab's and Outline's connection routes)
-            // verifies and derives there: its controller injects what it needs.
-            if (sharedWebhookRoutes.routes(kind)) {
-                require(
-                        kind,
-                        "WebhookSignatureVerifier",
-                        anyMatchKind(signatureVerifiers, v -> v.kind() == kind),
-                        violations);
-                require(kind, "SubjectKeyDeriver", anyMatchKind(subjectKeyDerivers, s -> s.kind() == kind), violations);
+    private void checkUndeclared(IntegrationKind kind, Set<Capability> declared, List<String> violations) {
+        for (var implementation : implementations) {
+            if (implementation.kind() == kind && !declared.contains(implementation.capability())) {
+                violations.add(kind + " does not declare " + implementation.capability() + ", but "
+                        + implementation.getClass().getSimpleName() + " implements it");
             }
-            require(kind, "SubjectParser", anyMatchKind(subjectParsers, s -> s.kind() == kind), violations);
-        }
-        if (declared.contains(Capability.TOKEN_REFRESH)) {
-            require(kind, "TokenRefresher", anyMatchKind(tokenRefreshers, t -> t.kind() == kind), violations);
-        }
-        if (declared.contains(Capability.FEEDBACK_DELIVERY)) {
-            require(kind, "SummaryWriter", anyMatchKind(feedbackChannels, f -> f.kind() == kind), violations);
-        }
-        if (declared.contains(Capability.INLINE_FEEDBACK)) {
-            require(kind, "LineNoteWriter", anyMatchKind(inlineFeedbackChannels, f -> f.kind() == kind), violations);
-        }
-
-        // Forward-compat: the moment a new Capability is added to the enum without a
-        // matching check above, fail loud at boot instead of silently treating it as
-        // satisfied. (Built via noneOf+addAll, not EnumSet.copyOf, because a manifest may
-        // legitimately declare no capabilities — e.g. a future outbound-only integration — and
-        // EnumSet.copyOf rejects an empty collection.)
-        Set<Capability> unmapped = EnumSet.noneOf(Capability.class);
-        unmapped.addAll(declared);
-        unmapped.removeAll(ENFORCED_CAPABILITIES);
-        for (Capability cap : unmapped) {
-            violations.add(kind
-                    + " declares capability "
-                    + cap
-                    + " but the bootstrap has no enforcement rule for it — add a require() branch");
         }
     }
 
-    /** Capabilities the {@link #checkRequired} switch above pins to a bean check. */
-    private static final Set<Capability> ENFORCED_CAPABILITIES = EnumSet.of(
-            Capability.WEBHOOK_INGEST,
-            Capability.TOKEN_REFRESH,
-            Capability.FEEDBACK_DELIVERY,
-            Capability.INLINE_FEEDBACK);
-
-    private static <T> boolean anyMatchKind(List<T> beans, Predicate<T> predicate) {
-        return beans.stream().anyMatch(predicate);
-    }
-
-    private static void require(IntegrationKind kind, String spi, boolean present, List<String> violations) {
-        if (!present) {
-            violations.add(kind + " declares capability but no " + spi + " bean is wired");
+    private void checkImplemented(IntegrationKind kind, Set<Capability> declared, List<String> violations) {
+        for (Capability capability : declared) {
+            if (capability != Capability.WEBHOOK_INGEST
+                    && implementations.stream().noneMatch(i -> i.kind() == kind && i.capability() == capability)) {
+                violations.add(kind + " declares " + capability + ", but no bean implements it");
+            }
+        }
+        if (credentialProviders.stream().noneMatch(p -> p.kind() == kind)) {
+            violations.add(kind + " has no ApiCredentialProvider bean");
+        }
+        if (declared.contains(Capability.WEBHOOK_INGEST)
+                && subjectParsers.stream().noneMatch(p -> p.kind() == kind)) {
+            violations.add(kind + " receives deliveries, but has no SubjectParser bean");
+        }
+        // A kind with its own receiver endpoint (GitLab's and Outline's connection routes) verifies and derives
+        // there: its controller injects what it needs.
+        if (declared.contains(Capability.WEBHOOK_INGEST) && sharedWebhookRoutes.routes(kind)) {
+            if (signatureVerifiers.stream().noneMatch(v -> v.kind() == kind)) {
+                violations.add(kind + " receives deliveries, but has no WebhookSignatureVerifier bean");
+            }
+            if (subjectKeyDerivers.stream().noneMatch(d -> d.kind() == kind)) {
+                violations.add(kind + " receives deliveries, but has no SubjectKeyDeriver bean");
+            }
         }
     }
 }

@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
@@ -10,6 +12,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -97,7 +100,11 @@ public class SharedTestDoubles {
     @Bean
     @Primary
     SlackMessageService slackMessageService() {
-        return mock(SlackMessageService.class);
+        var slack = mock(SlackMessageService.class);
+        // The server's start matches the bean to Slack's declaration.
+        when(slack.kind()).thenReturn(IntegrationKind.SLACK);
+        when(slack.capability()).thenReturn(Capability.MESSAGING);
+        return slack;
     }
 
     @Bean

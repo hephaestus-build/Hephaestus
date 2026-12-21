@@ -9,8 +9,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
@@ -59,7 +62,7 @@ import reactor.netty.http.client.HttpClient;
  */
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
-public class GitHubAppTokenService {
+public class GitHubAppTokenService implements CapabilityImplementation {
 
     private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
@@ -98,6 +101,16 @@ public class GitHubAppTokenService {
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.TOKEN_REFRESH;
     }
 
     /**

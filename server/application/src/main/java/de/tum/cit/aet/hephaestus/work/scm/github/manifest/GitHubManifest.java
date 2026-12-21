@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -33,12 +34,15 @@ public class GitHubManifest implements IntegrationManifest {
     }
 
     @Override
-    public Set<Capability> declaredCapabilities() {
-        return Set.of(
-                Capability.WEBHOOK_INGEST,
-                Capability.TOKEN_REFRESH,
-                Capability.FEEDBACK_DELIVERY,
-                Capability.INLINE_FEEDBACK);
+    public Capabilities capabilities() {
+        return new Capabilities(
+                Set.of(
+                        Capability.CONNECT,
+                        Capability.WEBHOOK_INGEST,
+                        Capability.TOKEN_REFRESH,
+                        Capability.FEEDBACK_DELIVERY,
+                        Capability.INLINE_FEEDBACK),
+                Map.of(Capability.MESSAGING, "GitHub has no conversations. Hephaestus comments on the work instead."));
     }
 
     @Override
