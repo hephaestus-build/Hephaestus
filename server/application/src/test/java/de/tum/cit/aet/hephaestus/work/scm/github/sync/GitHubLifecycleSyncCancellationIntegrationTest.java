@@ -408,14 +408,16 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private void requestCancellation(Connection connection) {
         SyncJob active = jobRepository
-                .findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(connection.getId(), SyncJobStatus.ACTIVE)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspace.getId(), connection.getId(), SyncJobStatus.ACTIVE)
                 .orElseThrow();
         jobs.requestCancel(workspace.getId(), Objects.requireNonNull(active.getId()));
     }
 
     private SyncJob lastJob(Connection connection) {
         return jobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(connection.getId(), SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        workspace.getId(), connection.getId(), SyncJobStatus.TERMINAL)
                 .orElseThrow();
     }
 

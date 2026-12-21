@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -27,14 +27,14 @@ public class SyncControllerTestConfiguration {
     @Bean
     @Primary
     SyncStatusService testSyncStatusService(
-            ConnectionAdminService connectionAdminService,
+            SyncConnections syncConnections,
             SyncJobService syncJobService,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
             SyncControllerTestDriver driver) {
         return new SyncStatusService(
-                connectionAdminService,
+                syncConnections,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -33,6 +34,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionQueries queries;
+
+    @Autowired
+    private SyncConnections syncConnections;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -72,6 +76,13 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         assertThat(connections.findCatalogRows(mine.getId()))
                 .extracting(ConnectionRepository.CatalogRow::id)
                 .containsExactlyInAnyOrder(active.getId(), paused.getId());
+        assertThat(syncConnections.findForSync(mine.getId(), foreignId)).isEmpty();
+        assertThat(syncConnections.holdForSync(mine.getId(), foreignId)).isEmpty();
+        var source = new SyncConnections.Source(
+                mine.getId(), paused.getId(), IntegrationKind.OUTLINE, IntegrationState.SUSPENDED, paused.getInstanceKey());
+        assertThat(syncConnections.findForSync(mine.getId(), paused.getId())).contains(source);
+        assertThat(source.toRef()).isEqualTo(new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), paused.getInstanceKey(), paused.getId()));
+        assertThat(syncConnections.holdForSync(mine.getId(), paused.getId())).contains(source);
         assertThat(queries.findByWorkspaceId(mine.getId()))
                 .contains(
                         new ConnectionQueries.ConnectionView(

@@ -13,11 +13,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
 de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.work.sync.SyncJob -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
-de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x17
-de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x35
 
 # Practices owns practices.model.Practice. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.Practice x4

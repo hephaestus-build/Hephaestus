@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261221154722-1" author="hephaestus">
+        <comment>Sync jobs store workspace and connection IDs. Activity stores the connection ID. Rename the foreign keys for these scalar columns without changing their checks or delete rules.</comment>
+        <sql>
+ALTER TABLE sync_job RENAME CONSTRAINT fk_sync_job_workspace TO sfk_sync_job_workspace;
+ALTER TABLE sync_job RENAME CONSTRAINT fk_sync_job_connection TO sfk_sync_job_connection;
+ALTER TABLE sync_job RENAME CONSTRAINT fk_sync_job_connection_workspace TO sfk_sync_job_connection_workspace;
+ALTER TABLE connection_activity RENAME CONSTRAINT fk_connection_activity_connection TO sfk_connection_activity_connection;
+        </sql>
+        <rollback>
+            <sql>
+ALTER TABLE connection_activity RENAME CONSTRAINT sfk_connection_activity_connection TO fk_connection_activity_connection;
+ALTER TABLE sync_job RENAME CONSTRAINT sfk_sync_job_connection_workspace TO fk_sync_job_connection_workspace;
+ALTER TABLE sync_job RENAME CONSTRAINT sfk_sync_job_connection TO fk_sync_job_connection;
+ALTER TABLE sync_job RENAME CONSTRAINT sfk_sync_job_workspace TO fk_sync_job_workspace;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261221154722-2" author="hephaestus">
+        <comment>One index covers workspace cleanup and the scoped connection foreign key.</comment>
+        <createIndex tableName="sync_job" indexName="ix_sync_job_workspace_connection">
+            <column name="workspace_id"/>
+            <column name="connection_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="sync_job" indexName="ix_sync_job_workspace_connection"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -16,8 +16,6 @@ de.tum.cit.aet.hephaestus.connections.connection.repair.ConnectionProviderRepair
 de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
 de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x9
-de.tum.cit.aet.hephaestus.work.sync.SyncJob -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
-de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x6
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2

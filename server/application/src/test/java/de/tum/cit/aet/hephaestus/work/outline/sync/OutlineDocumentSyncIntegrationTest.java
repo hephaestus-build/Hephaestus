@@ -807,7 +807,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineCollection collection = onlyCollection();
         assertThat(collection.getLastSyncError()).contains("no longer visible");
         var job = syncJobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(connectionId, SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        workspaceId, connectionId, SyncJobStatus.TERMINAL)
                 .orElseThrow();
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(job.getErrorSummary()).isNull();

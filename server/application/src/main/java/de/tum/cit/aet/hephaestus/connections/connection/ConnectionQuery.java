@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
@@ -23,6 +24,7 @@ public class ConnectionQuery
         implements ConnectionQueries,
                 ConnectionQueries.SourceRemoval,
                 ConnectionQueries.Activity,
+                SyncConnections,
                 IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
     private final ConnectionAuditRepository audit;
@@ -64,6 +66,20 @@ public class ConnectionQuery
     @WorkspaceAgnostic("Enumerates subscribed workspaces; each subscriber check binds its workspace")
     public List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state) {
         return connections.findWorkspaceIdsByKindAndState(kind, state);
+    }
+
+    @Override
+    public Optional<Source> findForSync(long workspaceId, long connectionId) {
+        return connections.findSyncSource(workspaceId, connectionId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Source> holdForSync(long workspaceId, long connectionId) {
+        // A managed entity can predate the wait for the lock. Read the columns again once we hold it.
+        return connections
+                .findAndLockLifecycleConnection(connectionId, workspaceId)
+                .flatMap(id -> connections.findSyncSource(workspaceId, id));
     }
 
     @Override

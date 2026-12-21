@@ -124,8 +124,8 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ConnectionFixtures.reachState(otherConnection, IntegrationState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
         otherJob = syncJobRepository.save(new SyncJob(
-                otherWorkspace,
-                otherConnection,
+                otherWorkspace.getId(),
+                otherConnection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -294,6 +294,20 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void trigger_initialBelongsToActivationAndRemainsAConflict() {
+        ensureAdminMembership(workspace);
+        webTestClient.post()
+                .uri("/workspaces/{slug}/connections/{id}/sync/jobs", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"type\":\"INITIAL\"}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409);
     }
 
     @Test

@@ -1139,8 +1139,8 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
     private SyncJob existingActiveJob(Connection connection) {
         SyncJob job = new SyncJob(
-                connection.getWorkspace(),
-                connection,
+                connection.getWorkspace().getId(),
+                connection.getId(),
                 IntegrationKind.GITLAB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.SCHEDULED,

@@ -15,11 +15,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
@@ -40,13 +38,11 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +52,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Unit coverage for {@link SyncStatusService}: connection-health derivation across every
@@ -72,9 +67,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     private static final long JOB_ID = 555L;
 
-    @Mock
-    private ConnectionAdminService connectionAdminService;
 
+
+
+    @Mock
+    private SyncConnections syncConnections;
 
     @Mock
     private SyncJobService syncJobService;
@@ -95,40 +92,34 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Mock
     private IntegrationSyncRunner githubRunner;
 
-    private Connection connection;
     private final SyncTargetProvider syncTargetProvider = mock(SyncTargetProvider.class);
     private SyncStatusService service;
 
     @BeforeEach
     void setUp() {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
-        setConnectionId(connection, CONNECTION_ID);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-
         lenient()
-                .when(connectionAdminService.findInWorkspaceOrThrow(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(connection);
+                .when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE, "100")));
         lenient().when(githubProvider.kind()).thenReturn(IntegrationKind.GITHUB);
         lenient().when(githubProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         lenient().when(githubProvider.resources(any(), anyLong())).thenReturn(List.of());
         lenient().when(githubRunner.kind()).thenReturn(IntegrationKind.GITHUB);
 
         lenient()
-                .when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(anyLong(), any()))
+                .when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        anyLong(), anyLong(), any()))
                 .thenReturn(Optional.empty());
         lenient()
-                .when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(anyLong(), any()))
+                .when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        anyLong(), anyLong(), any()))
                 .thenReturn(Optional.empty());
-        lenient().when(connectionActivityRepository.findById(anyLong())).thenReturn(Optional.empty());
+        lenient()
+                .when(connectionActivityRepository.findByWorkspaceIdAndConnectionId(anyLong(), anyLong()))
+                .thenReturn(Optional.empty());
 
         service = new SyncStatusService(
-                connectionAdminService,
+                syncConnections,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -140,18 +131,18 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void getStatus_pendingConnection_healthIsPending() {
-        connection = new Connection(
-                connection.getWorkspace(), connection.getKind(), connection.getInstanceKey(), connection.getConfig());
-        setConnectionId(connection, CONNECTION_ID);
-        when(connectionAdminService.findInWorkspaceOrThrow(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(connection);
+        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.PENDING, "100")));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.PENDING);
     }
 
     @Test
     void getStatus_suspendedConnection_healthIsSuspended() {
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.SUSPENDED, "100")));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.SUSPENDED);
     }
@@ -164,8 +155,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void getStatus_activeLastFinishedJobFailed_healthIsFailed() {
         SyncJob failed = terminalJob(SyncJobStatus.FAILED);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.TERMINAL))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.TERMINAL))
                 .thenReturn(Optional.of(failed));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.FAILED);
@@ -174,8 +165,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void getStatus_activeLastFinishedJobSucceededWithWarnings_healthIsDegraded() {
         SyncJob warned = terminalJob(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.TERMINAL))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.TERMINAL))
                 .thenReturn(Optional.of(warned));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
@@ -332,7 +323,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void getStatus_noProviderRegistered_gracefullyDegradesToEmptyDetails() {
         SyncStatusService noProviders = new SyncStatusService(
-                connectionAdminService,
+                syncConnections,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -352,7 +343,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void getStatus_activityRecorded_includesLastEventProcessedAtFromActivityRepository_notProvider() {
         Instant lastEventAt = Instant.parse("2026-07-14T10:00:00Z");
-        when(connectionActivityRepository.findById(CONNECTION_ID))
+        when(connectionActivityRepository.findByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new ConnectionActivity(CONNECTION_ID, WORKSPACE_ID, lastEventAt, "push")));
 
         var status = service.getStatus(WORKSPACE_ID, CONNECTION_ID);
@@ -390,7 +381,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void getStatus_noRunnerRegisteredForKind_backfillSupportedIsFalse() {
         SyncStatusService noRunners = new SyncStatusService(
-                connectionAdminService,
+                syncConnections,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -405,7 +396,9 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void triggerSync_notActiveConnection_throwsStateConflict() {
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.SUSPENDED, "100")));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);
@@ -415,7 +408,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void triggerSync_noRunnerForKind_throwsSyncNotSupported() {
         SyncStatusService noRunners = new SyncStatusService(
-                connectionAdminService,
+                syncConnections,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -489,7 +482,9 @@ class SyncStatusServiceTest extends BaseUnitTest {
         service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null);
         var order = inOrder(syncTargetProvider, githubRunner);
         order.verify(syncTargetProvider).recheckUnavailableRepositories(WORKSPACE_ID);
-        order.verify(githubRunner).reconcile(any(), any(), eq(SyncJobType.RECONCILIATION));
+        order.verify(githubRunner).reconcile(
+                eq(new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
+                any(), eq(SyncJobType.RECONCILIATION));
     }
 
     @Test
@@ -552,7 +547,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         // flag flipped through the path connection. `never(requestCancel)` is the assertion that dies
         // if the ownership `.filter(...)` is dropped — the trailing re-read would 404 regardless.
         SyncJob siblingConnectionJob = jobOnConnection(OTHER_CONNECTION_ID);
-        when(syncJobRepository.findByIdAndWorkspace_Id(JOB_ID, WORKSPACE_ID))
+        when(syncJobRepository.findByIdAndWorkspaceId(JOB_ID, WORKSPACE_ID))
                 .thenReturn(Optional.of(siblingConnectionJob));
 
         assertThatThrownBy(() -> service.cancelJob(WORKSPACE_ID, CONNECTION_ID, JOB_ID))
@@ -566,8 +561,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void cancelJob_jobNotInWorkspace_throwsEntityNotFoundAndNeverCancels() {
         // The job row exists globally (findById would find it) but is not visible in this workspace.
         // Stubbing the unscoped findById proves the workspace predicate — not mere absence — is what
-        // rejects the request: swapping findByIdAndWorkspace_Id for findById makes this test go red.
-        when(syncJobRepository.findByIdAndWorkspace_Id(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.empty());
+        // rejects the request: swapping findByIdAndWorkspaceId for findById makes this test go red.
+        when(syncJobRepository.findByIdAndWorkspaceId(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.empty());
         lenient().when(syncJobRepository.findById(JOB_ID)).thenReturn(Optional.of(jobOnConnection(CONNECTION_ID)));
 
         assertThatThrownBy(() -> service.cancelJob(WORKSPACE_ID, CONNECTION_ID, JOB_ID))
@@ -579,19 +574,23 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void cancelJob_ownJobInWorkspace_requestsCancelAndReturnsRereadJob() {
         SyncJob job = jobOnConnection(CONNECTION_ID);
-        when(syncJobRepository.findByIdAndWorkspace_Id(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.of(job));
-        when(syncJobRepository.findById(JOB_ID)).thenReturn(Optional.of(job));
+        SyncJob cancelled = jobOnConnection(CONNECTION_ID);
+        cancelled.setCancelRequested(true);
+        when(syncJobRepository.findByIdAndWorkspaceId(JOB_ID, WORKSPACE_ID))
+                .thenReturn(Optional.of(job))
+                .thenReturn(Optional.of(cancelled));
 
         SyncJobDTO dto = service.cancelJob(WORKSPACE_ID, CONNECTION_ID, JOB_ID);
 
         assertThat(dto.id()).isEqualTo(JOB_ID);
+        assertThat(dto.cancelRequested()).isTrue();
         verify(syncJobService).requestCancel(WORKSPACE_ID, JOB_ID);
     }
 
     @Test
     void cancelJob_terminalJob_propagatesStateConflictFromEngine() {
         SyncJob job = jobOnConnection(CONNECTION_ID);
-        when(syncJobRepository.findByIdAndWorkspace_Id(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.of(job));
+        when(syncJobRepository.findByIdAndWorkspaceId(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.of(job));
         doThrow(new SyncStateConflictException("already terminal", Map.of()))
                 .when(syncJobService)
                 .requestCancel(WORKSPACE_ID, JOB_ID);
@@ -608,33 +607,19 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     private SyncJob pendingJob() {
-        Workspace ws = new Workspace();
-        ws.setId(WORKSPACE_ID);
-        SyncJob job = new SyncJob(
-                ws, connection, IntegrationKind.GITHUB, SyncJobType.RECONCILIATION, SyncJobTrigger.MANUAL, null);
-        job.setId(JOB_ID);
-        job.setCreatedAt(Instant.now());
-        return job;
+        return jobOnConnection(CONNECTION_ID);
     }
 
-    /** A {@link #JOB_ID} job hanging off an arbitrary connection id, for the cancel scope checks. */
     private SyncJob jobOnConnection(long connectionId) {
-        Workspace ws = new Workspace();
-        ws.setId(WORKSPACE_ID);
-        Connection owner = new Connection(
-                ws,
+        SyncJob job = new SyncJob(
+                WORKSPACE_ID,
+                connectionId,
                 IntegrationKind.GITHUB,
-                String.valueOf(connectionId),
-                new ConnectionConfig.GitHubAppConfig(connectionId, "acme", null, Set.of()));
-        setConnectionId(owner, connectionId);
-        SyncJob job =
-                new SyncJob(ws, owner, IntegrationKind.GITHUB, SyncJobType.RECONCILIATION, SyncJobTrigger.MANUAL, null);
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                null);
         job.setId(JOB_ID);
         job.setCreatedAt(Instant.now());
         return job;
-    }
-
-    private static void setConnectionId(Connection connection, long id) {
-        ReflectionTestUtils.setField(connection, "id", id);
     }
 }

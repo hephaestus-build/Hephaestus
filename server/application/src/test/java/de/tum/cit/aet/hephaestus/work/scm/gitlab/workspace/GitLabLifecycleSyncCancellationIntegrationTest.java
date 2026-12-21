@@ -241,7 +241,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertRepositoryUnchanged(first);
         assertRepositoryUnchanged(second);
         assertThat(jobRepository.findAll())
-                .filteredOn(job -> job.getConnection().getId().equals(connection.getId()))
+                .filteredOn(job -> job.getConnectionId() == connection.getId())
                 .singleElement()
                 .extracting(SyncJob::getType)
                 .isEqualTo(SyncJobType.RECONCILIATION);
@@ -866,14 +866,16 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private void requestCancellation() {
         SyncJob active = jobRepository
-                .findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(connection.getId(), SyncJobStatus.ACTIVE)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspace.getId(), connection.getId(), SyncJobStatus.ACTIVE)
                 .orElseThrow();
         jobService.requestCancel(workspace.getId(), Objects.requireNonNull(active.getId()));
     }
 
     private SyncJob lastJob() {
         return jobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(connection.getId(), SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        workspace.getId(), connection.getId(), SyncJobStatus.TERMINAL)
                 .orElseThrow();
     }
 

@@ -13,11 +13,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -26,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -39,9 +45,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -62,6 +72,15 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private SyncConnections syncConnections;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SyncStatusService syncStatusService;
 
     private Workspace workspace;
     private Connection connection;
@@ -99,6 +118,125 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldPageHistoryByJobIdWhenTwoJobsHaveTheSameCreationTime() {
+        var first = syncJobService.beginJob(reconciliation());
+        syncJobService.executeBody(first, handle -> {});
+        var second = syncJobService.beginJob(reconciliation());
+        jdbcTemplate.update(
+                "UPDATE sync_job SET created_at = now() WHERE workspace_id = ? AND connection_id = ?",
+                workspace.getId(),
+                connection.getId());
+
+        var page = PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var latest = syncStatusService.getJobs(workspace.getId(), connection.getId(), page);
+        assertThat(latest.getTotalElements()).isEqualTo(2);
+        assertThat(latest.getContent())
+                .extracting(SyncJobDTO::id)
+                .containsExactly(second.job().getId());
+        assertThat(syncStatusService
+                        .getJobs(workspace.getId(), connection.getId(), page.next())
+                        .getContent())
+                .extracting(SyncJobDTO::id)
+                .containsExactly(first.job().getId());
+
+        transactions.executeWithoutResult(status -> assertThat(
+                        syncJobRepository.pruneOldJobs(workspace.getId(), connection.getId(), 1))
+                .isEqualTo(1));
+        assertThat(syncJobRepository.findById(first.job().getId())).isEmpty();
+        assertThat(status(second)).isEqualTo(SyncJobStatus.PENDING);
+    }
+
+    @Test
+    void shouldRequireTheJobTransactionToHoldTheConnection() {
+        assertThatThrownBy(() -> syncConnections.holdForSync(workspace.getId(), connection.getId()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    void shouldRejectAnotherWorkspacesConnectionBeforeReapingItsJobAndAtTheForeignKey() {
+        var other = createWorkspace(
+                "other-sync-" + System.nanoTime(),
+                "Other sync workspace",
+                "other-sync-org",
+                AccountType.ORG,
+                persistUser("other-sync-owner-" + System.nanoTime()));
+        var stranded = syncJobService.beginJob(reconciliation());
+        jdbcTemplate.update(
+                "UPDATE sync_job SET created_at = now() - interval '3 minutes' WHERE id = ?",
+                stranded.job().getId());
+        var request = new SyncJobRequest(
+                other.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                null);
+
+        assertThat(syncConnections.findForSync(other.getId(), connection.getId()))
+                .isEmpty();
+        assertThatThrownBy(() -> syncJobService.beginJob(request)).isInstanceOf(EntityNotFoundException.class);
+        assertThat(status(stranded)).isEqualTo(SyncJobStatus.PENDING);
+
+        // Updating the existing row avoids a second active job that could fail on the unique index instead.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "UPDATE sync_job SET workspace_id = ? WHERE id = ?",
+                        other.getId(),
+                        stranded.job().getId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("sfk_sync_job_connection_workspace");
+    }
+
+    @Test
+    @Transactional
+    void shouldReadTheCurrentStateUnderLockEvenWhenTheActiveEntityIsAlreadyManaged() {
+        connectionRepository.flush();
+        var managed = connectionRepository.findById(connection.getId()).orElseThrow();
+        assertThat(managed.getState()).isEqualTo(IntegrationState.ACTIVE);
+        jdbcTemplate.update(
+                "UPDATE connection SET state = 'SUSPENDED' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                connection.getId());
+
+        assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
+                .isInstanceOf(SyncStateConflictException.class)
+                .hasMessageContaining("SUSPENDED");
+    }
+
+    @Test
+    void shouldRefuseAdmissionWhenDisconnectCommitsWhileTheJobWaits() throws Exception {
+        var disconnect = HeldTransaction.holdIn(
+                transactions,
+                jdbcTemplate,
+                () -> jdbcTemplate.update(
+                        "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        connection.getId()));
+        assertAdmissionWaitsAndFails(disconnect, "UNINSTALLED");
+    }
+
+    @Test
+    void shouldRefuseAdmissionWhenTheWorkspaceIsSuspendedWhileTheJobWaits() throws Exception {
+        var suspension = HeldTransaction.holdIn(
+                transactions,
+                jdbcTemplate,
+                () -> jdbcTemplate.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId()));
+        assertAdmissionWaitsAndFails(suspension, "SUSPENDED");
+    }
+
+    private void assertAdmissionWaitsAndFails(HeldTransaction change, String state) throws Exception {
+        var admission = CompletableFuture.supplyAsync(() -> syncJobService.beginJob(reconciliation()));
+        change.commitAfter(admission, () -> assertThat(admission).isNotDone());
+
+        assertThatThrownBy(() -> admission.get(10, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(SyncStateConflictException.class)
+                .cause()
+                .hasMessageContaining(state);
+        assertThat(syncJobRepository.findByConnectionIdAndWorkspaceId(
+                        connection.getId(), workspace.getId(), Pageable.unpaged()))
+                .isEmpty();
+    }
+
+    @Test
     void shouldReserveNoSyncSlotWhileAMigrationRunsAndCancelOneReservedBeforeIt() throws Exception {
         var reserved = syncJobService.beginJob(reconciliation());
         var ran = new AtomicBoolean();
@@ -113,8 +251,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
                     .isInstanceOf(MaintenanceInProgressException.class);
-            assertThat(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                            connection.getId(), SyncJobStatus.ACTIVE))
+            assertThat(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                            workspace.getId(), connection.getId(), SyncJobStatus.ACTIVE))
                     .as("no slot is reserved during the migration")
                     .isEmpty();
         }
@@ -213,7 +351,12 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldRefuseToStartASyncInAnyStatementShapeWhileAMigrationRuns() throws Exception {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
-                workspace, connection, IntegrationKind.GITHUB, SyncJobType.INITIAL, SyncJobTrigger.MANUAL, null));
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.MANUAL,
+                null));
 
         try (var _ = RunningMigration.start(dataSource)) {
             assertThatThrownBy(() -> jdbcTemplate.update(
@@ -230,8 +373,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as("nor does it reserve the slot again")
                     .hasMessageContaining("takes no new lease");
             assertThatThrownBy(() -> syncJobRepository.saveAndFlush(new SyncJob(
-                            workspace,
-                            connection,
+                            workspace.getId(),
+                            connection.getId(),
                             IntegrationKind.GITHUB,
                             SyncJobType.RECONCILIATION,
                             SyncJobTrigger.MANUAL,
@@ -244,11 +387,16 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void partialIndex_rejectsSecondActiveRowForSameConnection_atDbLevel() {
         syncJobRepository.saveAndFlush(new SyncJob(
-                workspace, connection, IntegrationKind.GITHUB, SyncJobType.INITIAL, SyncJobTrigger.MANUAL, null));
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.MANUAL,
+                null));
 
         assertThatThrownBy(() -> syncJobRepository.saveAndFlush(new SyncJob(
-                        workspace,
-                        connection,
+                        workspace.getId(),
+                        connection.getId(),
                         IntegrationKind.GITHUB,
                         SyncJobType.RECONCILIATION,
                         SyncJobTrigger.MANUAL,
@@ -305,7 +453,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         long activeRows =
                 syncJobRepository
-                        .findByConnection_IdAndWorkspace_Id(connection.getId(), workspace.getId(), Pageable.unpaged())
+                        .findByConnectionIdAndWorkspaceId(connection.getId(), workspace.getId(), Pageable.unpaged())
                         .stream()
                         .filter(j -> SyncJobStatus.ACTIVE.contains(j.getStatus()))
                         .count();
@@ -314,7 +462,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void adminDisconnectRefusesToCrossLifecycleBoundaryWhileSyncJobIsActive() {
-        SyncJob active = activeJob();
+        SyncJob active = syncJobService.beginJob(reconciliation()).job();
 
         assertThatThrownBy(() -> connectionService.disconnect(
                         connection,
@@ -371,8 +519,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SyncJob activeJob() {
         return syncJobRepository.saveAndFlush(new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -383,8 +531,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Transactional
     void terminalTransition_isCompareAndSet_andPersistsProgressJson() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -422,8 +570,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Transactional
     void terminalTransition_ignoresACancelRequestTheRunnerNeverHonored() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -452,8 +600,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Transactional
     void lateCompletion_cannotOverwriteAlreadyTerminalRow() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -489,8 +637,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Transactional
     void reaperUpdate_rechecksLeaseAfterSelectingCandidate() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,

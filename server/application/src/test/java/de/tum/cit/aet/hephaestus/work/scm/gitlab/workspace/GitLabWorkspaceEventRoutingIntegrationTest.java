@@ -479,9 +479,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(job.getErrorSummary()).isNull();
         assertThat(syncStatusService
-                        .getStatus(
-                                connected.getId(),
-                                Objects.requireNonNull(job.getConnection().getId()))
+                        .getStatus(connected.getId(), job.getConnectionId())
                         .health())
                 .isEqualTo(ConnectionHealth.DEGRADED);
         assertThat(SyncJobDTO.from(job).progress()).containsEntry("phase", "repositories");
@@ -523,8 +521,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         target.getId(), IntegrationKind.GITLAB, IntegrationState.ACTIVE)
                 .orElseThrow();
         SyncJob job = syncJobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-                        Objects.requireNonNull(connection.getId()), SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        target.getId(), Objects.requireNonNull(connection.getId()), SyncJobStatus.TERMINAL)
                 .orElseThrow();
         assertThat(job.getType()).isEqualTo(SyncJobType.INITIAL);
         assertThat(job.getTrigger()).isEqualTo(SyncJobTrigger.LIFECYCLE);
@@ -2122,7 +2120,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 handle -> scopeSyncWithoutRepositoryServices()
                         .syncWorkspaceNow(target.getId(), handle, SyncJobType.RECONCILIATION));
         return syncJobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(connectionId, SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        target.getId(), connectionId, SyncJobStatus.TERMINAL)
                 .orElseThrow()
                 .getStatus();
     }
