@@ -2377,6 +2377,16 @@ export const zLlmApiProtocol = z.enum([
 
 export const zLlmAuthMode = z.enum(["BEARER", "API_KEY"]);
 
+/**
+ * What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.
+ */
+export const zLlmBudgetChoice = z.enum([
+	"NOT_CHOSEN",
+	"LIMIT",
+	"NO_LIMIT",
+	"NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+]);
+
 export const zLlmBudgetVerdict = z.enum(["WITHIN", "EXHAUSTED", "UNVERIFIABLE"]);
 
 /**
@@ -2546,11 +2556,13 @@ export const zLlmUnmeasuredUsage = z.object({
 export const zAdminWorkspaceLlmUsage = z.object({
 	displayName: z.string(),
 	events: z.int(),
+	instanceBudgetChoice: zLlmBudgetChoice,
 	instanceBudgetVerdict: zLlmBudgetVerdict,
 	instanceMonthlyBudgetUsd: z.number().optional(),
 	instancePaused: z.boolean(),
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
+	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
 	ownProviderMonthlyBudgetUsd: z.number().optional(),
@@ -7847,10 +7859,11 @@ export const zUpdateInstanceLlmSettingsRequest = z.object({
 });
 
 /**
- * Set or clear a monthly LLM budget cap
+ * Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Anything else answers 422 budget-choice-required and changes nothing.
  */
 export const zUpdateLlmBudgetRequest = z.object({
 	monthlyBudgetUsd: z.number().gte(0).optional(),
+	unlimited: z.boolean().optional(),
 });
 
 /**
@@ -8706,12 +8719,14 @@ export const zWorkspaceLlmUsageReport = z.object({
 	byDay: z.array(zLlmUsageByDay),
 	byJobType: z.array(zLlmUsageByJobType),
 	fx: zFxRateInfo.optional(),
+	instanceBudgetChoice: zLlmBudgetChoice,
 	instanceBudgetVerdict: zLlmBudgetVerdict,
 	instanceMonthlyBudgetUsd: z.number().optional(),
 	instancePaused: z.boolean(),
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
 	month: z.string(),
+	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
 	ownProviderMonthlyBudgetUsd: z.number().optional(),

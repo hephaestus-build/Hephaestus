@@ -248,11 +248,15 @@ export type AdminWorkspaceLlmUsage = {
 	 */
 	events: number;
 	/**
+	 * What the shared-model budget is: a limit, no limit, or no choice yet.
+	 */
+	instanceBudgetChoice: LlmBudgetChoice;
+	/**
 	 * Whether shared-model spend is within the instance cap, has reached it, or cannot be confirmed because shared-model rates are missing or usage measurements are unverified.
 	 */
 	instanceBudgetVerdict: LlmBudgetVerdict;
 	/**
-	 * Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null = uncapped. Yours to set.
+	 * Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null when the budget has no amount, as instanceBudgetChoice says. Yours to set.
 	 */
 	instanceMonthlyBudgetUsd?: number;
 	/**
@@ -268,6 +272,10 @@ export type AdminWorkspaceLlmUsage = {
 	 */
 	instanceUnmeasured: LlmUnmeasuredUsage;
 	/**
+	 * What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.
+	 */
+	ownProviderBudgetChoice: LlmBudgetChoice;
+	/**
 	 * The same verdict for the workspace's own-provider spend against its own cap.
 	 */
 	ownProviderBudgetVerdict: LlmBudgetVerdict;
@@ -276,7 +284,7 @@ export type AdminWorkspaceLlmUsage = {
 	 */
 	ownProviderInUse: boolean;
 	/**
-	 * The workspace's own cap in USD on its own-provider spend; null = uncapped. Read-only here — it governs the workspace's money, so only its own admins may change it.
+	 * The workspace's own cap in USD on its own-provider spend; null when the budget has no amount, as ownProviderBudgetChoice says. Read-only here — it governs the workspace's money, so only its own admins may change it.
 	 */
 	ownProviderMonthlyBudgetUsd?: number;
 	/**
@@ -3886,6 +3894,11 @@ export type ListedScanReportItem = {
 export type LlmApiProtocol = "anthropic-messages" | "openai-completions" | "openai-responses";
 
 export type LlmAuthMode = "BEARER" | "API_KEY";
+
+/**
+ * What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.
+ */
+export type LlmBudgetChoice = "NOT_CHOSEN" | "LIMIT" | "NO_LIMIT" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON";
 
 export type LlmBudgetVerdict = "WITHIN" | "EXHAUSTED" | "UNVERIFIABLE";
 
@@ -10170,13 +10183,17 @@ export type UpdateInstanceLlmSettingsRequest = {
 };
 
 /**
- * Set or clear a monthly LLM budget cap
+ * Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Anything else answers 422 budget-choice-required and changes nothing.
  */
 export type UpdateLlmBudgetRequest = {
 	/**
-	 * Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.
+	 * Limit in USD; 0 pauses the affected work immediately. Leave it out for no limit. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider. The two are never added together.
 	 */
 	monthlyBudgetUsd?: number;
+	/**
+	 * true chooses no limit, and then monthlyBudgetUsd must be absent. false or absent needs an amount.
+	 */
+	unlimited?: boolean;
 };
 
 /**
@@ -11459,11 +11476,15 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	fx?: FxRateInfo;
 	/**
+	 * What the shared-model budget is: a limit, no limit, or no choice yet.
+	 */
+	instanceBudgetChoice: LlmBudgetChoice;
+	/**
 	 * Whether host-funded (shared-model) spend is within its cap, has reached it, or cannot be confirmed because shared-model rates are missing or usage measurements are unverified.
 	 */
 	instanceBudgetVerdict: LlmBudgetVerdict;
 	/**
-	 * Monthly cap in USD on spend the host pays for (shared models); null = uncapped. Set by instance admins only — a workspace admin can see it but not change it.
+	 * Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace admin can see it but not change it.
 	 */
 	instanceMonthlyBudgetUsd?: number;
 	/**
@@ -11483,6 +11504,10 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	month: string;
 	/**
+	 * What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.
+	 */
+	ownProviderBudgetChoice: LlmBudgetChoice;
+	/**
 	 * The same verdict for spend on this workspace's own provider, against its own cap.
 	 */
 	ownProviderBudgetVerdict: LlmBudgetVerdict;
@@ -11491,7 +11516,7 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	ownProviderInUse: boolean;
 	/**
-	 * Monthly cap in USD on spend this workspace pays for through its own connected provider; null = uncapped. Set by this workspace's own admins.
+	 * Monthly cap in USD on spend this workspace pays for through its own connected provider; null when the budget has no amount, as ownProviderBudgetChoice says. Set by this workspace's own admins.
 	 */
 	ownProviderMonthlyBudgetUsd?: number;
 	/**
@@ -15343,6 +15368,10 @@ export type AdminUpdateWorkspaceLlmBudgetData = {
 
 export type AdminUpdateWorkspaceLlmBudgetErrors = {
 	/**
+	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -15357,7 +15386,7 @@ export type AdminUpdateWorkspaceLlmBudgetError =
 
 export type AdminUpdateWorkspaceLlmBudgetResponses = {
 	/**
-	 * Cap updated
+	 * Budget chosen
 	 */
 	204: void;
 };
@@ -21763,6 +21792,10 @@ export type UpdateWorkspaceLlmBudgetData = {
 
 export type UpdateWorkspaceLlmBudgetErrors = {
 	/**
+	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -21777,7 +21810,7 @@ export type UpdateWorkspaceLlmBudgetError =
 
 export type UpdateWorkspaceLlmBudgetResponses = {
 	/**
-	 * Cap updated
+	 * Budget chosen
 	 */
 	204: void;
 };

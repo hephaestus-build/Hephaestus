@@ -610,6 +610,10 @@ export const AdminWorkspaceLlmUsageSchema = {
 			description:
 				"Runs this month, either purse: job attempts and conversation turn attempts. A practice script call counts toward the run of its review.",
 		},
+		instanceBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description: "What the shared-model budget is: a limit, no limit, or no choice yet.",
+		},
 		instanceBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description:
@@ -619,7 +623,7 @@ export const AdminWorkspaceLlmUsageSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null = uncapped. Yours to set.",
+				"Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null when the budget has no amount, as instanceBudgetChoice says. Yours to set.",
 		},
 		instancePaused: {
 			type: "boolean",
@@ -636,6 +640,11 @@ export const AdminWorkspaceLlmUsageSchema = {
 			$ref: "#/components/schemas/LlmUnmeasuredUsage",
 			description: "Shared-model calls whose usage was not measured, and the most they can cost.",
 		},
+		ownProviderBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description:
+				"What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.",
+		},
 		ownProviderBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description: "The same verdict for the workspace's own-provider spend against its own cap.",
@@ -649,7 +658,7 @@ export const AdminWorkspaceLlmUsageSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"The workspace's own cap in USD on its own-provider spend; null = uncapped. Read-only here — it governs the workspace's money, so only its own admins may change it.",
+				"The workspace's own cap in USD on its own-provider spend; null when the budget has no amount, as ownProviderBudgetChoice says. Read-only here — it governs the workspace's money, so only its own admins may change it.",
 		},
 		ownProviderPaused: {
 			type: "boolean",
@@ -673,10 +682,12 @@ export const AdminWorkspaceLlmUsageSchema = {
 	required: [
 		"displayName",
 		"events",
+		"instanceBudgetChoice",
 		"instanceBudgetVerdict",
 		"instancePaused",
 		"instanceTotalCostUsd",
 		"instanceUnmeasured",
+		"ownProviderBudgetChoice",
 		"ownProviderBudgetVerdict",
 		"ownProviderInUse",
 		"ownProviderPaused",
@@ -7595,6 +7606,13 @@ export const LlmAuthModeSchema = {
 	enum: ["BEARER", "API_KEY"],
 } as const;
 
+export const LlmBudgetChoiceSchema = {
+	type: "string",
+	description:
+		"What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.",
+	enum: ["NOT_CHOSEN", "LIMIT", "NO_LIMIT", "NO_LIMIT_NOT_CHOSEN_BY_PERSON"],
+} as const;
+
 export const LlmBudgetVerdictSchema = {
 	type: "string",
 	enum: ["WITHIN", "EXHAUSTED", "UNVERIFIABLE"],
@@ -12510,6 +12528,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
+		"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
@@ -22068,14 +22087,20 @@ export const UpdateInstanceLlmSettingsRequestSchema = {
 
 export const UpdateLlmBudgetRequestSchema = {
 	type: "object",
-	description: "Set or clear a monthly LLM budget cap",
+	description:
+		"Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Anything else answers 422 budget-choice-required and changes nothing.",
 	properties: {
 		monthlyBudgetUsd: {
 			type: "number",
 			format: "decimal",
 			description:
-				"Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.",
+				"Limit in USD; 0 pauses the affected work immediately. Leave it out for no limit. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider. The two are never added together.",
 			minimum: 0,
+		},
+		unlimited: {
+			type: "boolean",
+			description:
+				"true chooses no limit, and then monthlyBudgetUsd must be absent. false or absent needs an amount.",
 		},
 	},
 } as const;
@@ -24085,6 +24110,10 @@ export const WorkspaceLlmUsageReportSchema = {
 			description:
 				"Display-only conversion when the instance has a display currency. Absent = show USD only.",
 		},
+		instanceBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description: "What the shared-model budget is: a limit, no limit, or no choice yet.",
+		},
 		instanceBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description:
@@ -24094,7 +24123,7 @@ export const WorkspaceLlmUsageReportSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on spend the host pays for (shared models); null = uncapped. Set by instance admins only — a workspace admin can see it but not change it.",
+				"Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace admin can see it but not change it.",
 		},
 		instancePaused: {
 			type: "boolean",
@@ -24117,6 +24146,11 @@ export const WorkspaceLlmUsageReportSchema = {
 			description: "Calendar month (UTC), ISO yyyy-MM",
 			example: "2026-07",
 		},
+		ownProviderBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description:
+				"What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.",
+		},
 		ownProviderBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description:
@@ -24131,7 +24165,7 @@ export const WorkspaceLlmUsageReportSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on spend this workspace pays for through its own connected provider; null = uncapped. Set by this workspace's own admins.",
+				"Monthly cap in USD on spend this workspace pays for through its own connected provider; null when the budget has no amount, as ownProviderBudgetChoice says. Set by this workspace's own admins.",
 		},
 		ownProviderPaused: {
 			type: "boolean",
@@ -24158,11 +24192,13 @@ export const WorkspaceLlmUsageReportSchema = {
 	required: [
 		"byDay",
 		"byJobType",
+		"instanceBudgetChoice",
 		"instanceBudgetVerdict",
 		"instancePaused",
 		"instanceTotalCostUsd",
 		"instanceUnmeasured",
 		"month",
+		"ownProviderBudgetChoice",
 		"ownProviderBudgetVerdict",
 		"ownProviderInUse",
 		"ownProviderPaused",
