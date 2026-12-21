@@ -400,6 +400,8 @@ class MentorReviewRunner {
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
         // With no stored work, the page's call may use the whole lease.
+        // A claim's calls are exactly CALLS_PER_EPOCH = 4: work, lean, page, lean. A further call in one epoch must
+        // raise it.
         Instant deadline = lease.workKept() ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
         return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
             case null -> submit(lease, review, work, null);

@@ -75,7 +75,7 @@ class MentorReviewDispatch implements MentorDispatchFence {
                         yield session == ReviewModelCalls.Session.WORK_PLACE
                                 && admits(workPlace(source, attemptId, leaseEpoch, route), session);
                     }
-                    case TEAM -> teamCurrent(source, attemptId, leaseEpoch, route);
+                    case TEAM -> teamCurrent(source, attemptId, leaseEpoch, route, session);
                 };
                 if (!current) return Admission.ENDED;
                 send.run();
@@ -135,13 +135,18 @@ class MentorReviewDispatch implements MentorDispatchFence {
 
     /**
      * A team's packet holds no work-place handoff and a newer review supersedes no team post, so the attempt's own
-     * fence is the whole check. It takes the workspace row before the copy fence.
+     * fence is the whole check. It takes the workspace row before the copy fence. A team has one session.
      */
     private boolean teamCurrent(
-            MentorCallSourceRepository.Row source, UUID attemptId, long leaseEpoch, FrozenRoute route) {
+            MentorCallSourceRepository.Row source,
+            UUID attemptId,
+            long leaseEpoch,
+            FrozenRoute route,
+            ReviewModelCalls.Session session) {
         @Nullable Long workspace = source.getWorkspaceId();
         @Nullable UUID team = source.getTeamId();
-        return workspace != null
+        return session == ReviewModelCalls.Session.TEAM
+                && workspace != null
                 && team != null
                 && teams.currentReview(
                         new ReviewScope.Team(workspace, team),
