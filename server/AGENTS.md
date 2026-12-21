@@ -12,14 +12,9 @@ Logging: [guide](../docs/contributor/structured-logging.mdx).
 
 ## Local development loop
 
-- **No devtools.** Hot reload is JVM HotSwap through the IDE — IntelliJ's Spring Boot run config with
-  _Update Classes and Resources_ on save. Method-body edits reload. Signature changes, new methods and
-  `@Configuration` edits need a full restart
-  ([ref](https://docs.spring.io/spring-boot/how-to/hotswapping.html)).
+- **No devtools.** Restart a running server after a code change.
 - **`ddl-auto: validate`** locally — Liquibase owns DDL. If the validator fails on boot your DB has
   drifted: `vp run dev:reset`.
-- **`BufferingApplicationStartup`** is wired in `Application.main()`. `StartupBudgetIntegrationTest`
-  reads its timeline and fails on a slow step. `/actuator/startup` is not exposed.
 
 ## Build traps
 
@@ -125,7 +120,7 @@ Never write cleanup that another test depends on having run.
   uninitialized proxy fields rather than the target's state.
 - **`Issue` is SINGLE_TABLE with `PullRequest` as a subclass.** A JPQL query over `Issue` therefore
   returns pull requests too. Any query that means "issues only" must say `WHERE TYPE(i) = Issue`
-  explicitly — see `ConversationContextQueryRepository` and `ReviewableArtifactOwnershipRepository`. A test
+  explicitly — see `ConversationContextQueryRepository` and `IssueRepository`. A test
   with a mocked repository cannot catch a missing `TYPE(…)`.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
   production-context or released-state upgrade checks. Run `vp run db:check-drift` to replay and
@@ -134,7 +129,7 @@ Never write cleanup that another test depends on having run.
   The whole `ApplicationContext` fails to build, naming something else.
   `NativeQueryCommentArchTest` turns that into a named failure.
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
-  (`WorkspaceMembershipService`, `GitHubUserProcessor`). Everything else is constructor injection through
+  (`ConnectionService`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
 - **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
   agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`WorkspaceSyncTargetProvider`),
@@ -143,7 +138,7 @@ Never write cleanup that another test depends on having run.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already
   covers the test package. Do not add a second file.
-- **`SlackMessageService` resolves bot tokens per workspace at send time** through `ConnectionService`.
+- **`SlackMessageService` resolves bot tokens per workspace at send time** through `SlackCredentialProvider`.
   There is no global `App` bean and no `slack.token` property. Admins connect each workspace through
   `/oauth/callback/slack`.
 
@@ -204,8 +199,6 @@ It resolves the kind through `IntegrationKindRouting` and hands it to `WebhookIn
 The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDeriver`.
 It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
-
-The server runs the receiver.
 
 Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in

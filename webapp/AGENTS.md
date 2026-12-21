@@ -29,10 +29,9 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 ## `src/components/ui/` is our primitive layer
 
 Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
-Build with `/ui-sdk`, and read `node_modules/@ui-sdk/react/docs/llms.txt` first.
-For a new component, also search `docs/core.md` there by heading, and read `docs/rendering.md`.
-Write with `/ui-sdk-write-code`, and finish with `/ui-sdk-unslop`.
-Before merge, run `/ui-sdk-expert-review`.
+To write webapp code on UI SDK, here or in an area, start with `/ui-sdk-write-code`.
+It names the page and the component to start from, and it ends with `/ui-sdk-unslop`.
+Before merge, a change to a file in this folder also gets `/ui-sdk-expert-review`, because every screen builds on it.
 Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base (ADR 0171, update of 2026-12-15).
 
 A variant with one caller is still a variant if it names a system axis: tone, size, shape, or edge.
@@ -80,9 +79,6 @@ A shared component never lives there.
 
 Name a new component for its scope.
 Before you edit an unprefixed component, check its callers.
-
-A split into `admin/instance/` and `admin/workspace/` was rejected: shared components would still need a third directory.
-The prefix identifies the scope in imports and in the Storybook sidebar.
 
 ## Container/presentation split
 
@@ -151,11 +147,8 @@ Each names its case on the line above the import:
 3. A **library keys a cache on the value's identity**.
    The compiler memoizes this value as an optimization, not a promise.
 
-TanStack Table is the third case.
-`useTable` compares `options.columns` and `options.data` with `!==`.
-If either changes, it rebuilds the column model and every downstream row model.
+TanStack Table is the third case: `useTable` compares `options.columns` and `options.data` with `!==`.
 Thus, a table here memoizes them by hand.
-The compiler exists to remove every other memo.
 
 ## The time of day
 
@@ -167,14 +160,9 @@ Only these two readings are permitted:
 - **Component code takes the time from `useNow`** (`@/components/common/use-now`).
   Every subscriber on the page shares this ticking `useSyncExternalStore` clock.
   Thus, a phrase derived from it ages instead of freezing at mount.
-  It intentionally returns milliseconds, not a tick count.
-  A counter is not an input to the phrase.
-  Thus, the compiler would memoize the phrase and leave it unchanged on screen while the counter ticks.
 - **A story takes it from `STORY_NOW` and the relative helpers beside it** (`@/stories/story-clock`).
   These are read once per module load.
-  A hard-coded literal is not an alternative.
-  As the calendar moves, it becomes "8 months ago".
-  It puts every "expires in …" branch permanently in the past.
+  Do not use a hard-coded date: its "expires in …" branches move into the past.
 
 `hephaestus/no-nondeterministic-render` reports a reading at module scope or inside a component or hook.
 It ignores event handlers, effects, and `useState` initializers, because the AST cannot see a function's callers.
@@ -194,11 +182,6 @@ Calendar controls retain the explicit locale prop.
 A component, its file, its props type, and its story title all name the same concept.
 Use the name in `docs/contributor/practice-feedback-language.mdx`, which is normative.
 A word it retires is retired in code, types and story titles as well as in copy.
-
-The record of reviewing one practice for one item is an **observation**.
-One located problem under a Not met observation is a **problem**.
-What a developer receives is **feedback**.
-Its § Observations records the one exception, for observation identifiers.
 
 If a concept changes its name, rename in this order: wire contract, route, component file, exported symbols, props type, story title, story export names, copy.
 A copy-only rename leaves the old word where a search for screen text will not find it.
@@ -222,18 +205,12 @@ TanStack Router Vite plugin regenerates it when the dev server runs.
 Thus, keep a search schema, its constants and a skeleton in a light module of their own, never in a component module.
 
 `vp run verification:webapp-build` holds two gzip sizes (`tools/bundle-budget/`): the entry's static JavaScript, and what each lazy chunk adds.
-A lazy chunk counts only what the browser fetches when it loads.
-A chunk that the entry loads does not count, and neither does a chunk that every chunk loading it has already loaded.
 The build fails when the entry holds a route-only package.
 
-The command also builds the commit that the change merges onto.
-A change fails when it grows a size by more than 1 KiB, a new lazy chunk counting from zero.
-A merge group judges each pull request that it merges against the entry before it.
-Thus, the growth of the entries ahead never counts against yours.
+A change fails when it grows a size by more than 1 KiB, compared with the commit that it merges onto.
+A new lazy chunk counts from zero.
 
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
-For each grown load it records the added bytes, the pull request that accepts them and the reason.
-The record counts only in that change.
 
 The route's `workspaceSlug` is the only source for workspace-scoped data. There is no store.
 
@@ -264,12 +241,8 @@ Never re-invent `role === "ADMIN"`. Use the shared pieces:
   `useAuth().isAppAdmin` is instance-wide (ADR 0017). A workspace-role gate on a surface with no active
   workspace is always false.
 - There is **no `<RequireRole>` wrapper component**.
-  The route tree gates whole surfaces.
-  For the rest, the route reads a boolean once.
-  Do not pass that flag through several components to reach one leaf.
-  Render the gated leaf in the route and pass it down as a node.
+  The route reads the boolean once, renders the gated leaf, and passes it down as a node.
   The practice profile route does this with `TraceRefusalAlert`.
-  When a role-assignment UI arrives, its mutation must invalidate the membership query key.
 
 ## Testing
 

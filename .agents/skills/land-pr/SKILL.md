@@ -1,8 +1,7 @@
 ---
 name: land-pr
 description: |
-  Validate, regenerate, branch, commit, push, and open the PR.
-  Runs the local quality gate first, so a remote build cannot fail on something a local gate catches.
+  Regenerate, test, format, branch, commit, push, and open the PR.
 disable-model-invocation: true
 allowed-tools:
   - Bash(gh *)
@@ -19,8 +18,6 @@ metadata:
 ---
 
 # Land PR
-
-Follow the [writing standard](../../../docs/contributor/simplified-technical-english.mdx) for all prose.
 
 ## 1. See what changed
 
@@ -56,23 +53,11 @@ Use the `ci:full` label to reproduce a queue-tier failure.
 It enables the queue tier but keeps path selection
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 
-Reconcile changed dependency inputs before local gates.
+Reconcile changed dependency inputs before you run a local command.
 See [Dependency installation](../../../docs/contributor/local-verification.mdx#dependency-installation)
 for the native install procedure.
 
-## 3. Format, then check
-
-```bash
-vp run format
-vp run check
-```
-
-`check` is the complete local quality gate: every gate in the `quality` group in `vite.config.ts`,
-and every one also runs in CI. CI also runs service tests, builds, images,
-security checks, and workflow-specific gates. Formatting must never be the reason a remote build
-fails.
-
-## 4. Regenerate what your change invalidated
+## 3. Regenerate what your change invalidated
 
 Generated artifacts are never hand-edited, and regeneration is destructive — it empties the target
 directory first, so stash local edits.
@@ -88,23 +73,34 @@ it allocates itself.
 Thus, no ports need to be freed.
 Root `AGENTS.md` § Command caveats covers the `HEPHAESTUS_APPLICATION_JAR` shortcut for a JAR you already built.
 
-## 5. Run the tests your diff can break
+## 4. Run the tests your diff can break
+
+Run the test files that cover the change, on the final code.
+Skip what already passed on this code (root `AGENTS.md` § Verifying).
 
 ```bash
-vp run test:webapp
-vp run test:server:unit
+vp -C webapp test --run --project app <files>                      # webapp
+(cd server && ./gradlew :application:test --tests '<ClassName>')   # server unit; server/AGENTS.md § Test tiers has the others
+vp run docs:build                                                  # documentation
 ```
 
-For handwritten Java or Spring test configuration changes, run `vp run test:server:architecture`.
-See `server/AGENTS.md` § Test tiers for other affected tiers.
+The push in step 8 runs the static checks and the server's architecture tier.
+Do not run them here first.
 
-For documentation changes, run `vp run docs:build`.
+## 5. Format
 
-## 6. Re-run format + check
+```bash
+vp run format
+```
 
-Regeneration produces unformatted output.
-Run step 3 again.
-Both commands must pass on the final tree.
+Regeneration writes unformatted output, so format comes after it.
+Run `vp run check` too only when the diff changes a shared input, such as the lockfile.
+
+## 6. Check what you wrote
+
+Read the whole diff against the goal of the task.
+Remove what the goal does not need.
+Then use root `AGENTS.md` § Before review on the diff, the docs, and the changeset.
 
 ## 7. Changeset
 
@@ -127,9 +123,6 @@ With no TTY, hand-write `.changeset/<slug>.md`.
 Changing `db/changelog/` without changing `.changeset/` is always wrong.
 
 ## 8. Branch, commit, push
-
-Read the whole diff against the goal of the task first.
-Remove what the goal does not need.
 
 ```bash
 git status --short
@@ -182,6 +175,7 @@ Good: Reloading the practice list reset its filters, so a shared link showed a d
 ```
 
 Before you create the PR, check the title and the body for secrets, tokens, and private details.
+For each sentence in the body, find the line or the test that makes it true.
 Add no harness or tool marker, such as a "Generated with" line or a session link: `Validate PR` fails a body that has one.
 A `Co-authored-by:` trailer that names a model is allowed.
 Open it ready for review. A draft is for unfinished work.

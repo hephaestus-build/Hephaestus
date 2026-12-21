@@ -23,7 +23,7 @@ No further configuration is necessary for these tools to read everything below.
 flowchart TD
     accTitle: AI-assisted contribution workflow
     accDescr: An agent implements and self-validates, you review the diff, land-pr opens the PR, and watch-pr hands CI failures to fix-ci and review comments to resolve-review until the PR is ready.
-    B[Agent implements] --> C{format && check}
+    B[Agent implements] --> C{Tests of the change}
     C -->|Fails| B
     C -->|Passes| D[You read the diff]
     D -->|Not right yet| B
@@ -48,7 +48,7 @@ Read the diff yourself.
 This is the review that matters.
 The gates prove that the tree is consistent, not that the change is correct.
 
-`vp run format && vp run check` is the minimum, not the full requirement.
+`AGENTS.md` § Verifying says which checks to run and when.
 Name the behavior that your change could break.
 Use specific evidence, such as:
 
@@ -120,9 +120,9 @@ Parallel work stays parallel only when contributors avoid manufacturing shared d
 3. **Repair broken `main` once.** One queue-jumping hotfix owns the repair.
    Feature branches neither duplicate it nor absorb it.
 4. **Let the merge queue integrate.** Branch from a freshly fetched `origin/main`.
-   Immediately before you request merge, rebase.
-   Then use `gh pr merge --squash --auto`.
-   Do not repeatedly rebase behind unrelated PRs or bypass the queue's final integration.
+   The queue tests each PR merged onto the current `main`.
+   Thus, rebase only for a conflict, or for a check that fails because of a newer base.
+   `/watch-pr` stops when the PR is ready. A maintainer adds it to the queue.
    A genuine dependency is a stack, not an informal waiting chain.
 
 The assignee releases a hot-file lane when the PR merges or the assignee abandons the edit.
@@ -150,7 +150,7 @@ Do not leave the predictable conflict for later.
 | `/ui-sdk` | (automatic) | Builds and tests UI on UI SDK. Installed from the UI SDK release tag of the version in `webapp/package.json`, with `pnpm dlx skills add https://github.com/vercel-labs/ui/tree/<tag commit>/packages/core/skills/ui-sdk`. `skills-lock.json` pins that commit. | |
 | `/ui-sdk-write-code` | "write this the ui-sdk way" | Writes webapp code on UI SDK from its twin: the UI SDK docs page, then our closest component. Then it runs the webapp checks and reads the diff cold | `/ui-sdk-unslop`, `/ui-sdk-expert-review` |
 | `/ui-sdk-unslop` | "clean up this diff" | Removes generated-looking code from a webapp diff, such as comments that restate the code. Behavior stays the same | |
-| `/ui-sdk-expert-review` | "expert review" | Runs the React expert on the changed files in `webapp/src/` that import `@ui-sdk`, and gives one table of findings to fix now, later, or never | `ui-sdk-react-expert` |
+| `/ui-sdk-expert-review` | "expert review" | Runs the React expert on the changed files in `webapp/src/components/ui/`, and gives one table of findings to fix now, later, or never | `ui-sdk-react-expert` |
 | `ui-sdk-react-expert` | "ask the React expert" | A Claude Code subagent in `.claude/agents/`. It answers React questions, and reviews a scope against the review checklist in `react-knowledge.md` | |
 | `/react-best-practices` | (automatic) | Frontend performance, a vendored Vercel pack. Read its applicability table first: much of it is Next.js-only. | |
 

@@ -271,5 +271,5 @@ blocking finding. Do not average.
 
 This rubric grades the component API and the stories.
 It does not grade React correctness.
-For a file that imports `@ui-sdk`, `/ui-sdk-expert-review` does that with the review checklist in
+For a file in `webapp/src/components/ui/`, `/ui-sdk-expert-review` does that with the review checklist in
 `.claude/skills/ui-sdk-expert-review/references/react-knowledge.md`.

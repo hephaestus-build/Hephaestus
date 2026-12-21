@@ -17,5 +17,5 @@ Each changed part has a **(Hephaestus)** mark in `SKILL.md`. All other text is t
 - § 3: the rules of `webapp/AGENTS.md` and `webapp/DESIGN.md` replace `contributing/code.md`, and a line maps "core" and "adapter" to this repository.
 - § 4: the webapp commands replace the `pnpm` commands and the ESLint idiom rules.
 - § 5: the review checklist is the one in `react-knowledge.md`.
-- § 6: the expert review applies to files in `webapp/src/` that import `@ui-sdk`.
+- § 6: the expert review applies to files in `webapp/src/components/ui/`.
 - "Rulings for this repository" is new.

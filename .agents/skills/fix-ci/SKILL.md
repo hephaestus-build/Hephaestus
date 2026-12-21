@@ -19,8 +19,6 @@ metadata:
 
 # Fix CI
 
-Follow the [writing standard](../../../docs/contributor/simplified-technical-english.mdx) for all prose.
-
 Diagnose every failing check in one pass.
 Then push once.
 
@@ -88,18 +86,13 @@ This table adds only what the annotation cannot tell you.
 
 ## 4. Reproduce locally before pushing
 
-```bash
-vp run format
-vp run check
-```
+Run the command that failed, narrowed to the failing test or file, and see it fail.
+Fix the cause, run the same command again, and then run `vp run format`.
+Do not run the gates that passed: the pre-push hook and CI cover them.
 
-`check` runs the `quality` group in `vite.config.ts`. CI also runs tests, builds, images
-and the Docker-backed artifact gates.
-If `check` passes but CI fails, one of those checks failed.
+If the failure does not occur locally, say so in your report. Do not push a guess.
 
-Server tiers: `vp run test:server:unit`, `vp run test:server:architecture`,
-`vp run test:server:integration`.
-`server/AGENTS.md` § Build traps and § Test tiers have the rest.
+`server/AGENTS.md` § Build traps and § Test tiers have the server commands.
 
 ## 5. Commit and push once
 
