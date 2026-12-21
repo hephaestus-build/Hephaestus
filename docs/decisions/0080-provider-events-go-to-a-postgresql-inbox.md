@@ -131,4 +131,7 @@ An event whose provider failed on every attempt retried forever, so no alert sho
 § Update 2026-11-14, Failure classes, now holds with one change.
 An operational failure still spends no budget, but it retries only for `hephaestus.integration.consumer.poison.transient-window` (default 6 hours) from its first such failure.
 The next operational failure after that window makes the row `DEAD`. The row keeps its payload for replay, and `integration.dead_reason` records `transient-window`.
+A rate limit whose end the provider names is separate from the window. `available_at` holds that time, and no attempt starts before it.
+If the limit outlasts the window, the row becomes `DEAD` without another attempt, and `integration.dead_reason` records `provider-limit`.
+A replay clears the window but not the limit. A limit counts for 24 hours at most.
 A counted failure, an expired lease or a replay clears the start of the window. Contention leaves it unchanged.

@@ -22,6 +22,7 @@ import java.net.SocketException;
 import java.sql.SQLException;
 import java.sql.SQLTransientException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -136,7 +137,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 99,
                 7,
                 null);
-        when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName()))
+        when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName(), Duration.ZERO))
                 .thenReturn(true);
         var registry = new SimpleMeterRegistry();
         try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {

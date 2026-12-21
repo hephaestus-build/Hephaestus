@@ -92,7 +92,7 @@ public class ProviderEventStore {
         BUSY
     }
 
-    /** A failed event, as the dead-letter API shows it. */
+    /** A failed event, as the dead-letter API shows it; {@code earliestRetryAt} only while a provider limit holds. */
     public record DeadLetter(
             long id,
             @Nullable Long workspaceId,
@@ -101,7 +101,8 @@ public class ProviderEventStore {
             Instant receivedAt,
             Instant failedAt,
             @Nullable Instant replayedAt,
-            @Nullable Long replayedBy) {}
+            @Nullable Long replayedBy,
+            @Nullable Instant earliestRetryAt) {}
 
     /**
      * Stores each arrival once: a delivery that a provider sends again finds its row and adds none. The notification
@@ -175,12 +176,18 @@ public class ProviderEventStore {
                 == 1;
     }
 
-    /** Ends a leased event as a dead letter. It keeps its payload, so a replay needs nothing else. */
+    /**
+     * Ends a leased event as a dead letter. It keeps its payload, so a replay needs nothing else, and a replay before
+     * {@code wait} ends waits for the rest of it.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
-    public boolean dead(long id, int leaseEpoch, String errorClass) {
-        return changed(
-                events.dead(id, leaseEpoch, errorClass.length() <= 255 ? errorClass : errorClass.substring(0, 255)));
+    public boolean dead(long id, int leaseEpoch, String errorClass, Duration wait) {
+        return changed(events.dead(
+                id,
+                leaseEpoch,
+                errorClass.length() <= 255 ? errorClass : errorClass.substring(0, 255),
+                wait.toMillis() / 1000.0));
     }
 
     /** Extends a matching lease without waiting on a write fence; false when the row is locked or the lease changed. */
@@ -317,7 +324,8 @@ public class ProviderEventStore {
     }
 
     /**
-     * Queues a dead letter again, as its first attempt. The steps it committed stay, so its handler skips them.
+     * Queues a dead letter again, as its first attempt. The steps it committed stay, so its handler skips them. A
+     * provider limit that still holds delays that attempt.
      *
      * @return the replayed event, or empty when no dead letter of that workspace has the id
      */
@@ -348,6 +356,7 @@ public class ProviderEventStore {
                 row.getReceivedAt(),
                 row.getFailedAt(),
                 row.getReplayedAt(),
-                row.getReplayedBy());
+                row.getReplayedBy(),
+                row.getEarliestRetryAt());
     }
 }

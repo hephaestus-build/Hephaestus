@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -10,6 +11,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +45,9 @@ public class IntegrationPoisonHandler {
     /** Prevent shift and multiplication overflow during a long outage. */
     private static final int MAX_EXPONENT = 30;
 
+    /** A replayed event holds its scope while it waits, so a wrong header must not hold it for longer. */
+    private static final Duration LONGEST_PROVIDER_WAIT = Duration.ofDays(1);
+
     private static final int MAX_DIAGNOSTIC_FRAMES = 32;
     private static final int ORIGIN_FRAMES = 15;
     private static final int APPLICATION_FRAMES = MAX_DIAGNOSTIC_FRAMES - ORIGIN_FRAMES - 1;
@@ -70,20 +75,24 @@ public class IntegrationPoisonHandler {
     public void handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
-        var since = claimed.transientSince();
         var budget = properties.poison();
+        Instant now = clock.instant();
+        Instant windowEnd =
+                Objects.requireNonNullElse(claimed.transientSince(), now).plus(budget.transientWindow());
+        Duration providerWait = kind == FailureKind.TRANSIENT ? providerWait(failure, now) : Duration.ZERO;
         String reason = switch (kind) {
             case PERMANENT -> "parse";
             case UNKNOWN -> budget.isLastCountedAttempt(claimed.failures()) ? "unknown-budget" : null;
-            case TRANSIENT ->
-                since != null && !clock.instant().isBefore(since.plus(budget.transientWindow()))
-                        ? "transient-window"
-                        : null;
+            case TRANSIENT -> {
+                if (!now.isBefore(windowEnd)) yield "transient-window";
+                // No attempt can succeed inside the window, so none is made.
+                yield now.plus(providerWait).isBefore(windowEnd) ? null : "provider-limit";
+            }
         };
         if (reason != null) {
             Throwable diagnostic = diagnosticCause(failure);
             if (store.dead(
-                    claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName())) {
+                    claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName(), providerWait)) {
                 var captured = captured(reason, claimed.id(), claimed.workspaceId(), subject, claimed.attempt())
                         .addKeyValue("error.type", failure.getClass().getName())
                         .addKeyValue("error.root_type", diagnostic.getClass().getName())
@@ -95,11 +104,28 @@ public class IntegrationPoisonHandler {
             }
             return;
         }
-        retry(
-                claimed,
-                kind == FailureKind.UNKNOWN
-                        ? ProviderEventStore.RetryKind.UNKNOWN
-                        : ProviderEventStore.RetryKind.TRANSIENT);
+        if (kind == FailureKind.UNKNOWN) {
+            retry(claimed, ProviderEventStore.RetryKind.UNKNOWN);
+        } else {
+            retry(claimed, ProviderEventStore.RetryKind.TRANSIENT, providerWait.plus(backoff(claimed)));
+        }
+    }
+
+    /** How long the provider still refuses this credential; zero when the failure is not a rate limit. */
+    private static Duration providerWait(Throwable failure, Instant now) {
+        Instant until = null;
+        var throttle = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+        var refusal = ProviderReply.refusalOf(failure);
+        if (throttle != null) {
+            until = throttle.until();
+        } else if (refusal != null
+                && ProviderReply.classify(ProviderReply.signalOf(refusal), now)
+                        instanceof ProviderReply.Throttled throttled) {
+            until = throttled.until();
+        }
+        if (until == null || !until.isAfter(now)) return Duration.ZERO;
+        Duration wait = Duration.between(now, until);
+        return wait.compareTo(LONGEST_PROVIDER_WAIT) < 0 ? wait : LONGEST_PROVIDER_WAIT;
     }
 
     /** Reports an event that the reaper ended: its lease expired, so no handler outcome reports it. */
@@ -126,14 +152,21 @@ public class IntegrationPoisonHandler {
      * its window, an unknown failure spends the budget and clears the window, and contention changes neither.
      */
     public void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind) {
-        // The attempt is 1-based, so the first retry waits the base delay.
-        long delayMs = exponentialBackoffMillis(
-                claimed.attempt() - 1,
-                properties.poison().baseDelay().toMillis(),
-                properties.poison().maxDelay().toMillis());
-        if (store.retry(claimed.id(), claimed.leaseEpoch(), Duration.ofMillis(delayMs), kind)) {
+        retry(claimed, kind, backoff(claimed));
+    }
+
+    private void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind, Duration delay) {
+        if (store.retry(claimed.id(), claimed.leaseEpoch(), delay, kind)) {
             retryCounter(claimed.event().subject()).increment();
         }
+    }
+
+    private Duration backoff(ProviderEventStore.Claimed claimed) {
+        // The attempt is 1-based, so the first retry waits the base delay.
+        return Duration.ofMillis(exponentialBackoffMillis(
+                claimed.attempt() - 1,
+                properties.poison().baseDelay().toMillis(),
+                properties.poison().maxDelay().toMillis()));
     }
 
     /**

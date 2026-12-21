@@ -2428,6 +2428,12 @@ export const ConsumerDeadLetterSchema = {
 	description:
 		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
 	properties: {
+		earliestRetryAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the provider's rate limit on this event ends. A replay waits until then. Absent when no limit holds.",
+		},
 		errorClass: {
 			type: "string",
 		},

@@ -5,11 +5,12 @@ page_type: how-to
 ---
 
 Replay a provider event after you fix the cause that made it a dead letter.
-An event becomes a dead letter in three cases:
+An event becomes a dead letter in these cases:
 
 - Its parser fails.
 - An unknown failure repeats 10 times. An expired lease counts as one such failure.
 - A temporary failure, such as a provider that is down, lasts longer than 6 hours from its first temporary failure (`hephaestus.integration.consumer.poison.transient-window`).
+- A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a dead letter at once.
 
 After a provider outage, replay its dead letters when the provider answers again.
 A dead letter keeps its payload in the provider event inbox for 30 days ([How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event)).
@@ -38,6 +39,7 @@ No web app screen lists dead letters. Use the API.
 
 3. Find the record of the event in `content`.
    Each record has its `id`, `provider`, `errorClass`, `receivedAt`, `failedAt`, `replayedAt` and `replayedBy`.
+   While a rate limit of the provider holds, the record also has `earliestRetryAt`.
 4. If the response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
 
 A page holds up to 100 records in ID order.
@@ -59,6 +61,7 @@ The API does not return payloads or headers.
 
 The event goes back to the inbox as a first attempt, at the head of its resource's order.
 A replay does not rewind the later events of that resource.
+If the response has an `earliestRetryAt` time, the rate limit of the provider still holds. The event waits until then, and the later events of that resource wait with it.
 The authentication audit trail records each installation replay.
 
 ## Check that it worked
