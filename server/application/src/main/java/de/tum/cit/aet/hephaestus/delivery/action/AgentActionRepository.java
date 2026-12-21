@@ -336,6 +336,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             WHERE workspace_id = :workspaceId AND id = :id AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
     int resolveUncertainty(long workspaceId, UUID id, String resolution);
 
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET uncertainty_resolution = 'ERASED'
+            WHERE workspace_id = :workspaceId
+              AND EXISTS (SELECT 1 FROM unnest(CAST(:prefixes AS text[])) AS owned(prefix)
+                           WHERE starts_with(idempotency_key, owned.prefix))
+              AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
+    int resolveErased(long workspaceId, String[] prefixes);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",

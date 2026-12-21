@@ -26,7 +26,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
 
     @Override
     public void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds) {
-        custody.requireAcknowledged(workspaceId, feedbackIds);
+        custody.release(workspaceId, feedbackIds);
     }
 
     @Override
@@ -44,7 +44,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     public int eraseExpired(long workspaceId, Instant cutoff, int limit) {
         var ids = feedback.expiredIds(workspaceId, cutoff, limit);
         if (ids.isEmpty()) return 0;
-        custody.requireAcknowledged(workspaceId, ids);
+        custody.release(workspaceId, ids);
         feedback.deleteByWorkspaceIdAndIds(workspaceId, ids.toArray(UUID[]::new));
         return ids.size();
     }
