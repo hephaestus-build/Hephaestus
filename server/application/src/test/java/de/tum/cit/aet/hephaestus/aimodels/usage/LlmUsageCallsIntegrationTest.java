@@ -880,7 +880,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         first.sourceId(),
                         second.sourceId()))
                 .containsExactly(first.sourceId());
-        var report = admin.getReport(YearMonth.now(ZoneOffset.UTC)).installation();
+        var month = YearMonth.now(ZoneOffset.UTC);
+        var report = admin.getReport(month).installation();
+        assertThat(report.resetsAt())
+                .isEqualTo(LlmBudgetService.MonthWindow.of(month).to());
+        assertThat(admin.getReport(month.minusMonths(1)).installation().resetsAt())
+                .isNull();
         assertThat(report.choice()).isEqualTo(AdminLlmUsageReportDTO.InstallationBudgetChoice.ADMIN);
         assertThat(report.monthlyBudgetUsd()).isEqualByComparingTo("0.27");
         assertThat(report.confirmedCostUsd()).isEqualByComparingTo("0.02");

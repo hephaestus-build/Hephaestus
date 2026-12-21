@@ -18,7 +18,8 @@
 ALTER TABLE llm_budget
     ADD CONSTRAINT ck_llm_budget_purse CHECK (purse = 'INSTALLATION'),
     ADD CONSTRAINT ck_llm_budget_monthly_usd CHECK (monthly_usd >= 0),
-    ADD CONSTRAINT ck_llm_budget_origin CHECK (origin IN ('ADMIN', 'UPGRADE'));
+    ADD CONSTRAINT ck_llm_budget_origin CHECK (origin IN ('ADMIN', 'UPGRADE')),
+    ADD CONSTRAINT ck_llm_budget_upgrade CHECK (origin <> 'UPGRADE' OR monthly_usd IS NULL);
 INSERT INTO llm_budget (purse, origin, version)
 SELECT 'INSTALLATION', 'UPGRADE', 0
 WHERE EXISTS (SELECT FROM account) OR EXISTS (SELECT FROM llm_model) OR EXISTS (SELECT FROM llm_usage_event);

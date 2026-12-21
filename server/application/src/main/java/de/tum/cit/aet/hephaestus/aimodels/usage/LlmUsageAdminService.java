@@ -71,7 +71,7 @@ public class LlmUsageAdminService {
                 spend.getConfirmedUsd(),
                 new LlmUnmeasuredUsageDTO(spend.getUnmeasuredCalls(), spend.getUpperBoundUsd()),
                 spend.getUnknown(),
-                window.to());
+                isCurrentMonth ? window.to() : null);
         return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, installation);
     }
 

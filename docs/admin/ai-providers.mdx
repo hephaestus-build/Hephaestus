@@ -221,14 +221,14 @@ These chart values hold deployment facts:
 
 The installation budget covers tests of instance models and [product feedback drafts](./product-feedback).
 It excludes workspace calls and personal conversations.
-The instance AI usage report shows this spend separately for each UTC calendar month.
+The AI usage API returns installation spending separately for each UTC calendar month.
 It separates confirmed spend from the upper bounds of calls without a measurement.
+A later update will show the total and the budget editor on the AI usage page.
 
-An upgrade sets **No limit** if the installation already has accounts, models or usage.
-The report identifies this as an upgrade setting.
-A new installation starts with **Not chosen**.
+An upgrade sets no monthly limit if the installation already has accounts, models or usage.
+The API identifies this setting as `UPGRADE`.
+A new installation starts with `NOT_CHOSEN`.
 Both settings allow paid model tests and report drafts without a monthly limit.
-The budget editor will come in a later update.
 
 When a monthly amount is set, each paid call must fit within it, including the upper bounds of calls in progress.
 An unknown cost or a missing upper bound blocks paid calls under a finite budget.

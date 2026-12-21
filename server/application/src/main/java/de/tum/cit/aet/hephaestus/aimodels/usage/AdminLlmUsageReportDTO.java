@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * The instance-admin cross-tenant rollup for one month. An envelope rather than a bare array because
  * {@code month} and {@code fx} are facts about the request, not about any workspace in it.
  */
-@Schema(description = "Instance-admin per-workspace month rollup (metadata only, no tenant content)")
+@Schema(description = "Monthly installation and workspace spending for instance administrators")
 public record AdminLlmUsageReportDTO(
         @NonNull @Schema(description = "Calendar month (UTC), ISO yyyy-MM", example = "2026-07")
         String month,
@@ -26,16 +26,32 @@ public record AdminLlmUsageReportDTO(
         @NonNull @Schema(description = "One row per workspace, including workspaces with no ledger activity this month")
         List<AdminWorkspaceLlmUsageDTO> workspaces,
 
-        @NonNull InstallationUsageDTO installation) {
+        @NonNull
+        @Schema(
+                description =
+                        "Current installation budget and the selected month's spending on model tests and report drafts.")
+        InstallationUsageDTO installation) {
 
     /** The current choice and the selected month's spend on instance model tests and report drafts. */
     public record InstallationUsageDTO(
-            @Nullable BigDecimal monthlyBudgetUsd,
-            @NonNull InstallationBudgetChoice choice,
-            @NonNull BigDecimal confirmedCostUsd,
-            @NonNull LlmUnmeasuredUsageDTO unmeasured,
-            @NonNull Boolean unknown,
-            @NonNull Instant resetsAt) {}
+            @Nullable @Schema(description = "Current monthly limit in USD. Null means no limit.")
+            BigDecimal monthlyBudgetUsd,
+
+            @NonNull @Schema(description = "Source of the current budget choice. NOT_CHOSEN means nobody set a budget.")
+            InstallationBudgetChoice choice,
+
+            @NonNull @Schema(description = "Confirmed cost in USD for the selected month, excluding upper bounds.")
+            BigDecimal confirmedCostUsd,
+
+            @NonNull @Schema(description = "Calls that count at their upper bound in the selected month.")
+            LlmUnmeasuredUsageDTO unmeasured,
+
+            @NonNull
+            @Schema(description = "True if any call in the selected month has neither a price nor an upper bound.")
+            Boolean unknown,
+
+            @Nullable @Schema(description = "Next budget reset in UTC for the current month. Null for other months.")
+            Instant resetsAt) {}
 
     public enum InstallationBudgetChoice {
         NOT_CHOSEN,

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.DriverManager;
@@ -11,6 +12,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @Tag("database")
 class InstallationBudgetMigrationTest {
@@ -42,6 +44,12 @@ class InstallationBudgetMigrationTest {
                 assertThat(PracticeMigrationFixture.column(database, row))
                         .containsExactly(pass == 0 ? "UPGRADE/none/0" : "ADMIN/2.50/1");
             if (pass == 0) {
+                if (upgrade) {
+                    assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                                    database, "UPDATE llm_budget SET monthly_usd=2.50 WHERE purse='INSTALLATION'"))
+                            .isInstanceOf(DataIntegrityViolationException.class)
+                            .hasMessageContaining("ck_llm_budget_upgrade");
+                }
                 PracticeMigrationFixture.execute(database, """
                     UPDATE llm_budget SET origin='ADMIN', monthly_usd=2.50, version=1 WHERE purse='INSTALLATION';
                     DELETE FROM databasechangelog WHERE id='1797839403000-1' AND author='hephaestus';
