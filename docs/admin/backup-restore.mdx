@@ -197,9 +197,13 @@ Choose the procedure for the destination:
 - [Recover the live installation](#recover-the-live-installation): the production instance. Do not lock down the live database.
 
 Use the signed release lock and chart that match the backup.
-If the chart lists `postgresql.backup.readOnly` in its values, a restore requires that setting.
+In the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md), find **Choose who can write to the backup repository before a restore**.
+The version heading above that entry identifies the first release that accepts `postgresql.backup.readOnly`.
+Check the `postgresql.backup` section of the chart's `values.yaml`.
+If it lists `readOnly`, a restore requires that setting.
 Set it to `true` on a clone and `false` on the installation that owns the backups.
-Older charts reject the setting.
+
+Older charts, including the chart for `v1.0.0-rc.31`, reject the setting.
 For a rehearsal with one of those charts, follow [Drill with an older chart](#drill-with-an-older-chart).
 
 Stop the servers with `server.stopped=true`, not with `server.replicas=0`.

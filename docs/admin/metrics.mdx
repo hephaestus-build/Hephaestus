@@ -735,7 +735,8 @@ The gauge makes no claim that the server did not check:
   The last value is not kept, because it could report a healthy archive that the server did not check.
   `HephaestusWalArchiveFailing` also fires on failed reads that continue, so a read outage does not resolve it.
 
-The bundled PostgreSQL archives its WAL only when `postgresql.backup.enabled` is `true`.
+With `postgresql.backup.enabled` set to `true`, the bundled PostgreSQL archives its WAL unless `postgresql.backup.readOnly` is `true`.
+A read-only clone replays WAL with archiving off.
 
 ## Database size metrics
 
