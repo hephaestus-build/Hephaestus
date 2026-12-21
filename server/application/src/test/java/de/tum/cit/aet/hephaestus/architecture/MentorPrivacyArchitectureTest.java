@@ -14,14 +14,15 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
  * The rules for the Mentor's own code pass over {@code mentor.adapter.privacy} by its role, except the rules for its
- * telemetry (ADR 0188). So the package holds only classes that implement the privacy SPI of Accounts, the classes nested in them, and the
- * helpers that they use. No other class calls into it: the SPI reaches the adapters, and other Mentor code follows the
- * rules in full.
+ * telemetry (ADR 0188). So the package holds only classes that implement the privacy SPI of Accounts, the classes nested
+ * in them, and the helpers that such a class uses directly. No other class calls into it: the SPI reaches the adapters,
+ * and other Mentor code follows the rules in full.
  */
 class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
     private static final String SPI = BASE_PACKAGE + ".accounts.privacy.spi";
@@ -33,7 +34,8 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldHoldOnlyAdaptersOfThePrivacySpi() {
-        adaptersOnly(MentoringModules.PERSON_DATA_ADAPTER).check(classes);
+        adaptersOnly(MentoringModules.PERSON_DATA_ADAPTER, HephaestusArchitectureTest::inProduction)
+                .check(classes);
     }
 
     @Test
@@ -48,7 +50,10 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
         assertThat(closed(inside).evaluate(fixture).getFailureReport().getDetails())
                 .isNotEmpty()
                 .allSatisfy(detail -> assertThat(detail).contains(Caller.class.getName(), Helper.class.getName()));
-        assertThat(adaptersOnly(inside).evaluate(fixture).getFailureReport().getDetails())
+        assertThat(adaptersOnly(inside, type -> true)
+                        .evaluate(fixture)
+                        .getFailureReport()
+                        .getDetails())
                 .singleElement()
                 .asString()
                 .contains(Stray.class.getName());
@@ -62,7 +67,11 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
                 .because("only the privacy SPI reaches the Mentor's person-data adapters");
     }
 
-    static ArchRule adaptersOnly(DescribedPredicate<JavaClass> inside) {
+    /**
+     * A test that implements the SPI inside the package must not admit a stray production class, so only the users that
+     * {@code counted} accepts make a class a helper.
+     */
+    static ArchRule adaptersOnly(DescribedPredicate<JavaClass> inside, Predicate<JavaClass> counted) {
         return classes()
                 .that(inside)
                 .should(new ArchCondition<>("implement the privacy SPI, or help a class that does") {
@@ -72,7 +81,9 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
                         JavaClass top = outermost(type, inside);
                         boolean adapter = implementsSpi(top)
                                 || top.getDirectDependenciesToSelf().stream()
-                                        .map(dependency -> outermost(dependency.getOriginClass(), inside))
+                                        .map(dependency -> dependency.getOriginClass())
+                                        .filter(counted)
+                                        .map(origin -> outermost(origin, inside))
                                         .anyMatch(origin ->
                                                 !origin.equals(top) && inside.test(origin) && implementsSpi(origin));
                         events.add(new SimpleConditionEvent(

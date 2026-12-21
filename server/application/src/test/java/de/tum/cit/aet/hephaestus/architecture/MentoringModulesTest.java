@@ -49,6 +49,13 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldListNoClassOfThePrivacyAdapters() {
+        assertThat(ARRIVED)
+                .noneMatch(arrived ->
+                        arrived.equals(MentoringModules.PRIVACY) || arrived.startsWith(MentoringModules.PRIVACY + "."));
+    }
+
+    @Test
     void shouldLeaveOutOnlyThePackageOfThePrivacyAdapters() {
         assertThat(holds("mentor.adapter.privacy")).isFalse();
         assertThat(holds("mentor.adapter.privacy.Store")).isFalse();

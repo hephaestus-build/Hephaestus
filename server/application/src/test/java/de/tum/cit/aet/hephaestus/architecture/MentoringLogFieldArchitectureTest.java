@@ -265,12 +265,20 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
     };
 
     /**
-     * The types that an adapter of the privacy SPI may also use: Spring JDBC, as the stores of the SPI do, and the
-     * application's own types, whose modules Modulith checks. A logging or metrics type stays unapproved.
+     * The packages that an adapter of the privacy SPI may also use: Spring JDBC, as the stores of the SPI do, its own
+     * package, and the packages of the owners whose rows it exports or erases. A new owner needs a line here.
      */
     private static final DescribedPredicate<JavaClass> PERSON_DATA_STORE_TYPES = resideInAnyPackage(
-                    "org.springframework.jdbc..", BASE_PACKAGE + "..")
-            .and(DescribedPredicate.not(resideInAnyPackage("..logging..", "..metrics..", "..telemetry..")))
+                    "org.springframework.jdbc..",
+                    BASE_PACKAGE + ".mentor.adapter.privacy",
+                    BASE_PACKAGE + ".mentor.advice",
+                    BASE_PACKAGE + ".mentor.feedback",
+                    BASE_PACKAGE + ".platform.runtime",
+                    BASE_PACKAGE + ".reviews.model",
+                    BASE_PACKAGE + ".reviews.review.report",
+                    BASE_PACKAGE + ".work.api",
+                    BASE_PACKAGE + ".work.spi",
+                    BASE_PACKAGE + ".workspaces.redaction")
             .and(DescribedPredicate.not(JDK_WRITE_POINTS));
 
     /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
