@@ -1,6 +1,6 @@
 ---
 name: ui-sdk-expert-review
-description: Reviews a webapp change with UI SDK's React expert, on the files in `webapp/src/` that import `@ui-sdk`. Use before you open the pull request for a change to such a file, or when asked for an expert review. Pass a base ref, files, or nothing.
+description: Reviews a webapp change with UI SDK's React expert, on the files in `webapp/src/` that import `@ui-sdk`. Use before you open the pull request for a change to such a file, after a later edit to one, or when asked for an expert review. Pass a base ref, files, or nothing.
 license: Apache-2.0
 metadata:
   github-repo: https://github.com/vercel-labs/ui
@@ -29,7 +29,7 @@ If you are given files, they are the scope. Leave the `git diff` out of the prom
 Otherwise, the scope is every file in `webapp/src/` that the change touches and that imports `@ui-sdk`.
 The base is `origin/main` unless you are given a ref.
 The command and the expert's worktree read commits.
-If you may commit, commit your own change on its branch before this review. If not, give the changed files.
+If you may commit, commit your own change on its branch before this review. If not, give the changed files that import `@ui-sdk`.
 
 ```sh
 git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src | xargs grep -l "@ui-sdk"

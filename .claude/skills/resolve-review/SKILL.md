@@ -37,10 +37,11 @@ Reply to the rest.
 A review summary and a plain comment can hold a finding too. Threads show neither, so read both first:
 
 ```bash
-PAGER=cat gh pr view --json reviews,comments --jq '(.reviews + .comments)[] | {author: .author.login, body}'
+PAGER=cat gh pr view --json reviews,comments --jq '[(.reviews + .comments)[]
+  | {at: (.submittedAt // .createdAt), author: .author.login, body}] | sort_by(.at)[]'
 ```
 
-Skip a finding that a later comment already answers.
+Skip a finding only if a later comment settles it.
 Then fetch the unresolved threads.
 
 `viewerCanResolve` tells you whether the mutation in step 4 will succeed. `isOutdated` marks a thread
