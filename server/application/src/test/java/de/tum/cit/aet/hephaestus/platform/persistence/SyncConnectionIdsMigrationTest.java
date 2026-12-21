@@ -14,13 +14,31 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 @Tag("database")
 class SyncConnectionIdsMigrationTest {
     @Test
     void shouldResumeAfterTheSchemaCommitsAndKeepTheWorkspaceFenceOnRollback() throws Exception {
-        var fixture = PostgreSQLTestContainer.createDatabase("sync_connection_ids");
+        migrateAfterCommit(CommittedSchema.INTACT);
+    }
+
+    private enum CommittedSchema {
+        INTACT,
+        SINGLE_COLUMN_FENCE,
+        INCLUDED_COLUMN
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CommittedSchema.class, mode = EnumSource.Mode.EXCLUDE, names = "INTACT")
+    void shouldStopInsteadOfRecordingAnIncompatibleSchema(CommittedSchema schema) throws Exception {
+        migrateAfterCommit(schema);
+    }
+
+    private void migrateAfterCommit(CommittedSchema schema) throws Exception {
+        var fixture = PostgreSQLTestContainer.createDatabase("sync_connection_ids_" + schema.ordinal());
         var files = new PathMatchingResourcePatternResolver()
                 .getResources("classpath*:db/changelog/next/*-refactor-sync-connection-ids.xml");
         assertThat(files).hasSize(1);
@@ -52,6 +70,29 @@ class SyncConnectionIdsMigrationTest {
                 liquibase.update(contexts, labels);
                 // Simulate a stop after DDL commit and before recording the changes in this disposable database.
                 statement.execute("DELETE FROM databasechangelog");
+                if (schema == CommittedSchema.SINGLE_COLUMN_FENCE) {
+                    statement.execute("""
+                            ALTER TABLE sync_job DROP CONSTRAINT sfk_sync_job_connection_workspace;
+                            ALTER TABLE sync_job ADD CONSTRAINT sfk_sync_job_connection_workspace
+                                FOREIGN KEY (connection_id) REFERENCES connection(id);
+                            """);
+                    connection.commit();
+                    assertThatThrownBy(() -> liquibase.update(contexts, labels))
+                            .hasStackTraceContaining("fk_sync_job_workspace")
+                            .hasStackTraceContaining("does not exist");
+                    return;
+                }
+                if (schema == CommittedSchema.INCLUDED_COLUMN) {
+                    statement.execute("""
+                            DROP INDEX ix_sync_job_workspace_connection;
+                            CREATE INDEX ix_sync_job_workspace_connection ON sync_job(workspace_id) INCLUDE(connection_id);
+                            """);
+                    connection.commit();
+                    assertThatThrownBy(() -> liquibase.update(contexts, labels))
+                            .hasStackTraceContaining("ix_sync_job_workspace_connection")
+                            .hasStackTraceContaining("already exists");
+                    return;
+                }
                 connection.commit();
                 liquibase.update(contexts, labels);
                 assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO sync_job VALUES (2, 10)"))

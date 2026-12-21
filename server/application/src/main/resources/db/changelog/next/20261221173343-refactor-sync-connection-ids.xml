@@ -4,14 +4,25 @@
         <!-- A committed rename can outlive its Liquibase history write. Retry only skips the complete set. -->
         <preConditions onFail="MARK_RAN" onError="HALT">
             <sqlCheck expectedResult="0">
-                SELECT CASE WHEN count(*) = 4 THEN 1 ELSE 0 END
-                FROM pg_constraint
-                WHERE contype = 'f' AND convalidated AND (conrelid, conname, confrelid, confdeltype) IN (
-                    ('sync_job'::regclass, 'sfk_sync_job_workspace', 'workspace'::regclass, 'a'),
-                    ('sync_job'::regclass, 'sfk_sync_job_connection', 'connection'::regclass, 'a'),
-                    ('sync_job'::regclass, 'sfk_sync_job_connection_workspace', 'connection'::regclass, 'a'),
-                    ('connection_activity'::regclass, 'sfk_connection_activity_connection', 'connection'::regclass, 'c')
+                WITH expected(src, fk, dst, on_delete, src_columns, dst_columns) AS (VALUES
+                    ('sync_job', 'sfk_sync_job_workspace', 'workspace', 'a', ARRAY['workspace_id'], ARRAY['id']),
+                    ('sync_job', 'sfk_sync_job_connection', 'connection', 'a', ARRAY['connection_id'], ARRAY['id']),
+                    ('sync_job', 'sfk_sync_job_connection_workspace', 'connection', 'a',
+                        ARRAY['connection_id', 'workspace_id'], ARRAY['id', 'workspace_id']),
+                    ('connection_activity', 'sfk_connection_activity_connection', 'connection', 'c',
+                        ARRAY['connection_id'], ARRAY['id'])
                 )
+                SELECT CASE WHEN count(*) = 4 THEN 1 ELSE 0 END
+                FROM expected e JOIN pg_constraint c ON c.conrelid = e.src::regclass AND c.conname = e.fk
+                WHERE c.contype = 'f' AND c.convalidated AND NOT c.condeferrable
+                  AND c.confrelid = e.dst::regclass AND c.confdeltype::text = e.on_delete
+                  AND c.confupdtype = 'a' AND c.confmatchtype = 's'
+                  AND e.src_columns = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num ORDER BY k.pos)
+                  AND e.dst_columns = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.num ORDER BY k.pos)
             </sqlCheck>
         </preConditions>
         <comment>Sync jobs store workspace and connection IDs. Activity stores the connection ID. Rename the foreign keys for these scalar columns without changing their checks or delete rules.</comment>
@@ -36,7 +47,7 @@ ALTER TABLE sync_job RENAME CONSTRAINT sfk_sync_job_workspace TO fk_sync_job_wor
                 SELECT count(*) FROM pg_index
                 WHERE indrelid = 'sync_job'::regclass
                   AND indexrelid = to_regclass('ix_sync_job_workspace_connection')
-                  AND indisvalid AND NOT indisunique AND indpred IS NULL AND indnatts = 2
+                  AND indisvalid AND NOT indisunique AND indpred IS NULL AND indnatts = 2 AND indnkeyatts = 2
                   AND pg_get_indexdef(indexrelid, 1, true) = 'workspace_id'
                   AND pg_get_indexdef(indexrelid, 2, true) = 'connection_id'
             </sqlCheck>
