@@ -38,13 +38,13 @@ class OpenWireEnumTest {
     }
 
     @Test
-    void shouldLimitManualSyncCommandsWithoutClosingTheJobHistory() throws IOException {
+    void shouldKeepThePublishedSyncRequestValuesWithoutClosingTheJobHistory() throws IOException {
         var specification = read(Files.readString(Path.of("..", "openapi.yaml")));
         var command = specification.at("/components/schemas/TriggerSyncJobRequest/properties/type");
 
-        // A sibling enum on the response reference leaves generated callers with an unconstrained string.
+        // INITIAL is a recognized request. The controller rejects a manual attempt with a conflict.
         assertThat(command.has("$ref")).isFalse();
-        assertThat(command.path("enum")).isEqualTo(read("[RECONCILIATION, BACKFILL]"));
+        assertThat(command.path("enum")).isEqualTo(read("[INITIAL, RECONCILIATION, BACKFILL]"));
         var history = specification.at("/components/schemas/SyncJobType");
         assertThat(history.path("type").asString()).isEqualTo("string");
         assertThat(history.has("enum")).isFalse();

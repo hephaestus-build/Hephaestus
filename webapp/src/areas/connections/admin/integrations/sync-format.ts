@@ -153,7 +153,7 @@ export function stateLabel(state: string): string {
  * The job types an admin can trigger by hand. `INITIAL` is deliberately excluded: the server runs it
  * once when a connection is first established, and no UI offers it as a button.
  */
-export type SyncTriggerType = TriggerSyncJobRequest["type"];
+export type SyncTriggerType = Extract<TriggerSyncJobRequest["type"], "RECONCILIATION" | "BACKFILL">;
 
 export const JOB_TYPE_LABEL = {
 	INITIAL: "Initial sync",

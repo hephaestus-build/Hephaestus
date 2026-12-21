@@ -14,6 +14,7 @@ public record TriggerSyncJobRequestDTO(
         @NotNull
         @Schema(
                 implementation = String.class,
-                allowableValues = {"RECONCILIATION", "BACKFILL"},
-                description = "RECONCILIATION for a full re-sync, BACKFILL for historical data")
+                allowableValues = {"INITIAL", "RECONCILIATION", "BACKFILL"},
+                description = "Use RECONCILIATION for a full sync or BACKFILL for historical data. "
+                        + "INITIAL belongs to activation. A manual request for it returns 409.")
         SyncJobType type) {}
