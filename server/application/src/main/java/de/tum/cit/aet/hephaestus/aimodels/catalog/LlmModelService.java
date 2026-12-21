@@ -18,10 +18,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * CRUD, pricing, and sharing for instance-owned LLM catalog models.
@@ -44,6 +49,7 @@ public class LlmModelService {
     private final PersonalModelAssignmentRepository personalModelAssignments;
     private final LlmModelAudit llmModelAudit;
     private final SystemSecrets secrets;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public List<LlmModel> list() {
@@ -245,6 +251,47 @@ public class LlmModelService {
         LlmModelPrice saved = priceRepository.save(price);
         llmModelAudit.modelPriceChanged(modelId, saved.getPricingMode().name());
         return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LlmModelPriceDTO> incompletePrices(Long modelId, Pageable pageable) {
+        return priceRepository.findIncomplete(modelId, pageable);
+    }
+
+    public record PriceCompleted(long priceId) {}
+
+    @Transactional
+    public LlmModelPrice completePrice(Long modelId, Long priceId, CompleteLlmModelPriceRequestDTO request) {
+        var model = modelRepository
+                .findByIdForUpdate(modelId)
+                .orElseThrow(() -> new EntityNotFoundException("LlmModel", modelId));
+        var price = priceRepository
+                .findByIdAndModelId(priceId, model.getId())
+                .orElseThrow(() -> new EntityNotFoundException("model price", priceId));
+        var read = request.per1mCacheReadUsd();
+        var write = request.per1mCacheWriteUsd();
+        if (read == null && write == null) throw new InvalidInputException("Enter at least one missing cache rate.");
+        if (price.getPricingMode() != PricingMode.PRICED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Only a price per million tokens can have cache rates.");
+        }
+        if ((read != null && price.getPer1mCacheReadUsd() != null)
+                || (write != null && price.getPer1mCacheWriteUsd() != null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A saved cache rate cannot change. Reload the price.");
+        }
+        LlmPriceValidation.validate(
+                price.getPricingMode(),
+                price.getPer1mInputUsd(),
+                price.getPer1mOutputUsd(),
+                read != null ? read : price.getPer1mCacheReadUsd(),
+                write != null ? write : price.getPer1mCacheWriteUsd(),
+                price.getNote());
+        if (read != null) price.setPer1mCacheReadUsd(read);
+        if (write != null) price.setPer1mCacheWriteUsd(write);
+        llmModelAudit.modelPriceCompleted(modelId, priceId, read != null, write != null);
+        events.publishEvent(new PriceCompleted(priceId));
+        return price;
     }
 
     private static void validatePriceRequest(UpdateLlmModelPriceRequestDTO request) {
