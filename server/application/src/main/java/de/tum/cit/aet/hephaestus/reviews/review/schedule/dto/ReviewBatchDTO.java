@@ -42,6 +42,12 @@ public record ReviewBatchDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int submittedCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int skippedCount,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Skipped targets by batch skip reason. Older skips may have no recorded reason.")
+        List<ReviewBatchSkipCountDTO> skipReasonCounts,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int failedCount,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
@@ -64,6 +70,7 @@ public record ReviewBatchDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, type = "string", pattern = "^[1-9][0-9]*$")
         List<String> targetItemIds) {
     public ReviewBatchDTO {
+        skipReasonCounts = List.copyOf(skipReasonCounts);
         reviewIds = List.copyOf(reviewIds);
         targetItemIds = List.copyOf(targetItemIds);
     }

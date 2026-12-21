@@ -173,6 +173,7 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
         VARCHAR(64) request_digest
         UUID request_key UK
+        JSONB skip_reason_counts "NOT NULL"
     }
 
     ReviewBatchTarget {
