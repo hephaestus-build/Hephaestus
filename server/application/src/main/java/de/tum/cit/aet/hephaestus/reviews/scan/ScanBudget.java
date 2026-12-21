@@ -19,9 +19,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -64,7 +66,7 @@ public class ScanBudget {
                 .orElseThrow(() -> new ScanModelUnavailableException("The frozen scan model is unavailable"));
         methods.require(selected.getFirst().practice().method(), "review", route);
         var review = admission.admit(route);
-        if (!permitsMonthlySpend(workspaceId, route.admittedAs(review))) return false;
+        if (!permitsMonthlySpend(scan, route.admittedAs(review))) return false;
         var calls = callCap(selected.size());
         Integer contextWindow = review.contextWindow();
         if (contextWindow == null)
@@ -83,10 +85,16 @@ public class ScanBudget {
         return spent.cost().add(estimate).compareTo(scan.budgetUsd()) <= 0;
     }
 
-    private boolean permitsMonthlySpend(long workspaceId, ModelRoute route) {
-        var reason = monthly.verdict(workspaceId, route);
+    private boolean permitsMonthlySpend(ScanExecutionSnapshot scan, ModelRoute route) {
+        var reason = monthly.verdict(scan.review().workspaceId(), route);
         if (reason == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED)
             throw new ScanUsageUnverifiableException("The cost of earlier workspace model calls is unverifiable");
+        if (reason == LlmBudgetBlockReason.NOT_CHOSEN)
+            log.info(
+                    "Scan refused. {} reviewId={}, workspaceId={}",
+                    route.funding().budgetNotChosenMessage(),
+                    scan.review().id(),
+                    scan.review().workspaceId());
         return reason == LlmBudgetBlockReason.NONE;
     }
 

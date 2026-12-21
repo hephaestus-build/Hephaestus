@@ -27,11 +27,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 /**
- * The ledger has a row for each model call, and a call's cost lands when the call ends. The gate refuses a call once the
- * month's ended calls reach the cap of the purse that pays it, and opens a call only while the purse holds its bound.
+ * The ledger records each model call and its final cost. The gate refuses calls once settled spend reaches
+ * the monthly cap. Each new call must also fit its upper bound within the remaining budget.
  */
 class ProxyBudgetGateTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("508d958c-100e-594f-8b4e-6d5c60e59470");
@@ -194,15 +195,18 @@ class ProxyBudgetGateTest extends BaseUnitTest {
                             UsageFundingSource.INSTANCE,
                             UsagePricingState.PRICED,
                             bound))
-                    .isEqualTo(ProxyRefusal.BUDGET);
+                    .isEqualTo(new ProxyBudgetGate.HoldRefusal(ProxyRefusal.BUDGET, LlmBudgetHold.EXHAUSTED));
         }
 
         /**
          * A turn whose rates cannot be read opens an instance-funded row on an own-provider route. The hold judges the
          * purse that the row counts under, so the instance cap refuses the row it would otherwise take in.
          */
-        @Test
-        void shouldHoldTheRowsPurseNotTheRoutes() {
+        @ParameterizedTest
+        @EnumSource(
+                value = LlmBudgetHold.class,
+                names = {"EXHAUSTED", "NOT_CHOSEN"})
+        void shouldHoldTheRowsPurseNotTheRoutes(LlmBudgetHold reason) {
             var bound = new BigDecimal("0.10");
             when(budgetService.hold(
                             WORKSPACE_ID,
@@ -210,14 +214,14 @@ class ProxyBudgetGateTest extends BaseUnitTest {
                             UsageFundingSource.INSTANCE,
                             UsagePricingState.PRICED,
                             bound))
-                    .thenReturn(LlmBudgetHold.EXHAUSTED);
+                    .thenReturn(reason);
 
             assertThat(gate.holdRefusal(
                             routing(UsageFundingSource.WORKSPACE),
                             UsageFundingSource.INSTANCE,
                             UsagePricingState.PRICED,
                             bound))
-                    .isEqualTo(ProxyRefusal.BUDGET);
+                    .isEqualTo(new ProxyBudgetGate.HoldRefusal(ProxyRefusal.BUDGET, reason));
             verify(budgetService, never())
                     .hold(
                             WORKSPACE_ID,
@@ -266,9 +270,9 @@ class ProxyBudgetGateTest extends BaseUnitTest {
         }
 
         /**
-         * The mentor ends its request on BUDGET and asks again on the next claim on BUDGET_HELD. A sandbox's run ends on
-         * either, so its calls keep BUDGET. An unverifiable month, an unbounded call and a budget that nobody chose are
-         * final for everyone.
+         * The mentor stops on BUDGET and retries on the next claim for BUDGET_HELD.
+         * A sandbox ends its run on either refusal, so its calls keep BUDGET.
+         * An unverifiable month, an unbounded call and an unchosen budget are final for everyone.
          */
         @ParameterizedTest(name = "{0} of a {1} call: {2}")
         @CsvSource(

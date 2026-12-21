@@ -16,14 +16,6 @@ public class LlmBudgetNotChosenException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public LlmBudgetNotChosenException(UsageFundingSource fundingSource) {
-        super(message(fundingSource));
-    }
-
-    private static String message(UsageFundingSource fundingSource) {
-        return fundingSource == UsageFundingSource.WORKSPACE
-                ? "This workspace has no monthly cap for its own AI provider yet. A workspace admin chooses an amount "
-                        + "or No limit under AI usage."
-                : "This workspace has no monthly AI budget yet. An instance admin chooses an amount or No limit "
-                        + "under AI usage.";
+        super(fundingSource.budgetNotChosenMessage());
     }
 }

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
@@ -41,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -140,6 +143,25 @@ class ScanBudgetTest extends BaseUnitTest {
         when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.NONE));
         assertThat(budget.permits(scan, List.of(assignment))).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"INSTANCE, An instance admin", "WORKSPACE, A workspace admin"})
+    void shouldNameWhoChoosesWhenTheMonthlyBudgetStopsAScan(UsageFundingSource funding, String chooser) {
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
+        admitPricedModel(
+                new LlmBudgetDecision(LlmBudgetBlockReason.NOT_CHOSEN, LlmBudgetBlockReason.NOT_CHOSEN), funding);
+
+        try (var logs = new LogCapture(ScanBudget.class)) {
+            assertThat(budget.permits(scan, List.of(assignment))).isFalse();
+            assertThat(logs.messagesAtLeast(Level.INFO))
+                    .anySatisfy(message -> assertThat(message)
+                            .contains(
+                                    "Nobody has chosen",
+                                    chooser,
+                                    "reviewId=" + scan.review().id()));
+        }
+        verify(admission, never()).cost(any(), any(Long.class), any(Long.class));
     }
 
     @Test

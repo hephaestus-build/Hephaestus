@@ -62,32 +62,34 @@ class ProxyBudgetGate {
                 && headroom.decide().blocks(routing.connectionScope());
     }
 
+    /** The header and metric keep their existing values. The response body explains the specific hold. */
+    record HoldRefusal(ProxyRefusal refusal, LlmBudgetHold reason) {}
+
     /**
-     * Why a call must not open, or {@code null} when its purse holds its upper bound: the spend of the month, every open
-     * or unmeasured call at its bound, plus this call's own bound, against the cap. Reads the ledger under the
-     * workspace's hold lock, not the cached verdict, so a call that opened a moment ago on any replica counts. Runs in
-     * the transaction that opens the call's row, immediately before the insert. An unattributable route (no workspace
-     * id) fails open.
+     * Why the call cannot open, or {@code null} if its purse can hold its upper bound. A route without a workspace
+     * ID passes. For a capped purse, the ledger counts this month's spend and the bounds of open and unmeasured
+     * calls. This call's bound must fit too. The check runs under the workspace's hold lock just before the insert
+     * in the same transaction. It sees calls from every replica without a cache.
      *
-     * @param purse the funding source of the call's row, which can differ from the route's: a turn whose rates cannot be
-     *     read opens an instance-funded row on any route
-     * @param pricing the pricing of the call's frozen price, which a purse that nobody chose refuses unless it is free
+     * @param purse the funding source of the row. A turn with unreadable rates uses the instance purse on any route.
+     * @param pricing the frozen price state. An unchosen budget permits only free calls and capability probes.
      */
     @Nullable
-    ProxyRefusal holdRefusal(
+    HoldRefusal holdRefusal(
             ProxyRouting routing, UsageFundingSource purse, UsagePricingState pricing, @Nullable BigDecimal boundUsd) {
         Long workspaceId = routing.workspaceId();
         if (workspaceId == null) return null;
         UsageSourceType source = routing.attempt().sourceType();
-        return refusal(budgetService.hold(workspaceId, source, purse, pricing, boundUsd), source);
+        var hold = budgetService.hold(workspaceId, source, purse, pricing, boundUsd);
+        var refusal = refusal(hold, source);
+        return refusal == null ? null : new HoldRefusal(refusal, hold);
     }
 
     /**
-     * The proxy's refusal for a hold's verdict. The mentor ends its request on {@link ProxyRefusal#BUDGET}, so a mentor
-     * call that only the workspace's open calls keep out is {@link ProxyRefusal#BUDGET_HELD} and is asked again on the
-     * next claim. A sandbox's run ends on either, so its calls keep {@link ProxyRefusal#BUDGET}. A month of unknown cost
-     * is final too: repricing can clear it, but nobody can say when. So is a budget that nobody chose: the start gates
-     * name that reason, and a hold refuses only a model that was repriced after its start.
+     * The mentor ends its request on {@link ProxyRefusal#BUDGET}. If only open calls prevent a hold, it gets
+     * {@link ProxyRefusal#BUDGET_HELD} and tries again on the next claim. A sandbox ends its run on either
+     * refusal, so its calls keep {@link ProxyRefusal#BUDGET}. An unknown monthly cost also ends the request,
+     * because nobody knows when a price will become available. An unchosen budget refuses paid calls.
      */
     static @Nullable ProxyRefusal refusal(LlmBudgetHold hold, UsageSourceType source) {
         return switch (hold) {
@@ -109,7 +111,7 @@ class ProxyBudgetGate {
         return settled.cappedFor(routing.connectionScope()) && settled.decide().blocks(routing.connectionScope());
     }
 
-    /** A call of the workspace opened or ended, and its bound or cost is in the ledger: the next call reads it again. */
+    /** After a call opens or ends, the next call must read the updated ledger. */
     void spent(long workspaceId) {
         headroomByWorkspace.synchronous().invalidate(workspaceId);
     }

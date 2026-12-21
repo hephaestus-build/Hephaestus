@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
@@ -93,9 +94,15 @@ class ProxyCallLedger {
 
         final ProxyRefusal refusal;
         final @Nullable UsageFundingSource purse;
+        final @Nullable LlmBudgetHold reason;
 
         BudgetHeld(ProxyRefusal refusal, @Nullable UsageFundingSource purse) {
+            this(refusal, purse, null);
+        }
+
+        BudgetHeld(ProxyRefusal refusal, @Nullable UsageFundingSource purse, @Nullable LlmBudgetHold reason) {
             super("The model call was refused by its budget");
+            this.reason = reason;
             this.refusal = refusal;
             this.purse = purse;
         }
@@ -191,9 +198,8 @@ class ProxyCallLedger {
      */
     private void hold(ProxyRouting routing, OpenCall open) {
         UsageFundingSource purse = open.price().fundingSource();
-        ProxyRefusal refused =
-                budgetGate.holdRefusal(routing, purse, open.price().pricingState(), open.costBoundUsd());
-        if (refused != null) throw new BudgetHeld(refused, purse);
+        var refused = budgetGate.holdRefusal(routing, purse, open.price().pricingState(), open.costBoundUsd());
+        if (refused != null) throw new BudgetHeld(refused.refusal(), purse, refused.reason());
     }
 
     /** What the attempt's owner lets the call's row name, under the owner's holds in the row's transaction. */
@@ -285,8 +291,8 @@ class ProxyCallLedger {
     }
 
     /**
-     * Where the practice that a review sandbox names for its call stands in its job's start order, which is the order of
-     * the job's assignments. Null for any other call, and for a practice that the job does not measure.
+     * The position of a review sandbox's practice in the job's start order, which follows its assignments.
+     * Null for any other call and for a practice that the job does not measure.
      */
     @Nullable
     Integer sessionRank(ProxyRouting routing, @Nullable Long practiceId) {
@@ -329,11 +335,10 @@ class ProxyCallLedger {
     }
 
     /**
-     * A mentor attempt's call has no run whose end could settle its row. So the row carries its own recovery deadline,
-     * the call's work deadline: a replica that stops during the call leaves the row to the ledger's recovery, which
-     * settles it unverifiable at its bound. The row opens only while its bound fits under the workspace's cap, and only
-     * under what the mentor holds for it: an erasure that admitted first refuses it, and one that admits later selects it
-     * through its review.
+     * A mentor attempt has no run to settle its call. The row uses the call's work deadline for recovery.
+     * If the replica stops, the ledger settles the row as unverifiable at its bound. The workspace must permit
+     * the hold before the row opens. An earlier erasure refuses the call. A later erasure selects it through
+     * its review.
      *
      * @throws ClaimLost when the lease no longer holds the attempt, or the owner's writes are refused
      */

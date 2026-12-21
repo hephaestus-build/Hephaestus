@@ -12,6 +12,15 @@ public enum UsageFundingSource {
     WORKSPACE,
     ;
 
+    /** What a paid call waits for when nobody has chosen the budget that pays for it. */
+    public String budgetNotChosenMessage() {
+        return this == WORKSPACE
+                ? "Nobody has chosen a monthly cap for this workspace's own AI provider. A workspace admin chooses "
+                        + "an amount or No limit under AI usage."
+                : "Nobody has chosen a monthly budget for this workspace's shared AI models. An instance admin "
+                        + "chooses an amount or No limit under AI usage.";
+    }
+
     /**
      * The {@code cap} tag of a budget refusal counter for this purse: {@code instance} or {@code
      * byo}. A purse that is not known is the instance's. Dashboards read the same values on {@code

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -52,7 +51,7 @@ public class ReviewJobClaimService {
     /** How long a review that its pool refused waits before a dispatch may start a sandbox for it again. */
     private static final Duration BUDGET_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
 
-    /** How long a job whose team AI rule could not be read waits before a claim asks again; each wait spends a retry. */
+    /** Delay before a claim checks an unreadable team AI rule again. Each wait spends a retry. */
     private static final Duration TEAM_CHECK_RETRY_INTERVAL = Duration.ofMinutes(1);
 
     private final ReviewJobRepository jobRepository;
@@ -121,8 +120,8 @@ public class ReviewJobClaimService {
     /**
      * A claimed attempt.
      *
-     * @param withholdOnly for an admitted review handed on to compose, the cause a claim check met: the attempt makes no
-     *     model call and withholds what is still open with it
+     * @param withholdOnly the reason to withhold open results of an admitted review during composition.
+     *     The attempt makes no model call.
      */
     @NamedInterface(name = "jobs", propagate = false)
     public record ClaimResult(
@@ -146,12 +145,12 @@ public class ReviewJobClaimService {
     }
 
     /**
-     * Starts the job of the run that its sandbox just leased under {@code fence}, in the caller's transaction: the same checks as a claim of
-     * the server's, but no room or quota check, since the sandbox already exists. A claim that cannot start now leaves
-     * nothing leased: a refused job ends with its run, and one that must wait goes back to the queue with its run,
-     * spending no attempt.
+     * Starts the job that the sandbox leased under {@code fence}, in the caller's transaction.
+     * The claim uses the server's checks except for room and quota, because the sandbox already exists.
+     * A claim that cannot start leaves no lease. A refused job ends with its run.
+     * A waiting job returns to the queue with its run without spending an attempt.
      *
-     * @return the started attempt; empty when its run was ended or requeued instead
+     * @return the started attempt, or empty if the run ended or returned to the queue
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ClaimResult> claimLeased(AgentRunFence fence) {
@@ -430,7 +429,7 @@ public class ReviewJobClaimService {
             job.cancel(ReviewJobCancellationReason.BUDGET_EXHAUSTED, cancelledOverBudget(blockReason, route), now);
             jobRepository.save(job);
             log.info(
-                    "Cancelling claim — over budget and older than {} days: jobId={}, workspaceId={}, blockReason={}",
+                    "Cancelling claim — job older than {} days: jobId={}, workspaceId={}, blockReason={}",
                     BUDGET_HOLD_MAX_JOB_AGE.toDays(),
                     job.getId(),
                     job.getWorkspaceId(),
@@ -440,8 +439,8 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
         log.info(
-                "Holding claim — monthly LLM budget {}: jobId={}, workspaceId={}, retryIn={}",
-                heldBecause(blockReason),
+                "Holding claim — {} jobId={}, workspaceId={}, retryIn={}",
+                heldBecause(blockReason, route),
                 job.getId(),
                 job.getWorkspaceId(),
                 BUDGET_HOLD_INTERVAL);
@@ -452,20 +451,19 @@ public class ReviewJobClaimService {
     /** A budget that nobody chose names who chooses it: an instance admin for shared models, else a workspace admin. */
     private static String cancelledOverBudget(LlmBudgetBlockReason blockReason, @Nullable ModelRoute route) {
         String age = BUDGET_HOLD_MAX_JOB_AGE.toDays() + " days old.";
-        if (blockReason != LlmBudgetBlockReason.NOT_CHOSEN || route == null)
-            return "Cancelled. The monthly AI budget is exceeded, and this job is more than " + age;
-        return route.funding() == UsageFundingSource.WORKSPACE
-                ? "Cancelled. Nobody chose a monthly cap for this workspace's own AI provider, "
-                        + "and this job is more than " + age + " A workspace admin chooses the cap under AI usage."
-                : "Cancelled. Nobody chose a monthly AI budget for this workspace, and this job is more than " + age
-                        + " An instance admin chooses the budget under AI usage.";
+        if (blockReason == LlmBudgetBlockReason.NOT_CHOSEN)
+            return "Cancelled. This job is more than " + age + " " + heldBecause(blockReason, route);
+        return "Cancelled. The monthly AI budget is exceeded, and this job is more than " + age;
     }
 
-    private static String heldBecause(LlmBudgetBlockReason blockReason) {
+    private static String heldBecause(LlmBudgetBlockReason blockReason, @Nullable ModelRoute route) {
         return switch (blockReason) {
-            case EXHAUSTED -> "exhausted";
-            case NOT_CHOSEN -> "not chosen (no monthly limit was chosen)";
-            case NONE, UNPRICED_USAGE_BLOCKED -> "unverifiable (cap set)";
+            case EXHAUSTED -> "monthly LLM budget exhausted.";
+            case NOT_CHOSEN ->
+                route == null
+                        ? "monthly LLM budget not chosen."
+                        : route.funding().budgetNotChosenMessage();
+            case NONE, UNPRICED_USAGE_BLOCKED -> "monthly LLM budget unverifiable (cap set).";
         };
     }
 

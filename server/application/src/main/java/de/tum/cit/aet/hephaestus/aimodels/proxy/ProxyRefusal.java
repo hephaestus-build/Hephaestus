@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
-/** Which of the model proxy's own rules refused a call; the proxy names it in {@link LlmProxyService#REFUSAL_HEADER}. */
+/** The rule that refused the call, sent in {@link LlmProxyService#REFUSAL_HEADER}. */
 public enum ProxyRefusal {
     /** The workspace's AI choice no longer permits the model. */
     AI_CHOICE,
-    /** The budget that funds the call is spent. */
+    /** The budget that funds the call does not permit it. */
     BUDGET,
     /**
      * A mentor's call fits the budget's measured spend, but not the upper bounds of the workspace's calls still open:
@@ -20,8 +20,8 @@ public enum ProxyRefusal {
     /** The workspace's authority narrowed after the work was requested, so its run ended before the call (ADR 0134). */
     AUTHORITY_CHANGED,
     /**
-     * The review is team work, and no team AI rule lets a model read it ({@code TeamAiReviewCheck}). Its attempt may send
-     * and admit nothing more, so the call is answered as an ended attempt is.
+     * No team AI rule lets a model read this team review ({@code TeamAiReviewCheck}).
+     * The attempt may send and admit nothing more, so the proxy reports an ended attempt.
      */
     TEAM_AI_NOT_PERMITTED,
     /** The endpoint could not grant capacity before the attempt ended. */

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyRequestBody.PreparedBody;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils.StreamOutcome;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils.UpstreamResult;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -88,12 +89,12 @@ class LlmProxyService {
     /** How long a conversation call can wait out a provider's refusal, as its person is watching. */
     static final Duration TURN_ABSORB_WINDOW = Duration.ofSeconds(30);
 
-    /** How long any other call can. The caller's own retries come on top, and its failure must end the attempt in time. */
+    /** Time for other calls. The caller needs time for retries and must end a failed attempt on time. */
     static final Duration REVIEW_ABSORB_WINDOW = Duration.ofMinutes(2);
 
     private static final String AI_CHOICE_REFUSED = "Your AI choice no longer permits this model in this workspace.";
 
-    /** Names which of the proxy's own rules refused a call, so an in-process caller need not read the refusal's words. */
+    /** Names the rule that refused the call so an in-process caller can ignore the response text. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
     /**
@@ -163,8 +164,9 @@ class LlmProxyService {
     }
 
     /**
-     * Serves a sandbox's model call. Only a streamed call is served: a call that does not stream sends nothing until
-     * its whole answer exists, so the proxy's silence bound would cut a long but working generation. The capability probe is bounded below that silence limit and calls {@link #serve} directly.
+     * Serves a sandbox's streamed model call. A call without streaming stays silent until the whole answer is ready.
+     * The silence limit could cut off a long generation. The capability probe runs within that limit and calls
+     * {@link #serve} directly.
      *
      * @param capture receives a copy of each chunk of a streamed answer, before the client does
      */
@@ -372,7 +374,7 @@ class LlmProxyService {
         }
     }
 
-    /** Sent by {@link #forwardWithinScanBudget} instead of an answer, when the call must take its place in line again. */
+    /** Sent by {@link #forwardWithinScanBudget} when the call must wait in line again. */
     private static final class AskAgain extends ResponseEntity<Void> {
         AskAgain() {
             super(HttpStatus.TOO_MANY_REQUESTS);
@@ -380,8 +382,8 @@ class LlmProxyService {
     }
 
     /**
-     * Whether a provider's refusal can wait: nothing went to the caller, and the provider's own pause ends in time. A 503 without {@code Retry-After} may be an outage, which the caller and the
-     * connection's breaker must hear at once.
+     * A refusal can wait if the caller received nothing and the provider's pause ends in time.
+     * A 503 without {@code Retry-After} can indicate an outage. Tell the caller and the connection's breaker at once.
      */
     private static boolean absorbs(UpstreamResult upstream, Duration asked, Instant absorbUntil) {
         byte[] body = upstream.body();
@@ -614,9 +616,12 @@ class LlmProxyService {
                 permit.released();
                 if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(held.purse);
                 // The purse that refused, not always the route's: a turn at unknown rates is instance-funded.
-                String reason = attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                        ? "The report draft allowance is unavailable."
-                        : ProxyAccounting.budgetReachedMessage(held.purse);
+                String reason;
+                if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT)
+                    reason = "The report draft allowance is unavailable.";
+                else if (held.reason == LlmBudgetHold.NOT_CHOSEN && held.purse != null)
+                    reason = held.purse.budgetNotChosenMessage();
+                else reason = ProxyAccounting.budgetReachedMessage(held.purse);
                 return refusal(spendingRefusal, held.refusal, reason);
             } catch (RuntimeException failure) {
                 // The call never reached its provider, so the provider's health takes no failure from it.
@@ -936,9 +941,10 @@ class LlmProxyService {
     /**
      * One upstream call.
      *
-     * @param bounds the silence the call is cut after; {@code null} for the client's own read bound, whose timeout is a
-     *     plain upstream failure
-     * @param reviewProtocol the protocol of a review stream that must start supplying model content within the idle interval
+     * @param bounds the silence the call is cut after; {@code null} for the client's own read bound,
+     *     whose timeout is a plain upstream failure
+     * @param reviewProtocol the protocol of a review stream that must start supplying
+     *     model content within the idle interval
      * @param cancelled completes when the attempt's end cancels the call
      * @param served takes the head of a served response, on the transport's event loop
      */
@@ -1146,9 +1152,9 @@ class LlmProxyService {
     }
 
     /**
-     * The policy's refusal of a call, or null when it may be sent. Team work that no team AI rule permits is answered as
-     * an ended attempt, so every runner stops and stages nothing more ({@code pi-model-failure.ts} reads the text): no
-     * member chose it, so it must not read as an AI choice.
+     * The policy's refusal, or null if the call may proceed. If no team AI rule permits the work, report an ended
+     * attempt. Each runner then stops and stages nothing more. {@code pi-model-failure.ts} reads this text.
+     * No member made this choice, so the text must not attribute it to a member.
      */
     private @Nullable ResponseEntity<String> policyRefusal(ProxyRouting routing) {
         ProxyRefusal refused = requestPolicy.refusal(routing);
