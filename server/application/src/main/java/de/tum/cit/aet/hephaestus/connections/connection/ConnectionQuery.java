@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
@@ -53,12 +54,11 @@ public class ConnectionQuery
     }
 
     @Override
-    public List<ConnectionSetup> findSetups(long workspaceId) {
-        return connections.findByWorkspaceId(workspaceId).stream()
-                .map(connection -> {
-                    boolean app = connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig;
-                    return new ConnectionSetup(connection.getId(), app, !app && connection.hasCredentials());
-                })
+    public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .filter(row -> row.kind() == kind && row.config() instanceof ConnectionConfig.GitHubAppConfig)
+                .map(ConnectionView::instanceKey)
+                .filter(Objects::nonNull)
                 .toList();
     }
 

@@ -11,10 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,15 +81,8 @@ public class GitHubClosedWorkspaceErasure {
     private Optional<String> reasonToKeep(DueErasure due) {
         if (!tokens.isConfigured()) return Optional.of("appNotConfigured");
         long workspaceId = due.workspaceId();
-        Set<Long> apps = connections.findSetups(workspaceId).stream()
-                .filter(ConnectionQueries.ConnectionSetup::appInstallation)
-                .map(ConnectionQueries.ConnectionSetup::connectionId)
-                .collect(Collectors.toSet());
-        // The instance key of a GitHub App connection is its installation id.
-        List<Long> installations = connections.findByWorkspaceId(workspaceId).stream()
-                .filter(view -> view.kind() == IntegrationKind.GITHUB && apps.contains(view.id()))
-                .map(ConnectionQueries.ConnectionView::instanceKey)
-                .filter(Objects::nonNull)
+        // A malformed installation ID must stop erasure just as an unavailable provider does.
+        List<Long> installations = connections.findAppInstallationKeys(workspaceId, IntegrationKind.GITHUB).stream()
                 .map(Long::valueOf)
                 .toList();
         if (installations.isEmpty()) return Optional.of("noInstallationRecorded");

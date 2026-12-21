@@ -184,10 +184,17 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.attentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
                 });
 
-        assertThat(queries.findSetups(workspace.getId()))
-                .containsExactlyInAnyOrder(
-                        new ConnectionQueries.ConnectionSetup(app.getId(), true, false),
-                        new ConnectionQueries.ConnectionSetup(withoutCredential.getId(), false, false),
-                        new ConnectionQueries.ConnectionSetup(unreadable.getId(), false, true));
+        assertThat(rows)
+                .filteredOn(row -> !row.appInstallation() && row.credentialPresent())
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactly(unreadable.getId());
+        assertThat(rows)
+                .filteredOn(row -> !row.credentialPresent())
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactly(withoutCredential.getId());
+        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.GITHUB))
+                .containsExactly("100");
+        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.SLACK)).isEmpty();
+        assertThat(session.getStatistics().getEntityCount()).isZero();
     }
 }
