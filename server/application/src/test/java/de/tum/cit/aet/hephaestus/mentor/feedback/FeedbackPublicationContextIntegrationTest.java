@@ -1313,7 +1313,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
     /** The real gate refuses feedback on an incorrect basis; this stand-in refuses only the marked piece. */
     private void markedIncorrect() {
-        allowStaffMarks(supportingResult);
         doAnswer(call -> {
                     Feedback row = call.getArgument(0);
                     FeedbackCheckStage stage = call.getArgument(1);

@@ -63,7 +63,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void incorrectMarkAndRemovalDoNotChangeCurrentOccupancy() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var mark = service.create(
                 result.getWorkspaceId(),
                 result.getId(),
@@ -87,7 +87,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountAMarkAndItsRemoval() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         double set = marked("set");
         double removed = marked("removed");
         var mark = service.create(
@@ -113,7 +113,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void repeatedRemovalKeepsTheFirstActorReasonAndTime() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var mark = service.create(
                 result.getWorkspaceId(),
                 result.getId(),
@@ -132,7 +132,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void foreignResultCannotBeMarked() {
-        var result = data.operationalResult(data.scenario(), ResultOutcome.MET, Instant.now());
+        var result = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
         assertThatThrownBy(() -> service.create(
                         scenario.workspace().getId(),
                         result.getId(),
@@ -144,7 +144,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void activeDuplicateMarkIsAConflict() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         service.create(
                 result.getWorkspaceId(), result.getId(), ResultMarkKind.ACCEPTED, scenarioAccountId, "Intentional");
         assertThatThrownBy(() -> service.create(

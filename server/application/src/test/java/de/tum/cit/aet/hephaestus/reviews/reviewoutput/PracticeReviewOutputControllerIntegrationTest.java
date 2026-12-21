@@ -309,8 +309,9 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldReturnNoTraceOfAPrivateDisagreementOnAnyStaffRoute() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var result = data.result(scenario, ResultOutcome.NOT_MET, now);
-        var old = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
+        // Staff read only operational findings, so an operational result is the case with a body to search.
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, now);
+        var old = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
         String explanation = "SENTINEL_PRIVATE_DISAGREEMENT_" + UUID.randomUUID();
         disagree(result, explanation, now.minus(Duration.ofMinutes(1)));
         // Older than the 30 days in which staff once read the reason: then they read its time.

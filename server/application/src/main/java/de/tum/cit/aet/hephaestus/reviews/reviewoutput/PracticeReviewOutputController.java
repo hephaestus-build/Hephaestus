@@ -132,7 +132,7 @@ public class PracticeReviewOutputController {
     @ApiResponse(responseCode = "201", description = "Created")
     public ResponseEntity<ResultMarkDTO> createMark(
             WorkspaceContext ws, @PathVariable UUID resultId, @Valid @RequestBody CreateResultMarkRequestDTO request) {
-        var m = marks.create(
+        var m = marks.createAsStaff(
                 ws.id(),
                 resultId,
                 request.kind(),
@@ -152,7 +152,7 @@ public class PracticeReviewOutputController {
             @Valid @RequestBody RemoveResultMarkRequestDTO request) {
         return presentation.mark(
                 ws.id(),
-                marks.remove(
+                marks.removeAsStaff(
                         ws.id(),
                         resultId,
                         markId,

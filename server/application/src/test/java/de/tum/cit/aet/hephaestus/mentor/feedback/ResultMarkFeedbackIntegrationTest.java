@@ -63,7 +63,6 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     void shouldKeepFeedbackReadyWhenAnAcceptedMarkIsRemoved() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();
-        allowStaffMarks(result);
         bind(parent, result);
         var mark = marks.create(
                 workspace.getId(), result.getId(), ResultMarkKind.ACCEPTED, developerId, "This tradeoff is accepted");
@@ -77,7 +76,6 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     void shouldKeepFeedbackWithheldWhenItsModeIsOffBeforeIncorrectMarkRemoval() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();
-        allowStaffMarks(result);
         bind(parent, result);
         var mark = marks.create(
                 workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "The basis is incorrect");
