@@ -110,6 +110,27 @@ async function confirmTurnOff(name: string) {
 	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
 
+/** Answers the writes in turn with `answers`, the defaults that they choose. */
+function recordWrites(answers: NewWorkspaceBudget[] = []) {
+	const writes: unknown[] = [];
+	server.use(
+		http.put("*/admin/llm/new-workspace-budget", async ({ request }) => {
+			writes.push(await request.json());
+			return HttpResponse.json(answers[writes.length - 1]);
+		}),
+		http.delete("*/admin/llm/new-workspace-budget", () => {
+			writes.push("DELETE");
+			return HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget);
+		}),
+	);
+	return writes;
+}
+
+async function openDialog(action: string) {
+	fireEvent.click(await screen.findByRole("button", { name: action }, ROUTE_RENDER_WAIT));
+	return within(await screen.findByRole("dialog"));
+}
+
 describe("instance AI models route", () => {
 	it("links the staged model setup in the admin guide", async () => {
 		mockPage();
@@ -713,27 +734,6 @@ describe("instance AI models route", () => {
 	});
 
 	describe("budget for new workspaces", () => {
-		/** Answers the writes in turn with `answers`, the defaults that they choose. */
-		function recordWrites(answers: NewWorkspaceBudget[] = []) {
-			const writes: unknown[] = [];
-			server.use(
-				http.put("*/admin/llm/new-workspace-budget", async ({ request }) => {
-					writes.push(await request.json());
-					return HttpResponse.json(answers[writes.length - 1]);
-				}),
-				http.delete("*/admin/llm/new-workspace-budget", () => {
-					writes.push("DELETE");
-					return HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget);
-				}),
-			);
-			return writes;
-		}
-
-		async function openDialog(action: string) {
-			fireEvent.click(await screen.findByRole("button", { name: action }, ROUTE_RENDER_WAIT));
-			return within(await screen.findByRole("dialog"));
-		}
-
 		it("sends an amount, then No limit as unlimited, and shows what was saved", async () => {
 			mockPage();
 			const writes = recordWrites([
@@ -770,7 +770,7 @@ describe("instance AI models route", () => {
 			);
 
 			await screen.findByRole("button", { name: "Set default" });
-			expect(screen.getByText("Not set")).toBeTruthy();
+			screen.getByText("Not set");
 			expect(writes).toStrictEqual(["DELETE"]);
 		});
 
@@ -791,7 +791,7 @@ describe("instance AI models route", () => {
 			fireEvent.click(dialog.getByRole("button", { name: "Save default" }));
 
 			await dialog.findByText("Monthly budget must not exceed 99999999.99.");
-			expect(screen.getByText("Not set")).toBeTruthy();
+			screen.getByText("Not set");
 		});
 	});
 

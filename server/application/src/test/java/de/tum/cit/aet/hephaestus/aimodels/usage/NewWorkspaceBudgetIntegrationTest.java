@@ -251,12 +251,14 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** {@code amount/origin:amount/origin} of the shared purse, then the own-provider purse, as stored. */
     private String purses(Workspace workspace) {
-        return jdbc.queryForObject(
-                "SELECT coalesce(monthly_llm_budget_usd::text, '-') || '/'"
-                        + " || coalesce(monthly_llm_budget_unlimited_origin, '-') || ':'"
-                        + " || coalesce(monthly_byo_llm_budget_usd::text, '-') || '/'"
-                        + " || coalesce(monthly_byo_llm_budget_unlimited_origin, '-') FROM workspace WHERE id = ?",
-                String.class,
-                workspace.getId());
+        return Objects.requireNonNull(
+                jdbc.queryForObject(
+                        "SELECT coalesce(monthly_llm_budget_usd::text, '-') || '/'"
+                                + " || coalesce(monthly_llm_budget_unlimited_origin, '-') || ':'"
+                                + " || coalesce(monthly_byo_llm_budget_usd::text, '-') || '/'"
+                                + " || coalesce(monthly_byo_llm_budget_unlimited_origin, '-') FROM workspace WHERE id = ?",
+                        String.class,
+                        workspace.getId()),
+                "The workspace budget query must return both budgets");
     }
 }
