@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797884686053-1" author="hephaestus">
+        <comment>Only GitHub and Slack have an OAuth callback, so only they may have a pending connection request. A request of another kind can never finish and is removed. A server of the previous version starts requests for these two kinds only.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            DELETE FROM oauth_state_nonce WHERE kind NOT IN ('GITHUB', 'SLACK');
+            ALTER TABLE oauth_state_nonce ADD CONSTRAINT ck_oauth_state_nonce_kind CHECK (kind IN ('GITHUB', 'SLACK'));
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE oauth_state_nonce DROP CONSTRAINT ck_oauth_state_nonce_kind</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
