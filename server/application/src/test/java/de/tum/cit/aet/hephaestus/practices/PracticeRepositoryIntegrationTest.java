@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -33,6 +35,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewPracticeQueries queries;
 
     @Autowired
+    ReviewPracticeAssignments labels;
+
+    @Autowired
     PracticeDrafts drafts;
 
     @Autowired
@@ -49,6 +54,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
         var pins = Set.of(pin, foreignPin, -1L);
         assertThat(queries.inUseById(workspace, ids)).containsOnlyKeys(id);
+        assertThat(labels.assignedPractices(workspace, ids))
+                .containsOnlyKeys(id)
+                .containsEntry(id, new AssignedPractice(own.getSlug(), own.getEditedIn()));
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
         assertThat(queries.reviewDigestsAt(
                         workspace, ids, own.getCurrentVersion().getCreatedAt()))
@@ -88,6 +96,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
         transactions.executeWithoutResult(status -> {
             var trial = queries.forTrial(workspace, id).orElseThrow();
+            assertThat(labels.assignedPractices(workspace, Set.of(id)))
+                    .containsEntry(id, new AssignedPractice(draft.getSlug(), draft.getEditedIn()));
             assertThat(trial.current().id()).isEqualTo(pin);
             assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
             assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id)))

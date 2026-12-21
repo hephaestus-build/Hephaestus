@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
@@ -66,9 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReviewSummaryQueryService {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
-    private final PracticeRepository practices;
-    private final PracticeDrafts drafts;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeAssignments labels;
+    private final ReviewPracticeQueries practices;
     private final ReviewRuntimeQuery runtime;
     private final ReviewScriptQuery scripts;
     private final ReviewItemRepository members;
@@ -265,8 +263,8 @@ public class ReviewSummaryQueryService {
     private final class SummaryReads {
         final Map<UUID, Map<ReviewJobStatus, Long>> jobCounts;
         final Map<UUID, List<ReviewPractice>> assignmentsByReview;
-        final Map<Long, Practice> practicesById;
-        final Map<Long, PracticeVersion> versionById;
+        final Map<Long, AssignedPractice> practicesById;
+        final Map<Long, PracticeVersionFacts> versionById;
         final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
         final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
@@ -292,23 +290,14 @@ public class ReviewSummaryQueryService {
             var practiceIds = assignmentsByReview.values().stream()
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeId)
-                    .distinct()
-                    .toList();
-            practicesById = practiceIds.isEmpty()
-                    ? Map.of()
-                    // A trial's draft practice is hidden from every query; this admin read shows trials too.
-                    : drafts.withDrafts(() -> practices.findByWorkspaceIdAndIdIn(ws, practiceIds)).stream()
-                            .collect(Collectors.toMap(Practice::getId, Function.identity()));
+                    .collect(Collectors.toSet());
+            practicesById = labels.assignedPractices(ws, practiceIds);
             var versionIds = assignmentsByReview.values().stream()
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeVersionId)
                     .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-            versionById = versionIds.isEmpty()
-                    ? Map.of()
-                    : versions.findByWorkspaceIdAndIdIn(ws, versionIds).stream()
-                            .collect(Collectors.toMap(PracticeVersion::getId, Function.identity()));
+                    .collect(Collectors.toSet());
+            versionById = practices.versions(ws, versionIds);
             scriptsByReview = scripts.forReviews(ws, ids);
             members.practiceCounts(ws, ids)
                     .forEach(row -> memberCounts
@@ -511,23 +500,22 @@ public class ReviewSummaryQueryService {
         return rows.stream()
                 .map(a -> {
                     var p = Objects.requireNonNull(reads.practicesById.get(a.getPracticeId()));
-                    var v = a.getPracticeVersionId() == null ? null : reads.versionById.get(a.getPracticeVersionId());
+                    var v = PracticeVersionFacts.pinned(reads.versionById, a.getPracticeId(), a.getPracticeVersionId());
                     var itemCounts = itemCounts(review, counts.get(a.getPracticeId()));
                     return new ReviewPracticeDTO(
-                            p.getSlug(),
+                            p.slug(),
                             practiceName(v),
-                            p.getEditedIn(),
+                            p.editedIn(),
                             a.getPracticeVersionId() == null
                                     ? null
                                     : a.getPracticeVersionId().toString(),
-                            v == null ? null : v.getNumber(),
+                            v == null ? null : v.number(),
                             a.getStatus(),
                             ReviewWithholdings.shownToStaff(a.getReason()),
                             itemCounts,
                             reads.resultCounts(review.getId(), a.getPracticeId()),
                             scriptRows.stream()
-                                    .filter(run ->
-                                            run.practiceId().equals(p.getId().toString()))
+                                    .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
                                     .orElse(null),
                             a.getLevel());
@@ -548,8 +536,8 @@ public class ReviewSummaryQueryService {
     }
 
     /** The name of the practice version that a review pinned. */
-    static String practiceName(@Nullable PracticeVersion version) {
-        return version == null || version.getName() == null ? "Unknown practice version" : version.getName();
+    static String practiceName(@Nullable PracticeVersionFacts version) {
+        return version == null || version.name() == null ? "Unknown practice version" : version.name();
     }
 
     public ItemRefDTO item(Review r) {

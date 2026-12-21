@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,7 +37,7 @@ public class TeamObservationReads {
     private final ResultRepository results;
     private final ItemIndexService items;
     private final ProblemRepository problems;
-    private final PracticeVersionRepository practiceVersions;
+    private final ReviewPracticeQueries practices;
     private final SubmittedVersions versions;
     private final ContentAudienceGuard audience;
     private final PersonProcessingSuppression suppression;
@@ -78,15 +77,12 @@ public class TeamObservationReads {
                 })
                 .toList();
         if (rows.isEmpty()) return Map.of();
-        Map<Long, PracticeVersion> definitions = practiceVersions
-                .findByWorkspaceIdAndIdIn(
-                        workspaceId,
-                        rows.stream()
-                                .map(Result::getPracticeVersionId)
-                                .filter(Objects::nonNull)
-                                .toList())
-                .stream()
-                .collect(Collectors.toMap(practice -> Objects.requireNonNull(practice.getId()), Function.identity()));
+        var definitions = practices.versions(
+                workspaceId,
+                rows.stream()
+                        .map(Result::getPracticeVersionId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
         Map<UUID, List<Problem>> found = problems
                 .findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
                         workspaceId, rows.stream().map(Result::getId).toList())
@@ -95,13 +91,14 @@ public class TeamObservationReads {
         Map<UUID, TeamObservation> observations = new LinkedHashMap<>();
         for (Result row : rows) {
             // An admissible proof names its practice version.
-            PracticeVersion definition = Objects.requireNonNull(definitions.get(row.getPracticeVersionId()));
+            var definition = PracticeVersionFacts.pinned(definitions, row.getPracticeId(), row.getPracticeVersionId());
+            if (definition == null) continue;
             observations.put(
                     row.getId(),
                     new TeamObservation(
                             row.getId(),
-                            definition.getPractice().getSlug(),
-                            definition.getName(),
+                            definition.practiceSlug(),
+                            definition.name(),
                             row.getOutcome(),
                             row.getSummary(),
                             row.getExplanation(),

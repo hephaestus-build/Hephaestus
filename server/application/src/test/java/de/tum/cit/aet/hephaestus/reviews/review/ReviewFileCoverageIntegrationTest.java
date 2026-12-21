@@ -157,8 +157,8 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(open.practices())
                 .containsExactly(new ReviewCoveragePracticeDTO(
                         practice,
-                        ReviewSummaryQueryService.practiceName(
-                                scenario.owner().practice().getCurrentVersion()),
+                        Objects.requireNonNull(
+                                scenario.owner().practice().getCurrentVersion().getName()),
                         PracticeLevel.MEMBER,
                         new ReviewItemCountsDTO(3, 1, 1, 1, 0),
                         null));

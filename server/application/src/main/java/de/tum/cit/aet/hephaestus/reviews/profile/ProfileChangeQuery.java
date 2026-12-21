@@ -52,7 +52,7 @@ public class ProfileChangeQuery {
     private final PracticeStandingService practiceStandingService;
     private final PracticeTrendService practiceTrendService;
     private final PracticeGroupStandingService practiceGroupStandingService;
-    private final ReviewPracticeQueries groups;
+    private final ReviewPracticeQueries practices;
     private final ResultVisibilityPolicy visibility;
     private final ProductReferenceQuery references;
     private final ProfileFeedbackFacts feedbackFacts;
@@ -89,7 +89,7 @@ public class ProfileChangeQuery {
                 workspaceId, List.of(window.since(), window.until()), history);
         var before = snapshots.getFirst();
         var after = snapshots.getLast();
-        var shown = groups.shownGroups(workspaceId);
+        var shown = practices.shownGroups(workspaceId);
         Map<String, List<Work>> windowWork = new LinkedHashMap<>();
         projected.stream()
                 .collect(Collectors.groupingBy(v -> v.practice().slug()))

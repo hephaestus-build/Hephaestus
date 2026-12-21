@@ -8,6 +8,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
@@ -45,6 +46,36 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.item.id")
                 .isEqualTo(Long.toString(r.getItemId()));
+    }
+
+    @Test
+    void shouldShowTheInheritedModeWhenTheWorkspaceHasNoDefault(@Autowired JdbcTemplate jdbc) {
+        String path = "/practices/items/" + scenario.item().getId() + "/trace";
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practices[0].practiceSlug")
+                .isEqualTo(scenario.practice().getSlug())
+                .jsonPath("$.practices[0].feedbackMode")
+                .isEqualTo("AUTOMATIC");
+
+        long workspace = scenario.workspace().getId();
+        var group = jdbc.queryForObject(
+                "INSERT INTO practice_group(workspace_id,slug,name,feedback_mode) VALUES (?, 'trace','Trace','OFF') RETURNING id",
+                Long.class,
+                workspace);
+        jdbc.update(
+                "UPDATE practice SET group_id=? WHERE workspace_id=? AND id=?",
+                group,
+                workspace,
+                scenario.practice().getId());
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practices[0].feedbackMode")
+                .isEqualTo("OFF");
     }
 
     @Test

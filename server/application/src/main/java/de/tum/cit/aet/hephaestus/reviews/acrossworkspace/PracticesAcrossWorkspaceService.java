@@ -52,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PracticesAcrossWorkspaceService {
     private final PracticeStandingService standings;
     private final PracticeGroupStandingService groupStandings;
-    private final ReviewPracticeQueries practiceGroups;
+    private final ReviewPracticeQueries practices;
     private final ResultRepository results;
     private final PersonProcessingSuppression suppression;
     private final CurrentDeveloperLookup currentDeveloper;
@@ -74,7 +74,7 @@ public class PracticesAcrossWorkspaceService {
                 standings.getCurrentWorkspaceStandings(workspaceId, members.read());
         // A group with no practice review is admitted for has nothing to split. No verdict in it can vote, so
         // leaving it out changes no one's standing.
-        List<PracticeGroupFacts> groups = practiceGroups.shownGroups(workspaceId).stream()
+        List<PracticeGroupFacts> groups = practices.shownGroups(workspaceId).stream()
                 .filter(group -> !read.eligiblePracticesByGroup()
                         .getOrDefault(group.slug(), List.of())
                         .isEmpty())
@@ -131,7 +131,7 @@ public class PracticesAcrossWorkspaceService {
         Instant since = window.since(clock.instant());
         Members members = members(workspaceId, since);
         Cohort inWindow = cohort(
-                practiceGroups.shownGroups(workspaceId),
+                practices.shownGroups(workspaceId),
                 members,
                 standings
                         .getWorkspaceStandings(workspaceId, members.read(), since)

@@ -278,11 +278,9 @@ class ReviewPlanner {
     private PracticeVersionFacts trialVersion(ReviewRequest request, PracticeFacts practice) {
         var named = request.practiceVersionId();
         if (named == null) return practice.current();
-        var pin = practices.versions(request.workspaceId(), Set.of(named)).get(named);
-        if (pin == null
-                || pin.workspaceId() != request.workspaceId()
-                || pin.practiceId() != practice.id()
-                || pin.id() != named) throw new EntityNotFoundException("Practice", named);
+        var pin = PracticeVersionFacts.pinned(
+                practices.versions(request.workspaceId(), Set.of(named)), practice.id(), named);
+        if (pin == null) throw new EntityNotFoundException("Practice", named);
         return pin;
     }
 
