@@ -22,7 +22,6 @@ import {
 	updateTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
-	ConnectionDetail,
 	GitLabRepositorySelection,
 	GitLabStoppedProject,
 	IntegrationCatalogEntry,
@@ -64,16 +63,6 @@ function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
 
 function readRefused(state: { status: string; error: unknown } | undefined) {
 	return state?.status === "error" && !queryErrorIsRetryable(state.error);
-}
-
-function sameTokenEvidence(current: ConnectionDetail, previous: ConnectionDetail) {
-	return (
-		current.attentionProblem === previous.attentionProblem &&
-		current.credentialsUnreadableSince?.getTime() ===
-			previous.credentialsUnreadableSince?.getTime() &&
-		current.tokenExpiresAt?.getTime() === previous.tokenExpiresAt?.getTime() &&
-		current.tokenExpiryCheckedAt?.getTime() === previous.tokenExpiryCheckedAt?.getTime()
-	);
 }
 
 function afterTokenReplacement(problem: IntegrationCatalogEntry["attentionProblem"]) {
@@ -292,12 +281,15 @@ export function useScmIntegration(
 			entry,
 			catalogKey: catalogQueryOptions.queryKey,
 			detailKey: metadata.queryKey,
-			detail: queryClient.getQueryData(metadata.queryKey),
 		}),
 		onSuccess: async (_stored, _variables, before) => {
-			// A poll can return the same facts with fresh Date objects while the write is pending.
-			// Only retire those facts. A refused read must stay refused until its data is evicted.
-			const { entry: previous, catalogKey, detailKey, detail } = before;
+			const { entry: previous, catalogKey, detailKey } = before;
+			// Only reads started after confirmation can establish facts about the replacement.
+			// Invalidation alone can reuse a pending first read that has no cached data.
+			await Promise.all([
+				queryClient.cancelQueries({ queryKey: catalogKey, exact: true }),
+				queryClient.cancelQueries({ queryKey: detailKey, exact: true }),
+			]);
 			const catalogState = queryClient.getQueryState(catalogKey);
 			const detailState = queryClient.getQueryState(detailKey);
 			if (previous?.connectionId != null && !readRefused(catalogState)) {
@@ -306,8 +298,7 @@ export function useScmIntegration(
 						row.kind === previous.kind &&
 						row.connectionId === previous.connectionId &&
 						row.connected &&
-						!row.appInstallation &&
-						sameTokenEvidence(row, previous)
+						!row.appInstallation
 							? {
 									...row,
 									credentialsUnreadableSince: undefined,
@@ -320,13 +311,11 @@ export function useScmIntegration(
 			const current = detailState?.data;
 			if (
 				previous?.kind === "GITLAB" &&
-				detail &&
 				current &&
 				!readRefused(catalogState) &&
 				!readRefused(detailState) &&
 				current.id === previous.connectionId &&
-				current.kind === previous.kind &&
-				sameTokenEvidence(current, detail)
+				current.kind === previous.kind
 			) {
 				queryClient.setQueryData(detailKey, {
 					...current,

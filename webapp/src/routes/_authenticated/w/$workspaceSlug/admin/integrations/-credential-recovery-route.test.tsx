@@ -351,6 +351,43 @@ describe("source-control credential recovery", () => {
 		},
 	);
 
+	it("retires the first GitLab detail read when it finishes during a token replacement", async () => {
+		const { entry, detail, workspace } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		detail.attentionProblem = "CREDENTIAL_REVOKED";
+		const first = deferred();
+		const save = deferred();
+		const metadata = serveScmRead("*/workspaces/acme/connections/7", { status: 200, body: detail });
+		metadata.answer({ status: 200, body: detail }, first.promise);
+		server.use(
+			http.patch("*/workspaces/acme/token", async () => {
+				await save.promise;
+				return HttpResponse.json(workspace);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+		const key = readQueryKey({ path: { workspaceSlug: "acme", id: 7 } });
+		const user = userEvent.setup();
+		const warning = "GitLab no longer accepts this token";
+		try {
+			await user.type(
+				await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+				"replacement-token",
+			);
+			await user.click(screen.getByRole("button", { name: "Replace token" }));
+			await screen.findByRole("button", { name: "Replacing token…" });
+			expect(queryClient.getQueryData(key)).toBeUndefined();
+			first.resolve();
+			await screen.findByText(warning);
+			metadata.answer({ status: 503 });
+		} finally {
+			first.resolve();
+			save.resolve();
+		}
+		await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
+		expect(screen.queryByText(warning)).toBeNull();
+	});
+
 	it("keeps a catalog denial in force when a pending token replacement succeeds", async () => {
 		const { entry, workspace } = mockConnection("GITHUB");
 		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
