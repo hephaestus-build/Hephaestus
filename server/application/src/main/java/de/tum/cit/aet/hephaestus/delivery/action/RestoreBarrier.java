@@ -43,7 +43,9 @@ public class RestoreBarrier implements RestoreBarrierQuery {
 
     /**
      * Raises the barrier over every live action: each one waits for its check, or for the lift when its kind repeats
-     * safely. A raise over a barrier that is up marks every live action again.
+     * safely. A raise over a barrier that is up marks every live action again. An action under a live lease is marked
+     * too: the lease rule cannot tell an attempt that runs now from a lease that the restore brought back. Its check
+     * waits until the attempt releases the lease or the lease runs out.
      *
      * @return the barrier's time, which each marked action names
      */

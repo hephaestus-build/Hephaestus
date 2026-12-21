@@ -35,13 +35,11 @@ class DraftPracticeFilterArchTest {
             Map.entry("FeedbackQueryRepository.java", THROUGH_RESULTS),
             Map.entry("DeliveredWorkFeedbackRepository.java", THROUGH_RESULTS),
             Map.entry("ResearchDatasetRepository.java", THROUGH_RESULTS),
-            Map.entry("ProfileOverviewRepository.java", THROUGH_RESULTS),
-            Map.entry("ReviewLineageRepository.java", THROUGH_RESULTS),
             Map.entry("ReviewQueriesImpl.java", THROUGH_RESULTS),
             Map.entry(
                     "ScanMembershipQueriesImpl.java",
                     "reads practices through scan memberships, and no scan selects a draft"),
-            Map.entry("PracticesPrivacyRepository.java", "deletes every practice of a purged workspace, drafts too"),
+            Map.entry("PracticePurgeRepository.java", "deletes every practice of a purged workspace, drafts too"),
             Map.entry(
                     "UsageReleaseRepository.java",
                     "counts the review items of reviews that are not trials, and only a trial reviews a draft"));

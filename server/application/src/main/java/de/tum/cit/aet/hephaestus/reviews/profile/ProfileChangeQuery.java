@@ -95,10 +95,7 @@ public class ProfileChangeQuery {
                 .collect(Collectors.groupingBy(v -> v.practice().slug()))
                 .forEach((slug, v) ->
                         windowWork.put(slug, Work.newestFirst(v.stream().map(Work::of))));
-        var first = ledger.firstOpportunities(workspaceId, accountId).stream()
-                .collect(Collectors.toMap(
-                        ProfileOverviewRepository.FirstOpportunity::getSlug,
-                        ProfileOverviewRepository.FirstOpportunity::getRecordedAt));
+        var first = firstOpportunities(workspaceId, accountId);
         var feedback = feedbackFacts.find(workspaceId, accountId, window.until(), window);
         var cited = new LinkedHashSet<Long>();
         projected.forEach(v -> cited.add(v.result().itemId()));
@@ -129,6 +126,22 @@ public class ProfileChangeQuery {
         return changes.stream()
                 .filter(c -> c.feedbackId() == null || seen.add(c.practiceSlug() + ":" + c.type()))
                 .toList();
+    }
+
+    /** When each practice in use first recorded a result about the developer, by practice slug. */
+    private Map<String, Instant> firstOpportunities(long workspaceId, long accountId) {
+        var rows = ledger.firstOpportunities(workspaceId, accountId);
+        var inUse = practices.inUseById(
+                workspaceId,
+                rows.stream()
+                        .map(ProfileOverviewRepository.FirstOpportunity::getPracticeId)
+                        .collect(Collectors.toUnmodifiableSet()));
+        var first = new LinkedHashMap<String, Instant>();
+        for (var row : rows) {
+            var practice = inUse.get(row.getPracticeId());
+            if (practice != null) first.put(practice.slug(), row.getRecordedAt());
+        }
+        return first;
     }
 
     static List<ProfileChangeDTO> feedbackChanges(

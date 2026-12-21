@@ -53,7 +53,7 @@ public final class ScriptedCommentThreads {
         threads.computeIfAbsent(thread, ignored -> new CopyOnWriteArrayList<>()).add(new Comment(id, body));
         return loseNextWriteResponse.getAndSet(false)
                 ? Mono.error(new IllegalStateException("connection reset after the comment landed"))
-                : ScriptedGraphQlClient.respond(response.apply(id));
+                : Mono.just(GraphQlResponses.of(response.apply(id), List.of()));
     }
 
     // A provider that answers over REST names the comment itself; it still shares one numbering and store.

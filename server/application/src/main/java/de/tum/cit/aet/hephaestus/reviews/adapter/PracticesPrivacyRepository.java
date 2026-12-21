@@ -95,27 +95,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM review_setup WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceSetups(long ws);
 
-    @Modifying
-    @Query(value = "DELETE FROM practice_version WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceVersions(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM practice WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspacePractices(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM practice_group WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceGroups(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM workspace_practice_repository WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspacePracticeRepository(long ws);
-
-    @WorkspaceAgnostic("Transaction-local deferral permits deletion of mutually referenced practice/version rows")
-    @Modifying
-    @Query(value = "SET CONSTRAINTS ALL DEFERRED", nativeQuery = true)
-    void deferConstraints();
-
     @WorkspaceAgnostic("Locks attribution parents for two globally locked, verified accounts during absorption")
     @Query(
             value = "SELECT id FROM review WHERE id IN(SELECT review_id FROM result WHERE person_account_id IN"
