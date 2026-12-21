@@ -237,7 +237,13 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         step(Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, () -> {
             var removed = capture.removedByVersion2();
             // The reads serve version 1's text while it exists, so their silence after the withdrawal means something.
-            assertThat(served(product.reads(first), removed)).anyMatch(read -> read.startsWith("version 1 serves"));
+            var before = product.reads(first);
+            assertThat(served(before, removed)).anyMatch(read -> read.startsWith("version 1 serves"));
+            // Version 1's source key finds the item, and with it the newest review.
+            assertThat(before)
+                    .hasEntrySatisfying(
+                            "editor latest review",
+                            latest -> assertThat(latest.texts()).contains(review2.toString()));
             product.withdraw(first, version1);
             var member = product.reads(first);
             assertThat(served(member, removed)).isEmpty();
@@ -246,9 +252,10 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertStatus(member, "decisions", 200);
             assertStatus(member, TeamReviewDriver.EDITOR_TEAMS, 200);
             assertStatus(member, "editor team", 200);
+            // Only version 1 carried that key, so after the withdrawal the key finds no item.
             assertThat(member).hasEntrySatisfying("editor latest review", latest -> {
                 assertThat(latest.status()).isEqualTo(200);
-                assertThat(latest.texts()).doesNotContain(review.toString());
+                assertThat(latest.texts()).isEmpty();
             });
             // A member still finds the withdrawn version and its review, without the evidence.
             for (var version : List.of("version 1", "version 2")) {
