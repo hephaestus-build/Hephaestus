@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -217,6 +218,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ReviewAssignmentStore assignments;
+
+    @Autowired
+    EndedVersionAssignments endedVersions;
 
     @Autowired
     ReviewItemRepository memberRows;
@@ -962,9 +966,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         POLICY_AT_ADMISSION("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
         REFUSED_AT_STAGING("DONE", null),
         POLICY_AT_STAGING("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
+        // The port that ReviewOutputService.prepareStage records a verification refusal through.
         REFUSED_AT_VERIFICATION("DONE", null),
         COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE"),
-        STAGED_AT_CLOSURE("WITHHELD", null),
+        VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE"),
+        LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
+        STAGED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
         FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED"),
         CAPTURE_FAILED("FAILED", "PREPARATION_FAILED");
 
@@ -1019,6 +1026,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 stageWithAnswers(pending, kept);
                 staging.refuseCopy(ws, pending.jobId(), 1, id);
             }
+            case VERSION_ENDED ->
+                new TransactionTemplate(transactions)
+                        .executeWithoutResult(
+                                status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
+            case LISTED_AT_CLOSURE -> {}
             case FAILED_IN_THE_RUN ->
                 assignments.fail(ws, id, pending.jobId(), ReviewStopReason.EXECUTION_FAILED, "The run failed.");
             case CAPTURE_FAILED ->
@@ -1056,7 +1068,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .single();
         assertThat(practice.admitted()).isEqualTo(end == TrialEnd.KEPT_AT_ADMISSION);
         assertThat(practice.status()).isEqualTo(end.practice);
-        if (end.reason != null) assertThat(practice.reason()).isEqualTo(end.reason);
+        assertThat(practice.reason()).isEqualTo(end.reason);
     }
 
     private record PracticeEnd(
