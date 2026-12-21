@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
 	adminGetInstanceSettingsQueryKey,
@@ -13,6 +13,7 @@ import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { ObserverStub } from "@/test/observers";
 import { testReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
@@ -875,5 +876,162 @@ describe("silent mode settings read", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Turn on silent mode" }));
 		await screen.findByText("Silent mode is on: workspace delivery is blocked");
 		expect(patches).toStrictEqual([{ engaged: true, reason: "outage" }]);
+	});
+});
+
+/** The server keeps microseconds: a stop names the barrier by this string, exactly as read. */
+const HELD_SINCE = "2026-12-21T08:00:00.123456Z";
+
+function heldSend(id: string, kind: string) {
+	return {
+		id,
+		kind,
+		outcome: "PENDING",
+		createdAt: "2026-12-21T07:59:00Z",
+		workspaceSlug: "course-team",
+	};
+}
+
+function heldBarrier(content: ReturnType<typeof heldSend>[], nextCursor?: string) {
+	return {
+		state: "UP",
+		heldSince: HELD_SINCE,
+		counts: [{ outcome: "PENDING", sends: 2 }],
+		someNotListed: false,
+		sends: { content, ...(nextCursor !== undefined && { nextCursor }) },
+	};
+}
+
+/** Answers the instance reads around the card, and each barrier read from `pages` by its cursor. */
+function serveBarrier(pages: Record<string, ReturnType<typeof heldBarrier>>) {
+	const reads: URL[] = [];
+	server.use(
+		http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
+		http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: false })),
+		http.get("*/admin/restore-barrier", ({ request }) => {
+			const url = new URL(request.url);
+			reads.push(url);
+			return HttpResponse.json(pages[url.searchParams.get("cursor") ?? ""]);
+		}),
+	);
+	return reads;
+}
+
+/** Answers each stop with `answer`, and keeps each body it was sent. */
+function serveStop(answer: () => Response) {
+	const bodies: unknown[] = [];
+	server.use(
+		http.post("*/admin/restore-barrier/stop-checks", async ({ request }) => {
+			bodies.push(await request.json());
+			return answer();
+		}),
+	);
+	return bodies;
+}
+
+async function stopTheChecks(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(
+		await screen.findByRole("button", { name: "Stop the checks…" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("alertdialog", { name: "Stop the checks?" });
+	await user.click(within(dialog).getByRole("button", { name: "Stop the checks" }));
+}
+
+describe("sends held after a restore", () => {
+	// JSDOM has no viewport observer; the end of the list loads the next page only on a press here.
+	beforeEach(() => {
+		vi.stubGlobal("IntersectionObserver", ObserverStub);
+	});
+
+	const first = heldSend("00000000-0000-4000-8000-000000000001", "DELIVER_FEEDBACK");
+	const second = heldSend("00000000-0000-4000-8000-000000000002", "SLACK_POST");
+
+	it("lists the held sends one page at a time", async () => {
+		const user = userEvent.setup();
+		const reads = serveBarrier({
+			"": heldBarrier([first], "next-page"),
+			"next-page": heldBarrier([second]),
+		});
+		renderRouteAt("/admin/settings");
+
+		await screen.findByRole("cell", { name: "Feedback on the work" }, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("button", { name: "Show more sends" }));
+
+		await screen.findByRole("cell", { name: "Slack reply" });
+		expect(reads.map((url) => url.searchParams.get("cursor"))).toStrictEqual([null, "next-page"]);
+		expect(reads.map((url) => url.searchParams.get("size"))).toStrictEqual(["50", "50"]);
+		expect(screen.queryByRole("button", { name: "Show more sends" })).toBeNull();
+	});
+
+	it("stops the checks of the barrier it read, by the heldSince string as read, and reads it again", async () => {
+		const user = userEvent.setup();
+		const reads = serveBarrier({ "": heldBarrier([first]) });
+		const bodies = serveStop(() => HttpResponse.json({ stopped: 1, stillPending: 0 }));
+		renderRouteAt("/admin/settings");
+
+		await stopTheChecks(user);
+
+		await screen.findByText("Checks stopped");
+		expect(bodies).toStrictEqual([{ heldSince: HELD_SINCE }]);
+		await waitFor(() => expect(reads).toHaveLength(2));
+	});
+
+	it("says when a send was still on its way", async () => {
+		const user = userEvent.setup();
+		serveBarrier({ "": heldBarrier([first]) });
+		serveStop(() => HttpResponse.json({ stopped: 0, stillPending: 1 }));
+		renderRouteAt("/admin/settings");
+
+		await stopTheChecks(user);
+
+		await screen.findByText("1 send still waits for a check");
+	});
+
+	it("reads the barrier again when it changed after the read", async () => {
+		const user = userEvent.setup();
+		const reads = serveBarrier({ "": heldBarrier([first]) });
+		serveStop(() =>
+			HttpResponse.json(
+				{ status: 409, title: "Conflict", detail: "The restore barrier changed. Read it again." },
+				{ status: 409 },
+			),
+		);
+		renderRouteAt("/admin/settings");
+
+		await stopTheChecks(user);
+
+		await screen.findByText("The held sends changed");
+		await waitFor(() => expect(reads).toHaveLength(2));
+	});
+
+	it("says that nothing was stopped when the stop cannot be recorded", async () => {
+		const user = userEvent.setup();
+		serveBarrier({ "": heldBarrier([first]) });
+		serveStop(() =>
+			HttpResponse.json({ status: 503, title: "Service Unavailable" }, { status: 503 }),
+		);
+		renderRouteAt("/admin/settings");
+
+		await stopTheChecks(user);
+
+		await screen.findByText("Nothing was stopped");
+	});
+
+	it("asks for a fresh sign-in when the stop needs one", async () => {
+		const user = userEvent.setup();
+		serveBarrier({ "": heldBarrier([first]) });
+		const bodies = serveStop(() =>
+			HttpResponse.json(
+				{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+				{ status: 403 },
+			),
+		);
+		renderRouteAt("/admin/settings");
+
+		await stopTheChecks(user);
+
+		await screen.findByRole("dialog", { name: "Confirm access" });
+		expect(bodies).toStrictEqual([{ heldSince: HELD_SINCE }]);
+		expect(screen.queryByText("Checks stopped")).toBeNull();
 	});
 });

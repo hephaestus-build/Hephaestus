@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -10,9 +10,11 @@ import {
 	adminGetInstanceSettingsQueryKey,
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
+	adminGetRestoreBarrierInfiniteOptions,
 	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
 	adminSendTestEmailMutation,
+	adminStopRestoreChecksMutation,
 	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
 	getPublicActivityPolicyQueryKey,
@@ -23,6 +25,7 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { RestoreBarrier } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
@@ -38,6 +41,11 @@ import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
+import {
+	RestoreBarrierCard,
+	type RestoreBarrierView,
+	type RestoreStopOutcome,
+} from "@/areas/operations/admin/instance/RestoreBarrierCard";
 import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { queryLoadState, readRetry } from "@/components/common/panel-state";
@@ -53,7 +61,27 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+const RESTORE_SENDS_PAGE = 50;
+
+/** The barrier of the first page, with the sends of every loaded page. */
+function restoreBarrierView(pages: RestoreBarrier[]): { barrier: RestoreBarrierView } {
+	const [first] = pages;
+	return {
+		barrier: {
+			state: first?.state ?? "NONE",
+			heldSince: first?.heldSince,
+			liftedAt: first?.liftedAt,
+			counts: first?.counts ?? [],
+			liftCounts: first?.liftCounts,
+			someNotListed: first?.someNotListed ?? false,
+			sends: pages.flatMap((page) => page.sends.content),
+		},
+	};
+}
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
 	head: instanceAdminHead("Instance settings"),
@@ -216,6 +244,51 @@ function WorkspaceSettingsPage() {
 		operatorStatement = { status: "error", error: statementQuery.error, ...retryStatement };
 	}
 
+	// Read on open, after a stop and on Refresh. The barrier changes only after a restore, so nothing polls it.
+	const barrierOptions = adminGetRestoreBarrierInfiniteOptions({
+		query: { size: RESTORE_SENDS_PAGE },
+	});
+	const barrierQuery = useInfiniteQuery({
+		...barrierOptions,
+		initialPageParam: { query: { cursor: undefined } },
+		getNextPageParam: ({ sends }) => nextCursorOf(sends),
+	});
+	useQueryReadRefusal(barrierOptions.queryKey, barrierQuery.isError, barrierQuery.error);
+	const barrierPausedNextPage = usePausedNextPage(
+		barrierOptions.queryKey,
+		barrierQuery.fetchStatus,
+	);
+	const restoreBarrier = infiniteListState(barrierQuery, restoreBarrierView, barrierPausedNextPage);
+	const [stopOutcome, setStopOutcome] = useState<RestoreStopOutcome>();
+	const rereadBarrier = async () =>
+		queryClient.invalidateQueries({ queryKey: barrierOptions.queryKey });
+	const stopMutation = useMutation({
+		...adminStopRestoreChecksMutation(),
+		onMutate: () => setStopOutcome(undefined),
+		onSuccess: (data) => {
+			setStopOutcome({ status: "stopped", ...data });
+			void rereadBarrier();
+		},
+		onError: (error) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp) {
+				setChallenge(stepUp);
+				return;
+			}
+			const status = problemStatusOf(error);
+			if (status === 409) {
+				setStopOutcome({ status: "changed" });
+				void rereadBarrier();
+				return;
+			}
+			if (status === 503) {
+				setStopOutcome({ status: "unavailable" });
+				return;
+			}
+			toast.error(problemDetailOf(error, "We could not stop the checks. Try again."));
+		},
+	});
+
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
 	const usagePolicyQuery = useQuery(usagePolicyOptions);
 	useQueryReadRefusal(
@@ -330,6 +403,15 @@ function WorkspaceSettingsPage() {
 
 			<div className="space-y-4">
 				{body}
+				<RestoreBarrierCard
+					state={restoreBarrier}
+					stopOutcome={stopOutcome}
+					stopping={stopMutation.isPending}
+					onRefresh={() => {
+						void barrierQuery.refetch();
+					}}
+					onStop={(heldSince) => stopMutation.mutate({ body: { heldSince } })}
+				/>
 				<InstanceOperatorStatementCard
 					state={operatorStatement}
 					onSave={(change) => {
