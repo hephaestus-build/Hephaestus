@@ -315,7 +315,7 @@ Then a mistake in the values cannot change the source's backups.
    Set `postgresql.majorVersion` to the major version of PostgreSQL that ran at that time, and keep it for the next steps.
    For a time before the [upgrade to PostgreSQL 19](./upgrade#upgrade-the-bundled-postgresql-to-19), set `18`.
    The charts before `v1.0.0-rc.30` do not have this setting and refuse it, so omit it there.
-   Set it when you change to a later chart.
+   Set it when you change to the chart of `v1.0.0-rc.30` or a later release.
    After a link upgrade, first move both clusters aside, as [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) describes.
    While the setting is on, the server and PostgreSQL stop, and the backups pause.
 3. Wait for the Job `<release>-postgresql-backup-restore-<revision>` to complete:
@@ -464,8 +464,8 @@ An account that you create after the restore sees no banner.
    The hold ends automatically when no check remains pending.
 
    Silent mode stays on.
-   Hephaestus does not post a send that the hold releases during silent mode, and does not post it later.
-   In step 11, you find these sends and decide what to do.
+   It withholds most of the sends that the hold releases, and Hephaestus does not post them later.
+   In step 11, you record these sends. In step 12, you follow them up.
 9. From a recovery operator's address, sign in as an instance admin.
    Verify authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
@@ -486,6 +486,7 @@ An account that you create after the restore sees no banner.
     Check that the hold ended.
     Silent mode stays on until you turn it off.
     Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
+    Then follow up the withheld sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
 13. Resume each erasure that waits for an administrator.
     It waits for a Slack reply, a mentor post, or a feedback copy with an unresolved provider write.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.
@@ -507,16 +508,16 @@ Restore with the signed release lock of the backup, then upgrade. Do not restore
 ### Restore a backup of an earlier release
 
 `v1.0.0-rc.31` and earlier releases do not raise the restore barrier.
-From `v1.0.0-rc.8` on, their erasure recovery cannot start in production.
+From `v1.0.0-rc.9` on, their erasure recovery cannot start in production.
 Thus, the recovery must run on a later release.
 
 1. Do steps 1 to 5 of [Recover the live installation](#recover-the-live-installation) with the release that made the backup.
 2. In step 6, upgrade to a release that is later than `v1.0.0-rc.31`.
    If an upgrade to that release failed before, correct the cause first, or use a later release that corrects it.
    Keep every server stopped until the migration Job is `Complete`.
-3. Continue with step 7 on the later release.
+3. Continue with step 7 on the later release. Use its chart and its signed release lock for all later steps.
 
-You can return to the earlier release only if both of these conditions are true:
+You can omit the recovery and return to the earlier release only if both of these conditions are true:
 
 - Every server was stopped before the backup started, and no server ran after it.
 - [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery) found no erasure.
@@ -524,7 +525,8 @@ You can return to the earlier release only if both of these conditions are true:
 Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
 Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
 Skip steps 7 and 11.
-In step 9, skip the checks of **Sends held after a restore**.
+In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.
+Do the other steps.
 
 ## Check that it worked
 

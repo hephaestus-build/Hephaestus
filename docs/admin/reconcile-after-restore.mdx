@@ -7,7 +7,7 @@ page_type: how-to
 A database restore to a recovery point loses what happened between that point and the restore.
 The provider deliveries of that interval were in the provider event inbox, so the restored database does not have them.
 Feedback that Hephaestus posted in that interval stays on the provider, but the restored database has no record of it.
-Use this procedure after each restore of a live instance.
+Use this procedure after each restore of a live instance, unless [the restore guide](./backup-restore#restore-a-backup-of-an-earlier-release) tells you to skip it.
 
 ## Before you start
 
@@ -38,10 +38,14 @@ A later send can still need a check, for example a reply to a Slack question fro
    For **Not sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
    A missing receipt does not prove that the send failed.
 6. After you turn off silent mode, check the destination of each send that you recorded.
-   Silent mode withheld the sends that the hold released.
+   Silent mode withheld most of the sends that the hold released, and Hephaestus does not post them later.
    Their results are **Sends after the hold**, **Finishes after the hold** or **Safe to send again**.
-   Hephaestus does not post most of them later.
-   [Product reports](./product-feedback) and feedback on the work that was already partly posted wait until you turn off silent mode.
+   The missing parts of feedback that was partly posted are also withheld.
+
+   Two kinds of send wait, and continue after you turn off silent mode:
+
+   - [product reports](./product-feedback)
+   - a copy of feedback whose write started and has no confirmed result.
 
    If a Slack reply is missing, tell the person to ask again.
    If feedback on the work is missing, request a new review.
