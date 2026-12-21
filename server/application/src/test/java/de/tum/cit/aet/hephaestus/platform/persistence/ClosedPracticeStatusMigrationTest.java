@@ -28,6 +28,7 @@ class ClosedPracticeStatusMigrationTest {
                 "closed_practice_status_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
         NativePracticeFixture.seedResultParent(database);
+        PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "'{}'"));
         String refused = review(database, 1, "PARTIAL", "RESULT_WITHHELD", "WITHHELD", "quote_unverified");
         pair(database, refused, "WITHHELD", "quote_unverified");
         String failed = review(database, 2, "PARTIAL", "EXECUTION_INCOMPLETE", "DONE", null);
@@ -49,6 +50,11 @@ class ClosedPracticeStatusMigrationTest {
         pair(database, longReason, "WITHHELD", "A_LEGACY_REASON_".repeat(4));
         String owed = review(database, 11, "RUNNING", null, "DONE", null);
         pair(database, owed, "LISTED", null);
+        String judged = review(database, 12, "COMPLETE", null, "WITHHELD", "NOT_RUN");
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,state,result_id)
+                VALUES('%s',978001,978004,978006,'native-v1','JUDGED','00000000-0000-0000-0000-000000978021');
+                """.formatted(judged));
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -92,6 +98,9 @@ class ClosedPracticeStatusMigrationTest {
                 .isEqualTo("DONE/");
         assertThat(practice(database, owed))
                 .as("a review that still runs keeps its Done practices")
+                .isEqualTo("DONE/");
+        assertThat(practice(database, judged))
+                .as("a judged pair produced a candidate")
                 .isEqualTo("DONE/");
     }
 

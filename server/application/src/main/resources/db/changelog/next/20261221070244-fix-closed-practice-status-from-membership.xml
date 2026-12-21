@@ -10,7 +10,7 @@
             <columnExists tableName="review_item" columnName="state"/>
             <columnExists tableName="review_item" columnName="reason"/>
         </preConditions>
-        <comment>Wrong rows: before this release, a closed item review could end a practice Done when its run produced no candidate, and Withheld when its run produced a candidate that admission refused. Closure now ends a practice Done exactly when one of its pairs was judged, tried or reused, or was withheld with a candidate refusal. Otherwise it ends Withheld, with the reason of its first withheld pair, or with the reason that the review's stop leaves an unmeasured practice. Each Done or Withheld practice of a closed item review that still has pairs is set the same way. A review that is still open at the upgrade can hold a practice that was withheld while its run produced a candidate. Closure leaves a Withheld practice as it is, so such a practice is set Done in a review of any status. An open review held a Done practice only for a reused pair, so its Done practices stay as they are. Nothing writes these rows again. A practice whose pairs an erasure already removed has nothing to read from and stays as it is. A practice reason holds at most 48 characters and a pair reason at most 128, so a Done practice whose pair reason is longer stays Done; the upgrade logs how many.</comment>
+        <comment>Wrong rows: before this release, a closed item review could end a practice Done when its run produced no candidate, and Withheld when its run produced a candidate that admission refused. Closure now ends a practice Done exactly when one of its pairs was judged, tried or reused, or was withheld with a candidate refusal. Otherwise it ends Withheld, with the reason of its first withheld pair, or with the reason that the review's stop leaves an unmeasured practice. Each Done or Withheld practice of a closed item review that still has pairs is set the same way. A review that is still open at the upgrade can hold a practice that was withheld while its run produced a candidate. Closure leaves a Withheld practice as it is, so such a practice is set Done in a review of any status. An open review held a Done practice only for a reused pair, so its Done practices stay as they are. Nothing writes these rows again. A practice whose pairs an erasure already removed has nothing to read from and stays as it is. A practice reason holds at most 48 characters and a pair reason at most 128, so a Done practice whose pair reason is longer stays Done.</comment>
         <sql splitStatements="false"><![CDATA[
 DO $correction$
 DECLARE
@@ -47,6 +47,7 @@ BEGIN
             reason = CASE WHEN d.produced THEN NULL ELSE d.shown END
         FROM decided d
         WHERE rp.workspace_id = d.workspace_id AND rp.review_id = d.review_id AND rp.practice_id = d.practice_id
+          AND rp.status = d.stored
           AND ((d.produced AND d.stored = 'WITHHELD')
                OR (d.closed AND NOT d.produced AND d.stored = 'DONE' AND char_length(d.shown) <= 48))
         RETURNING 1
