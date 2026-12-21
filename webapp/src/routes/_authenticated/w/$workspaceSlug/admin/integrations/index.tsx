@@ -5,16 +5,13 @@ import { type ReactNode, useId } from "react";
 import { toast } from "@/lib/toast";
 
 import {
-	getConnectionSyncStatusOptions,
 	getConnectionSyncStatusQueryKey,
 	getIntegrationCatalogOptions,
 	triggerSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
-import {
-	returnedJobMessage,
-	syncPollInterval,
-} from "@/areas/connections/admin/integrations/sync-format";
+import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
+import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -24,10 +21,11 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/")({
 	head: workspaceAdminHead("Integrations"),
-	// The cards are keyed by integration kind, which is the same key in every workspace, so a switch
+	// The same integration can appear in another workspace, so a switch
 	// would otherwise leave a sync this workspace never asked for pending on the matching card.
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: IntegrationsOverview,
@@ -36,7 +34,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
 
-	const catalogQuery = useQuery(getIntegrationCatalogOptions({ path: { workspaceSlug: slug } }));
+	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
+	const catalogQuery = useQuery(catalogOptions);
+	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	const state = queryLoadState(catalogQuery);
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
@@ -63,7 +63,11 @@ function IntegrationsOverview() {
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
 				{(catalogQuery.data ?? []).map((entry) => (
-					<IntegrationOverviewCardContainer key={entry.kind} workspaceSlug={slug} entry={entry} />
+					<IntegrationOverviewCardContainer
+						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
+						workspaceSlug={slug}
+						entry={entry}
+					/>
 				))}
 			</div>
 		);
@@ -94,24 +98,18 @@ function IntegrationOverviewCardContainer({
 	const { connectionId } = entry;
 	const livePushUnavailable = useLivePushUnavailable();
 
-	const statusQuery = useQuery({
-		...getConnectionSyncStatusOptions({
-			path: { workspaceSlug, connectionId: connectionId ?? -1 },
-		}),
-		enabled: entry.connected && connectionId != null,
-		refetchInterval: (query) =>
-			syncPollInterval(query.state.data?.activeJob != null, livePushUnavailable),
-	});
+	const { statusQuery, status } = useConnectionSyncStatus(
+		workspaceSlug,
+		entry.connected ? connectionId : undefined,
+		livePushUnavailable,
+	);
 
 	const triggerSync = useMutation({
 		...triggerSyncJobMutation(),
-		onSuccess: async (job) => {
-			if (connectionId == null) {
-				return;
-			}
+		onSuccess: async (job, { path }) => {
 			toast.info(`${entry.displayName}: ${returnedJobMessage(job)}`);
 			await queryClient.invalidateQueries({
-				queryKey: getConnectionSyncStatusQueryKey({ path: { workspaceSlug, connectionId } }),
+				queryKey: getConnectionSyncStatusQueryKey({ path }),
 			});
 		},
 		onError: (e) => {
@@ -125,7 +123,7 @@ function IntegrationOverviewCardContainer({
 		<WorkspaceIntegrationOverviewCard
 			workspaceSlug={workspaceSlug}
 			entry={entry}
-			status={statusQuery.data}
+			status={status}
 			statusState={queryLoadState(statusQuery)}
 			pending={triggerSync.isPending}
 			onSync={() => {

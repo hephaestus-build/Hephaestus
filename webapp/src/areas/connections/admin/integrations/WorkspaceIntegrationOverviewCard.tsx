@@ -80,6 +80,13 @@ export function WorkspaceIntegrationOverviewCard({
 }: WorkspaceIntegrationOverviewCardProps) {
 	const detailTo = isKnownValue(DETAIL_ROUTE, entry.kind) ? DETAIL_ROUTE[entry.kind] : undefined;
 	const isConnectionActive = entry.connectionState === "ACTIVE";
+	const canSync =
+		entry.connected &&
+		entry.connectionId != null &&
+		!entry.credentialsUnreadableSince &&
+		statusState.status === "ready" &&
+		status?.connectionState === "ACTIVE" &&
+		status.connectionId === entry.connectionId;
 
 	return (
 		// `h-full` so a grid of these stretches to one row height and the footer controls line up
@@ -128,15 +135,15 @@ export function WorkspaceIntegrationOverviewCard({
 				>
 					{/* This card's trigger only ever enqueues a reconciliation, so that is what it announces.
 					    A sync cannot use a token the server cannot read, so the trigger is not offered then. */}
-					{!entry.credentialsUnreadableSince && (
+					{canSync && (
 						<WorkspaceSyncNowButton
 							onClick={onSync}
 							triggeringType={pending ? "RECONCILIATION" : null}
-							activeJob={status?.activeJob}
+							activeJob={status.activeJob}
 							// Only a stopping reconciliation is this trigger's to retry; a backfill or initial
 							// sync stays with its detail page.
 							onRecover={
-								status?.activeJob?.cancelRequested === true &&
+								status.activeJob?.cancelRequested === true &&
 								status.activeJob.type === "RECONCILIATION"
 									? onSync
 									: undefined

@@ -2265,6 +2265,29 @@ describe("integration sync history", () => {
 	);
 });
 
+describe("sync status on the integration overview", () => {
+	it("withdraws health and controls if a status refresh refuses access", async () => {
+		const { entry } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		const client = testQueryClient();
+		const key = getConnectionSyncStatusQueryKey({
+			path: { workspaceSlug: "acme", connectionId: 7 },
+		});
+		renderRouteAt("/w/acme/admin/integrations", client);
+		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+		expect(client.getQueryData(key)).toBeDefined();
+		server.use(
+			http.get("*/workspaces/acme/connections/7/sync", () =>
+				problem(403, "You cannot manage this workspace."),
+			),
+		);
+		await act(async () => client.invalidateQueries({ queryKey: key }));
+		await waitFor(() => expect(client.getQueryData(key)).toBeUndefined());
+		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+		expect(screen.queryByRole("status", { name: /connection health/iu })).toBeNull();
+	});
+});
+
 describe("canceled sync recovery on the integration overview", () => {
 	const stopping: Wire<SyncJob> = {
 		id: 91,

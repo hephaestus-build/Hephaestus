@@ -170,6 +170,7 @@ export const StatusErrorForbidden = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/not an admin of this workspace/iu);
+		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
 });

@@ -53,6 +53,25 @@ function syncRead<TData>(query: UseQueryResult<TData, unknown>) {
 	};
 }
 
+/** The overview and the detail page share one read, including what happens when access changes. */
+export function useConnectionSyncStatus(
+	workspaceSlug: string,
+	connectionId: number | undefined,
+	livePushUnavailable: boolean,
+) {
+	const options = getConnectionSyncStatusOptions({
+		path: { workspaceSlug, connectionId: connectionId ?? -1 },
+	});
+	const statusQuery = useQuery({
+		...options,
+		enabled: connectionId != null,
+		refetchInterval: (query) =>
+			syncPollInterval(query.state.data?.activeJob != null, livePushUnavailable),
+	});
+	useQueryReadRefusal(options.queryKey, statusQuery.isError, statusQuery.error);
+	return { statusQuery, status: connectionId == null ? undefined : syncRead(statusQuery).data };
+}
+
 export interface ConnectionSyncOptions extends Pick<
 	WorkspaceSyncResourcesTableProps,
 	"resourceNoun" | "resourceNounPlural" | "expectedClassKeys"
@@ -105,13 +124,11 @@ export function useConnectionSync({
 	const hasConnection = connectionId != null;
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
 
-	const statusQuery = useQuery({
-		...getConnectionSyncStatusOptions({ path }),
-		enabled: hasConnection,
-		refetchInterval: (query) =>
-			syncPollInterval(query.state.data?.activeJob != null, livePushUnavailable),
-	});
-	const status = statusQuery.data;
+	const { statusQuery, status } = useConnectionSyncStatus(
+		workspaceSlug,
+		connectionId,
+		livePushUnavailable,
+	);
 	const hasActiveJob = status?.activeJob != null;
 
 	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
