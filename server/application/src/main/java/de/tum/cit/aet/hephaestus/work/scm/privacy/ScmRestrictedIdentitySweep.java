@@ -293,9 +293,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     }
 
     /**
-     * The users that an item event names as actor, read for all of them at once. The table belongs to the integration
-     * core, so its own store finds the rows. A read that fails counts as a deferred store repair: this pass still
-     * repairs every other candidate and fails, and the next pass reads again.
+     * Read all actors through the same store as an erasure request. On a read failure, finish the other
+     * repairs and fail this pass so the next pass reads the actors again.
      */
     private Set<Long> actors(List<Long> userIds, AtomicInteger deferred) {
         if (userIds.isEmpty()) return Set.of();
