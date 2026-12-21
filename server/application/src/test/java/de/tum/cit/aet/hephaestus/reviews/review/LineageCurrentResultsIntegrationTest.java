@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
@@ -92,6 +94,9 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeReviewDigest reviewDigests;
+
+    @Autowired
+    ReviewPracticeQueries practiceQueries;
 
     @Autowired
     FeedbackQueryRepository feedbackQueries;
@@ -190,21 +195,24 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                         new ItemRef(ws, item(), s.item().getKind(), s.item().getSourceId(), null, null), Map.of())
                 .version(new ItemVersion(version(), null))
                 .build();
-        var selected = List.of(s.practice());
         var occasion = Set.of(new ItemEventName("scm.pull_request.closed"));
         var current = Map.of(earlier.getId(), Currentness.CURRENT);
         var definition = versions.definitionOf(s.practice().getCurrentVersion());
         versions.append(s.practice(), DefinitionTestFixtures.withLineNotes(definition, false), developer);
 
-        assertThatThrownBy(() -> readiness.pending(pinned, occasion, selected, current))
+        assertThatThrownBy(() -> readiness.pending(pinned, occasion, selected(), current))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         rejection ->
                                 assertThat(rejection.eventReason()).isEqualTo(ReviewRequestReason.ALREADY_CURRENT));
-        assertThat(readiness.pending(pinned, occasion, selected, Map.of())).containsExactly(s.practice());
+        assertThat(readiness.pending(pinned, occasion, selected(), Map.of()))
+                .extracting(PracticeFacts::id)
+                .containsExactly(practice());
         versions.append(
                 s.practice(), DefinitionTestFixtures.withCriteria(definition, "Show the expected result."), developer);
-        assertThat(readiness.pending(pinned, occasion, selected, current)).containsExactly(s.practice());
+        assertThat(readiness.pending(pinned, occasion, selected(), current))
+                .extracting(PracticeFacts::id)
+                .containsExactly(practice());
     }
 
     @Test
@@ -425,6 +433,12 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 .param("id", result.getId())
                 .query(String.class)
                 .single();
+    }
+
+    /** The scenario's practice as a review selects it, read again so that it carries the current version. */
+    private List<PracticeFacts> selected() {
+        return List.of(Objects.requireNonNull(
+                practiceQueries.inUseById(ws, Set.of(practice())).get(practice())));
     }
 
     private long practice() {
