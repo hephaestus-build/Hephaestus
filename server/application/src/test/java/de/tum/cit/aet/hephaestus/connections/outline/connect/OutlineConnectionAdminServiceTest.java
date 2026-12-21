@@ -26,18 +26,23 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
@@ -95,13 +100,6 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(token, null)));
     }
 
-    private static OutlineApiException failure(int status) {
-        return new OutlineApiException(
-                "Outline request failed",
-                WebClientResponseException.create(status, "Failure", HttpHeaders.EMPTY, new byte[0], null),
-                status >= 500);
-    }
-
     @Test
     void shouldRefuseBothKeysBeforeContactingEitherServerWhenTheWorkspaceHasTwoBindings() {
         var admin = service();
@@ -118,10 +116,10 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(ints = {401, 403})
-    void shouldReportARefusedKeyWhenOutlineConfirmsTheRefusal(int statusCode) {
+    void tokenStatus_rejectedToken_isNotAccepted_ratherThanAnError(int refusal) {
         OutlineConnectionAdminService service = service();
         storedToken("ol_dead_key");
-        doThrow(failure(statusCode)).when(apiClient).validateToken(SERVER_URL, "ol_dead_key");
+        doThrow(wireFailure(refusal)).when(apiClient).validateToken(SERVER_URL, "ol_dead_key");
 
         OutlineTokenStatusDTO status = service.tokenStatus(WS);
 
@@ -129,6 +127,32 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         assertThat(status.name()).isNull();
         assertThat(status.expiresAt()).isNull();
         verify(apiClient, never()).describeToken(any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("failuresThatSayNothingAboutTheKey")
+    void shouldReportTheFailureInsteadOfARefusedKeyWhenOutlineCannotAnswer(OutlineApiException failure) {
+        OutlineConnectionAdminService service = service();
+        storedToken("ol_live_key");
+        doThrow(failure).when(apiClient).validateToken(SERVER_URL, "ol_live_key");
+
+        assertThatThrownBy(() -> service.tokenStatus(WS)).isSameAs(failure);
+    }
+
+    private static Stream<OutlineApiException> failuresThatSayNothingAboutTheKey() {
+        return Stream.of(
+                wireFailure(500),
+                wireFailure(404),
+                new OutlineApiException("Could not reach the Outline server", new IOException("timeout"), true),
+                new OutlineApiException("Outline auth.info returned no team for this token"),
+                new OutlineRateLimitedException(Duration.ofSeconds(5), null));
+    }
+
+    private static OutlineApiException wireFailure(int status) {
+        return new OutlineApiException(
+                "Outline /api/auth.info failed (HTTP " + status + ")",
+                WebClientResponseException.create(status, "failed", HttpHeaders.EMPTY, new byte[0], null),
+                status >= 500);
     }
 
     @Test
@@ -184,7 +208,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     void tokenStatus_acceptedButMetadataProbeFails_isAcceptedWithoutMetadata_notAnError() {
         OutlineConnectionAdminService service = service();
         storedToken("ol_live_key");
-        when(apiClient.describeToken(SERVER_URL, "ol_live_key")).thenThrow(failure(500));
+        when(apiClient.describeToken(SERVER_URL, "ol_live_key")).thenThrow(wireFailure(500));
 
         OutlineTokenStatusDTO status = service.tokenStatus(WS);
 
@@ -196,11 +220,11 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void tokenStatus_withoutAStoredToken_isNotAccepted() {
+    void shouldNotReportARefusedKeyWhenADisconnectRemovedIt() {
         OutlineConnectionAdminService service = service();
         when(credentials.credentialsOf(connection)).thenReturn(Optional.empty());
 
-        assertThat(service.tokenStatus(WS).accepted()).isFalse();
+        assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
         verify(apiClient, never()).validateToken(any(), any());
     }
 
@@ -215,7 +239,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldSayThatOutlineRefusedTheKeyAndStoreNothingWhenTheNewKeyIsRejected() {
         OutlineConnectionAdminService service = service();
-        doThrow(failure(401)).when(apiClient).validateToken(SERVER_URL, "ol_typo");
+        doThrow(wireFailure(401)).when(apiClient).validateToken(SERVER_URL, "ol_typo");
 
         assertThatThrownBy(() -> service.replaceToken(WS, "ol_typo", 1L))
                 .isInstanceOf(IllegalArgumentException.class)

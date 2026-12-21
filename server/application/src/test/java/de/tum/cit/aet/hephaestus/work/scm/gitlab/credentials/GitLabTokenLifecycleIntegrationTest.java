@@ -161,7 +161,17 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITLAB))
                 .isPresent();
         assertThat(syncTargets.isScopeActiveForSync(workspace)).isTrue();
-        assertThat(output).contains("Integration credential accepted again: workspaceId=" + workspace + ",");
+        assertThat(output).doesNotContain("Integration credential accepted again: workspaceId=" + workspace + ",");
+        assertThat(changes(connection)).hasSize(1);
+        assertThat(current(connection).getAttentionRevision())
+                .isGreaterThan(changes(connection).getFirst().revision());
+
+        // A refusal of the replacement is a new incident. Only a successful use proves recovery.
+        health.observe(workspace, "replacement", true);
+        health.observe(workspace, "replacement", false);
+        assertThat(changes(connection))
+                .extracting(IntegrationAttentionChangedEvent::recovered)
+                .containsExactly(false, false, true);
     }
 
     private static GitLabTokenRotationClient.Credentials forWorkspace(long workspaceId) {
@@ -233,7 +243,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldSendOneExpiringRevisionWhenRotationIsNotPermittedAndRecoverOnReplacement() {
+    void shouldSupersedeTheOldExpiryWithoutAnnouncingRecoveryOnManualReplacement() {
         var connection = connection("expiring");
         long workspace = connection.getWorkspace().getId();
         var expiry = LocalDate.now(ZoneOffset.UTC).plusDays(2);
@@ -248,8 +258,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(changes(connection).getFirst().recovered()).isFalse();
         connections.rotateBearerToken(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
         assertThat(current(connection).getAttentionProblem()).isNull();
-        assertThat(changes(connection)).hasSize(2);
-        assertThat(changes(connection).getLast().recovered()).isTrue();
+        assertThat(changes(connection)).hasSize(1);
+        assertThat(current(connection).getAttentionRevision())
+                .isGreaterThan(changes(connection).getFirst().revision());
         assertThat(connections.findActiveGitLabConfig(workspace).orElseThrow().tokenMetadata())
                 .isNull();
     }

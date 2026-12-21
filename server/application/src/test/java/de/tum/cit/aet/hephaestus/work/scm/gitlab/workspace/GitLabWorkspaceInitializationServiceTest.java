@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -141,13 +140,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
                 dataSyncTriggerProvider,
                 connectionService,
                 new GitLabWorkspaceLinkService(
-                        workspaces,
-                        workspaceLookup,
-                        providerAccounts,
-                        organizationRepository,
-                        actorSelector,
-                        mock(SourceProviderNamespaces.class),
-                        monitors),
+                        workspaces, workspaceLookup, providerAccounts, organizationRepository, actorSelector, monitors),
                 repositoryMonitors,
                 monitoringExecutor);
     }

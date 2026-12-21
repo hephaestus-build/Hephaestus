@@ -172,8 +172,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
-de/tum/cit/aet/hephaestus/work/sync/api/SyncStatusService.java GITHUB x1
-de/tum/cit/aet/hephaestus/work/sync/api/SyncStatusService.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java GITHUB x1
 de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.

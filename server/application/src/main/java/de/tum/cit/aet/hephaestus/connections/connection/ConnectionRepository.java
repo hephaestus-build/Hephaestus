@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -25,6 +27,28 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    /** The overview never needs a credential, a key or the provider configuration. */
+    record CatalogRow(
+            long id,
+            IntegrationKind kind,
+            IntegrationState state,
+            Instant createdAt,
+            boolean appInstallation,
+            boolean credentialPresent,
+            @Nullable Instant rotationFailedAt,
+            @Nullable Problem attentionProblem) {}
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$CatalogRow(
+                c.id, c.kind, c.state, c.createdAt,
+                CASE WHEN cast(function('jsonb_extract_path_text', c.config, 'type') as String) = 'GITHUB_APP'
+                     THEN true ELSE false END,
+                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
+                c.credentialsRotationFailedAt, c.attentionProblem)
+            FROM Connection c WHERE c.workspace.id = :workspaceId
+            """)
+    List<CatalogRow> findCatalogRows(@Param("workspaceId") long workspaceId);
+
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
     @Query(value = """
                     SELECT id FROM connection
@@ -60,6 +84,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("SELECT c.version FROM Connection c WHERE c.id = :id AND c.workspace.id = :workspaceId")
     Optional<Long> findLifecycleVersion(@Param("id") long id, @Param("workspaceId") long workspaceId);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.spi.SyncConnections$Source(
+                c.workspace.id, c.id, c.kind, c.state, c.instanceKey)
+            FROM Connection c WHERE c.workspace.id = :workspaceId AND c.id = :connectionId
+            """)
+    Optional<SyncConnections.Source> findSyncSource(long workspaceId, long connectionId);
 
     /** Locks an existing connection; admission can discard one removed while it waited for this lock. */
     @Query(

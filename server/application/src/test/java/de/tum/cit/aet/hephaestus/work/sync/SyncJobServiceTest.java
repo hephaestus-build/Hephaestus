@@ -13,9 +13,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -56,7 +55,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     private SyncJobRepository syncJobRepository;
 
     @Mock
-    private ConnectionRepository connectionRepository;
+    private SyncConnections syncConnections;
 
     @Mock
     private WorkspaceSummaryQuery workspaceQueries;
@@ -68,7 +67,6 @@ class SyncJobServiceTest extends BaseUnitTest {
     private TransactionTemplate transactionTemplate;
 
     private Workspace workspace;
-    private Connection connection;
     private SyncJobService service;
     private final Map<Long, SyncJob> store = new HashMap<>();
     private final AtomicLong idSequence = new AtomicLong(100L);
@@ -101,21 +99,18 @@ class SyncJobServiceTest extends BaseUnitTest {
                         "test",
                         workspace.getStatus().name(),
                         workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)));
-        connection = mock(Connection.class);
-        lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient().when(connection.getWorkspace()).thenReturn(workspace);
-        lenient().when(connection.getKind()).thenReturn(IntegrationKind.GITHUB);
-        lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient()
-                .when(connectionRepository.findByIdAndWorkspaceId(CONNECTION_ID, WORKSPACE_ID))
-                .thenReturn(Optional.of(connection));
+                .when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE, null)));
 
         lenient()
-                .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong()))
+                .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong(), anyLong()))
                 .thenReturn(List.of());
         lenient().when(syncJobRepository.findAbandoned(anyLong())).thenReturn(List.of());
         lenient()
-                .when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(anyLong(), any()))
+                .when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        anyLong(), anyLong(), any()))
                 .thenReturn(Optional.empty());
         // In-memory "table" backing findById, so markRunning/completeJob/persistProgress (which all
         // re-fetch by id before mutating) operate on the SAME instance the test holds via Started.job().
@@ -185,12 +180,12 @@ class SyncJobServiceTest extends BaseUnitTest {
                 });
 
         service = new SyncJobService(
-                syncJobRepository, connectionRepository, workspaceQueries, eventPublisher, transactionTemplate, clock);
+                syncJobRepository, syncConnections, workspaceQueries, eventPublisher, transactionTemplate, clock);
     }
 
     private SyncJob newJob(long id, SyncJobStatus status) {
         SyncJob job = new SyncJob(
-                workspace, connection, IntegrationKind.GITHUB, SyncJobType.INITIAL, SyncJobTrigger.MANUAL, null);
+                WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, SyncJobType.INITIAL, SyncJobTrigger.MANUAL, null);
         job.setId(id);
         job.setStatus(status);
         return job;
@@ -199,8 +194,8 @@ class SyncJobServiceTest extends BaseUnitTest {
     @Test
     void beginJob_connectionAlreadyHasActiveJob_throwsConflictCarryingThatJob() {
         SyncJob active = newJob(5L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.of(active));
 
         assertThatThrownBy(() -> service.beginJob(defaultRequest()))
@@ -213,7 +208,9 @@ class SyncJobServiceTest extends BaseUnitTest {
 
     @Test
     void beginJob_connectionNotActive_rejectsBeforeCreatingJob() {
-        when(connection.getState()).thenReturn(IntegrationState.UNINSTALLED);
+        when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new SyncConnections.Source(
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, null)));
 
         assertThatThrownBy(() -> service.beginJob(defaultRequest()))
                 .isInstanceOf(SyncStateConflictException.class)
@@ -230,7 +227,7 @@ class SyncJobServiceTest extends BaseUnitTest {
                 .isInstanceOf(SyncStateConflictException.class)
                 .hasMessageContaining("PURGED");
 
-        verify(connectionRepository, never()).acquireLifecycleLock(anyLong(), anyLong());
+        verify(syncConnections, never()).holdForSync(anyLong(), anyLong());
         verify(syncJobRepository, never()).saveAndFlush(any());
     }
 
@@ -239,8 +236,8 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJob raced = newJob(6L, SyncJobStatus.PENDING);
         // First read (before insert attempt): no active job visible yet.
         // Second read (after the constraint violation): the concurrent winner is now visible.
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(raced));
         // doThrow(...).when(mock) — NOT when(mock.method()).thenThrow(...) — because the latter's argument
@@ -259,12 +256,13 @@ class SyncJobServiceTest extends BaseUnitTest {
     @Test
     void beginJob_inlineReapClearsAbandonedJobBeforeGuardCheck_thenSucceeds() {
         SyncJob abandoned = newJob(7L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findAbandonedForConnection(CONNECTION_ID, 900)).thenReturn(List.of(abandoned));
+        when(syncJobRepository.findAbandonedForConnection(WORKSPACE_ID, CONNECTION_ID, 900))
+                .thenReturn(List.of(abandoned));
         when(syncJobRepository.markAbandoned(
                         7L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900))
                 .thenReturn(1);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.empty());
 
         SyncJobService.Started started = service.beginJob(defaultRequest());
@@ -279,8 +277,8 @@ class SyncJobServiceTest extends BaseUnitTest {
     void beginJob_partialIndexRace_reQueriesInFreshTxAndRethrowsWhenNoWinnerVisible() {
         // A DataIntegrityViolation whose fresh-tx re-read still shows NO active row is a genuine
         // integrity error, not a lost race — it must propagate rather than be masked as a 409-absorb.
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.empty());
         doThrow(new DataIntegrityViolationException("ux_sync_job_active"))
@@ -299,7 +297,7 @@ class SyncJobServiceTest extends BaseUnitTest {
 
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();
-        verify(syncJobRepository).pruneOldJobs(CONNECTION_ID, 50);
+        verify(syncJobRepository).pruneOldJobs(WORKSPACE_ID, CONNECTION_ID, 50);
         verify(eventPublisher)
                 .publishEvent(new SyncStateChangedEvent(
                         WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, SyncStateChangedEvent.Scope.RESOURCES));
@@ -455,15 +453,17 @@ class SyncJobServiceTest extends BaseUnitTest {
         // hourly sweep runs.
         SyncJob crashed = newJob(7L, SyncJobStatus.RUNNING);
         crashed.setHeartbeatAt(Instant.now().minus(Duration.ofMinutes(30)));
-        when(syncJobRepository.findAbandonedForConnection(CONNECTION_ID, 900)).thenReturn(List.of(crashed));
+        when(syncJobRepository.findAbandonedForConnection(WORKSPACE_ID, CONNECTION_ID, 900))
+                .thenReturn(List.of(crashed));
         when(syncJobRepository.markAbandoned(
                         7L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900))
                 .thenReturn(1);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.empty());
 
-        assertThat(service.requestCancelForTeardown(CONNECTION_ID)).isEmpty();
+        assertThat(service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID))
+                .isEmpty();
 
         verify(syncJobRepository)
                 .markAbandoned(7L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900);
@@ -472,12 +472,13 @@ class SyncJobServiceTest extends BaseUnitTest {
     @Test
     void requestCancelForTeardown_liveJob_requestsCancellationAndNamesItSoTheAdminCanRetry() {
         SyncJob live = newJob(8L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.of(live));
         when(syncJobRepository.markCancelRequested(8L, SyncJobStatus.ACTIVE)).thenReturn(1);
 
-        assertThat(service.requestCancelForTeardown(CONNECTION_ID)).contains(8L);
+        assertThat(service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID))
+                .contains(8L);
 
         // Durable, so a runner on another pod picks it up on its next heartbeat pass — the 409 is a
         // "retry shortly", not a dead end.
@@ -487,25 +488,26 @@ class SyncJobServiceTest extends BaseUnitTest {
     @Test
     void requestCancelForTeardown_jobCompletedBetweenReadAndWrite_reportsConnectionFree() {
         SyncJob raced = newJob(8L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.of(raced));
         when(syncJobRepository.markCancelRequested(8L, SyncJobStatus.ACTIVE)).thenReturn(0);
 
-        assertThat(service.requestCancelForTeardown(CONNECTION_ID)).isEmpty();
+        assertThat(service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID))
+                .isEmpty();
     }
 
     @Test
     void requestCancelForTeardown_runningLocally_reachesTheRunnerWithoutWaitingForTheHeartbeat() {
         SyncJobService.Started started = beginTestJob();
-        when(syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        CONNECTION_ID, SyncJobStatus.ACTIVE))
+        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
                 .thenReturn(Optional.of(started.job()));
         when(syncJobRepository.markCancelRequested(started.job().getId(), SyncJobStatus.ACTIVE))
                 .thenReturn(1);
 
         service.executeBody(started, handle -> {
-            service.requestCancelForTeardown(CONNECTION_ID);
+            service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID);
             assertThat(handle.isCancellationRequested()).isTrue();
         });
     }
@@ -856,7 +858,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void requestCancel_pendingJob_flipsFlagViaTargetedUpdateWithoutTouchingAnyHandle() {
         SyncJobService.Started started = beginTestJob(); // PENDING: no in-JVM handle registered yet
         long jobId = started.job().getId();
-        when(syncJobRepository.findByIdAndWorkspace_Id(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
+        when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
         when(syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE)).thenReturn(1);
 
         service.requestCancel(WORKSPACE_ID, jobId);
@@ -869,7 +871,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void requestCancel_runningJob_refreshesRegisteredLocalHandleImmediately() {
         SyncJobService.Started started = beginTestJob();
         long jobId = started.job().getId();
-        when(syncJobRepository.findByIdAndWorkspace_Id(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
+        when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
         when(syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE)).thenReturn(1);
 
         // The handle is registered only while executeBody runs; issue the cancel from inside the body so it
@@ -883,7 +885,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     @Test
     void requestCancel_terminalJob_throwsStateConflict() {
         SyncJob terminal = newJob(9L, SyncJobStatus.SUCCEEDED);
-        when(syncJobRepository.findByIdAndWorkspace_Id(9L, WORKSPACE_ID)).thenReturn(Optional.of(terminal));
+        when(syncJobRepository.findByIdAndWorkspaceId(9L, WORKSPACE_ID)).thenReturn(Optional.of(terminal));
 
         assertThatThrownBy(() -> service.requestCancel(WORKSPACE_ID, 9L))
                 .isInstanceOf(SyncStateConflictException.class);
@@ -891,7 +893,7 @@ class SyncJobServiceTest extends BaseUnitTest {
 
     @Test
     void requestCancel_unknownJob_throwsEntityNotFound() {
-        when(syncJobRepository.findByIdAndWorkspace_Id(999L, WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(syncJobRepository.findByIdAndWorkspaceId(999L, WORKSPACE_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.requestCancel(WORKSPACE_ID, 999L)).isInstanceOf(EntityNotFoundException.class);
     }
