@@ -180,12 +180,12 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(state(workspace)).isEqualTo("ACTIVE");
     }
 
-    private @Nullable String stateOf(Connection connection) {
-        return jdbc.queryForObject(
+    private String stateOf(Connection connection) {
+        return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
                 String.class,
                 connection.getWorkspace().getId(),
-                connection.getId());
+                connection.getId()));
     }
 
     private Workspace workspace() {

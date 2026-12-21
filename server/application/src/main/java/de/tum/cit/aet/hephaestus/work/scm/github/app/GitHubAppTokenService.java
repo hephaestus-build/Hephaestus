@@ -469,7 +469,8 @@ public class GitHubAppTokenService {
                         .block();
                 if (installations == null || installations.isEmpty()) return false;
                 for (AppInstallation installation : installations) {
-                    if (installation.account() != null && installation.account().id() == accountId) return true;
+                    AppInstallation.Account account = installation.account();
+                    if (account != null && account.id() == accountId) return true;
                 }
                 if (installations.size() < INSTALLATIONS_PAGE_SIZE) return false;
             }
