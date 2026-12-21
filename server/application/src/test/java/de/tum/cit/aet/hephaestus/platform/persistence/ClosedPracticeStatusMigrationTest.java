@@ -39,6 +39,14 @@ class ClosedPracticeStatusMigrationTest {
         pair(database, captured, "WITHHELD", "NOT_RUN");
         String running = review(database, 6, "RUNNING", null, "WITHHELD", "quote_unverified");
         pair(database, running, "WITHHELD", "quote_unverified");
+        String tried = review(database, 7, "COMPLETE", null, "WITHHELD", "NOT_RUN");
+        pair(database, tried, "TRIED", null);
+        String replaced = review(database, 8, "CANCELLED", "REPLACED", "DONE", null);
+        pair(database, replaced, "LISTED", null);
+        String staged = review(database, 9, "COMPLETE", null, "DONE", null);
+        pair(database, staged, "STAGED", null);
+        String longReason = review(database, 10, "PARTIAL", "EXECUTION_INCOMPLETE", "DONE", null);
+        pair(database, longReason, "WITHHELD", "A_LEGACY_REASON_".repeat(4));
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -68,6 +76,18 @@ class ClosedPracticeStatusMigrationTest {
         assertThat(practice(database, running))
                 .as("closure decides the practice of a review that still runs")
                 .isEqualTo("WITHHELD/quote_unverified");
+        assertThat(practice(database, tried))
+                .as("a pair that a trial kept produced a candidate")
+                .isEqualTo("DONE/");
+        assertThat(practice(database, replaced))
+                .as("a stop that leaves nothing owed keeps its own reason")
+                .isEqualTo("WITHHELD/REPLACED");
+        assertThat(practice(database, staged))
+                .as("a staged pair produced no candidate, and a complete review leaves it owed")
+                .isEqualTo("WITHHELD/NOT_RUN");
+        assertThat(practice(database, longReason))
+                .as("a pair reason longer than the practice reason column leaves the practice as it is")
+                .isEqualTo("DONE/");
     }
 
     /** Inserts an item review of the seeded practice and item, with that practice in {@code practiceStatus}. */
