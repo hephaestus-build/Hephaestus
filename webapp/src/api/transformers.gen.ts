@@ -4,6 +4,7 @@ import type {
 	AcceptPracticeReleaseResponse,
 	AddLabelToTeamResponse,
 	AdminCheckReleaseResponse,
+	AdminCompleteLlmModelPriceResponse,
 	AdminCreateLlmCallPoolResponse,
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
@@ -16,6 +17,7 @@ import type {
 	AdminGetReleaseResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
+	AdminListIncompleteLlmModelPricesResponse,
 	AdminListLlmCallPoolsResponse,
 	AdminListLlmConnectionsResponse,
 	AdminListLlmModelsResponse,
@@ -463,6 +465,25 @@ export const adminUpdateLlmModelPriceResponseTransformer = async (
 	data: any,
 ): Promise<AdminUpdateLlmModelPriceResponse> => {
 	data = llmModelSchemaResponseTransformer(data);
+	return data;
+};
+
+const offsetPageDtoLlmModelPriceSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => llmModelPriceSchemaResponseTransformer(item));
+	return data;
+};
+
+export const adminListIncompleteLlmModelPricesResponseTransformer = async (
+	data: any,
+): Promise<AdminListIncompleteLlmModelPricesResponse> => {
+	data = offsetPageDtoLlmModelPriceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminCompleteLlmModelPriceResponseTransformer = async (
+	data: any,
+): Promise<AdminCompleteLlmModelPriceResponse> => {
+	data = llmModelPriceSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -29,6 +29,7 @@ export { addLabelToTeam } from "./sdk/addLabelToTeam.gen.js";
 export { addRepositoryToMonitor } from "./sdk/addRepositoryToMonitor.gen.js";
 export { addTeamProjectMember } from "./sdk/addTeamProjectMember.gen.js";
 export { adminCheckRelease } from "./sdk/adminCheckRelease.gen.js";
+export { adminCompleteLlmModelPrice } from "./sdk/adminCompleteLlmModelPrice.gen.js";
 export { adminCountAuthEvents } from "./sdk/adminCountAuthEvents.gen.js";
 export { adminCountConfigAuditEvents } from "./sdk/adminCountConfigAuditEvents.gen.js";
 export { adminCreateLlmCallPool } from "./sdk/adminCreateLlmCallPool.gen.js";
@@ -53,6 +54,7 @@ export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.j
 export { adminGetRelease } from "./sdk/adminGetRelease.gen.js";
 export { adminListAuthEvents } from "./sdk/adminListAuthEvents.gen.js";
 export { adminListConfigAuditEvents } from "./sdk/adminListConfigAuditEvents.gen.js";
+export { adminListIncompleteLlmModelPrices } from "./sdk/adminListIncompleteLlmModelPrices.gen.js";
 export { adminListLlmCallPoolModels } from "./sdk/adminListLlmCallPoolModels.gen.js";
 export { adminListLlmCallPools } from "./sdk/adminListLlmCallPools.gen.js";
 export { adminListLlmConnections } from "./sdk/adminListLlmConnections.gen.js";

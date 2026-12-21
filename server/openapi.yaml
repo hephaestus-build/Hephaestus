@@ -1686,6 +1686,117 @@ paths:
       summary: Reprice a model
       tags:
       - Admin LLM
+  /admin/llm/models/{id}/prices/incomplete:
+    get:
+      operationId: adminListIncompleteLlmModelPrices
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOLlmModelPrice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List prices with missing cache rates, newest first"
+      tags:
+      - Admin LLM
+  /admin/llm/models/{id}/prices/{priceId}/cache-rates:
+    put:
+      operationId: adminCompleteLlmModelPrice
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: priceId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteLlmModelPriceRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmModelPrice"
+          description: Updated price
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Supply at least one valid rate
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Price not found for this model
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The price cannot accept these rates
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Fill missing cache rates on a current or past price
+      tags:
+      - Admin LLM
   /admin/llm/models/{id}/sharing:
     put:
       operationId: adminUpdateLlmModelSharing
@@ -23522,6 +23633,20 @@ components:
       - INCOMPLETE
       - MIXED
       - NOT_COMPARABLE
+    CompleteLlmModelPriceRequest:
+      type: object
+      description: Supply at least one missing cache rate in USD per million tokens.
+        A saved rate cannot change.
+      minProperties: 1
+      properties:
+        per1mCacheReadUsd:
+          type: number
+          format: decimal
+          minimum: 0
+        per1mCacheWriteUsd:
+          type: number
+          format: decimal
+          minimum: 0
     ConfigAuditAction:
       type: string
       enum:
@@ -29458,6 +29583,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ItemRef"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
+    OffsetPageDTOLlmModelPrice:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/LlmModelPrice"
         page:
           type: integer
           format: int32

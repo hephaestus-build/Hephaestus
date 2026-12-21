@@ -2001,6 +2001,25 @@ export const ComparisonSchema = {
 	],
 } as const;
 
+export const CompleteLlmModelPriceRequestSchema = {
+	type: "object",
+	description:
+		"Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.",
+	minProperties: 1,
+	properties: {
+		per1mCacheReadUsd: {
+			type: "number",
+			format: "decimal",
+			minimum: 0,
+		},
+		per1mCacheWriteUsd: {
+			type: "number",
+			format: "decimal",
+			minimum: 0,
+		},
+	},
+} as const;
+
 export const ConfigAuditActionSchema = {
 	type: "string",
 	enum: ["CREATED", "UPDATED", "DELETED"],
@@ -8921,6 +8940,40 @@ export const OffsetPageDTOItemRefSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ItemRef",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOLlmModelPriceSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LlmModelPrice",
 			},
 		},
 		page: {

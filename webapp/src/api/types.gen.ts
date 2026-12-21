@@ -922,6 +922,14 @@ export type Comparison =
 	| "MIXED"
 	| "NOT_COMPARABLE";
 
+/**
+ * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
+ */
+export type CompleteLlmModelPriceRequest = {
+	per1mCacheReadUsd?: number;
+	per1mCacheWriteUsd?: number;
+};
+
 export type ConfigAuditAction = "CREATED" | "UPDATED" | "DELETED";
 
 export type ConfigAuditActorKind = "USER" | "SYSTEM" | "IMPERSONATED";
@@ -4698,6 +4706,29 @@ export type OffsetPageDtoFeedbackItem = {
  */
 export type OffsetPageDtoItemRef = {
 	content: Array<ItemRef>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoLlmModelPrice = {
+	content: Array<LlmModelPrice>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -12889,6 +12920,88 @@ export type AdminUpdateLlmModelPriceResponses = {
 
 export type AdminUpdateLlmModelPriceResponse =
 	AdminUpdateLlmModelPriceResponses[keyof AdminUpdateLlmModelPriceResponses];
+
+export type AdminListIncompleteLlmModelPricesData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: {
+		page?: number;
+		size?: number;
+	};
+	url: "/admin/llm/models/{id}/prices/incomplete";
+};
+
+export type AdminListIncompleteLlmModelPricesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminListIncompleteLlmModelPricesError =
+	AdminListIncompleteLlmModelPricesErrors[keyof AdminListIncompleteLlmModelPricesErrors];
+
+export type AdminListIncompleteLlmModelPricesResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoLlmModelPrice;
+};
+
+export type AdminListIncompleteLlmModelPricesResponse =
+	AdminListIncompleteLlmModelPricesResponses[keyof AdminListIncompleteLlmModelPricesResponses];
+
+export type AdminCompleteLlmModelPriceData = {
+	body: CompleteLlmModelPriceRequest;
+	path: {
+		id: number;
+		priceId: number;
+	};
+	query?: never;
+	url: "/admin/llm/models/{id}/prices/{priceId}/cache-rates";
+};
+
+export type AdminCompleteLlmModelPriceErrors = {
+	/**
+	 * Supply at least one valid rate
+	 */
+	400: ProblemDetail;
+	/**
+	 * Price not found for this model
+	 */
+	404: ProblemDetail;
+	/**
+	 * The price cannot accept these rates
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminCompleteLlmModelPriceError =
+	AdminCompleteLlmModelPriceErrors[keyof AdminCompleteLlmModelPriceErrors];
+
+export type AdminCompleteLlmModelPriceResponses = {
+	/**
+	 * Updated price
+	 */
+	200: LlmModelPrice;
+};
+
+export type AdminCompleteLlmModelPriceResponse =
+	AdminCompleteLlmModelPriceResponses[keyof AdminCompleteLlmModelPriceResponses];
 
 export type AdminUpdateLlmModelSharingData = {
 	body: UpdateLlmModelSharingRequest;
