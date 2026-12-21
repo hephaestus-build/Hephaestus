@@ -136,6 +136,7 @@ The server exports these meters on its private management listener.
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
 
 The events of a suspended workspace are not claimed, but they count in `integration.consumer.oldest.due.seconds`.
+A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
 ## How long the inbox keeps an event

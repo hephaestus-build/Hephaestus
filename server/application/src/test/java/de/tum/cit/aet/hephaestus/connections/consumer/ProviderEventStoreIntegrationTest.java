@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Claimed
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlFailures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,6 +48,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private WorkspaceRepository workspaces;
+
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
@@ -71,6 +77,22 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         Claimed next = store.claim(LEASE).orElseThrow();
         assertThat(next.id()).isEqualTo(id);
         return next;
+    }
+
+    @Test
+    void shouldClaimOnlyARemovalNoticeOfAPausedWorkspace() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-claim"));
+        long message = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.C1.message");
+        long notice = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.app_uninstalled");
+        workspace.suspend();
+        workspace = workspaces.save(workspace);
+
+        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(notice);
+        assertThat(store.claim(LEASE)).isEmpty();
+
+        workspace.resume();
+        workspaces.save(workspace);
+        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(message);
     }
 
     private static Throwable badGateway() {

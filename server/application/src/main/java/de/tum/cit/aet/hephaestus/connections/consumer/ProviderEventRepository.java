@@ -19,6 +19,9 @@ import org.springframework.data.repository.query.Param;
  */
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
+    /** True for an event {@code e} that ends a connection, which a paused workspace still handles. */
+    String IS_REMOVAL_NOTICE = "e.subject ~ '" + ConsumerSubjectMath.REMOVAL_NOTICE + "'";
+
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
         long getId();
@@ -174,7 +177,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                 AND e.provider IN (:providers)
                 AND\s""" + MaintenanceBarrier.LIFTED + """
                 AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace w
-                                                       WHERE w.id = e.workspace_id AND w.status = 'ACTIVE'))
+                                                       WHERE w.id = e.workspace_id AND (w.status = 'ACTIVE'
+                                                         OR (w.status = 'SUSPENDED' AND\s""" + IS_REMOVAL_NOTICE + """
+                ))))
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')
                                   AND (o.state = 'LEASED' OR o.id < e.id))
