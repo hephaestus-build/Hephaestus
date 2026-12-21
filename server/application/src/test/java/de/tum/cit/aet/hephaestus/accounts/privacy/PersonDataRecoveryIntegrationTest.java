@@ -176,7 +176,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "1767225600.0000001", "1767225600"})
+    @ValueSource(
+            strings = {
+                "\"2026-01-01T00:00:00.1234567Z\"",
+                "1767225600.0000001",
+                "1767225600",
+                "\"1767225600\"",
+                "\"1767225600.1234560001\""
+            })
     void shouldRefuseARestorePointThatIsANumberOrFinerThanAMicrosecond(String point, CapturedOutput output)
             throws Exception {
         Path manifest = manifest("""

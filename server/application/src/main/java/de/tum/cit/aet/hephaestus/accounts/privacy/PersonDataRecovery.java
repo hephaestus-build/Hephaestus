@@ -185,9 +185,12 @@ final class PersonDataRecovery implements SmartLifecycle {
                     || tree.path("version").intValue() != PrivacyJournalManifest.VERSION) {
                 throw new IllegalStateException();
             }
-            // A JSON number reads as a double, which rounds a current time to about 0.2 microseconds.
+            // Jackson also reads epoch numbers and quoted decimal seconds, and both can round. PostgreSQL keeps
+            // microseconds, so a finer point would no longer match the manifest after it is stored.
             reason = FailureReason.RESTORE_POINT_FORMAT;
-            if (tree.path("restorePoint").isNumber()) throw new IllegalStateException();
+            if (!tree.path("restorePoint").isString()) throw new IllegalStateException();
+            Instant point = Instant.parse(tree.path("restorePoint").stringValue());
+            if (!point.truncatedTo(ChronoUnit.MICROS).equals(point)) throw new IllegalStateException();
             reason = FailureReason.MANIFEST_INVALID;
             ObjectReader strict = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -200,11 +203,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                     || manifest.noLaterFacts() != facts.isEmpty()) {
                 throw new IllegalStateException();
             }
-            // PostgreSQL keeps microseconds. A finer point would no longer match the manifest after it is stored.
-            reason = FailureReason.RESTORE_POINT_FORMAT;
-            if (!manifest.restorePoint().truncatedTo(ChronoUnit.MICROS).equals(manifest.restorePoint()))
-                throw new IllegalStateException();
-            reason = FailureReason.MANIFEST_INVALID;
             List<Replay> declared = new ArrayList<>();
             Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
             for (var fact : facts) {
