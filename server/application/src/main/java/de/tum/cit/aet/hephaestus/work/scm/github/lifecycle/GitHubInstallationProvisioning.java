@@ -95,7 +95,8 @@ public class GitHubInstallationProvisioning {
      * @param accountKind         the account kind (USER or ORGANIZATION)
      * @param avatarUrl           the account's avatar URL
      * @param repositorySelection the repository selection mode (ALL or SELECTED)
-     * @return the created or updated workspace, or null if workspace creation was skipped
+     * @return the created or updated workspace, or null if the installation changes no workspace, such as one that an
+     *     admin disconnected
      */
     @Transactional
     public @Nullable Workspace createOrUpdateFromInstallation(
@@ -120,7 +121,8 @@ public class GitHubInstallationProvisioning {
      * An instance admin adopts an installation that GitHub has just confirmed: it joins the workspace that the
      * installation already has, or creates one with the admin as its owner.
      *
-     * @return the workspace, or null if the installation cannot have one, such as a purged workspace's organization
+     * @return the workspace, or null if the installation cannot have one, such as a purged workspace's organization, or
+     *     if its workspace's connection waits for a person to connect it again
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable Workspace adoptInstallation(
@@ -159,6 +161,10 @@ public class GitHubInstallationProvisioning {
         Workspace workspace = workspaceLocks.lockByInstallation(installationId).orElse(null);
         if (workspace != null && workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
             log.info("Skipped installation event for purged workspace: installationId={}", installationId);
+            return null;
+        }
+        if (workspace != null && installationRequests.awaitsPerson(workspace.getId(), installationId)) {
+            log.info("Skipped installation event: reason=awaitsPerson, installationId={}", installationId);
             return null;
         }
 
@@ -273,13 +279,13 @@ public class GitHubInstallationProvisioning {
         if (accountKind == GitHubInstallationAccountKind.ORGANIZATION && accountId != null) {
             Organization org = organizationService.upsertIdentity(
                     accountId, Objects.requireNonNull(accountLogin), githubProviderId());
-            workspaces.linkOrganization(workspace.getId(), org.getId());
-            log.debug("Linked organization to workspace: orgId={}, workspaceId={}", org.getId(), workspace.getId());
+            long workspaceId = workspace.getId();
+            workspaces.linkOrganization(workspaceId, org.getId());
+            log.debug("Linked organization to workspace: orgId={}, workspaceId={}", org.getId(), workspaceId);
         }
 
         // upsertGitHubAppConnection retires any non-matching GITHUB connection on this workspace
-        // (PAT or stale App) and reuses or creates the App row. Correlation id is stable per
-        // installation so webhook redelivery is idempotent.
+        // (PAT or stale App) and reuses or creates the App row.
         connectionService.upsertGitHubAppConnection(
                 workspace,
                 gitHubAppTokenService.getConfiguredAppId(),

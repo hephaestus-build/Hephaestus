@@ -422,8 +422,10 @@ public class ConnectionService {
      * Upsert the workspace's GitHub App binding to {@code installationId}. Retires
      * any non-matching SCM-side row first (clearing its credentials via the
      * {@link IntegrationState#UNINSTALLED} transition), then activates the
-     * {@code (workspace, GITHUB, installationId)} row. Idempotent on
-     * {@code correlationId}.
+     * {@code (workspace, GITHUB, installationId)} row. An active binding keeps its state and
+     * generation.
+     *
+     * @throws IllegalStateException if the row does not {@linkplain IntegrationState#admitsAutomaticBind() admit} the bind
      */
     @Transactional
     public Connection upsertGitHubAppConnection(
@@ -482,7 +484,7 @@ public class ConnectionService {
                     connection,
                     new TransitionRequest(
                             IntegrationState.ACTIVE,
-                            "INSTALL_BIND",
+                            Connection.AUTOMATIC_BIND,
                             "GITHUB_WEBHOOK",
                             "github-install-" + installationId,
                             correlationId,
@@ -490,6 +492,10 @@ public class ConnectionService {
                     null,
                     /* fenceOnActiveSyncJob */ false, /* retainForTeardown */
                     false);
+            // An admin can end the connection after the caller looked. A bind that the history already holds then
+            // changes nothing, so roll back what the caller wrote for it.
+            if (connection.getState() != IntegrationState.ACTIVE)
+                throw new IllegalStateException("Only a person can connect installation " + installationId + " again");
         }
 
         return connection;

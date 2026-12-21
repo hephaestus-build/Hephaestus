@@ -153,7 +153,7 @@ public class GitHubInstallationLifecycle {
      * Suspends the workspace of an installation that GitHub suspended. An uninstall closes it:
      * {@link #closeWorkspaceForInstallation(long)}.
      *
-     * @return the workspace, unchanged if it is purged, or empty if the installation has none
+     * @return the workspace, unchanged if it is purged, or empty if the installation applies to none
      */
     @Transactional
     public Optional<Workspace> suspendForInstallation(long installationId) {
@@ -161,13 +161,20 @@ public class GitHubInstallationLifecycle {
     }
 
     /**
-     * Makes the workspace of an installation that GitHub unsuspended active again.
+     * Releases GitHub's pause of the workspace when GitHub reports the installation as active.
      *
-     * @return the workspace, unchanged if it is purged, or empty if the installation has none
+     * @return the workspace, unchanged if it is purged, or empty if the installation applies to none
      */
     @Transactional
     public Optional<Workspace> resumeForInstallation(long installationId) {
         return changeStatus(installationId, true);
+    }
+
+    /** The workspace that the installation applies to, locked. */
+    private Optional<Workspace> lockUsing(long installationId) {
+        return workspaceLocks
+                .lockByInstallation(installationId)
+                .filter(workspace -> usage.appliesTo(workspace.getId(), installationId));
     }
 
     private Optional<Workspace> changeStatus(long installationId, boolean active) {
@@ -180,10 +187,16 @@ public class GitHubInstallationLifecycle {
         if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
             return Optional.of(workspace);
         }
-        if (active) workspaces.resume(workspace.getId());
-        else workspaces.suspend(workspace.getId());
-
         long workspaceId = workspace.getId();
+        if (!usage.appliesTo(workspaceId, installationId)) {
+            // GitHub can have paused the workspace before an admin ended this connection. Only this installation can
+            // release that pause, unless another one is active and owns it now.
+            if (active && !usage.hasActiveConnection(workspaceId)) workspaces.resume(workspaceId);
+            return Optional.empty();
+        }
+        if (active) workspaces.resume(workspaceId);
+        else workspaces.suspend(workspaceId);
+
         connectionService
                 .findActive(workspaceId, IntegrationKind.GITHUB)
                 .ifPresent(connection -> attention.report(
@@ -204,8 +217,7 @@ public class GitHubInstallationLifecycle {
      */
     @Transactional
     public Optional<Workspace> updateRepositorySelection(long installationId, RepositorySelection selection) {
-        var workspaceOpt = workspaceLocks
-                .lockByInstallation(installationId)
+        var workspaceOpt = lockUsing(installationId)
                 .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
         if (workspaceOpt.isEmpty() || selection == null) {
             return workspaceOpt;
@@ -233,8 +245,7 @@ public class GitHubInstallationLifecycle {
             return;
         }
 
-        workspaceLocks
-                .lockByInstallation(installationId)
+        lockUsing(installationId)
                 .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .ifPresentOrElse(
                         workspace -> {
