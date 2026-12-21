@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -60,6 +61,12 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(SlackReplyDeleteQueue.Payload.class);
+    }
+
+    /** A delete removes Hephaestus's own reply for a person's erasure, which nothing takes back. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
     }
 
     @Override

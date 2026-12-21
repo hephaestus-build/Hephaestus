@@ -52,9 +52,12 @@ class SlackConsentAdapter implements ActionAdapter {
     }
 
     @Override
-    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body) {
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
+        // A started announcement is only read back, or its own text renewed. It is never posted a second time.
+        if (writeStarted) return true;
         posts.requireWriteAllowed();
-        return true;
+        return activation.holdCurrent(
+                Objects.requireNonNull(workspaceId), mapper.treeToValue(body, SlackConsentAnnouncement.class));
     }
 
     @Override

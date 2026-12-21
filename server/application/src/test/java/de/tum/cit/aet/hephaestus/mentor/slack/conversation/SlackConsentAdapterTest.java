@@ -75,6 +75,19 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 null);
     }
 
+    @Test
+    void announcementStartsOnlyWhileItsActivationIsHeldAndCurrent() {
+        var announcement = new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", false);
+        var payload = mapper.valueToTree(announcement);
+        assertThat(adapter.sourceIsCurrent(WS, payload, false)).isFalse();
+        assertThat(adapter.sourceIsCurrent(WS, payload, true))
+                .as("a started announcement is only read back")
+                .isTrue();
+
+        when(activation.holdCurrent(WS, announcement)).thenReturn(true);
+        assertThat(adapter.sourceIsCurrent(WS, payload, false)).isTrue();
+    }
+
     private static Message notice(String key) {
         var notice = new Message();
         notice.setMetadata(SlackConversationPosts.noticeMetadata(key));

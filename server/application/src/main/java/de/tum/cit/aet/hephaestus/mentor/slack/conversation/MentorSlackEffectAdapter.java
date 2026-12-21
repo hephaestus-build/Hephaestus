@@ -46,12 +46,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -114,6 +116,12 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return runtime.getIfAvailable() == null ? ActionVariants.none() : ActionVariants.one(Payload.class);
+    }
+
+    /** Every write passes its proof to the fence ({@link MentorSlackWire}), which checks more than a payload holds. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
     }
 
     @Override

@@ -136,6 +136,22 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStartAJoinOnlyForTheChannelSetupThatIsLockedAndCurrent() {
+        var join = mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L));
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false))
+                .as("the channel row is gone")
+                .isFalse();
+
+        when(channels.findForUpdate(WORKSPACE, CHANNEL)).thenReturn(Optional.of(new SlackMonitoredChannel()));
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false)).isTrue();
+
+        when(events.findLatestSetupRevision(WORKSPACE, CHANNEL)).thenReturn(1L);
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false))
+                .as("the channel was set up again")
+                .isFalse();
+    }
+
+    @Test
     void shouldNotClaimAbsenceAfterAnUnknownJoinOfAReplacedSetup() {
         when(events.findLatestSetupRevision(WORKSPACE, CHANNEL)).thenReturn(1L);
         assertThat(adapter.execute(attempt(true, true)))

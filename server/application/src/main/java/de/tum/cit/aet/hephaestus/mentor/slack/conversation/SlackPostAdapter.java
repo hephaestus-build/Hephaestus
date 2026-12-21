@@ -82,7 +82,9 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     }
 
     @Override
-    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body) {
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
+        // A started reply only reads back behind the fence.
+        if (writeStarted) return true;
         var payload = replies.payload(body);
         var turnId = payload.turnId();
         if (turnId != null) {

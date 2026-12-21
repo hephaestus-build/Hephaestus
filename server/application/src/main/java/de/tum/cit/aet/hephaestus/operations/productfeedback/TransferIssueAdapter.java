@@ -21,10 +21,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -109,6 +111,12 @@ class TransferIssueAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(Payload.class);
+    }
+
+    /** The reporter asked for the move to the private repository, and nothing takes that request back. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
     }
 
     @Override

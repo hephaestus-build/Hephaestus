@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -235,7 +236,16 @@ class FollowService {
                         && !Boolean.TRUE.equals(transactions.execute(status -> freeze(feedbackId, publicRepository))))
                     return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
                 String type = issues.issueTypes(publicRepository).contains(plan.type()) ? plan.type() : null;
-                if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+                var refused = new AtomicBoolean();
+                boolean begun = attempt.fence().beginWrite(() -> {
+                    // The same decision again, under the report's lock: GitHub answered several reads since the plan.
+                    var now = plan(feedbackId);
+                    refused.set(now == null || now.refusal() != null);
+                    return !refused.get();
+                });
+                // The next plan carries the refusal, so the maintainer gets the comment that says why.
+                if (refused.get()) return publish(attempt, feedbackId);
+                if (!begun) return new ActionResult.Abandoned();
                 fenced = true;
                 issue = issues.create(publicRepository, plan.title(), plan.body(), type);
             } else if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();

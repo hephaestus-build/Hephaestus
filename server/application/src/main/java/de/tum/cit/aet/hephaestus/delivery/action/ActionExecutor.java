@@ -315,6 +315,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     private ActionResult attempt(ActionStore.Claim claim, ActionAdapter adapter) {
         var fenced = new AtomicBoolean();
+        var withdrawn = new AtomicBoolean();
         var payload = mapper.readTree(claim.payload());
         var attempt = new ActionAttempt(
                 claim.id(),
@@ -328,13 +329,18 @@ public class ActionExecutor implements SmartLifecycle {
                 claim.writeStarted(),
                 claim.readbackRef(),
                 additionalProof -> {
-                    boolean begun = store.beginWrite(
-                            claim,
-                            WRITE_MARGIN,
-                            () -> claim.writeStarted() || adapter.sourceIsCurrent(claim.workspaceId(), payload),
-                            additionalProof);
-                    if (begun) fenced.set(true);
-                    return begun;
+                    try {
+                        boolean begun = store.beginWrite(
+                                claim,
+                                WRITE_MARGIN,
+                                () -> adapter.sourceIsCurrent(claim.workspaceId(), payload, claim.writeStarted()),
+                                additionalProof);
+                        if (begun) fenced.set(true);
+                        return begun;
+                    } catch (ActionStore.SourceWithdrawn refused) {
+                        withdrawn.set(true);
+                        return false;
+                    }
                 },
                 claim.nativeRecipient() == null
                         ? null
@@ -342,8 +348,6 @@ public class ActionExecutor implements SmartLifecycle {
         ActionResult result;
         try {
             result = adapter.execute(attempt);
-        } catch (ActionStore.SourceWithdrawn withdrawn) {
-            result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         } catch (RuntimeException failure) {
             // The class only: a provider's exception message can carry the payload it refused.
             event(log.atWarn(), "action.attempt.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -355,6 +359,8 @@ public class ActionExecutor implements SmartLifecycle {
             else if (claim.kind().atMostOnce()) result = new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
             else result = new ActionResult.Reread(backoff(claim.attempts()));
         }
+        // The adapter sees only a refused fence, whatever it returns for that.
+        if (withdrawn.get()) result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         if (evaluation != null) {
             String providerObjectId = result instanceof ActionResult.Done done ? done.providerObjectId() : null;
             evaluation.record(new EvaluationObservations.DeliveryAttempt(

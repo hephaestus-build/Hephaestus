@@ -158,6 +158,18 @@ public class EmailAdapter implements ActionAdapter {
         return ActionVariants.tagged(PAYLOAD_KIND, PAYLOAD_EVENT, events);
     }
 
+    /**
+     * Asks the notice again, as each attempt does first: the rate limit and the composition lie in between. A person
+     * who unsubscribed, lost the role or has no verified address any more gets no email. It takes no lock, because a
+     * change that commits after this check is the same to the reader as one that commits after the email left.
+     */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        EmailNotice<?> notice =
+                notices.get(EmailKind.valueOf(payload.path(PAYLOAD_KIND).asString()));
+        return notice != null && prepare(notice, payload.path(PAYLOAD_EVENT)) instanceof EmailNotice.Prepared.Send;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         EmailKind kind = EmailKind.valueOf(attempt.payload().path(PAYLOAD_KIND).asString());

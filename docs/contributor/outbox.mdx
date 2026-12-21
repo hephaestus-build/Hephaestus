@@ -116,12 +116,30 @@ It sets `write_started_at` in its own short transaction.
 It refuses when another claim took the action, when an erasure deleted it, or when less than 60 seconds of the lease are left.
 The provider call must end within those 60 seconds.
 If the lease check refuses, the adapter must not call the provider and returns `Abandoned`.
+
+The same transaction first asks the adapter whether the source still permits the write (`ActionAdapter.sourceIsCurrent`).
+There is no default answer, so an adapter without a decision does not compile.
+An adapter that needs no check returns true and gives the reason in its comment.
+The attempt reads the provider before this point, so a check at its start does not replace this one.
+If the source has a row, the check locks it until the start commits.
+
+| Kind | The write starts only while |
+|---|---|
+| `FILE_ISSUE` | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries |
+| `PUBLISH_REPORT` | the reporter still allows a public issue (the proof of the create; a refusal gets a comment) |
+| `REVIEW_COMMAND_REPLY` | the workspace still monitors the work, through the connection that the reply was queued under |
+| `EMAIL` | the notice still has a recipient who wants it (no lock) |
+| `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one |
+| `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
+| `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `RESOLVE_FEEDBACK_THREAD`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
+
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction locks the question and checks that it is still present and unredacted.
 For a Slack post, the same transaction checks Silent Mode after the source check.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
-If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`.
+If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
 A Slack 429 defers the action so the next attempt checks its source again.
 No provider call runs inside a transaction ([Transactions and side effects](./transactions.mdx)).
 

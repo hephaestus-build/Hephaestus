@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -320,6 +323,25 @@ class EmailAdapterTest extends BaseUnitTest {
 
         assertThat(result).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(sender.sent()).isEmpty();
+    }
+
+    @Test
+    void shouldAskTheNoticeAgainWhenTheWriteStarts() {
+        var notice = spy(new DirectEmailNotice());
+        doReturn(EmailNotice.Prepared.send(MESSAGE), EmailNotice.Prepared.withhold(Outcome.UNSUBSCRIBED))
+                .when(notice)
+                .prepare(any());
+        var adapter = new EmailAdapter(
+                Optional.of(sender),
+                new EmailProperties("noreply@hephaestus.example", "Hephaestus", null),
+                new OutboundEgressGuard(() -> silentMode, () -> false),
+                new EmailDeliveryMetrics(registry),
+                rateLimiter,
+                MAPPER,
+                List.of(notice));
+
+        assertThat(adapter.sourceIsCurrent(null, payload(MESSAGE), false)).isTrue();
+        assertThat(adapter.sourceIsCurrent(null, payload(MESSAGE), false)).isFalse();
     }
 
     @Test

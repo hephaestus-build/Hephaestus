@@ -24,13 +24,16 @@ public interface ActionAdapter {
     ActionResult execute(ActionAttempt attempt);
 
     /**
-     * Checks the source and delivery eligibility of a new provider write in its admission transaction,
-     * after the action is locked. A source check locks the domain row until admission commits.
-     * Returning false withdraws the action.
+     * Whether the source still permits the write that starts now. It runs in the transaction that records the start,
+     * after the action is locked, so it reads what is current at that moment. It locks the domain row until that
+     * transaction commits, where the domain has one. Returning false withdraws the action.
+     *
+     * <p>There is no default: an adapter that needs no answer here returns true and says what decides instead.
+     *
+     * @param writeStarted whether an earlier write may have reached the provider. An adapter that then only reads back
+     *     behind the fence writes nothing, so it returns true. An adapter that writes again checks as for a first write.
      */
-    default boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload) {
-        return true;
-    }
+    boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted);
 
     /**
      * Reads back the effect of a {@link RestoreTreatment#CHECK} action. It runs with no transaction active,

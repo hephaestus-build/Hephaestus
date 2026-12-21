@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -64,6 +65,15 @@ class PublishReportAdapter implements ActionAdapter, RestoreFollowUp {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(Payload.class);
+    }
+
+    /**
+     * {@link FollowService#publish} passes its own check to the write that makes the report public. A refused report
+     * still gets the comment that says so, so the action itself stays current.
+     */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
     }
 
     @Override

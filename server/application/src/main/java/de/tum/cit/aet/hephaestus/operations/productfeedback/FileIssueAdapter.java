@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -106,6 +107,17 @@ class FileIssueAdapter implements ActionAdapter {
         return ActionVariants.one(Payload.class);
     }
 
+    /**
+     * A filed issue is public or carries a mention only by the reporter's choice, so each create asks for it, also one
+     * after a read that found no earlier issue. A withdrawn action routes a report that still waits for it again
+     * ({@link FilingService#ended}).
+     */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        var handOver = mapper.treeToValue(payload, Payload.class);
+        return filing.mayFile(handOver.feedbackId(), handOver.generation());
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
@@ -124,12 +136,6 @@ class FileIssueAdapter implements ActionAdapter {
             }
             String type = issue.type();
             if (type != null && !issues.issueTypes(repository).contains(type)) type = null;
-            // An erasure, a purge or a newer hand-over may have taken the report since this action was enqueued.
-            if (!filing.current(payload.feedbackId(), payload.generation()))
-                return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            // Rendered and addressed at the hand-over. Nothing is on GitHub here, so the report is routed again.
-            if (filing.publicChoiceWithdrawn(payload.feedbackId()))
-                return new ActionResult.Cancelled(ActionStopReason.ABSENT);
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             fenced = true;
             return done(issues.create(repository, issue.title(), issue.body(), type));

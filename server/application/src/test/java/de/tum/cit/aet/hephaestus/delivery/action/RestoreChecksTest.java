@@ -15,7 +15,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What one restore check logs, so that an operator sees each check that keeps the barrier up. */
@@ -63,6 +65,11 @@ class RestoreChecksTest extends BaseUnitTest {
             @Override
             public ActionVariants variants() {
                 return ActionVariants.none();
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
             }
 
             @Override

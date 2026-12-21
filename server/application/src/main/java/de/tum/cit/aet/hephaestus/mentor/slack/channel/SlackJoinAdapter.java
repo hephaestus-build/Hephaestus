@@ -21,8 +21,10 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Public-channel membership is a fenced, durable effect; unknown writes read membership before any retry. */
@@ -82,6 +84,14 @@ class SlackJoinAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(SlackChannelJoin.class);
+    }
+
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        var join = mapper.treeToValue(payload, SlackChannelJoin.class);
+        long workspace = Objects.requireNonNull(workspaceId);
+        // The channel stays locked until the join's start commits, so its setup cannot change in between.
+        return channels.findForUpdate(workspace, join.channelId()).isPresent() && wanted(workspace, join);
     }
 
     @Override
