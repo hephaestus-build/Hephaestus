@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
 import java.util.Objects;
@@ -32,6 +33,9 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticeGroupRepository groups;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Test
     void shouldReturnOnlyTheAdminsWorkspaceProblems() {
@@ -57,7 +61,7 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportFeedbackOffWhenThePracticeOrItsGroupTurnsEveryPracticeOff() {
+    void shouldReportFeedbackOffWhenThePracticeItsGroupOrTheWorkspaceTurnsEveryPracticeOff() {
         var local = data.scenario();
         setRole(local, Membership.WorkspaceRole.ADMIN);
         var practice = practices.findById(local.practice().getId()).orElseThrow();
@@ -77,8 +81,16 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         expectFeedbackOff(local, true);
 
         group.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        group = groups.saveAndFlush(group);
+        expectFeedbackOff(local, false);
+
+        group.setFeedbackMode(null);
         groups.saveAndFlush(group);
         expectFeedbackOff(local, false);
+        var workspace = workspaces.findById(local.workspace().getId()).orElseThrow();
+        workspace.getReviewSettings().setDefaultFeedbackMode(FeedbackMode.OFF.name());
+        workspaces.saveAndFlush(workspace);
+        expectFeedbackOff(local, true);
     }
 
     @Test
