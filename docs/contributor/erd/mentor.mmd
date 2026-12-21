@@ -411,6 +411,7 @@ erDiagram
         UUID parent_message_id FK
         TEXT text "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT seq UK "NOT NULL"
     }
 
     MentorOwner {
@@ -427,6 +428,7 @@ erDiagram
         VARCHAR(255) container_id UK
         VARCHAR(64) thread_root UK
         TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT last_seq "NOT NULL"
     }
 
     MentorRequest {
@@ -474,7 +476,7 @@ erDiagram
         UUID id PK,UK
         BIGINT account_id UK "NOT NULL"
         BIGINT binding_id UK
-        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK
         VARCHAR(255) container_id UK "NOT NULL"
         VARCHAR(255) native_message_id UK "NOT NULL"
         VARCHAR(16) producer "NOT NULL"
