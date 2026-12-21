@@ -18,7 +18,7 @@
 	"devDependencies": {
 		"@figma/eslint-plugin-figma-plugins": "1.0.0",
 		"@figma/plugin-typings": "1.143.0",
-		"@types/node": "24.19.2",
+		"@types/node": "24.19.5",
 		"@typescript-eslint/parser": "8.72.1",
 		"eslint": "10.14.0",
 		"typescript": "6.0.3",
