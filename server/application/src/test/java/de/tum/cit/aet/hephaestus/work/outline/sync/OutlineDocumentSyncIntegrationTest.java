@@ -437,7 +437,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         document.setContentHash("saved-hash");
         var snapshot = OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(document));
         var recorded = transactions.execute(status -> {
-            workspaceRepository.findByIdForUpdate(workspaceId).orElseThrow();
+            assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
             var pending = CompletableFuture.supplyAsync(
                     () -> eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK));
             Awaitility.await()
