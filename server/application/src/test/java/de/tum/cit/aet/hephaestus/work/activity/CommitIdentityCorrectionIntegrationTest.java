@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -270,7 +270,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     private CommitIdentityResolutionJob job() {
         var scopes = mock(RepositoryScopeProvider.class);
         when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(1L));
-        var activeScm = mock(ActiveScmConnections.class);
+        var activeScm = mock(ActiveScmCredentials.class);
         when(activeScm.withToken(1L))
                 .thenReturn(Optional.of(new ActiveScm(
                         1L,

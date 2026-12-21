@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -66,7 +66,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
             null);
 
     @Mock
-    private ActiveScmConnections connections;
+    private ActiveScmCredentials connections;
 
     @Mock
     private ProviderCredentialPauseRepository pauses;

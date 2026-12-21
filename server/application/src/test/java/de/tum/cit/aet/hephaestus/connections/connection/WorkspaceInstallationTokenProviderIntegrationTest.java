@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmAccess;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
@@ -27,6 +29,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * lookup of the connection's settings alone reads no credential, so an unreadable token cannot break it.
  */
 class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private ActiveScmCredentials credentials;
 
     @Autowired
     private InstallationTokenProvider tokens;
@@ -51,6 +56,20 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Test
+    void shouldReadTheCurrentCredentialForRestoreInOneQueryWithoutPrintingItsToken() {
+        var workspace = workspace("token-restore");
+        var gitlab = gitLab(workspace);
+
+        var read = reads.measure(() -> credentials.withReadOnlyToken(workspace.getId()).orElseThrow());
+
+        assertThat(read.cost().statements()).isEqualTo(1);
+        assertThat(read.value().connectionId()).isEqualTo(gitlab.getId());
+        assertThat(read.value().bearer()).isEqualTo(new BearerToken("glpat-stored-token", null));
+        assertThat(read.value().toString()).doesNotContain("glpat-stored-token");
+        assertThat(credentials.isCurrent(workspace.getId(), read.value())).isTrue();
+    }
 
     @Test
     void shouldResolveAPersonalAccessTokenScopeInTwoReads() {

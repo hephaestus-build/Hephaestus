@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.GITLAB_GRAPHQL_PATH;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;

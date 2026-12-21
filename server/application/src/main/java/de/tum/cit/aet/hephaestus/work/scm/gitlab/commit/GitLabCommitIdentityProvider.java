@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -40,7 +40,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabProperties properties;
     private final GitLabUserService users;
     private final PersonProcessingSuppression suppression;
-    private final ActiveScmConnections connections;
+    private final ActiveScmCredentials connections;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)

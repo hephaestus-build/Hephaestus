@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import java.net.URI;

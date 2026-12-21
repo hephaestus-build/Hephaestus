@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -41,7 +41,7 @@ class ScmDeliveryMarkersTest {
     void readsOnlyWorkItems() {
         var reader = new ScmDeliveryMarkers(
                 mock(RepositoryRepository.class),
-                mock(ActiveScmConnections.class),
+                mock(ActiveScmCredentials.class),
                 mock(IdentityProviderLookup.class),
                 List.of());
         assertThat(reader.reads(DeliveryMarkers.WorkItem.class)).isTrue();
@@ -113,7 +113,7 @@ class ScmDeliveryMarkersTest {
         var credential = mock(ActiveScm.class);
         when(credential.kind()).thenReturn(kind);
         when(credential.config()).thenReturn(config);
-        var connections = mock(ActiveScmConnections.class);
+        var connections = mock(ActiveScmCredentials.class);
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
         when(connections.isCurrent(42L, credential)).thenReturn(true);
         var providers = mock(IdentityProviderLookup.class);

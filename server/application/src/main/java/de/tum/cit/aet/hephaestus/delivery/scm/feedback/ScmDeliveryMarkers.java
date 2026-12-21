@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class ScmDeliveryMarkers implements DeliveryMarkers {
     private static final Pattern TARGET = Pattern.compile("(github|gitlab):([1-9][0-9]*)([#!])([1-9][0-9]*)");
     private final RepositoryRepository repositories;
-    private final ActiveScmConnections connections;
+    private final ActiveScmCredentials connections;
     private final IdentityProviderLookup providers;
     private final List<WorkMarkerReader> readers;
 
