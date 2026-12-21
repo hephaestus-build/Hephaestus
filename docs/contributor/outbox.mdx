@@ -270,6 +270,11 @@ Only a complete read may return `Absent`.
 Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
 `Unprovable` ends the action at once with `RESTORE_UNPROVEN` and records its reason.
 
+An instance admin can stop the checks (`RestoreChecks.stopChecks`).
+Each pending check then ends `UNPROVEN` with the reason `checks-stopped`.
+An action under a live attempt lease stays pending.
+`RestoreBarrierReport` shows the barrier, the count of each outcome and the marked actions, with no payload or recipient.
+
 For a copy on the work, the check reads all delivery markers on the GitHub or GitLab target.
 It raises each candidate lane's generation floor from the published and draft markers.
 The candidates are the target's author and the accounts with restored feedback on it.
