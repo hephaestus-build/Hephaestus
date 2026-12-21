@@ -873,8 +873,8 @@ class LlmProxyService {
     }
 
     /**
-     * Settles a call whose stream wrote the response: one outcome, and the usage the stream reported up to its end.
-     * Its status and bytes are the answer, so no body of our own follows.
+     * The transport outcome and the provider's final usage report are independent.
+     * The stream's status and bytes are the answer, so no body of our own follows.
      */
     private @Nullable ResponseEntity<?> settleStream(
             ProxyRouting routing,
@@ -907,19 +907,17 @@ class LlmProxyService {
             }
         }
         if (served) {
+            ProxyTokenUsage usage = tap.finalUsage();
             if (tap.hasMalformedUsage()) {
                 accounting.recordMalformedUsage(attempt);
-                row.measured(null);
-            } else {
-                ProxyTokenUsage usage = tap.finalUsage();
-                if (usage == null) accounting.recordMissingUsage(attempt);
-                row.measured(usage);
+            } else if (usage == null) {
+                accounting.recordMissingUsage(attempt);
+            }
+            row.measured(usage);
+            if (usage != null) {
                 tagUsage(span, usage);
-                if (usage != null) {
-                    poolPermit.tokens(usage);
-                    // What a cut stream reported is less than the provider counts, so it keeps its bound.
-                    if (outcome == ProxyStreamingUtils.StreamOutcome.COMPLETED) poolPermit.settled(usage, protocol);
-                }
+                poolPermit.tokens(usage);
+                poolPermit.settled(usage, protocol);
             }
         }
         return null;

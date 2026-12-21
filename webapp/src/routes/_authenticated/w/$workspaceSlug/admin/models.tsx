@@ -40,6 +40,7 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import {
 	ModelAssignmentsPage,
@@ -71,10 +72,16 @@ import {
 	DATA_HANDLING_TIERS,
 	type DataHandlingTier,
 } from "@/components/practice-vocabulary/data-handling-defs";
+import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import {
+	problemDetailOf,
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
 const modelsSearchSchema = z.object({
@@ -314,9 +321,13 @@ const connectionIdOf = (variables: unknown) => pathNumber(variables, "connection
 
 /**
  * What an open form edits. Each opening is a new object, so a save that finishes after its form was
- * dismissed finds a different subject and leaves the form now open alone.
+ * dismissed finds a different subject and leaves the form now open alone. A request for a fresh
+ * sign-in takes the place of the connection form it came from rather than stacking on it.
  */
-type ConnectionForm = { kind: "create" } | { kind: "edit"; connection: WorkspaceLlmConnection };
+type ConnectionForm =
+	| { kind: "create" }
+	| { kind: "edit"; connection: WorkspaceLlmConnection }
+	| { kind: "challenge"; challenge: StepUpChallenge };
 type ModelForm =
 	| { kind: "create"; connectionId: number }
 	| { kind: "edit"; model: WorkspaceLlmModel };
@@ -326,6 +337,24 @@ function closedIf<T>(saved: T | null) {
 	return function closeSaved(current: T | null) {
 		return current === saved ? null : current;
 	};
+}
+
+/** Asks for a fresh sign-in only if the form that sent the refused save is still open. */
+function challengedIf(saved: ConnectionForm | null, challenge: StepUpChallenge) {
+	return function askSaved(current: ConnectionForm | null): ConnectionForm | null {
+		return current === saved ? { kind: "challenge", challenge } : current;
+	};
+}
+
+const STEP_UP_NOTICE = "Changes were not saved. Confirm access and try again.";
+
+/** A refusal that asks for a fresh sign-in is reported too, whether or not its form is still open. */
+function reportConnectionError(error: unknown, title: string) {
+	if (stepUpChallengeOf(error) === undefined) {
+		toast.error(title, { description: problemDetailOf(error) });
+	} else {
+		toast.error(STEP_UP_NOTICE);
+	}
 }
 
 interface WorkspaceProvidersProps {
@@ -406,10 +435,11 @@ function WorkspaceProviders({
 			toast.success("Provider connected");
 		},
 		onError: (error) => {
-			if (problemStatusOf(error) === 403) {
+			// A refusal that asks for a fresh sign-in is also a 403, but registration stays open.
+			if (problemStatusOf(error) === 403 && stepUpChallengeOf(error) === undefined) {
 				setRegistrationRefused(true);
 			}
-			toast.error("We could not connect your provider", { description: problemDetailOf(error) });
+			reportConnectionError(error, "We could not connect your provider");
 		},
 	});
 	const updateConnection = useMutation({
@@ -418,8 +448,7 @@ function WorkspaceProviders({
 			void invalidateProviders();
 			toast.success("Provider updated");
 		},
-		onError: (error) =>
-			toast.error("We could not update your provider", { description: problemDetailOf(error) }),
+		onError: (error) => reportConnectionError(error, "We could not update your provider"),
 	});
 	const deleteConnection = useMutation({
 		...filedUnder(connectionWriteKey, workspaceDeleteLlmConnectionMutation()),
@@ -500,16 +529,29 @@ function WorkspaceProviders({
 			? writingModelIds.has(modelForm.model.id)
 			: modelForm !== null && addingModelConnectionIds.has(modelForm.connectionId);
 	// The save outlives its form, which may be dismissed meanwhile; its result closes only that form.
-	// Each mutation's own onError reports a failure, so the form stays open on it.
-	const saveConnectionForm = (saved: ConnectionForm | null, request: Promise<unknown>) => {
-		void request.then(() => setConnectionForm(closedIf(saved))).catch(() => undefined);
+	// Each mutation's own onError reports a failure, so the form stays open on it, unless the server
+	// asks for a fresh sign-in first.
+	const saveConnectionForm = async (saved: ConnectionForm | null, request: Promise<unknown>) => {
+		try {
+			await request;
+			setConnectionForm(closedIf(saved));
+		} catch (error: unknown) {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp !== undefined) {
+				setConnectionForm(challengedIf(saved, stepUp));
+			}
+		}
 	};
 	const saveModelForm = (saved: ModelForm | null, request: Promise<unknown>) => {
 		void request.then(() => setModelForm(closedIf(saved))).catch(() => undefined);
 	};
 
+	const challengeForm = connectionForm?.kind === "challenge" ? connectionForm : null;
+	const confirmAccess = useConfirmAccess(challengeForm !== null);
+	const connectionFormOpen = connectionForm !== null && challengeForm === null;
+
 	const refreshFailure = blockingFailure ? undefined : failure;
-	const formOpen = connectionForm !== null || modelForm !== null;
+	const formOpen = connectionFormOpen || modelForm !== null;
 	const refreshNotice =
 		failure === undefined ? undefined : (
 			<QueryErrorAlert
@@ -556,7 +598,7 @@ function WorkspaceProviders({
 				onDeleteModel={(model) => deleteModel.mutate({ path: { workspaceSlug, id: model.id } })}
 			/>
 			<WorkspaceLlmConnectionFormDialog
-				open={connectionForm !== null}
+				open={connectionFormOpen}
 				notice={refreshNotice}
 				onOpenChange={(open) => {
 					if (!open) {
@@ -565,15 +607,15 @@ function WorkspaceProviders({
 				}}
 				editing={connectionForm?.kind === "edit" ? connectionForm.connection : null}
 				pending={connectionFormSubmitting}
-				onCreate={(body) =>
-					saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }))
-				}
-				onUpdate={(id, body) =>
-					saveConnectionForm(
+				onCreate={(body) => {
+					void saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }));
+				}}
+				onUpdate={(id, body) => {
+					void saveConnectionForm(
 						connectionForm,
 						updateConnection.mutateAsync({ path: { workspaceSlug, id }, body }),
-					)
-				}
+					);
+				}}
 			/>
 			<WorkspaceLlmModelFormDialog
 				open={modelForm !== null}
@@ -617,6 +659,21 @@ function WorkspaceProviders({
 				onUpdate={(id, body) =>
 					saveModelForm(modelForm, updateModel.mutateAsync({ path: { workspaceSlug, id }, body }))
 				}
+			/>
+			<ConfirmAccessDialog
+				open={challengeForm !== null}
+				onOpenChange={(open) => {
+					if (!open) {
+						setConnectionForm(closedIf<ConnectionForm>(challengeForm));
+					}
+				}}
+				maxAgeSeconds={challengeForm?.challenge.maxAgeSeconds}
+				providers={confirmAccess.providers}
+				loading={confirmAccess.loading}
+				error={confirmAccess.error}
+				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
+				onSignIn={confirmAccess.signIn}
 			/>
 		</>
 	);

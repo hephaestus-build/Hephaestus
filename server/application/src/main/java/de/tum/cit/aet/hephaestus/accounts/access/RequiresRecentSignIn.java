@@ -11,8 +11,8 @@ import java.lang.annotation.Target;
  * Marks a mutation that runs only for a caller who signed in recently.
  *
  * <p>The counterpart to {@link RecentSignInExempt}: {@code RecentSignInByDefaultArchTest} requires every
- * instance-admin mutation handler, every workspace role mutation and every delete handler to carry exactly one of
- * the two, so a new
+ * instance-admin mutation handler, every workspace role mutation, every mutation of a workspace's own AI provider
+ * connection and every delete handler to carry exactly one of the two, so a new
  * administrative action cannot reach main without a recorded decision about re-authentication — the same shape
  * {@link Audited} gives the audit trail.
  *

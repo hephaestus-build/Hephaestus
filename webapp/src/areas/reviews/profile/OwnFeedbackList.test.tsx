@@ -2,11 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FeedbackResponse, OwnFeedbackRef } from "@/api/types.gen";
+import {
+	type FeedbackResponseControls,
+	responseRequestOf,
+} from "@/components/practice-vocabulary/feedback-response";
 import { detailFeedback } from "@/stories/practice-detail-story-mock-data";
 import { expectOnlyThePersonPresses } from "@/test/page-tools";
 
 import { OwnFeedbackList } from "./OwnFeedbackList";
-import { type FeedbackResponseControls, responseRequestOf } from "./reviews";
 
 const recorded: FeedbackResponse = {
 	usefulness: "HELPFUL",

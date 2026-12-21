@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -64,7 +63,7 @@ public class FeedbackCompositionService {
 
     private final FeedbackStore feedback;
     private final PreparedReviewQuery preparedReviews;
-    private final ReviewAssignmentStore members;
+    private final CompositionRecords records;
     private final ResultHistoryQuery history;
     private final HistoryCopies copies;
     private final FeedbackHistoryQuery feedbackHistory;
@@ -81,27 +80,35 @@ public class FeedbackCompositionService {
         var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted).stream()
                 .map(draft -> draft.withCopiedPeople(context.copiedPeople()))
                 .toList();
-        var prepared = feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts, context.pageAnswerWindow());
+        long workspaceId = job.getWorkspaceId();
+        var reviewId = job.getReviewId();
+        var prepared = feedback.prepareAll(workspaceId, reviewId, drafts, context.pageAnswerWindow());
         if (request.publicComposition()
                 && publicAlreadyAccepted
-                && !prepared.packageDigest().equals(job.getPublicReviewDigest()))
+                && !prepared.packageDigest().equals(records.publicDigest(workspaceId, job.getId())))
             throw new AdmissionConflictException();
-        if (request.publicComposition()) {
-            members.publicReviewed(
-                    job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt(), prepared.preparedAt());
-            job.setPublicReviewDigest(prepared.packageDigest());
-        }
+        if (request.publicComposition())
+            records.publicReviewAccepted(
+                    workspaceId,
+                    reviewId,
+                    job.getId(),
+                    job.getAttempt(),
+                    prepared.preparedAt(),
+                    prepared.packageDigest());
         for (var draft : drafts) {
             var receipt = prepared.pieces().stream()
                     .filter(piece -> piece.feedbackId().equals(draft.id()))
                     .findFirst()
                     .orElseThrow();
-            if (draft.destination() == FeedbackDestination.PRACTICE_PAGE)
-                job.setPracticePagePreparedAt(receipt.preparedAt());
-            else if (draft.destination() == FeedbackDestination.CONVERSATION)
-                job.setConversationPreparedAt(receipt.preparedAt());
+            if (draft.destination() != FeedbackDestination.ON_WORK)
+                records.privatePrepared(workspaceId, reviewId, job.getId(), draft.destination(), receipt.preparedAt());
         }
         return prepared;
+    }
+
+    /** Whether any job of the job's review had its public composition accepted. */
+    public boolean publicReviewed(ReviewJob job) {
+        return records.publicReviewed(job.getWorkspaceId(), job.getReviewId());
     }
 
     public void check(
@@ -142,11 +149,14 @@ public class FeedbackCompositionService {
             return null;
         }
         var receipt = repairs.prepare(draft, request.editOf(), draftId);
-        if (job.getPublicReviewDigest() == null) {
-            members.publicReviewed(
-                    job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt(), receipt.preparedAt());
-            job.setPublicReviewDigest(receipt.packageDigest());
-        }
+        if (records.publicDigest(job.getWorkspaceId(), job.getId()) == null)
+            records.publicReviewAccepted(
+                    job.getWorkspaceId(),
+                    job.getReviewId(),
+                    job.getId(),
+                    job.getAttempt(),
+                    receipt.preparedAt(),
+                    receipt.packageDigest());
         return receipt;
     }
 
@@ -160,7 +170,9 @@ public class FeedbackCompositionService {
         var drafts = FeedbackDraftBuilder.build(job, request, rows, context.support(), anchors);
         boolean hasPublic = drafts.stream().anyMatch(draft -> draft.destination() == FeedbackDestination.ON_WORK);
         if (hasPublic && !request.publicComposition()) throw new AdmissionConflictException();
-        if (request.publicComposition() && publicAlreadyAccepted && job.getPublicReviewDigest() == null)
+        if (request.publicComposition()
+                && publicAlreadyAccepted
+                && records.publicDigest(job.getWorkspaceId(), job.getId()) == null)
             throw new AdmissionConflictException();
         // An accepted package replays below by its digest; only a first acceptance is checked against current history.
         if (request.publicComposition() && !publicAlreadyAccepted)

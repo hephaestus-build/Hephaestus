@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewBatchDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -91,6 +92,24 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(0);
+    }
+
+    @Test
+    void shouldReturnSkipCountsByReasonInTheBatchList() {
+        var batch = seedBatch(scenario, ReviewBatchStatus.COMPLETED, Instant.now());
+        batch.recordSkip(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE);
+        batches.saveAndFlush(batch);
+
+        get("/practices/review-batches")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.id == '" + batch.getId() + "')].skippedCount")
+                .isEqualTo(List.of(1))
+                .jsonPath("$.content[?(@.id == '" + batch.getId() + "')].skipReasonCounts[*].reason")
+                .isEqualTo(List.of("NO_ACTIVE_PRACTICE"))
+                .jsonPath("$.content[?(@.id == '" + batch.getId() + "')].skipReasonCounts[*].count")
+                .isEqualTo(List.of(1));
     }
 
     @ParameterizedTest

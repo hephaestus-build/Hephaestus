@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -20,11 +21,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
@@ -39,7 +43,8 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     void missingItemIsSkipped() {
         var batch = batch();
         when(items.find(1, 7)).thenReturn(Optional.empty());
-        assertThat(submitter.offer(batch, 7, null)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+        assertThat(submitter.offer(batch, 7, null))
+                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(ReviewBatchSkipReason.ITEM_NOT_VISIBLE));
         verifyNoInteractions(reviews);
     }
 
@@ -95,22 +100,38 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
                 .build();
     }
 
-    @Test
-    void shouldSkipAnUnavailableSourceForTheNextBatch() {
-        assertThat(refusal(ReviewRequestRejected.Reason.SOURCE_UNAVAILABLE))
-                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+    @ParameterizedTest
+    @CsvSource({
+        "SOURCE_UNAVAILABLE,SOURCE_UNAVAILABLE",
+        "REQUEST_CONFLICT,REQUEST_CONFLICT",
+        "REF_UNSUPPORTED,REF_UNSUPPORTED",
+        "ITEM_INELIGIBLE,ITEM_INELIGIBLE"
+    })
+    void shouldRecordTheReasonWhenTheRefusalHasNoEventReason(
+            ReviewRequestRejected.Reason reason, ReviewBatchSkipReason expected) {
+        assertThat(refusal(reason)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(expected));
     }
 
-    @Test
-    void shouldSkipAPermanentRequestConflictWithoutReportingACaptureFailure() {
-        assertThat(refusal(ReviewRequestRejected.Reason.REQUEST_CONFLICT))
-                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+    @ParameterizedTest
+    @CsvSource({
+        "NO_ACTIVE_PRACTICE,NO_ACTIVE_PRACTICE",
+        "OUT_OF_REVIEW_SCOPE,OUT_OF_REVIEW_SCOPE",
+        "BOT_AUTHOR,BOT_AUTHOR",
+        "MEMBER_AI_DECLINED,NO_ACTIVE_PRACTICE",
+        "CONSENT_WITHHELD,ITEM_INELIGIBLE"
+    })
+    void shouldRecordTheEventReasonOfAnIneligibleItem(ReviewRequestReason eventReason, ReviewBatchSkipReason expected) {
+        var refusal = new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE, eventReason);
+        assertThat(offerRefusedWith(refusal)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(expected));
     }
 
     @Test
     void shouldSkipOnePersonsWorkWhoseAiChoiceKeepsEveryModelWithoutPausingTheBatch() {
+        // The AI choice is private: the batch counts the work as work that no practice could review.
         assertThat(refusal(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED))
-                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+                .isEqualTo(
+                        new ReviewBatchSubmitter.SubmissionOutcome.Skipped(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE));
     }
 
     @Test
@@ -121,12 +142,19 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     }
 
     private ReviewBatchSubmitter.SubmissionOutcome refusal(ReviewRequestRejected.Reason reason) {
+        return offerRefusedWith(
+                switch (reason) {
+                    // A refusal of the request (422) names its ReviewRefusal.
+                    case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED ->
+                        new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
+                    default -> new ReviewRequestRejected(reason, "Unavailable");
+                });
+    }
+
+    private ReviewBatchSubmitter.SubmissionOutcome offerRefusedWith(ReviewRequestRejected refusal) {
         var batch = batch();
         var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
         when(items.find(1, 7)).thenReturn(Optional.of(ref));
-        var refusal = reason == ReviewRequestRejected.Reason.MEMBER_AI_DECLINED
-                ? new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE)
-                : new ReviewRequestRejected(reason, "Unavailable");
         when(reviews.request(ArgumentMatchers.any())).thenThrow(refusal);
         return submitter.offer(batch, 7, null);
     }

@@ -31,8 +31,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
             "mentor",
             "reviews",
             "operations.productfeedback",
-            "operations.usage",
-            "operations.conversation.support");
+            "operations.usage");
 
     /** The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. */
     private static final Pattern NOT_DOMAIN = Pattern.compile("mentor\\.(?:conversation\\.(?:turn|web)|slack)\\..*");
@@ -61,7 +60,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
                 .isTrue();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.consumer").matches())
                 .isFalse();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.identity").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".accounts.identity").matches())
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
         assertThat(List.of(

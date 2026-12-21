@@ -29,7 +29,7 @@ import type {
 	SyncResourceState,
 	Workspace,
 } from "@/api/types.gen";
-import { zGitLabRepositorySelection } from "@/api/zod.gen";
+import { zGitLabRepositorySelection, zIntegrationCatalogEntry } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -68,7 +68,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		teamMentorEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
-	const entry = {
+	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName: kind === "GITLAB" ? "GitLab" : "GitHub",
 		connected: true,
@@ -78,7 +78,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		connectionId: 7,
 		connectionState: "ACTIVE",
 		credentialsUnreadableSince: installationId == null ? listed.createdAt : undefined,
-	} satisfies IntegrationCatalogEntry;
+	};
 	const detail: Wire<ConnectionDetail> = { id: 7, kind, state: "ACTIVE" };
 	const status: ConnectionSyncStatus = {
 		connectionId: 7,
@@ -270,6 +270,8 @@ describe("source-control credential recovery", () => {
 	it("shows a refused GitLab token and its calendar expiry, then clears the problem after replacement", async () => {
 		const { entry, workspace, detail, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
+		// The catalog can still carry the old refusal when the detail read confirms replacement.
+		entry.attentionProblem = "CREDENTIAL_REVOKED";
 		detail.attentionProblem = "CREDENTIAL_REVOKED";
 		detail.tokenExpiresAt = "2026-12-05";
 		detail.tokenExpiryCheckedAt = "2026-09-30T03:00:00Z";
@@ -294,6 +296,179 @@ describe("source-control credential recovery", () => {
 		);
 		expect(screen.queryByText("The token expires on 5 December 2026.")).toBeNull();
 		await screen.findByText("The token expiry is not available yet.");
+	});
+
+	it.each(["GITHUB", "GITLAB"] as const)(
+		"retires the old %s warning after replacement even if the refresh fails, then shows a new refusal",
+		async (kind) => {
+			const { entry, detail, workspace } = mockConnection(kind);
+			entry.credentialsUnreadableSince = undefined;
+			entry.attentionProblem = "CREDENTIAL_REVOKED";
+			detail.attentionProblem = "CREDENTIAL_REVOKED";
+			detail.tokenExpiresAt = "2026-12-05";
+			detail.tokenExpiryCheckedAt = "2026-09-30T03:00:00Z";
+			const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+				status: 200,
+				body: [entry],
+			});
+			const metadata = serveScmRead("*/workspaces/acme/connections/7", {
+				status: 200,
+				body: detail,
+			});
+			const response = deferred();
+			server.use(
+				http.patch("*/workspaces/acme/token", async () => {
+					await response.promise;
+					return HttpResponse.json(workspace);
+				}),
+			);
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+			const warning = `${entry.displayName} no longer accepts this token`;
+			await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
+			const user = userEvent.setup();
+			await user.type(screen.getByLabelText("New personal access token"), "replacement-token");
+			await user.click(screen.getByRole("button", { name: "Replace token" }));
+			const key: QueryKey = {
+				GITHUB: getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }),
+				GITLAB: readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }),
+			}[kind];
+			try {
+				await screen.findByRole("button", { name: "Replacing token…" });
+				await reread(queryClient, key);
+				screen.getByText(warning);
+				catalog.answer({ status: 503 });
+				metadata.answer({ status: 503 });
+			} finally {
+				response.resolve();
+			}
+			await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
+			expect(screen.queryByText(warning)).toBeNull();
+			expect(screen.queryByText("The token expires on 5 December 2026.")).toBeNull();
+			catalog.answer({ status: 200, body: [entry] });
+			metadata.answer({ status: 200, body: detail });
+			await reread(queryClient, key);
+			await screen.findByText(warning);
+		},
+	);
+
+	it("retires the first GitLab detail read when it finishes during a token replacement", async () => {
+		const { entry, detail, workspace } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		detail.attentionProblem = "CREDENTIAL_REVOKED";
+		const first = deferred();
+		const save = deferred();
+		const metadata = serveScmRead("*/workspaces/acme/connections/7", { status: 200, body: detail });
+		metadata.answer({ status: 200, body: detail }, first.promise);
+		server.use(
+			http.patch("*/workspaces/acme/token", async () => {
+				await save.promise;
+				return HttpResponse.json(workspace);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+		const key = readQueryKey({ path: { workspaceSlug: "acme", id: 7 } });
+		const user = userEvent.setup();
+		const warning = "GitLab no longer accepts this token";
+		try {
+			await user.type(
+				await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+				"replacement-token",
+			);
+			await user.click(screen.getByRole("button", { name: "Replace token" }));
+			await screen.findByRole("button", { name: "Replacing token…" });
+			expect(queryClient.getQueryData(key)).toBeUndefined();
+			first.resolve();
+			await screen.findByText(warning);
+			metadata.answer({ status: 503 });
+		} finally {
+			first.resolve();
+			save.resolve();
+		}
+		await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
+		expect(screen.queryByText(warning)).toBeNull();
+	});
+
+	it.each(["GITHUB", "GITLAB"] as const)(
+		"keeps a catalog denial in force when a pending %s token replacement succeeds",
+		async (kind) => {
+			const { entry, detail, workspace } = mockConnection(kind);
+			entry.credentialsUnreadableSince = undefined;
+			entry.attentionProblem = "CREDENTIAL_REVOKED";
+			detail.attentionProblem = "CREDENTIAL_REVOKED";
+			const metadata = serveScmRead("*/workspaces/acme/connections/7", {
+				status: 200,
+				body: detail,
+			});
+			const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+				status: 200,
+				body: [entry],
+			});
+			const response = deferred();
+			server.use(
+				http.patch("*/workspaces/acme/token", async () => {
+					await response.promise;
+					return HttpResponse.json(workspace);
+				}),
+			);
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+			const key = getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } });
+			const warning = `${entry.displayName} no longer accepts this token`;
+			await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
+			const user = userEvent.setup();
+			await user.type(
+				await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+				"replacement-token",
+			);
+			await user.click(screen.getByRole("button", { name: "Replace token" }));
+			try {
+				await screen.findByRole("button", { name: "Replacing token…" });
+				catalog.answer({ status: 403 });
+				await reread(queryClient, key);
+				catalog.answer({ status: 503 });
+				metadata.answer({ status: 503 });
+			} finally {
+				response.resolve();
+			}
+			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+			await screen.findByText(`You do not have access to the ${entry.displayName} connection`);
+			expect(queryClient.getQueryData(key)).toBeUndefined();
+			await reread(queryClient, key);
+			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			catalog.answer({ status: 200, body: [{ ...entry, attentionProblem: undefined }] });
+			await reread(queryClient, key);
+			await screen.findByLabelText("New personal access token");
+			const detailKey = readQueryKey({ path: { workspaceSlug: "acme", id: 7 } });
+			await waitFor(() => expect(queryClient.isFetching({ queryKey: detailKey })).toBe(0));
+			expect(
+				queryClient.getQueryData<ConnectionDetail>(detailKey)?.attentionProblem,
+			).toBeUndefined();
+			expect(screen.queryByText(warning)).toBeNull();
+		},
+	);
+
+	it("shows a GitHub refusal on first load without a detail read and withdraws it on denial", async () => {
+		const { entry } = mockConnection("GITHUB");
+		const refused = zIntegrationCatalogEntry.parse({
+			...entry,
+			credentialsUnreadableSince: undefined,
+			attentionProblem: "CREDENTIAL_REVOKED",
+		});
+		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+			status: 200,
+			body: [refused],
+		});
+		const detail = serveScmRead("*/workspaces/acme/connections/7", { status: 403 });
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+
+		await screen.findByText("GitHub no longer accepts this token", undefined, ROUTE_RENDER_WAIT);
+		screen.getByRole("button", { name: "Replace token" });
+		expect(detail.reads.count).toBe(0);
+
+		catalog.answer({ status: 403 });
+		await reread(queryClient, getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }));
+		await screen.findByText("You do not have access to the GitHub connection");
+		expect(screen.queryByText("GitHub no longer accepts this token")).toBeNull();
+		expect(screen.queryByLabelText("New personal access token")).toBeNull();
 	});
 
 	it("says a readable GitHub token's expiry is unknown instead of implying it is valid", async () => {

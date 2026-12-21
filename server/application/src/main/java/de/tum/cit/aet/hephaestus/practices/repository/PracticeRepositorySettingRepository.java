@@ -25,4 +25,8 @@ public interface PracticeRepositorySettingRepository extends JpaRepository<Pract
             @Param("commit") String commit,
             @Param("syncedAt") Instant syncedAt,
             @Param("report") String report);
+
+    @Modifying
+    @Query(value = "DELETE FROM workspace_practice_repository WHERE workspace_id = :workspaceId", nativeQuery = true)
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

@@ -3,7 +3,7 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Accounts owns accounts.identity.IdentityProvider. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x8
+de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 
 # Connections owns connections.connection.Connection. Pass its id or a value instead of the row.
@@ -31,17 +31,11 @@ de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService$Card 
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords$Worded -> de.tum.cit.aet.hephaestus.practices.model.Practice x3
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts -> de.tum.cit.aet.hephaestus.practices.model.Practice x4
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts$Row -> de.tum.cit.aet.hephaestus.practices.model.Practice x6
-de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage -> de.tum.cit.aet.hephaestus.practices.model.Practice x3
-de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService -> de.tum.cit.aet.hephaestus.practices.model.Practice x1
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.model.Practice x9
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.practices.model.Practice x6
-de.tum.cit.aet.hephaestus.reviews.scan.ScanRequestService -> de.tum.cit.aet.hephaestus.practices.model.Practice x2
 
 # Practices owns practices.model.PracticeGroup. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService -> de.tum.cit.aet.hephaestus.practices.model.PracticeGroup x2
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts -> de.tum.cit.aet.hephaestus.practices.model.PracticeGroup x2
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts$Row -> de.tum.cit.aet.hephaestus.practices.model.PracticeGroup x2
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.model.PracticeGroup x4
 
 # Practices owns practices.model.PracticeVersion. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x8
@@ -52,9 +46,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService ->
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x8
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x2
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts$Row -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x1
-de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x1
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x1
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x2
 
 # Reviews owns reviews.job.ReviewCompositionBasis. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x2
@@ -90,18 +81,10 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit
 # Reviews owns reviews.model.Result. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Result x6
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead$Snapshot -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.model.Result x18
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.model.Result x12
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService -> de.tum.cit.aet.hephaestus.reviews.model.Result x8
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService$Facts -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService$Page -> de.tum.cit.aet.hephaestus.reviews.model.Result x4
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackListReadQuery -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.model.Result x15
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory$PublicSupport -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
@@ -114,13 +97,11 @@ de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.t
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolver -> de.tum.cit.aet.hephaestus.reviews.model.Result x4
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 
 # Reviews owns reviews.review.model.Review. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1

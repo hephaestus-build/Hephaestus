@@ -141,6 +141,13 @@ export {
 	adminGetReleaseQueryKey,
 } from "./react-query/adminGetRelease.gen.js";
 export {
+	adminGetRestoreBarrierInfiniteOptions,
+	adminGetRestoreBarrierInfiniteQueryKey,
+	adminGetRestoreBarrierOptions,
+	adminGetRestoreBarrierQueryKey,
+} from "./react-query/adminGetRestoreBarrier.gen.js";
+export { adminHoldRestoreSendsMutation } from "./react-query/adminHoldRestoreSends.gen.js";
+export {
 	adminListAuthEventsInfiniteOptions,
 	adminListAuthEventsInfiniteQueryKey,
 	adminListAuthEventsOptions,
@@ -198,6 +205,7 @@ export { adminProbeLlmConnectionDraftMutation } from "./react-query/adminProbeLl
 export { adminProbeLlmModelCapabilitiesMutation } from "./react-query/adminProbeLlmModelCapabilities.gen.js";
 export { adminRevokeUserSessionsMutation } from "./react-query/adminRevokeUserSessions.gen.js";
 export { adminSendTestEmailMutation } from "./react-query/adminSendTestEmail.gen.js";
+export { adminStopRestoreChecksMutation } from "./react-query/adminStopRestoreChecks.gen.js";
 export { adminTriageProductFeedbackMutation } from "./react-query/adminTriageProductFeedback.gen.js";
 export { adminUpdateLlmCallPoolMutation } from "./react-query/adminUpdateLlmCallPool.gen.js";
 export { adminUpdateLlmCallPoolModelsMutation } from "./react-query/adminUpdateLlmCallPoolModels.gen.js";
@@ -232,6 +240,7 @@ export {
 export { bindPracticeGroupMutation } from "./react-query/bindPracticeGroup.gen.js";
 export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackGet.gen.js";
 export { callbackPostMutation } from "./react-query/callbackPost.gen.js";
+export { cancelErasureMutation } from "./react-query/cancelErasure.gen.js";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen.js";
 export { changePracticeEditedInMutation } from "./react-query/changePracticeEditedIn.gen.js";
 export { checkPracticeFilesMutation } from "./react-query/checkPracticeFiles.gen.js";
@@ -1087,6 +1096,7 @@ export { revokeSupportShareMutation } from "./react-query/revokeSupportShare.gen
 export { revokeTeamProjectJoinLinkMutation } from "./react-query/revokeTeamProjectJoinLink.gen.js";
 export { savePersonalGoalMutation } from "./react-query/savePersonalGoal.gen.js";
 export { savePracticeDraftMutation } from "./react-query/savePracticeDraft.gen.js";
+export { scheduleErasureMutation } from "./react-query/scheduleErasure.gen.js";
 export { sendCardCommandMutation } from "./react-query/sendCardCommand.gen.js";
 export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStatus.gen.js";
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";

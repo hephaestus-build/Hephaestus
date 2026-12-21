@@ -13,48 +13,12 @@ import org.springframework.data.repository.query.Param;
 
 interface ReviewLineageRepository extends Repository<Result, UUID> {
 
-    String RESULT_COLUMNS = """
-        SELECT r.id, r.review_id AS "reviewId", r.item_id AS "itemId", r.practice_id AS "practiceId",
-               r.summary, p.slug AS "practiceSlug", v.name AS "practiceName", r.outcome, r.severity,
-               r.recorded_at AS "recordedAt", r.ended_at AS "endedAt"
-        FROM result r JOIN practice p ON p.id = r.practice_id AND p.workspace_id = r.workspace_id
-        LEFT JOIN practice_version v ON v.id = r.practice_version_id AND v.workspace_id = r.workspace_id
-        """;
-
-    @Query(value = RESULT_COLUMNS + """
-        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId
+    @Query(value = """
+        SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId
         ORDER BY r.recorded_at DESC, r.id DESC LIMIT :limit
         """, nativeQuery = true)
-    List<ResultRow> findResultsOfReview(
+    List<UUID> findResultsOfReview(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("limit") int limit);
-
-    interface ResultRow {
-        UUID getId();
-
-        UUID getReviewId();
-
-        long getItemId();
-
-        long getPracticeId();
-
-        @Nullable
-        String getSummary();
-
-        String getPracticeSlug();
-
-        @Nullable
-        String getPracticeName();
-
-        String getOutcome();
-
-        @Nullable
-        String getSeverity();
-
-        Instant getRecordedAt();
-
-        @Nullable
-        Instant getEndedAt();
-    }
 
     String FEEDBACK_COLUMNS = """
         SELECT f.id, f.review_id AS "reviewId", f.item_id AS "itemId", f.destination, f.state,

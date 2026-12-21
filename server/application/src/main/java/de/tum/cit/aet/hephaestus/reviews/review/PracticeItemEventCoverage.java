@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.ArrayList;
@@ -24,13 +24,13 @@ public class PracticeItemEventCoverage {
 
     private final ItemEventCoverage coverage;
     private final PracticeItemOptions eventOptions;
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final JsonMapper json;
 
     public PracticeItemEventCoverage(
             ItemEventCoverage coverage,
             PracticeItemOptions eventOptions,
-            PracticeRepository practices,
+            ReviewPracticeQueries practices,
             JsonMapper json) {
         this.coverage = coverage;
         this.eventOptions = eventOptions;
@@ -60,7 +60,7 @@ public class PracticeItemEventCoverage {
     public List<DormantBinding> dormantBindings(long workspaceId) {
         Set<ItemEventName> connected = coverage.connectedCoverage(workspaceId);
         List<DormantBinding> dormant = new ArrayList<>();
-        for (Practice practice : practices.findByWorkspaceId(workspaceId)) {
+        for (PracticeFacts practice : practices.inUse(workspaceId)) {
             Set<ItemEventName> bound = eventsOf(practice);
             if (bound.isEmpty() || bound.stream().anyMatch(event -> !raisedByAnIngestedEvent(event))) {
                 continue;
@@ -70,16 +70,15 @@ public class PracticeItemEventCoverage {
             }
             Set<IntegrationKind> couldRaise = new LinkedHashSet<>();
             bound.forEach(event -> couldRaise.addAll(coverage.raisedBy(event)));
-            dormant.add(new DormantBinding(practice.getId(), bound, couldRaise));
+            dormant.add(new DormantBinding(practice.id(), bound, couldRaise));
         }
         return List.copyOf(dormant);
     }
 
-    public Set<ItemEventName> eventsOf(Practice practice) {
-        return new LinkedHashSet<>(
-                json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class)
-                        .reviewOn()
-                        .events());
+    public Set<ItemEventName> eventsOf(PracticeFacts practice) {
+        return new LinkedHashSet<>(json.convertValue(practice.current().definition(), PracticeDefinition.class)
+                .reviewOn()
+                .events());
     }
 
     private Set<ItemEventName> offeredEvents() {

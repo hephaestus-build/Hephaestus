@@ -47,6 +47,15 @@ class SealedAdmissionsTest {
                 .isEmpty();
     }
 
+    /** A digest without an admitted attempt is not admitted: the finder agrees with the admitted attempt's read. */
+    @Test
+    void shouldFindNoJobWithADigestAndNoAdmittedAttempt() {
+        job.setAdmissionAttempt(null);
+
+        assertThat(admissions.find(job.getId(), job.getWorkspaceId(), job.getReviewId(), "admission"))
+                .isEmpty();
+    }
+
     /** A blank or absent model is no model. */
     @Test
     void shouldNameNoComposerModelThatTheJobDidNotFreeze() {

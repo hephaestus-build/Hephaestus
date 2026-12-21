@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -34,6 +35,18 @@ public class TeamReaders {
     /** Whether a reader of {@code teams} reads the review's content: any review but a team's, and one of those teams. */
     public static boolean readable(Review review, Set<UUID> teams) {
         return review.getAudience() != ReviewAudience.TEAM || teams.contains(review.getAudienceTeamId());
+    }
+
+    /** Whether the reader of {@code content} reads the review: one of its teams, and not of an ended version. */
+    public static boolean shows(TeamContent content, Review review) {
+        return content.admits(review) && !content.ended(review);
+    }
+
+    /** A review outside the reader's teams reads as unknown; a review of an ended version reads as gone. */
+    public static void require(TeamContent content, Review review) {
+        if (!content.admits(review))
+            throw new EntityNotFoundException("Review", review.getId().toString());
+        if (content.ended(review)) throw TeamContent.unavailable();
     }
 
     /**

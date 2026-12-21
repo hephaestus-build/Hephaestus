@@ -8,10 +8,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
@@ -40,7 +39,7 @@ public class FeedbackReadService {
     private final FeedbackSendQueue sends;
     private final FeedbackDecisionRepository decisions;
     private final ProductReferenceQuery references;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
     private final ObjectMapper mapper;
@@ -156,11 +155,8 @@ public class FeedbackReadService {
 
     public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId, long readerAccountId) {
         var content = teamContent.read(workspaceId);
-        var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(row -> !row.isTrialOfAnother(readerAccountId))
-                .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
-        content.require(review);
-        var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());
+        var readable = reviews.requireReadable(workspaceId, reviewId, readerAccountId, content);
+        var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, readable);
         // A piece of this review that rests on the result of a team that the reader may not read
         // or of a review whose submitted version ended is not shown either.
         var shown = rows.isEmpty()

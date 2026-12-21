@@ -103,6 +103,12 @@ import type {
 	AdminGetReleaseData,
 	AdminGetReleaseErrors,
 	AdminGetReleaseResponses,
+	AdminGetRestoreBarrierData,
+	AdminGetRestoreBarrierErrors,
+	AdminGetRestoreBarrierResponses,
+	AdminHoldRestoreSendsData,
+	AdminHoldRestoreSendsErrors,
+	AdminHoldRestoreSendsResponses,
 	AdminListAuthEventsData,
 	AdminListAuthEventsErrors,
 	AdminListAuthEventsResponses,
@@ -154,6 +160,9 @@ import type {
 	AdminSendTestEmailData,
 	AdminSendTestEmailErrors,
 	AdminSendTestEmailResponses,
+	AdminStopRestoreChecksData,
+	AdminStopRestoreChecksErrors,
+	AdminStopRestoreChecksResponses,
 	AdminTriageProductFeedbackData,
 	AdminTriageProductFeedbackErrors,
 	AdminTriageProductFeedbackResponses,
@@ -247,6 +256,9 @@ import type {
 	CallbackPostData,
 	CallbackPostErrors,
 	CallbackPostResponses,
+	CancelErasureData,
+	CancelErasureErrors,
+	CancelErasureResponses,
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
@@ -1195,6 +1207,9 @@ import type {
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
+	ScheduleErasureData,
+	ScheduleErasureErrors,
+	ScheduleErasureResponses,
 	SendCardCommandData,
 	SendCardCommandErrors,
 	SendCardCommandResponses,
@@ -3542,6 +3557,84 @@ export const recordResearchRemovals = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/research-disclosures/{datasetId}/removal-receipts",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Get the restore barrier and the sends it marked
+ */
+export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetRestoreBarrierData, ThrowOnError>,
+): RequestResult<AdminGetRestoreBarrierResponses, AdminGetRestoreBarrierErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetRestoreBarrierResponses,
+		AdminGetRestoreBarrierErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/restore-barrier",
+		...options,
+	});
+
+/**
+ * Hold sends again from now
+ *
+ * Needs an instance admin with a recent sign-in. Marks the live sends of every workspace. Sends whose checks were stopped stay stopped.
+ */
+export const adminHoldRestoreSends = <ThrowOnError extends boolean = false>(
+	options: Options<AdminHoldRestoreSendsData, ThrowOnError>,
+): RequestResult<AdminHoldRestoreSendsResponses, AdminHoldRestoreSendsErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AdminHoldRestoreSendsResponses,
+		AdminHoldRestoreSendsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/restore-barrier/hold",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * End the pending restore checks as unproven
+ *
+ * Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends as unproven, and its send is not sent. A new hold leaves stopped sends alone. A check under a live attempt stays pending and counts in stillPending: wait for the attempt to end, then stop again.
+ */
+export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
+	options: Options<AdminStopRestoreChecksData, ThrowOnError>,
+): RequestResult<AdminStopRestoreChecksResponses, AdminStopRestoreChecksErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AdminStopRestoreChecksResponses,
+		AdminStopRestoreChecksErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/restore-barrier/stop-checks",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -11859,6 +11952,46 @@ export const updateStatus = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Cancel the erasure of a closed workspace
+ *
+ * An owner keeps the closed workspace. It stays closed until the GitHub App is installed again on its organization, or until it is deleted.
+ */
+export const cancelErasure = <ThrowOnError extends boolean = false>(
+	options: Options<CancelErasureData, ThrowOnError>,
+): RequestResult<CancelErasureResponses, CancelErasureErrors, ThrowOnError> =>
+	(options.client ?? client).delete<CancelErasureResponses, CancelErasureErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/status/erasure",
+		...options,
+	});
+
+/**
+ * Set the erasure date of a closed workspace
+ *
+ * An owner confirms that the closed workspace may be erased 30 days from now, unless the GitHub App is installed again on its organization first. A repeated confirmation keeps the first date.
+ */
+export const scheduleErasure = <ThrowOnError extends boolean = false>(
+	options: Options<ScheduleErasureData, ThrowOnError>,
+): RequestResult<ScheduleErasureResponses, ScheduleErasureErrors, ThrowOnError> =>
+	(options.client ?? client).put<ScheduleErasureResponses, ScheduleErasureErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/status/erasure",
+		...options,
 	});
 
 /**

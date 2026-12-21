@@ -20,7 +20,7 @@ import { ReviewTimeline, type ReviewTimelineProps } from "./ReviewTimeline";
 
 export interface ReviewFeedProps extends Pick<
 	ReviewTimelineProps,
-	| "responses"
+	| "renderFeedback"
 	| "showPracticeName"
 	| "openOnArrival"
 	| "selectedResultId"
@@ -44,7 +44,7 @@ export function ReviewFeed({
 	feed,
 	reviews,
 	skeletonRows,
-	responses,
+	renderFeedback,
 	showPracticeName,
 	openOnArrival,
 	selectedResultId,
@@ -118,7 +118,7 @@ export function ReviewFeed({
 			{refreshAlert}
 			<ReviewTimeline
 				reviews={shown}
-				responses={responses}
+				renderFeedback={renderFeedback}
 				showPracticeName={showPracticeName}
 				openOnArrival={openOnArrival}
 				selectedResultId={selectedResultId}

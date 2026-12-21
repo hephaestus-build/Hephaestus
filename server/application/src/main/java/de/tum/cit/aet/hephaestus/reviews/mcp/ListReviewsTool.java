@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -76,7 +75,7 @@ class ListReviewsTool implements McpTool {
                  "item": %s,
                  "practiceCounts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1},
                                     "description": "How many practices of the review have each status. get_review lists each practice with its reason code"}}}
-            """.formatted(McpProjections.ITEM_REFERENCE_SCHEMA);
+            """.formatted(ItemReference.SCHEMA);
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["reviews", "page", "hasMore"], "additionalProperties": false,
@@ -161,9 +160,9 @@ class ListReviewsTool implements McpTool {
                 review.origin().name(),
                 review.status().name(),
                 review.createdAt().toString(),
-                McpProjections.time(review.completedAt()),
+                McpTool.time(review.completedAt()),
                 review.stopReason() == null ? null : review.stopReason().name(),
-                McpProjections.ItemReference.of(review.item()),
+                ItemReference.of(review.item()),
                 counts(review.practices()));
     }
 
@@ -189,6 +188,6 @@ class ListReviewsTool implements McpTool {
             String createdAt,
             @Nullable String completedAt,
             @Nullable String stopReason,
-            McpProjections.ItemReference item,
+            ItemReference item,
             Map<String, Integer> practiceCounts) {}
 }

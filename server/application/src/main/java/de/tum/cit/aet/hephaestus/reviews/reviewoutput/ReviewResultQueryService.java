@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -50,7 +50,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -59,7 +58,6 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-@NamedInterface(name = "review", propagate = false)
 public class ReviewResultQueryService {
     private final ResultRepository results;
     private final ProblemRepository problems;

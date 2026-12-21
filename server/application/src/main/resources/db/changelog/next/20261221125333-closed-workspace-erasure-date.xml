@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797828000000-1" author="hephaestus">
+        <comment>An owner sets the date on which a closed workspace is erased.</comment>
+        <addColumn tableName="workspace">
+            <column name="erase_after" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <sql>
+            ALTER TABLE workspace ADD CONSTRAINT ck_workspace_erasure_needs_closing
+                CHECK (erase_after IS NULL OR closing_at IS NOT NULL)
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE workspace DROP CONSTRAINT ck_workspace_erasure_needs_closing</sql>
+            <dropColumn tableName="workspace" columnName="erase_after"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

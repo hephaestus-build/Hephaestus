@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -106,11 +107,9 @@ class ScmDeliveryMarkersTest {
             names = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        var github = mock(ConnectionConfig.GitHubAppConfig.class);
-        var gitlab = mock(ConnectionConfig.GitLabConfig.class);
-        when(github.serverUrl()).thenReturn(origin);
-        when(gitlab.serverUrl()).thenReturn(origin);
-        ConnectionConfig config = kind == IntegrationKind.GITHUB ? github : gitlab;
+        ConnectionConfig config = kind == IntegrationKind.GITHUB
+                ? new ConnectionConfig.GitHubAppConfig(1L, "group", origin, Set.of())
+                : new ConnectionConfig.GitLabConfig(origin, 1L, null, Set.of(), null);
         var credential = mock(ActiveScm.class);
         when(credential.kind()).thenReturn(kind);
         when(credential.config()).thenReturn(config);

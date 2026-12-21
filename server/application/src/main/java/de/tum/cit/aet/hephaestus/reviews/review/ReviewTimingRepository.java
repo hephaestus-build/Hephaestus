@@ -43,7 +43,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
     @Query(
             value = """
         SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
-               r.public_review_at AS publicCompletedAt,r.status,
+               r.status,
                i.id AS itemId,i.kind,i.source_id AS sourceId,i.parent_id AS parentId,i.path,
                CASE WHEN r.origin='EVENT' AND e.found_by IN ('WEBHOOK','SYNC') THEN e.occurred_at END AS eventAt,
                COALESCE(r.origin='EVENT' AND e.name='scm.pull_request.merged',false) AS startedByMerge,
@@ -85,9 +85,6 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
 
         @Nullable
         Instant getCompletedAt();
-
-        @Nullable
-        Instant getPublicCompletedAt();
 
         String getStatus();
 

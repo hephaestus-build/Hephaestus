@@ -14,6 +14,7 @@ import type {
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
 	AdminGetReleaseResponse,
+	AdminGetRestoreBarrierResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
 	AdminListLlmCallPoolsResponse,
@@ -39,6 +40,7 @@ import type {
 	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
+	CancelErasureResponse,
 	CancelReviewResponse,
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
@@ -215,6 +217,7 @@ import type {
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
 	RevokeSupportShareResponse,
+	ScheduleErasureResponse,
 	SendCardCommandResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
@@ -739,6 +742,28 @@ export const checkResearchRemovalsResponseTransformer = async (
 	data: any,
 ): Promise<CheckResearchRemovalsResponse> => {
 	data = data.map((item: any) => researchRemovalDisclosureSchemaResponseTransformer(item));
+	return data;
+};
+
+const restoreSendSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const cursorPageDtoRestoreSendSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => restoreSendSchemaResponseTransformer(item));
+	return data;
+};
+
+const restoreBarrierSchemaResponseTransformer = (data: any) => {
+	data.sends = cursorPageDtoRestoreSendSchemaResponseTransformer(data.sends);
+	return data;
+};
+
+export const adminGetRestoreBarrierResponseTransformer = async (
+	data: any,
+): Promise<AdminGetRestoreBarrierResponse> => {
+	data = restoreBarrierSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1438,6 +1463,9 @@ const workspaceListItemSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
 	return data;
 };
 
@@ -1453,6 +1481,9 @@ const workspaceSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
 	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };
@@ -4690,6 +4721,20 @@ export const updateSlackUserPreferencesResponseTransformer = async (
 };
 
 export const updateStatusResponseTransformer = async (data: any): Promise<UpdateStatusResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const cancelErasureResponseTransformer = async (
+	data: any,
+): Promise<CancelErasureResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const scheduleErasureResponseTransformer = async (
+	data: any,
+): Promise<ScheduleErasureResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
 	return data;
 };

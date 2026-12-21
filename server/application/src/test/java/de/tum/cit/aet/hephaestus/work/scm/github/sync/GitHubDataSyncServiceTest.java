@@ -15,9 +15,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -78,7 +77,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Unit tests for {@link GitHubDataSyncService#syncSyncTarget}, guarding two data-loss hazards in the
@@ -112,7 +110,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private GitHubIssueCommentSyncService commentSyncService;
 
     @Mock
-    private SourceProviderNamespaces providerNamespaces;
+    private IdentityProviderLookup identityProviders;
 
     @Mock
     private SyncTargetProvider syncTargetProvider;
@@ -178,7 +176,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private RateLimitTracker rateLimitTracker;
 
     private GitHubDataSyncService service;
-    private IdentityProvider provider;
 
     @BeforeEach
     void setUp() {
@@ -192,7 +189,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         service = new GitHubDataSyncService(
                 properties,
-                providerNamespaces,
+                identityProviders,
                 syncTargetProvider,
                 organizationMembershipListener,
                 repositoryRepository,
@@ -217,22 +214,18 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 activityLedgerRepair,
                 commentSyncService);
 
-        provider = new IdentityProvider();
-        ReflectionTestUtils.setField(provider, "id", PROVIDER_ID);
-
         Repository repository = new Repository();
         repository.setId(REPOSITORY_ID);
         repository.setNativeId(NATIVE_ID);
         repository.setNameWithOwner(REPO_NAME);
-        repository.setProvider(provider);
         // GitHub leaves updatedAt untouched when a PR is opened, so a re-synced repository reports the
         // very same timestamp already stored.
         repository.setUpdatedAt(REPO_UPDATED_AT);
 
         when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true);
         lenient()
-                .when(providerNamespaces.findForMirror(IdentityProviderType.GITHUB, "https://github.com"))
-                .thenReturn(Optional.of(provider));
+                .when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
+                .thenReturn(Optional.of(PROVIDER_ID));
         lenient()
                 .when(syncTargetProvider.beginReadersProof(
                         eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID)))
@@ -244,7 +237,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         // rename/delete tests re-stub this to throw, which would otherwise flag this as unused.
         lenient()
                 .when(repositorySyncService.syncRepository(
-                        eq(SCOPE_ID), eq(REPO_NAME), eq(provider), eq(NATIVE_ID), any()))
+                        eq(SCOPE_ID), eq(REPO_NAME), eq(PROVIDER_ID), eq(NATIVE_ID), any()))
                 .thenReturn(Optional.of(repository));
 
         lenient()
@@ -299,7 +292,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         // re-sync answers 404 for both name and stable id. Access loss and deletion are indistinguishable,
         // so neither the monitor nor its retained work may be removed.
         SyncTarget target = syncTarget(null, null);
-        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), any(), eq(NATIVE_ID), any()))
+        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any()))
                 .thenThrow(new RepositoryNotFoundOnGitProviderException(REPO_NAME));
         when(repositorySyncService.resolveRepositoryNameById(SCOPE_ID, NATIVE_ID))
                 .thenThrow(new RepositoryNotFoundOnGitProviderException(REPO_NAME));
@@ -323,7 +316,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.isRepositoryUnavailable(SCOPE_ID, SYNC_TARGET_ID))
                 .thenReturn(unavailable);
         if (!unavailable) {
-            when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), any(), eq(NATIVE_ID), any()))
+            when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any()))
                     .thenThrow(new RepositoryIdentityMismatchException(REPO_NAME, NATIVE_ID, NATIVE_ID + 1));
         }
         when(repositorySyncService.resolveRepositoryNameById(SCOPE_ID, NATIVE_ID))
@@ -332,14 +325,13 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         repository.setId(REPOSITORY_ID + 1);
         repository.setNativeId(NATIVE_ID);
         repository.setNameWithOwner("owner/renamed");
-        repository.setProvider(provider);
-        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq("owner/renamed"), any(), eq(NATIVE_ID), any()))
+        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq("owner/renamed"), anyLong(), eq(NATIVE_ID), any()))
                 .thenReturn(Optional.of(repository));
         assertThat(service.syncSyncTarget(target)).isTrue();
         verify(issueSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID + 1), any(), any());
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID + 1), any(), any());
         verify(repositorySyncService, times(unavailable ? 0 : 1))
-                .syncRepository(eq(SCOPE_ID), eq(REPO_NAME), any(), eq(NATIVE_ID), any());
+                .syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any());
         verify(syncTargetProvider).reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, "owner/renamed");
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
     }
@@ -350,7 +342,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         when(repositorySyncService.resolveRepositoryNameById(SCOPE_ID, NATIVE_ID))
                 .thenReturn(REPO_NAME);
-        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), any(), eq(NATIVE_ID), any()))
+        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any()))
                 .thenThrow(new RepositoryIdentityMismatchException(REPO_NAME, NATIVE_ID, NATIVE_ID + 1));
 
         assertThat(service.syncSyncTarget(syncTarget(null, null))).isFalse();
@@ -365,7 +357,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.deferUnavailableRepository(SCOPE_ID, SYNC_TARGET_ID))
                 .thenReturn(true);
         service.syncSyncTarget(syncTarget(null, null));
-        verify(repositorySyncService, never()).syncRepository(any(), any(), any(), any(), any());
+        verify(repositorySyncService, never()).syncRepository(any(), any(), anyLong(), any(), any());
         verify(commitBackfillService, never()).backfillCommits(any(), any(), any());
     }
 
@@ -410,7 +402,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepNormalRetryWhenMetadataFetchIsRateLimited() {
-        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), any(), eq(NATIVE_ID), any()))
+        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any()))
                 .thenReturn(Optional.empty());
         service.syncSyncTarget(syncTarget(null, null));
         verify(syncTargetProvider, never()).recordRepositoryLoss(any());
@@ -429,7 +421,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(resolved));
 
-        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), any(), eq(NATIVE_ID), any()))
+        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any()))
                 .thenReturn(Optional.of(resolved));
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -447,7 +439,9 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         InOrder order = inOrder(syncTargetProvider, repositorySyncService);
         order.verify(syncTargetProvider)
                 .beginReadersProof(eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID));
-        order.verify(repositorySyncService).syncRepository(SCOPE_ID, REPO_NAME, provider, NATIVE_ID, read);
+        order.verify(repositorySyncService).syncRepository(SCOPE_ID, REPO_NAME, PROVIDER_ID, NATIVE_ID, read);
+        verify(commitAuthorEnrichmentService)
+                .enrichCommitAuthors(eq(REPOSITORY_ID), eq(REPO_NAME), eq(SCOPE_ID), eq(PROVIDER_ID), any());
     }
 
     private Repository readOf(Repository.Visibility visibility, boolean isPrivate) {
@@ -455,10 +449,9 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         read.setId(REPOSITORY_ID);
         read.setNativeId(NATIVE_ID);
         read.setNameWithOwner(REPO_NAME);
-        read.setProvider(provider);
         read.setVisibility(visibility);
         read.setPrivate(isPrivate);
-        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), eq(provider), eq(NATIVE_ID), any()))
+        when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), eq(PROVIDER_ID), eq(NATIVE_ID), any()))
                 .thenReturn(Optional.of(read));
         return read;
     }

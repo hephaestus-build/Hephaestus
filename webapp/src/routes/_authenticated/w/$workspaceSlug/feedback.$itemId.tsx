@@ -4,8 +4,10 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
-import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-group-detail";
-import { ItemFeedbackPage } from "@/areas/reviews/profile/ItemFeedbackPage";
+import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
+import { ItemFeedbackPage, NO_ITEM_FEEDBACK } from "@/areas/reviews/profile/ItemFeedbackPage";
+import { OwnFeedbackList } from "@/areas/reviews/profile/OwnFeedbackList";
+import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";
 import { buttonVariants } from "@/components/ui/button";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
@@ -43,10 +45,25 @@ function ItemFeedbackRoute() {
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviews.fetchStatus);
+	const feed = reviewFeedState(reviews, pausedNextPage);
 	return (
 		<ItemFeedbackPage
-			feed={reviewFeedState(reviews, pausedNextPage)}
-			responses={responses}
+			// Every review here is of the one item the page is for.
+			item={feed.status === "ready" ? feed.reviews[0]?.review.item : undefined}
+			// Anyone who can see a comment can follow its link, so the reader here may not be the
+			// author: with no feedback to answer, the page does not say how to answer it.
+			answerable={feed.status !== "ready" || feed.reviews.length > 0}
+			reviews={
+				<ReviewFeed
+					feed={feed}
+					renderFeedback={(feedback) => (
+						<OwnFeedbackList feedback={feedback} responses={responses} />
+					)}
+					skeletonRows={2}
+					emptyTitle={NO_ITEM_FEEDBACK.title}
+					emptyDescription={NO_ITEM_FEEDBACK.description}
+				/>
+			}
 			profileLink={
 				practicesEnabled === true ? (
 					<Link

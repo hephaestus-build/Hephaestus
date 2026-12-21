@@ -279,30 +279,28 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
     /**
-     * The review's own item, and whether the review is team work by its audience or by a practice that scans items of a
-     * kind that starts with {@code teamPrefix}. The database confines each assignment of a scan to an item of the kind
-     * that its practice declares, and each assignment of an item review to the review's item, so this covers every
-     * assignment without reading them. Empty when the workspace holds no such review.
+     * The review's own item, audience and kind, one row for each distinct version that it pins, or one row with no
+     * version. Empty when the workspace holds no such review.
      */
     @Query(value = """
-            SELECT v.item_id AS itemId,
-                v.audience = 'TEAM' OR (v.kind = 'SCAN' AND EXISTS (
-                    SELECT 1 FROM review_practice p JOIN practice_version pv
-                        ON pv.id = p.practice_version_id AND pv.workspace_id = p.workspace_id
-                    WHERE p.review_id = v.id AND p.workspace_id = v.workspace_id
-                        AND starts_with(pv.definition -> 'scan' ->> 'itemKind', :teamPrefix))) AS team
-            FROM review v WHERE v.id = :reviewId AND v.workspace_id = :workspaceId
+            SELECT DISTINCT v.item_id AS "itemId", v.audience AS audience, v.kind AS kind,
+                p.practice_version_id AS "versionId"
+            FROM review v LEFT JOIN review_practice p ON p.review_id = v.id AND p.workspace_id = v.workspace_id
+                AND p.practice_version_id IS NOT NULL
+            WHERE v.id = :reviewId AND v.workspace_id = :workspaceId
             """, nativeQuery = true)
-    Optional<TeamWorkShape> teamWorkShape(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("teamPrefix") String teamPrefix);
+    List<TeamWorkShape> teamWorkShape(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /** See {@link #teamWorkShape}. */
     interface TeamWorkShape {
         long getItemId();
 
-        boolean getTeam();
+        String getAudience();
+
+        String getKind();
+
+        @Nullable
+        Long getVersionId();
     }
 
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);

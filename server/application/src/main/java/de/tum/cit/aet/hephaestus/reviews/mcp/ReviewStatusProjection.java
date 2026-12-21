@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +17,7 @@ record ReviewStatusProjection(
 
     static ReviewStatusProjection of(ReviewPracticeDTO practice) {
         return new ReviewStatusProjection(
-                practice.practiceSlug(), practice.status().name(), McpProjections.code(practice.reason()));
+                practice.practiceSlug(), practice.status().name(), McpTool.code(practice.reason()));
     }
 
     static List<ReviewStatusProjection> all(List<ReviewPracticeDTO> practices) {

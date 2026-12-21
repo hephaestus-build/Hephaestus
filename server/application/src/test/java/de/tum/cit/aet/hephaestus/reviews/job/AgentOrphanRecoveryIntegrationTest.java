@@ -101,6 +101,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -1093,7 +1094,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("dead-replica-11", Instant.now().minus(Duration.ofMinutes(5)), 0);
         admitWithResult(jobId);
         acceptPublicReview(jobId);
-        if (privatePiece) jdbc.update("UPDATE review_job SET practice_page_prepared_at = now() WHERE id = ?", jobId);
+        if (privatePiece)
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update("UPDATE composition_record SET practice_page_prepared_at = now() WHERE job_id = ?", jobId);
         keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         expireLeasesOf("dead-replica-11");
 
@@ -1103,8 +1106,18 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         ReviewJob continuing = jobRepository.findById(jobId).orElseThrow();
         assertThat(continuing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(continuing.getAttempt()).isEqualTo(1);
-        assertThat(continuing.getPublicReviewDigest()).isEqualTo("b".repeat(64));
-        assertThat(continuing.getPracticePagePreparedAt() != null).isEqualTo(privatePiece);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT public_review_digest FROM composition_record WHERE job_id = ?",
+                                String.class,
+                                jobId))
+                .isEqualTo("b".repeat(64));
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT practice_page_prepared_at IS NOT NULL FROM composition_record WHERE job_id = ?",
+                                Boolean.class,
+                                jobId))
+                .isEqualTo(privatePiece);
     }
 
     @Test
@@ -1696,7 +1709,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void acceptPublicReview(UUID jobId) {
-        jdbc.update("UPDATE review_job SET public_review_digest = ? WHERE id = ?", "b".repeat(64), jobId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO composition_record (id, workspace_id, review_id, job_id, public_review_digest)"
+                                + " SELECT gen_random_uuid(), workspace_id, review_id, id, ? FROM review_job WHERE id = ?",
+                        "b".repeat(64),
+                        jobId);
     }
 
     /** The state and verification of each call row of the job. */

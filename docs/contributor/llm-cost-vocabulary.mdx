@@ -241,12 +241,21 @@ The proxy measures every model call, and each call has one `llm_usage_event` row
 The row freezes the model, the funding source and the rates of the call's model kind when the call opens. A call is dated by its start, so a call that ends after midnight on the 1st stays in the month it started in.
 The runner's own usage report is not a billing source.
 
-- A served call with reported usage is `VERIFIED`, and its cost follows from the frozen rates.
-- A served call without reported usage is `UNVERIFIABLE` and `UNPRICED`, with `unreported_calls = 1`.
+- A served call with a final usage report is `VERIFIED`, and its cost follows from the frozen rates.
+- A served call without a final usage report is `UNVERIFIABLE` and `UNPRICED`, with `unreported_calls = 1`.
   So is a call cut off before an answer, and a call that the end of its claim settled.
   They are never billed as zero.
 - A call that its provider answered with an error status costs nothing: it is `VERIFIED` with no tokens.
 - A practice script call names its practice (`practice_id`). Its chat calls bill as the review's own calls (`REVIEW_JOB`).
+
+If a stream stops after the final usage report, the proxy uses that report.
+Without a final report, the call keeps its upper bound even if the stream ends normally.
+Each protocol identifies the final report differently.
+
+- For Chat Completions, usage is final if it arrives with or after a `finish_reason`.
+  A usage report in a chunk with an empty `choices` array is also final.
+- The Responses API reports usage in `response.completed`, `response.incomplete`, or `response.failed`.
+- Anthropic Messages reports `output_tokens` in a `message_delta` with a `stop_reason`. The proxy keeps the input and cache counts from earlier events.
 
 The budget caps, the scan budget and the reports read the rows.
 [Rule 11](#rule-11--an-unmeasured-call-counts-at-its-upper-bound) says what each row adds to a total.
@@ -317,6 +326,40 @@ The repricing pass never prices an `UNVERIFIABLE` row, so such a row keeps its b
 Chat-completion calls multiply their output bound by the requested completion count `n`.
 The proxy accepts explicit text input and client-run tools.
 It refuses images, audio, files and provider-stored input because request bytes cannot bound their token counts.
+
+### Monthly spend under the lock
+
+`InstallationSpendDatabaseTest` checks the sums for 20,000 instance-funded calls in one UTC month.
+The timed run uses 500,000 calls instead.
+These include calls in 101 workspaces, model tests, report drafts and personal calls.
+Separate rows check the workspace's own provider and both month boundaries.
+
+Run the measurement from `server/` on the build host.
+
+```bash
+./gradlew :application:databaseTest --tests InstallationSpendDatabaseTest \
+  -PtestJvmArgs=-Dheph.measure.spend=true --info --console=plain
+```
+
+The test runs `ANALYZE` and locks the settings row before it measures the queries.
+It excludes the lock wait and the first 10 reads of each query.
+The next 100 reads give the median (p50) and the 95th percentile (p95).
+The `MEASURE` lines include the PostgreSQL version and each query plan with buffer counts.
+
+| Build host CPU and memory | PostgreSQL version |
+| --- | --- |
+| Intel Core i5-13500 (20 threads), 62 GiB | 19.0 |
+
+| Monthly spend query | p50 (ms) | p95 (ms) | Scan |
+| --- | ---: | ---: | --- |
+| Installation | 207 | 265 | Parallel sequential scan |
+| Large workspace | 110 | 121 | Parallel sequential scan |
+| Personal calls | 97 | 121 | Bitmap index scans |
+
+The large workspace has 200,000 instance-funded calls in the month.
+Its spend query takes about 110 to 120 ms on an idle connection, and the hold runs it under the workspace lock.
+The test times only this size, so it does not show how the time changes with fewer calls.
+A stored monthly total per budget would make this sum unnecessary ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
 
 ## Rule 12 — The installation budget covers instance model tests and report drafts
 

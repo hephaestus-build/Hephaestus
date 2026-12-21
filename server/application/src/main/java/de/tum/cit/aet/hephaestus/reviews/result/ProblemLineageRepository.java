@@ -7,12 +7,15 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "result", propagate = false)
 public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, UUID> {
     /** The lineage that a result recorded against its previous comparable result. */
     List<ProblemLineage> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);
 
     /** Where one problem stands now, as {@link ProblemStandings#findStanding} reads it. */
+    @NamedInterface(name = "result", propagate = false)
     interface ProblemStanding {
         UUID getProblemId();
 

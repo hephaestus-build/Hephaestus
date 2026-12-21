@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.calibration.mcp;
 
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -214,7 +214,7 @@ final class McpTrialCodes {
     /** The withheld reason as the client reads it: a code in upper case, or UNKNOWN for text that is no code. */
     static @Nullable String withheldReason(@Nullable String stored) {
         if (stored == null) return null;
-        return McpProjections.code(LOWER_CODE.matcher(stored).matches() ? stored.toUpperCase(Locale.ROOT) : stored);
+        return McpTool.code(LOWER_CODE.matcher(stored).matches() ? stored.toUpperCase(Locale.ROOT) : stored);
     }
 
     /** The JSON Schema values of a field that is never null. */

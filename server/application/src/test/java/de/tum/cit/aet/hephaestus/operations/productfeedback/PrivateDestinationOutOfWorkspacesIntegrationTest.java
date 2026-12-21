@@ -610,10 +610,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow();
 
-        var read = syncTargets
-                .beginRepositoryReads(workspace.getId(), Objects.requireNonNull(provider.getId()))
-                .forRepository(PRIVATE_ID);
-        assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", provider, PRIVATE_ID, read))
+        long providerId = Objects.requireNonNull(provider.getId());
+        var read =
+                syncTargets.beginRepositoryReads(workspace.getId(), providerId).forRepository(PRIVATE_ID);
+        assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", providerId, PRIVATE_ID, read))
                 .isEmpty();
 
         assertThat(monitorsOf("acme/old-reports")).isZero();

@@ -1,15 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,8 +19,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
  * feedback composition takes them. A composer that cites a selected result shares its key, so its feedback commits
- * before the read or waits until the results are gone. Unless the results reach their retention, the caller already
- * holds the workspace's context fence: a caller that takes it too late is refused here.
+ * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
+ * Unless the results reach their retention, the caller already holds the workspace's context fence: a caller that
+ * takes it too late is refused here.
  */
 @Component
 @ConditionalOnServerRole
@@ -34,7 +32,6 @@ class DerivedResultEraser {
     private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
-    private final PersonFeedbackAnswerRedaction answers;
 
     /**
      * Erases {@code ids} and the feedback based on them in the caller's transaction; returns the rows erased. The cause
@@ -46,25 +43,7 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
-        var feedback = rows.feedbackForResults(ws, selected);
-        erasure.requireAcknowledged(ws, feedback);
-        erasure.beforeResultsDeleted(ws, ids, cause);
-        if (cause != AdviceStaleCause.RETENTION && !feedback.isEmpty()) redactChatAnswers(ws, feedback);
-        int erased = rows.deleteFeedbackForResults(ws, selected);
+        int erased = erasure.eraseBasedOn(ws, ids, cause);
         return erased + rows.deleteResults(ws, selected);
-    }
-
-    /** After the results and the advice are locked, as the person erasure orders them, and before the copies go. */
-    private void redactChatAnswers(long ws, List<UUID> feedback) {
-        var turns = new LinkedHashSet<UUID>();
-        var entries = new LinkedHashSet<UUID>();
-        for (var copy : rows.chatCopiesOf(ws, feedback.toArray(UUID[]::new))) {
-            UUID turn = copy.getTurn();
-            UUID entry = copy.getEntry();
-            if (turn != null) turns.add(turn);
-            if (entry != null) entries.add(entry);
-        }
-        if (!turns.isEmpty() || !entries.isEmpty())
-            answers.redact(answers.claimedAnswers(Map.of(ws, turns), entries, null));
     }
 }

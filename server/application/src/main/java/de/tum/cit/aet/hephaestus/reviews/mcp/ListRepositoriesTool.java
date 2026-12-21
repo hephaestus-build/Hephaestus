@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ItemController;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -73,7 +72,7 @@ class ListRepositoriesTool implements McpTool {
                         item.id(),
                         item.provider() == null ? null : item.provider().name(),
                         item.label(),
-                        McpProjections.time(item.removedAt())))
+                        McpTool.time(item.removedAt())))
                 .toList();
         return McpTools.result(new Result(rows, page, items.hasNext()));
     }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -315,9 +316,14 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var completed = accepted.plusSeconds(secondsPastAcceptance);
         var result = data.result(of, ResultOutcome.MET, at, accepted);
         var job = data.job(result, at.plusSeconds(30), 0);
-        jdbc.sql("UPDATE review SET public_review_at = :accepted, completed_at = :completed WHERE id = :id")
-                .param("accepted", Timestamp.from(accepted))
+        jdbc.sql("UPDATE review SET completed_at = :completed WHERE id = :id")
                 .param("completed", Timestamp.from(completed))
+                .param("id", result.getReviewId())
+                .update();
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("INSERT INTO composition_record (id, workspace_id, review_id, public_review_at)"
+                        + " SELECT gen_random_uuid(), workspace_id, id, :accepted FROM review WHERE id = :id")
+                .param("accepted", Timestamp.from(accepted))
                 .param("id", result.getReviewId())
                 .update();
         jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")

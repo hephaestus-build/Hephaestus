@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -25,12 +26,20 @@ import org.springframework.web.bind.annotation.DeleteMapping;
  *
  * <p>Other workspace-admin mutations are a tenant's own configuration and stay outside this gate. A workspace
  * role mutation is in scope because it can grant or take away a workspace's top tier: a change that grants,
- * demotes or removes an owner asks for a recent sign-in.
+ * demotes or removes an owner asks for a recent sign-in. A mutation of a listed workspace credential type is in scope
+ * because it stores a secret and decides where the workspace's data goes. Today the list holds only a workspace's
+ * own AI provider connection; issue #7163 tracks the other workspace credential endpoints.
  */
 class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
 
     private static final String INSTANCE_ADMIN_AUTHORITY = "app_admin";
     private static final String WORKSPACE_ROLE = "WORKSPACE_ROLE";
+
+    /**
+     * Workspace config audit types whose mutations store a credential and must declare their recent-sign-in status.
+     * Today only a workspace's own AI provider connection; issue #7163 tracks the other workspace credential endpoints.
+     */
+    private static final Set<String> LISTED_WORKSPACE_CREDENTIAL_TYPES = Set.of("WORKSPACE_LLM_CONNECTION");
 
     @Test
     void everyInstanceAdminMutationDeclaresItsRecentSignInStatus() {
@@ -65,6 +74,27 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
                 @RecentSignInExempt. One that can grant, demote or remove an owner declares \
                 @RequiresRecentSignIn(OWNER_CHANGE) and goes through MembershipService.authorizeRoleChange; \
                 one that cannot declares @RecentSignInExempt(reason="…").""").isEmpty();
+    }
+
+    @Test
+    void everyMutationOfAListedWorkspaceCredentialTypeDeclaresItsRecentSignInStatus() {
+        List<String> undeclared = classes.stream()
+                .filter(AuditByDefaultArchTest::isController)
+                .flatMap(c -> c.getMethods().stream())
+                .filter(m -> isWorkspaceMutationOn(m, LISTED_WORKSPACE_CREDENTIAL_TYPES))
+                .filter(m -> !m.isAnnotatedWith(RequiresRecentSignIn.class)
+                        && !m.isAnnotatedWith(RecentSignInExempt.class)
+                        && !m.getOwner().isAnnotatedWith(RecentSignInExempt.class))
+                .map(RecentSignInByDefaultArchTest::name)
+                .sorted()
+                .toList();
+
+        assertThat(undeclared).as("""
+                These mutations of a listed workspace credential type, such as a workspace's own AI provider \
+                connection, declare neither @RequiresRecentSignIn nor @RecentSignInExempt. One that stores or \
+                replaces a credential declares \
+                @RequiresRecentSignIn(refusal = "…"); one that only removes it may declare \
+                @RecentSignInExempt(reason="…").""").isEmpty();
     }
 
     /**
@@ -187,10 +217,14 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
     }
 
     private static boolean isWorkspaceRoleMutation(JavaMethod method) {
+        return isWorkspaceMutationOn(method, Set.of(WORKSPACE_ROLE));
+    }
+
+    /** A mutation filed under one of {@code types} on the workspace config audit trail. */
+    private static boolean isWorkspaceMutationOn(JavaMethod method, Set<String> types) {
         return AuditByDefaultArchTest.isMutation(method)
                 && method.tryGetAnnotationOfType(Audited.class)
-                        .filter(a -> a.ledger() == AuditLedger.CONFIG_AUDIT
-                                && a.type().equals(WORKSPACE_ROLE))
+                        .filter(a -> a.ledger() == AuditLedger.CONFIG_AUDIT && types.contains(a.type()))
                         .isPresent();
     }
 

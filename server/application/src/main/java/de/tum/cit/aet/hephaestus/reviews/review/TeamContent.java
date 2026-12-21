@@ -52,10 +52,6 @@ public final class TeamContent {
         return TeamReviewCriteria.resultAmong(query, cb, resultId, workspaceId, endedReviews);
     }
 
-    public boolean shows(Review review) {
-        return admits(review) && !endedReviews.contains(review.getId());
-    }
-
     boolean admits(Review review) {
         return TeamReaders.readable(review, teams);
     }
@@ -68,12 +64,6 @@ public final class TeamContent {
         return endedReviews.contains(review);
     }
 
-    public void require(Review review) {
-        if (!admits(review))
-            throw new EntityNotFoundException("Review", review.getId().toString());
-        if (ended(review)) throw unavailable();
-    }
-
     /** Retry a miss without the end filter to distinguish an ended version from an unknown resource. */
     public <T> T require(Function<String, Optional<T>> find, String resource, Object id) {
         var found = find.apply(endedReviewsParameter);
@@ -82,7 +72,7 @@ public final class TeamContent {
         throw new EntityNotFoundException(resource, id.toString());
     }
 
-    private static ResponseStatusException unavailable() {
+    static ResponseStatusException unavailable() {
         return new ResponseStatusException(HttpStatus.GONE, "Evidence no longer available");
     }
 }

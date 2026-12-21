@@ -217,11 +217,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "owner":{"__typename":"Organization","databaseId":%d,"login":"outside-org-%d"}}}}
                 """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + gitHubId, repositoryId));
 
-        var provider = IdentityProviderFixtures.gitHub(providers);
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
         var metadata = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, Objects.requireNonNull(provider.getId()))
+                .beginRepositoryReads(workspaceId, providerId)
                 .forRepository(nativeId);
-        var synced = repositories().syncRepository(workspaceId, name, provider, nativeId, metadata);
+        var synced = repositories().syncRepository(workspaceId, name, providerId, nativeId, metadata);
 
         assertThat(synced).isPresent();
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
@@ -243,16 +244,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 repository.getNameWithOwner(),
                 repository.getNativeId()));
         var syncTargets = context.getBean(SyncTargetProvider.class);
-        IdentityProvider provider = IdentityProviderFixtures.gitHub(providers);
-        syncTargets.recordRepositoryLoss(syncTargets.beginReadersProof(
-                workspaceId, monitor.getId(), repository.getNativeId(), Objects.requireNonNull(provider.getId())));
-        var read = syncTargets.beginReadersProof(
-                workspaceId, monitor.getId(), repository.getNativeId(), Objects.requireNonNull(provider.getId()));
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        syncTargets.recordRepositoryLoss(
+                syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId));
+        var read = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
         var visibility = privateRepository ? Repository.Visibility.PRIVATE : Repository.Visibility.PUBLIC;
         serveRepositoryMetadata(repository, visibility);
 
         var synced = repositories()
-                .syncRepository(workspaceId, repository.getNameWithOwner(), provider, repository.getNativeId(), read);
+                .syncRepository(workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), read);
 
         assertThat(synced).get().extracting(Repository::getVisibility).isEqualTo(visibility);
         var recovered = monitors.findById(monitor.getId()).orElseThrow();
@@ -295,14 +296,14 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var sync = repositories();
         serveRepositoryMetadata(repository, Repository.Visibility.PRIVATE);
         assertThat(sync.syncRepository(
-                        workspaceId, repository.getNameWithOwner(), provider, repository.getNativeId(), newer))
+                        workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), newer))
                 .isPresent();
         assertThat(activity.publicPeople(workspaceId, range, Set.of(), true).repositories())
                 .isEmpty();
 
         serveRepositoryMetadata(repository, Repository.Visibility.PUBLIC);
         var rejected = catchThrowable(() -> sync.syncRepository(
-                workspaceId, repository.getNameWithOwner(), provider, repository.getNativeId(), older));
+                workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), older));
 
         assertSoftly(softly -> {
             softly.assertThat(mirrors.findById(repositoryId).orElseThrow().getVisibility())

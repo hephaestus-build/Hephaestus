@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -40,9 +38,7 @@ public class ScmRepositoryAccess {
         var connection = connections
                 .findActive(workspaceId, provider.kind())
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
-        var origin = PersonSourceNamespace.from(
-                        provider.kind().name(), SourceProviderNamespaces.configuredUrl(connection.getConfig()))
-                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+        var origin = connection.getConfig().sourceOrigin(provider.kind());
         if (origin.isEmpty() || !origin.equals(ScmOrigin.of(provider.getServerUrl())))
             throw unavailable("Repository belongs to another provider instance");
         return new IntegrationRef(provider.kind(), workspaceId, connection.getInstanceKey(), connection.getId());

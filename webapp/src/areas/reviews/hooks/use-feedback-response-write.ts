@@ -16,7 +16,7 @@ import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
-} from "@/areas/reviews/profile/reviews";
+} from "@/components/practice-vocabulary/feedback-response";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";

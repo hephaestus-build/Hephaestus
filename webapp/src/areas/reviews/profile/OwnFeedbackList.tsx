@@ -13,10 +13,15 @@ import {
 	type KnownFeedbackResolution,
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
+	type FeedbackResponseControls,
+	isEmptyFeedbackResponse,
+} from "@/components/practice-vocabulary/feedback-response";
+import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import {
+	exposedFeedback,
 	isPartialDelivery,
 	partialDeliveryDescription,
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
@@ -24,9 +29,6 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
-
-import { exposedFeedback } from "./ObservationFeedback";
-import { type FeedbackResponseControls, isEmptyFeedbackResponse } from "./reviews";
 
 export interface OwnFeedbackListProps {
 	feedback: OwnFeedbackRef[];

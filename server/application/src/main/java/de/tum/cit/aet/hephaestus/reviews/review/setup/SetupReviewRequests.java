@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review.setup;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,7 +48,7 @@ public class SetupReviewRequests {
     private final ReviewService reviews;
     private final JsonMapper json;
     private final ScanScopes scanScopes;
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
 
     private record Setup(SetupForRequest setup, SetupPractices selected) {
         List<Long> practiceIds() {
@@ -73,22 +73,20 @@ public class SetupReviewRequests {
     SetupPractices practicesOf(long workspaceId, UUID setupId) {
         var reviewed = new ArrayList<SetupPractice>();
         var stopped = new ArrayList<String>();
-        practices.findByWorkspaceIdAndIdIn(workspaceId, setups.findPracticeIds(workspaceId, setupId)).stream()
-                .sorted(Comparator.comparing(Practice::getId))
+        practices.inUseById(workspaceId, Set.copyOf(setups.findPracticeIds(workspaceId, setupId))).values().stream()
+                .sorted(Comparator.comparingLong(PracticeFacts::id))
                 .forEach(practice -> {
                     if (reviewedByHephaestus(practice))
                         reviewed.add(new SetupPractice(
-                                practice.getId(),
-                                Objects.requireNonNull(
-                                        practice.getCurrentVersion().getId())));
-                    else stopped.add(practice.getSlug());
+                                practice.id(), practice.current().id()));
+                    else stopped.add(practice.slug());
                 });
         return new SetupPractices(
                 List.copyOf(reviewed), stopped.stream().sorted().toList());
     }
 
-    private boolean reviewedByHephaestus(Practice practice) {
-        return json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class)
+    private boolean reviewedByHephaestus(PracticeFacts practice) {
+        return json.convertValue(practice.current().definition(), PracticeDefinition.class)
                         .reviewedBy()
                         .by()
                 == ReviewedByKind.HEPHAESTUS;

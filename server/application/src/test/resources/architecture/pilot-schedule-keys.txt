@@ -19,5 +19,4 @@ PublicUsagePolicyService#refreshLastKnownAllowed fixedDelayString=PT30S lock=non
 ReleaseCheckService#poll fixedDelayString=PT1M initialDelayString=PT1M lock=none
 ReleaseHistory#report fixedDelayString=PT1M initialDelayString=PT1M lock=none
 RoutingService#routeAnswered fixedDelayString=PT2S initialDelayString=PT15S lock=none
-SupportShareRetentionSweeper#sweep cron=0 20 * * * * lock=support-share-retention atMost=PT5M atLeast=PT30S
 UsageReleaseJob#release cron=0 17 * * * * lock=usage-release atMost=PT30M atLeast=PT1M

@@ -143,10 +143,6 @@ public class ReviewJobAssignments {
         freshness.syncResults(workspaceId, resultIds);
     }
 
-    public boolean publicReviewed(ReviewJob job) {
-        return reviews.publicReviewedAt(job.getWorkspaceId(), job.getReviewId()).isPresent();
-    }
-
     /** Practices refused at capture do not become missing result submissions. */
     public List<ReviewAssignmentSnapshot> admissible(ReviewJob job) {
         var captured = job.getCapture();

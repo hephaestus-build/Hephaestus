@@ -13,5 +13,8 @@ public final class WorkspaceMetrics {
      */
     public static final String MONITORED_REPOSITORY_READERS_WAITING = "monitored.repository.readers.waiting.seconds";
 
+    /** How long the closed workspace whose erasure date passed longest ago has waited past it. */
+    public static final String WORKSPACE_ERASURE_OVERDUE = "workspace.erasure.overdue.seconds";
+
     private WorkspaceMetrics() {}
 }
