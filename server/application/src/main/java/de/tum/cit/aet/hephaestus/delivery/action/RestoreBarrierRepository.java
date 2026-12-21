@@ -39,11 +39,12 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
     @WorkspaceAgnostic("Writes the instance's one barrier row")
     @Query(value = """
-            INSERT INTO restore_barrier (id, held_since) VALUES (1, clock_timestamp())
-            ON CONFLICT (id) DO UPDATE SET held_since = clock_timestamp(), lifted_at = NULL, lift_counts = NULL
+            INSERT INTO restore_barrier (id, held_since, raised_for_restore) VALUES (1, clock_timestamp(), :raisedForRestore)
+            ON CONFLICT (id) DO UPDATE SET held_since = clock_timestamp(), lifted_at = NULL, lift_counts = NULL,
+                raised_for_restore = EXCLUDED.raised_for_restore
             RETURNING held_since
             """, nativeQuery = true)
-    Instant raise();
+    Instant raise(@Param("raisedForRestore") @Nullable Instant raisedForRestore);
 
     /**
      * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
@@ -146,12 +147,16 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
         Instant getLiftedAt();
 
         @Nullable
+        Instant getRaisedForRestore();
+
+        @Nullable
         String getLiftCounts();
     }
 
     @WorkspaceAgnostic("Reads the instance's one barrier row")
     @Query(value = """
-            SELECT held_since AS "heldSince", lifted_at AS "liftedAt", lift_counts::text AS "liftCounts"
+            SELECT held_since AS "heldSince", lifted_at AS "liftedAt", raised_for_restore AS "raisedForRestore",
+                   lift_counts::text AS "liftCounts"
               FROM restore_barrier WHERE id = 1
             """, nativeQuery = true)
     Optional<BarrierRow> findBarrier();

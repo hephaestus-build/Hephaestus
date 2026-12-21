@@ -11,7 +11,8 @@ Use this procedure after each restore of a live instance.
 
 ## Before you start
 
-- You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation). The server runs with silent mode on.
+- You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+  Provider egress is open and you signed in as an instance admin.
   Keep silent mode on until the end of this procedure.
 - You know the recovery point and the time of the restore.
 
@@ -33,8 +34,8 @@ A later send can still need a check, for example a reply to a Slack question fro
    If the provider cannot answer, [stop the checks](#stop-the-checks).
 4. Wait for the hold to end.
    Silent mode stays on.
-5. In your incident record, list each send that shows **Not sent**, **Not proven** or **Unreadable**.
-   Check the destination before you request a replacement.
+5. Record the results on every page of **Held sends** in the restricted incident record.
+   For **Not sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
    A missing receipt does not prove that the send failed.
 
 ### Stop the checks
@@ -44,16 +45,22 @@ A stop affects all pending checks of the active hold across all workspaces.
 Hephaestus does not send a stopped item, even if you hold sends again.
 
 1. On **Sends held after a restore**, select **Refresh**.
-2. If the hold ended and a check still waits, select **Hold sends again…**.
-   Select **Hold sends again** to confirm.
+2. If no check is pending, go to step 6.
+   If the hold is active, go to step 4.
+   If the hold ended and a check is pending, record the hold time and each result in the restricted incident record.
+   Select **Show more sends** until you have recorded every page.
+   The card shows only the latest hold.
+3. Select **Hold sends again…** and then **Hold sends again** to confirm.
    The new hold covers every live send.
-3. Review the checks that still wait under the active hold.
-4. To end those checks, select **Stop the checks…**.
+4. Review the checks that still wait under the active hold.
+   To end those checks, select **Stop the checks…**.
    Select **Stop the checks** to confirm.
    Each stopped send shows **Not proven**.
 5. If a send was in progress, wait for its attempt to end.
    Select **Refresh** to check the result.
    If the provider still cannot answer, repeat this procedure.
+6. Record the hold time and the results on every page of **Held sends**.
+   If you started a new hold, keep its results with those of the previous hold.
 
 A stop request that names an older hold returns `409`.
 If the card shows **The held sends changed**, read the card again.

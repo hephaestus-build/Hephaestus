@@ -208,7 +208,7 @@ de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockForLift()
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockIfHolds(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockIfLifted(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.mark(java.time.Instant, java.util.Collection, java.lang.String)
-de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise()
+de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.unknown(java.util.UUID, java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks
 de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.countForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter)

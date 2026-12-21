@@ -423,33 +423,52 @@ An account that you create after the restore sees no banner.
    Keep the other servers stopped.
    Run the `erasure-recovery` profile even if the manifest declares no later facts.
    After the replay, the recovery Pod raises the restore barrier and turns on silent mode if it is off.
-   A restart at the same recovery point keeps check progress while that hold is active.
+   A restart keeps check progress only while the hold that this recovery started is active.
    After the hold ends, a restart of the recovery profile starts another hold.
-   Wait for the recovery Pod to become ready before you complete the procedure.
-8. Upgrade with your site values, the values of step 3 and `server.stopped=false`.
-   The normal server starts the checks before it can send.
-   Verify readiness, authenticated reads and encrypted values.
-   If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
+   Wait for the recovery Pod to become ready and follow the procedure to stop it.
 
-   As an instance admin, open **Instance settings**.
-   Check that **Silent mode** shows **On**.
-   On **Sends held after a restore**, compare the start of the hold with the time of this recovery.
-   The hold can end before you open the page if no check needs provider access.
-   If silent mode is off or this recovery has no hold, stop the servers.
-   Repeat step 7 before you open access.
-9. Check the manifest of step 7 against the restricted incident record.
+   Keep external egress closed and all servers stopped.
+   Use the command from step 5 to run these read-only queries.
+
+   ```sql
+   SELECT silent_mode_engaged, restore_point, restored_at
+   FROM instance_settings WHERE id = 1;
+
+   SELECT held_since, lifted_at, raised_for_restore
+   FROM restore_barrier WHERE id = 1;
+   ```
+
+   Each query must return one row.
+   Check that `silent_mode_engaged` is `t` and `restore_point` matches the recovery point in the manifest.
+   Both `restored_at` and `raised_for_restore` must have the same non-null value.
+   Verify that the hold is active. The `held_since` value must be present and `lifted_at` must be null.
+   If a check fails, keep the servers stopped.
+   Correct the cause and repeat step 7.
+
+   Check the manifest against the restricted incident record.
    It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
-   The recovery replays them as version 6 facts. Add a missing fact and run the recovery again.
-   Do this before access or delivery resumes.
+   The recovery replays them as version 6 facts.
+   If a fact is missing, add it and repeat step 7.
+8. Keep the address limit of step 1, silent mode and the restore barrier in place.
+   Remove the values of step 3 and upgrade with your site values and `server.stopped=false`.
+   This opens egress for sign-in and for the checks on GitHub, GitLab and Slack.
+   Wait for the normal server to become ready.
+   The hold ends automatically when no check remains pending.
+   Silent mode stays on.
+9. From a recovery operator's address, sign in as an instance admin.
+   Verify authenticated reads and encrypted values.
+   If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
+   Open **Instance settings** and check that **Silent mode** shows **On**.
+   On **Sends held after a restore**, select **Refresh**.
+   The hold can already have ended.
+   If silent mode is off or you cannot find the hold, stop the servers, close egress and repeat step 7.
 
    If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
    Do this also if the recovery manifest has a gap in its default project end evidence.
-   Then remove the limit of step 1 from the public address.
-   Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
-   Its page stays off from step 6 until then.
-10. Remove the values of step 3.
-    Upgrade with your site values to let the checks read the providers.
+10. Remove the limit of step 1 from the public address.
     Keep silent mode on.
+    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
+    Its page stays off from step 6 until then.
 11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
     Wait for the restore barrier to lift.
 12. On **Sends held after a restore**, select **Refresh**.

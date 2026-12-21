@@ -460,10 +460,10 @@ Set `namespace` to its namespace.
    Then do steps 10 and 11 of [If migration fails](./upgrade#if-migration-fails).
 
    Verify readiness after the source starts.
-   Verify authenticated reads.
-   On the backup recovery path, do this from a recovery operator's address, because the limit of the public address still holds.
+   For a logical archive, verify authenticated reads.
+   For a backup, wait until step 9 of the restore procedure to verify authenticated reads.
 8. If you used the backup recovery path, stop the timer again when the selected release runs.
-   The public address stays limited until step 9 of that procedure reapplies the suspensions, revocations and withdrawals.
+   Keep the public address limited to recovery operators through step 9 of the restore procedure.
    Do steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
    Keep `/etc/hephaestus/chart.yaml` in step with the values of each step, because the next tick applies that file.
 

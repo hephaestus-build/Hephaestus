@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,17 +45,17 @@ public class RestoreBarrier implements RestoreBarrierQuery {
     public record Raised(Instant heldSince, int marked) {}
 
     /**
-     * Only an active hold can preserve progress across recovery starts. A lifted hold can come from a backup
-     * whose database clock was ahead of the restored database.
+     * Only the active hold raised for this recovery can keep its check results. The clocks of the original
+     * and restored databases can differ.
      */
     @Transactional
     public void raiseForRestore(Instant restoredAt, List<ActionAdapter> adapters) {
         var row = barrier.findBarrier().orElse(null);
-        if (row != null && row.getLiftedAt() == null) {
-            var heldSince = row.getHeldSince();
-            if (heldSince != null && !heldSince.isBefore(restoredAt)) return;
-        }
-        raiseAndMark(ActionAdmission.of(adapters));
+        if (row != null
+                && row.getHeldSince() != null
+                && row.getLiftedAt() == null
+                && restoredAt.equals(row.getRaisedForRestore())) return;
+        raiseAndMark(ActionAdmission.of(adapters), restoredAt);
     }
 
     /**
@@ -67,11 +68,11 @@ public class RestoreBarrier implements RestoreBarrierQuery {
      */
     @Transactional
     public Raised raise(ActionAdmission admission) {
-        return raiseAndMark(admission);
+        return raiseAndMark(admission, null);
     }
 
-    private Raised raiseAndMark(ActionAdmission admission) {
-        Instant heldSince = barrier.raise();
+    private Raised raiseAndMark(ActionAdmission admission, @Nullable Instant raisedForRestore) {
+        Instant heldSince = barrier.raise(raisedForRestore);
         return new Raised(heldSince, barrier.mark(heldSince, REPEAT, admission.json()));
     }
 
