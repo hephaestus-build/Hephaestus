@@ -314,6 +314,8 @@ Then a mistake in the values cannot change the source's backups.
    Leave it empty to restore the latest backup and every archived WAL segment.
    Set `postgresql.majorVersion` to the major version of PostgreSQL that ran at that time, and keep it for the next steps.
    For a time before the [upgrade to PostgreSQL 19](./upgrade#upgrade-the-bundled-postgresql-to-19), set `18`.
+   The charts before `v1.0.0-rc.30` do not have this setting and refuse it, so omit it there.
+   Set it when you change to a later chart.
    After a link upgrade, first move both clusters aside, as [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) describes.
    While the setting is on, the server and PostgreSQL stop, and the backups pause.
 3. Wait for the Job `<release>-postgresql-backup-restore-<revision>` to complete:
@@ -410,6 +412,9 @@ An account that you create after the restore sees no banner.
    The last line prints `t`.
    Check the delivery status, the review triggers and the conversation models of each workspace against the intended live settings.
 6. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
+   If you upgrade to a later release here, use the chart of that release.
+   For a backup from before `v1.0.0-rc.26`, do this step with `v1.0.0-rc.26` first, as the [upgrade path](./compatibility-policy#upgrade-path) requires.
+
    Before any server Pod starts, turn off Hephaestus in numbers, and check that it reads `f`. Run the statements as in step 5:
    `UPDATE instance_settings SET public_usage_allowed = FALSE WHERE id = 1;` and `SELECT public_usage_allowed FROM instance_settings WHERE id = 1;`.
    A release that is older than Hephaestus in numbers has no such column, and the statements fail.
