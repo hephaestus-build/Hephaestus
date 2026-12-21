@@ -1,4 +1,4 @@
 ---
 ---
 
-Support shares move into the Mentor, which owns the conversation that a share copies, and the grammar of an image reference moves to the platform. No behavior changes.
+The code for support shares moves to the Mentor. The check for image references pinned to a digest moves to the platform. Both moves leave server behavior unchanged.
