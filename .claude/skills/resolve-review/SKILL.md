@@ -40,6 +40,7 @@ A review summary and a plain comment can hold a finding too. Threads show neithe
 PAGER=cat gh pr view --json reviews,comments --jq '(.reviews + .comments)[] | {author: .author.login, body}'
 ```
 
+Skip a finding that a later comment already answers.
 Then fetch the unresolved threads.
 
 `viewerCanResolve` tells you whether the mutation in step 4 will succeed. `isOutdated` marks a thread

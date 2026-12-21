@@ -86,7 +86,7 @@ Fix what each one reports and run it again until all pass.
 
 ## 6. Unslop
 
-Run `ui-sdk-unslop` on your diff. The change isn't done until it has. **(Hephaestus)** Before you open the pull request for a change to a file in `webapp/src/` that imports `@ui-sdk`, run `ui-sdk-expert-review`.
+Run `ui-sdk-unslop` on your diff. The change isn't done until it has. **(Hephaestus)** Before you open the pull request for a change to a file in `webapp/src/` that imports `@ui-sdk`, run `ui-sdk-expert-review`. After a later edit to such a file, run it again before merge.
 
 ## Rulings for this repository (Hephaestus)
 

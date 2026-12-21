@@ -56,7 +56,7 @@ test assertion, a type error.
 For a removal from the merge queue, take the run ID from the comment instead.
 
 ```bash
-RUN_ID=$(PAGER=cat gh run list --workflow cicd.yml --commit "$(git rev-parse HEAD)" --limit 1 \
+RUN_ID=$(PAGER=cat gh run list --workflow cicd.yml --event pull_request --commit "$(git rev-parse HEAD)" --limit 1 \
   --json databaseId --jq '.[0].databaseId')    # another workflow failed? Its run ID is in the URL from step 1.
 PAGER=cat gh api --paginate "repos/{owner}/{repo}/actions/runs/$RUN_ID/jobs?per_page=100" \
   --jq '.jobs[] | select(.conclusion == "failure" and (.name | test("CI Status|all-ci") | not)) | {id, name}'

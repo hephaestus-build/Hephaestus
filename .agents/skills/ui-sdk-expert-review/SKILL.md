@@ -28,7 +28,8 @@ You orchestrate; the experts review.
 If you are given files, they are the scope. Leave the `git diff` out of the prompt in § 2, so the expert reads them whole.
 Otherwise, the scope is every file in `webapp/src/` that the change touches and that imports `@ui-sdk`.
 The base is `origin/main` unless you are given a ref.
-The command and the expert's worktree read commits, so commit your own change before this review.
+The command and the expert's worktree read commits.
+If you may commit, commit your own change on its branch before this review. If not, give the changed files.
 
 ```sh
 git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src | xargs grep -l "@ui-sdk"

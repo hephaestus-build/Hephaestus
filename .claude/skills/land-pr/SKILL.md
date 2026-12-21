@@ -113,7 +113,8 @@ vp run docs:build                                                  # documentati
 ```
 
 The push in step 8 runs the static checks, and the architecture tier for a server change.
-Do not run them here first.
+Do not run them here first, unless your remote hides `github.com` behind an SSH alias.
+The hook skips such a push, so run `vp run check:push` before it.
 
 ## 7. Format
 
@@ -135,7 +136,7 @@ git diff --stat                      # uncommitted work
 
 Stage only the paths of this task.
 Changes in the worktree that you did not make belong to the maintainer, so never use `git add -A`.
-If the work is already committed, do the steps below without `git add` and `git commit`.
+If no change of this task is uncommitted, do the steps below without `git add` and `git commit`.
 
 ```bash
 git branch --show-current    # if main, branch first

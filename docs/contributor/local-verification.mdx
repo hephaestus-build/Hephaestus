@@ -149,6 +149,7 @@ The pre-push hook runs only for a push to GitHub, because these are the checks o
 The remote's name or URL must contain `github.com`.
 A push to another remote, such as a validation mirror, skips them and says so.
 An SSH host alias that hides `github.com`, such as `git@github-work:org/repo`, also skips them.
+Before such a push, run `vp run check:push`.
 
 The hook also skips them when the push sends no commit that the remote lacks at that ref.
 Examples are a repeated push of a head that a gated push already sent, and a push that only deletes a branch.

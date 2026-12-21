@@ -17,7 +17,7 @@ It omits conventions that the tree or a lint message at the call site already ex
 |------|---------|
 | Dev server | `vp run dev:webapp` — port 4200, `strictPort`, overridable with `WEBAPP_PORT` |
 | Lint + format + type check | `vp run check:webapp` — oxlint runs with `typeCheck` on, so the TypeScript errors come out of the lint. `typecheck:webapp` is a pointer to the same gate. |
-| Tests of your change | `vp -C webapp test --run --project app <files>`, with paths from `webapp/`. `vp run test:webapp` runs the whole suite. |
+| Tests of your change | `vp -C webapp test --run --project app <files>`, with paths from `webapp/`. Lint rules: `--project lint-rules`. `vp run test:webapp` runs the whole suite. |
 | Storybook and story tests | the root `AGENTS.md` § Storybook |
 
 ## Ask first
@@ -31,7 +31,7 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
 To write webapp code on UI SDK, here or in an area, first load the two Storybook skills of the root guide, then use `/ui-sdk-write-code`.
 It names the page and the component to start from, and it ends with `/ui-sdk-unslop`.
-Before you open the PR, `/ui-sdk-expert-review` reviews each changed file that imports `@ui-sdk`.
+Before you open the PR, and after a later edit, `/ui-sdk-expert-review` reviews each changed file that imports `@ui-sdk`.
 Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base (ADR 0171, update of 2026-12-15).
 
 A variant with one caller is still a variant if it names a system axis: tone, size, shape, or edge.
