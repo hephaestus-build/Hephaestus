@@ -52,7 +52,7 @@ Your files: <files>.
 Don't report anything hephaestus-decisions.md lists, or these lint findings: <findings, or none>.
 ```
 
-The expert works in its own worktree when it writes throwaway tests (`git worktree add ../ui-sdk-expert-react HEAD`), with its own ports.
+The expert works in its own worktree when it writes throwaway tests (`git worktree add ../ui-sdk-expert-react HEAD`), with its own ports. If a file that you were given has uncommitted work, copy it there first.
 
 ## 3. Collect
 
