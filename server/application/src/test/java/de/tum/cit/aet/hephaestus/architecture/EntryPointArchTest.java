@@ -60,7 +60,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
                 .isTrue();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.consumer").matches())
                 .isFalse();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.identity").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".accounts.identity").matches())
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
         assertThat(List.of(
