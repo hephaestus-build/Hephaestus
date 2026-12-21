@@ -246,18 +246,15 @@ Hephaestus never estimates tokens or charges.
 A call of a model without a price, or without a rate that the call uses, has no cost and no upper bound.
 The **AI usage** pages show it as **Unavailable cost**, and the spend that they show is a lower bound.
 Such a call pauses a capped budget, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
-A new price applies only to new work.
 Do not edit the database to clear a pause.
 
-As an instance admin, use `GET /admin/llm/models/{id}/prices/incomplete` to find the price that applied to a shared model.
-Check the dates and the provider’s rates for that period in USD per million tokens.
-Send `per1mCacheReadUsd`, `per1mCacheWriteUsd`, or both to `PUT /admin/llm/models/{id}/prices/{priceId}/cache-rates`.
-You can fill each empty rate once, even after the price ends.
-A saved rate, including zero, cannot change.
+Every 15 minutes, Hephaestus recalculates verified calls that have no cost:
 
-Hephaestus records the change and recalculates verified calls that used that price and lacked a cost.
-It retries remaining calls every 15 minutes.
-A rate cannot repair an unverified measurement.
+- A shared model had no price when the call started: the current price applies.
+- The price of a shared model lacked a rate that the call used: only that price can give the cost. A new price does not change the call.
+- A model on a workspace's own provider lacked a price or a rate: the current rates of the model apply.
+
+A later rate never changes a saved cost, and it cannot repair an unverified measurement.
 The budget permits work again when all costs are known or bounded and the next call fits.
 
 A call whose usage Hephaestus cannot measure counts at its upper bound, and the month stays verifiable.

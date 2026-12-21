@@ -310,6 +310,15 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         recordCachedCall(
                 workspace, old, month.atDay(10).atStartOfDay(ZoneOffset.UTC).toInstant());
         recordCachedCall(workspace, current, rise);
+        var bystanders = setupWorkspace("ledger-price-bystander");
+        var incomplete = new LlmModelPrice();
+        incomplete.setModel(instanceModel("ledger-price-bystander"));
+        incomplete.setPricingMode(PricingMode.PRICED);
+        incomplete.setPer1mInputUsd(BigDecimal.ONE);
+        incomplete.setPer1mOutputUsd(BigDecimal.TEN);
+        incomplete.setEffectiveFrom(rise);
+        priceRepository.saveAndFlush(incomplete);
+        recordCachedCall(bystanders, incomplete, rise);
         assertThat(budgetService.decide(workspace.getId()).instanceFunded())
                 .isEqualTo(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
         assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("5");
@@ -328,6 +337,10 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         tuple(current.getId(), new BigDecimal("5.000000")));
         assertThat(budgetService.decide(workspace.getId()).instanceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
         assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("6.50");
+        assertThat(eventsOf(bystanders)).singleElement().satisfies(call -> {
+            assertThat(call.getPricingState()).isEqualTo(UsagePricingState.UNPRICED);
+            assertThat(call.getCostUsd()).isNull();
+        });
     }
 
     private void recordCachedCall(Workspace workspace, LlmModelPrice price, Instant at) {

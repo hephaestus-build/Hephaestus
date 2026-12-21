@@ -450,15 +450,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     long countUnpricedRuns(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
-    /**
-     * Every ended UNPRICED row with a verified measurement, no unreported calls and at least one billable token, in
-     * every month and across all workspaces — the repricing pass's work list. Incomplete usage is unknown spend that no
-     * rate repairs, so it is never selected and cannot hold a page against the rows behind it. A partial index holds
-     * exactly these rows.
-     *
-     * <p>Ordered oldest first so a backlog is cleared in the order it accumulated, and paged because one catalogue gap
-     * can leave a month's worth of rows behind it.
-     */
     String REPRICE_CANDIDATES =
             "SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
                     + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
@@ -471,10 +462,20 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     String OLDEST_FIRST = " ORDER BY e.occurredAt, e.id";
 
+    /**
+     * Every ended UNPRICED row with a verified measurement, no unreported calls and at least one billable token, in
+     * every month and across all workspaces — the repricing pass's work list. Incomplete usage is unknown spend that no
+     * rate repairs, so it is never selected and cannot hold a page against the rows behind it. A partial index holds
+     * exactly these rows.
+     *
+     * <p>Ordered oldest first so a backlog is cleared in the order it accumulated, and paged because one catalogue gap
+     * can leave a month's worth of rows behind it.
+     */
     @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
     @Query(REPRICE_CANDIDATES + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpriced(Pageable pageable);
 
+    /** The rows of {@link #findUnpriced} that this instance price was frozen on, so completing it can price them. */
     @WorkspaceAgnostic("An instance price can cover verified calls from multiple workspaces")
     @Query(REPRICE_CANDIDATES
             + " AND e.fundingSource = de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource.INSTANCE"

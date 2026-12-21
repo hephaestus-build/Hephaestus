@@ -23,6 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -462,6 +466,39 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
+        assertThat(completions(price.getId())).isOne();
+    }
+
+    @Test
+    void shouldSaveOneRateWhenTwoAdminsFillTheSameRateAtOnce() throws Exception {
+        var model = createModel(seedConnection().getId(), "contested-model");
+        var price = models.updatePrice(
+                model.id(),
+                new UpdateLlmModelPriceRequestDTO(
+                        PricingMode.PRICED, BigDecimal.ONE, BigDecimal.TEN, null, null, null));
+        var start = new CyclicBarrier(2);
+        List<Integer> statuses;
+        try (var admins = Executors.newFixedThreadPool(2)) {
+            var fills = Stream.of(BigDecimal.ONE, BigDecimal.TWO)
+                    .map(rate -> admins.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        return completePrice(
+                                        ADMIN_TOKEN,
+                                        model.id(),
+                                        price.getId(),
+                                        new CompleteLlmModelPriceRequestDTO(rate, null))
+                                .returnResult(Void.class)
+                                .getStatus()
+                                .value();
+                    }))
+                    .toList();
+            statuses =
+                    List.of(fills.get(0).get(30, TimeUnit.SECONDS), fills.get(1).get(30, TimeUnit.SECONDS));
+        }
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        assertThat(Objects.requireNonNull(models.currentPrice(model.id())).getPer1mCacheReadUsd())
+                .isEqualByComparingTo(statuses.get(0) == 200 ? "1" : "2");
         assertThat(completions(price.getId())).isOne();
     }
 
