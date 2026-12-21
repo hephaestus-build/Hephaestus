@@ -191,6 +191,11 @@ For an inferred type, the caller must move with the same code and equivalent imp
 `moved-mentor-packages.txt` takes a package if each class below it was outside the Mentor on the base, or below a listed package.
 Each line still needs a reason.
 
+A class that arrives in the Mentor and implements the privacy SPI of Accounts goes to `mentor.adapter.privacy`, not to `moved-mentor-packages.txt`.
+The rules for the Mentor's own code pass over that package by its role, except the rules for its telemetry.
+`MentorPrivacyArchitectureTest` admits only these adapters and their helpers to it.
+A class that moves gets a home in `homes.json`, so the gate follows its entries to the new name.
+
 For `open-modules.txt` and `moved-cycle-modules.txt`, remove the dependency that opens the module or closes the cycle.
 When you close a module, remove its name from `open-modules.txt`.
 If the module still belongs to a cycle, move its name to `moved-cycle-modules.txt` in the same change.

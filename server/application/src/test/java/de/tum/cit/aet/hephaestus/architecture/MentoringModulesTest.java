@@ -7,9 +7,13 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** The scope of the rules for the Mentor's own code, which {@code moved-mentor-packages.txt} narrows (ADR 0188). */
+/**
+ * The scope of the rules for the Mentor's own code, which {@code moved-mentor-packages.txt} and the package of the
+ * privacy adapters narrow (ADR 0188).
+ */
 class MentoringModulesTest extends HephaestusArchitectureTest {
     private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentor-packages");
 
@@ -27,13 +31,13 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
             "spi");
 
     @Test
-    void shouldHoldEveryPackageOfTheMentorExceptTheListedOnes() {
+    void shouldHoldEveryPackageOfTheMentorExceptTheListedOnesAndThePrivacyAdapters() {
         assertThat(COVERED_BEFORE).allMatch(name -> holds("mentor." + name));
         assertThat(names(JavaClass::getPackageName).stream().filter(name -> !MentoringModules.holds(name)))
                 .isNotEmpty()
-                .allMatch(name -> ARRIVED.stream()
-                        .map(arrived -> BASE_PACKAGE + "." + arrived)
-                        .anyMatch(arrived -> name.equals(arrived) || name.startsWith(arrived + ".")));
+                .allMatch(name -> Stream.concat(ARRIVED.stream(), Stream.of(MentoringModules.PRIVACY))
+                        .map(skipped -> BASE_PACKAGE + "." + skipped)
+                        .anyMatch(skipped -> name.equals(skipped) || name.startsWith(skipped + ".")));
     }
 
     @Test
@@ -42,6 +46,22 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(holds("mentor.slacks")).isTrue();
         assertThat(holds("mentor.slack.unheard")).isFalse();
         assertThat(holds("mentoring")).isFalse();
+    }
+
+    @Test
+    void shouldListNoClassOfThePrivacyAdapters() {
+        assertThat(ARRIVED)
+                .noneMatch(arrived ->
+                        arrived.equals(MentoringModules.PRIVACY) || arrived.startsWith(MentoringModules.PRIVACY + "."));
+    }
+
+    @Test
+    void shouldLeaveOutOnlyThePackageOfThePrivacyAdapters() {
+        assertThat(holds("mentor.adapter.privacy")).isFalse();
+        assertThat(holds("mentor.adapter.privacy.Store")).isFalse();
+        assertThat(holds("mentor.adapter.privacy.Store$Row")).isFalse();
+        assertThat(holds("mentor.adapter.privacyfeed")).isTrue();
+        assertThat(holds("mentor.adapter.CopiedIdentityMatch")).isTrue();
     }
 
     @Test

@@ -14,6 +14,7 @@ import {
 	leanness,
 } from "./check-architecture-debt.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { frozenRoot } from "./verticals/paths.ts";
 import { main, packageName, plan, root, type Sources } from "./verticals/plan.ts";
 import { rewrite } from "./verticals/rewrite.ts";
 
@@ -485,6 +486,43 @@ void test("a package enters the arrivals of the Mentor only when all its classes
 	);
 	list("moved-mentor-packages.txt", "# Arrived.", "mentor.feedback");
 	assert.match(gate().output, /cannot take mentor\.feedback/u);
+});
+
+void test("a class that leaves the arrivals of the Mentor in a move can leave the list", (t) => {
+	const { gate, list } = moveGate(t, new Map([javaSource("mentor/adapter/PersonBindings")]), {
+		"moved-mentor-packages.txt": "# Arrived.\nmentor.adapter.PersonBindings",
+	});
+	list("moved-mentor-packages.txt", "# Arrived.");
+	const left = gate();
+	assert.ok(left.passed, left.output);
+	list("moved-mentor-packages.txt", "# Arrived.", "mentor.adapter.privacy.PersonBindings");
+	const kept = gate();
+	assert.ok(kept.passed, kept.output);
+});
+
+void test("a read of a frozen migration keeps its name and its module through a move", (t) => {
+	const migration = [
+		`${frozenRoot}${root.replaceAll(".", "/")}/core/database/Change.java`,
+		`package ${root}.core.database;\n\nclass Change { String sql = "SELECT 1 FROM identity"; }\n`,
+	] as const;
+	const read = `core ${root}.core.database.Change reads identity of accounts x1`;
+	const { gate, list, write } = moveGate(
+		t,
+		new Map([
+			oldJob("Job", "AgentProperties props;"),
+			oldJob("AgentProperties", ""),
+			[
+				`${main}accounts/Identity.java`,
+				`package ${root}.accounts;\n@Table(name = "identity") class Identity {}\n`,
+			],
+			migration,
+		]),
+		{ "legacy-native-table-reads.txt": read },
+	);
+	write(...migration);
+	list("legacy-native-table-reads.txt", read);
+	const kept = gate();
+	assert.ok(kept.passed, kept.output);
 });
 
 const packageInfo = (pkg: string) =>

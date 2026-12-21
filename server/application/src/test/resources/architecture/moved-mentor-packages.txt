@@ -2,14 +2,9 @@
 # Packages and classes that arrived in the Mentor with the moves to the owners (ADR 0188). The rules for the Mentor's own
 # code pass over them, as they did on the tree before each move. The list must become empty: a package leaves the Mentor,
 # or it follows the rules.
-mentor.adapter.CapturedPersonDataContributor
-mentor.adapter.CardCommandPersonDataStore
 mentor.adapter.ConversationSandboxCopiesAdapter
-mentor.adapter.CopiedIdentityPersonDataStore
-mentor.adapter.CopyingPersonDataStore
 mentor.adapter.DefaultConversationReadinessQuery
 mentor.adapter.DeliveredCommentLookupService
-mentor.adapter.ExternalFeedbackPersonDataStore
 mentor.adapter.FeedbackExportAdapter
 mentor.adapter.FeedbackThreadStateListener
 mentor.adapter.FeedbackThreadStateRepository
@@ -17,12 +12,6 @@ mentor.adapter.MemberAiReadinessAdapter
 mentor.adapter.MentorAttemptCalls
 mentor.adapter.MentorReviewCalls
 mentor.adapter.MentorReviewRoutes
-mentor.adapter.PersonBindings
-mentor.adapter.PracticeAdvicePersonDataCatalog
-mentor.adapter.PracticesPersonDataCatalog
-mentor.adapter.ScanReportReferencePersonDataStore
-mentor.adapter.SlackReplyDeletionPersonDataStore
-mentor.adapter.TeamAdvicePersonDataCatalog
 mentor.advice
 mentor.composer
 mentor.context.PublicFeedbackSnapshot

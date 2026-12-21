@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.mentor.adapter;
+package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
