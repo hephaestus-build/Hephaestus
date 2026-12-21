@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -68,6 +69,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
+        assertThat(connections.findCatalogRows(mine.getId()))
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactlyInAnyOrder(active.getId(), paused.getId());
         assertThat(queries.findByWorkspaceId(mine.getId()))
                 .contains(
                         new ConnectionQueries.ConnectionView(
@@ -143,7 +147,21 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
         unreadable.setCredentials(new BearerToken("synthetic", null), converter);
         unreadable.markCredentialRotationFailed(Instant.parse("2026-09-01T00:00:00Z"));
+        unreadable.changeAttention(Problem.CREDENTIAL_REVOKED);
         unreadable = connections.saveAndFlush(unreadable);
+
+        var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
+        session.clear();
+        var rows = connections.findCatalogRows(workspace.getId());
+        assertThat(session.getStatistics().getEntityCount()).isZero();
+        assertThat(rows).filteredOn(ConnectionRepository.CatalogRow::appInstallation)
+                .extracting(ConnectionRepository.CatalogRow::id).containsExactly(app.getId());
+        assertThat(rows).filteredOn(row -> row.kind() == IntegrationKind.OUTLINE)
+                .singleElement().satisfies(row -> {
+                    assertThat(row.credentialPresent()).isTrue();
+                    assertThat(row.rotationFailedAt()).isEqualTo(Instant.parse("2026-09-01T00:00:00Z"));
+                    assertThat(row.attentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+                });
 
         assertThat(queries.findSetups(workspace.getId()))
                 .containsExactlyInAnyOrder(

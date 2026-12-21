@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -22,6 +23,22 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    /** The overview never needs a credential, a key or the provider configuration. */
+    record CatalogRow(long id, IntegrationKind kind, IntegrationState state, Instant createdAt,
+            boolean appInstallation, boolean credentialPresent, @Nullable Instant rotationFailedAt,
+            @Nullable Problem attentionProblem) {}
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$CatalogRow(
+                c.id, c.kind, c.state, c.createdAt,
+                CASE WHEN cast(function('jsonb_extract_path_text', c.config, 'type') as String) = 'GITHUB_APP'
+                     THEN true ELSE false END,
+                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
+                c.credentialsRotationFailedAt, c.attentionProblem)
+            FROM Connection c WHERE c.workspace.id = :workspaceId
+            """)
+    List<CatalogRow> findCatalogRows(@Param("workspaceId") long workspaceId);
+
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
     @Query(value = """
                     SELECT id FROM connection

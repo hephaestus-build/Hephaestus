@@ -31,6 +31,9 @@ import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
+import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -64,7 +67,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private EntityManager entityManager;
 
     @Mock
-    private ProviderNames providerNames;
+    private ProviderNames.Registered providerNames;
 
     @Mock
     private ProviderResourceRepairs repairs;
@@ -94,6 +97,44 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 namespaces);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
+    }
+
+    @Test
+    void catalogShowsTheLiveBindingWithItsOwnCredentialAndHidesTheOtherScm() {
+        when(providerNames.registeredKinds()).thenReturn(Set.of(
+                IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.FIGMA, IntegrationKind.SLACK));
+        when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
+        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        var live = new CatalogRow(12, IntegrationKind.GITHUB, IntegrationState.ACTIVE,
+                Instant.EPOCH, false, true, null, Problem.CREDENTIAL_REVOKED);
+        var removed = new CatalogRow(13, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED,
+                Instant.EPOCH.plusSeconds(1), true, false, null, null);
+        when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(removed, live));
+
+        assertThat(service.catalog(1L, Set.of(IntegrationKind.GITHUB))).containsExactly(
+                new IntegrationCatalogEntryDTO(IntegrationKind.GITHUB, "GitHub", true, true, 12L,
+                        IntegrationState.ACTIVE, false, true, null, Problem.CREDENTIAL_REVOKED),
+                new IntegrationCatalogEntryDTO(IntegrationKind.SLACK, "Slack", false, false, null,
+                        null, false, false, null, null));
+    }
+
+    @Test
+    void catalogKeepsTheLastRemovedInstallationForRepairAndAllowsAnotherScm() {
+        when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
+        when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
+        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        var older = new CatalogRow(8, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED,
+                Instant.EPOCH, false, true, null, null);
+        // Older versions could store an installation identity in the credential column.
+        var latest = new CatalogRow(9, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED,
+                Instant.EPOCH.plusSeconds(1), true, true, Instant.EPOCH, null);
+        when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(older, latest));
+
+        assertThat(service.catalog(1L, Set.of(IntegrationKind.GITLAB))).containsExactly(
+                new IntegrationCatalogEntryDTO(IntegrationKind.GITHUB, "GitHub", false, false, 9L,
+                        IntegrationState.UNINSTALLED, true, false, null, null),
+                new IntegrationCatalogEntryDTO(IntegrationKind.GITLAB, "GitLab", false, true, null,
+                        null, false, false, null, null));
     }
 
     @Test

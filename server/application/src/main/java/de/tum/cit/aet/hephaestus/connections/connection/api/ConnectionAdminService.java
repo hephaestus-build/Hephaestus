@@ -24,6 +24,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
+import java.util.EnumMap;
+import java.util.Set;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -62,7 +65,7 @@ public class ConnectionAdminService {
     private final ProviderResourceRepairs repairs;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
-    private final ProviderNames providerNames;
+    private final ProviderNames.Registered providerNames;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher events;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -71,7 +74,7 @@ public class ConnectionAdminService {
             ConnectionRepository connectionRepository,
             ConnectionService connectionService,
             WorkspaceSummaryQuery workspaces,
-            ProviderNames providerNames,
+            ProviderNames.Registered providerNames,
             CredentialBundleConverter credentialConverter,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
@@ -86,6 +89,43 @@ public class ConnectionAdminService {
         this.workspaces = workspaces;
         this.providerNames = providerNames;
         this.credentialConverter = credentialConverter;
+    }
+
+    @Transactional(readOnly = true)
+    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId, Set<IntegrationKind> connectable) {
+        var selected = new EnumMap<IntegrationKind, CatalogRow>(IntegrationKind.class);
+        for (var row : connectionRepository.findCatalogRows(workspaceId)) {
+            selected.merge(row.kind(), row, ConnectionAdminService::preferred);
+        }
+        // Only a live SCM binding rules out setting up another SCM.
+        var scm = selected.values().stream()
+                .filter(row -> row.kind().family() == IntegrationFamily.SCM && row.state() != IntegrationState.UNINSTALLED)
+                .map(CatalogRow::kind)
+                .findFirst()
+                .orElse(null);
+        return providerNames.registeredKinds().stream()
+                .filter(kind -> !kind.readerOnly())
+                .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
+                .sorted()
+                .map(kind -> catalogEntry(kind, connectable.contains(kind), selected.get(kind)))
+                .toList();
+    }
+
+    private static CatalogRow preferred(CatalogRow current, CatalogRow candidate) {
+        boolean currentLive = current.state() != IntegrationState.UNINSTALLED;
+        boolean candidateLive = candidate.state() != IntegrationState.UNINSTALLED;
+        if (currentLive != candidateLive) return currentLive ? current : candidate;
+        return candidate.createdAt().isAfter(current.createdAt()) ? candidate : current;
+    }
+
+    private IntegrationCatalogEntryDTO catalogEntry(IntegrationKind kind, boolean connectable, @Nullable CatalogRow row) {
+        boolean app = row != null && row.appInstallation();
+        return new IntegrationCatalogEntryDTO(
+                kind, providerNames.displayName(kind), row != null && row.state() != IntegrationState.UNINSTALLED,
+                connectable, row == null ? null : row.id(), row == null ? null : row.state(), app,
+                row != null && !app && row.credentialPresent(),
+                row == null || app ? null : row.rotationFailedAt(),
+                row == null ? null : row.attentionProblem());
     }
 
     @Transactional(readOnly = true)

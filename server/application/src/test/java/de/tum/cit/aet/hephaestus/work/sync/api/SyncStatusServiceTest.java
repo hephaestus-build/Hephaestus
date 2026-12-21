@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -20,13 +19,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionSetup;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -65,8 +60,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Unit coverage for {@link SyncStatusService}: connection-health derivation across every
- * {@code IntegrationState} × job-outcome combination, the trigger idempotent-absorb path, the
- * not-ACTIVE / no-runner 409 paths, and the catalog join.
+ * {@code IntegrationState} × job-outcome combination, the trigger idempotent-absorb path and the
+ * not-ACTIVE / no-runner 409 paths.
  */
 class SyncStatusServiceTest extends BaseUnitTest {
 
@@ -80,8 +75,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Mock
     private ConnectionAdminService connectionAdminService;
 
-    @Mock
-    private ConnectionQueries connectionQueries;
 
     @Mock
     private SyncJobService syncJobService;
@@ -95,8 +88,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Mock
     private AsyncTaskExecutor taskExecutor;
 
-    @Mock
-    private IntegrationManifestRegistry manifests;
 
     @Mock
     private ConnectionSyncStateProvider githubProvider;
@@ -138,16 +129,13 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         service = new SyncStatusService(
                 connectionAdminService,
-                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(githubProvider),
                 List.of(githubRunner),
-                syncTargetProvider,
-                List.of(strategyFor(IntegrationKind.GITHUB)),
-                manifests);
+                syncTargetProvider);
     }
 
     @Test
@@ -345,16 +333,13 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_noProviderRegistered_gracefullyDegradesToEmptyDetails() {
         SyncStatusService noProviders = new SyncStatusService(
                 connectionAdminService,
-                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(),
                 List.of(),
-                mock(SyncTargetProvider.class),
-                List.of(),
-                manifests);
+                mock(SyncTargetProvider.class));
 
         var status = noProviders.getStatus(WORKSPACE_ID, CONNECTION_ID);
 
@@ -406,16 +391,13 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_noRunnerRegisteredForKind_backfillSupportedIsFalse() {
         SyncStatusService noRunners = new SyncStatusService(
                 connectionAdminService,
-                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(githubProvider),
                 List.of(),
-                mock(SyncTargetProvider.class),
-                List.of(),
-                manifests);
+                mock(SyncTargetProvider.class));
 
         assertThat(noRunners.getStatus(WORKSPACE_ID, CONNECTION_ID).backfillSupported())
                 .isFalse();
@@ -434,16 +416,13 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_noRunnerForKind_throwsSyncNotSupported() {
         SyncStatusService noRunners = new SyncStatusService(
                 connectionAdminService,
-                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(githubProvider),
                 List.of(),
-                mock(SyncTargetProvider.class),
-                List.of(),
-                manifests);
+                mock(SyncTargetProvider.class));
 
         assertThatThrownBy(() -> noRunners.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncNotSupportedException.class);
@@ -619,91 +598,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.cancelJob(WORKSPACE_ID, CONNECTION_ID, JOB_ID))
                 .isInstanceOf(SyncStateConflictException.class);
-    }
-
-    @Test
-    void catalog_joinsManifestRegistryWithExistingConnections() {
-        when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK));
-        when(manifests.manifestFor(any())).thenReturn(Optional.empty());
-        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(connection));
-        when(connectionQueries.findSetups(WORKSPACE_ID))
-                .thenReturn(List.of(new ConnectionSetup(CONNECTION_ID, true, false)));
-
-        List<IntegrationCatalogEntryDTO> catalog = service.catalog(WORKSPACE_ID);
-
-        assertThat(catalog).hasSize(2);
-        IntegrationCatalogEntryDTO githubEntry = catalog.stream()
-                .filter(e -> e.kind() == IntegrationKind.GITHUB)
-                .findFirst()
-                .orElseThrow();
-        assertThat(githubEntry.connected()).isTrue();
-        assertThat(githubEntry.connectionId()).isEqualTo(CONNECTION_ID);
-        assertThat(githubEntry.appInstallation()).isTrue();
-        assertThat(githubEntry.credentialsStored()).isFalse();
-
-        IntegrationCatalogEntryDTO slackEntry = catalog.stream()
-                .filter(e -> e.kind() == IntegrationKind.SLACK)
-                .findFirst()
-                .orElseThrow();
-        assertThat(slackEntry.connected()).isFalse();
-        assertThat(slackEntry.connectionId()).isNull();
-        assertThat(slackEntry.appInstallation()).isFalse();
-        assertThat(slackEntry.credentialsStored()).isFalse();
-    }
-
-    @Test
-    void catalog_describesTheSetupOfTheConnectionThatTheEntryNames() {
-        Connection former = new Connection(
-                connection.getWorkspace(),
-                IntegrationKind.GITHUB,
-                null,
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
-        setConnectionId(former, OTHER_CONNECTION_ID);
-        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
-        when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
-        when(manifests.manifestFor(any())).thenReturn(Optional.empty());
-        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(former, connection));
-        when(connectionQueries.findSetups(WORKSPACE_ID))
-                .thenReturn(List.of(
-                        new ConnectionSetup(OTHER_CONNECTION_ID, true, false),
-                        new ConnectionSetup(CONNECTION_ID, false, true)));
-
-        assertThat(service.catalog(WORKSPACE_ID))
-                .extracting(
-                        IntegrationCatalogEntryDTO::connectionId,
-                        IntegrationCatalogEntryDTO::appInstallation,
-                        IntegrationCatalogEntryDTO::credentialsStored)
-                .containsExactly(tuple(CONNECTION_ID, false, true));
-    }
-
-    @Test
-    void catalog_exposesOnlyTheWorkspaceScmProvider() {
-        when(manifests.registeredKinds())
-                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK));
-        when(manifests.manifestFor(any())).thenReturn(Optional.empty());
-        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(connection));
-
-        assertThat(service.catalog(WORKSPACE_ID))
-                .extracting(IntegrationCatalogEntryDTO::kind)
-                .containsExactly(IntegrationKind.GITHUB, IntegrationKind.SLACK);
-    }
-
-    @Test
-    void catalog_hidesReaderOnlyKindsButShowsDisabledIntegrations() {
-        when(manifests.registeredKinds())
-                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.FIGMA));
-        when(manifests.manifestFor(any())).thenReturn(Optional.empty());
-        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of());
-
-        assertThat(service.catalog(WORKSPACE_ID))
-                .extracting(IntegrationCatalogEntryDTO::kind, IntegrationCatalogEntryDTO::connectable)
-                .containsExactly(tuple(IntegrationKind.GITHUB, true), tuple(IntegrationKind.SLACK, false));
-    }
-
-    private static ConnectionStrategy strategyFor(IntegrationKind kind) {
-        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-        when(strategy.kind()).thenReturn(kind);
-        return strategy;
     }
 
     private SyncJob terminalJob(SyncJobStatus status) {

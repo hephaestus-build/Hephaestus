@@ -106,6 +106,12 @@ public class ConnectionController {
         return ResponseEntity.ok(summaries);
     }
 
+    @GetMapping("/catalog")
+    @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
+    public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
+        return ResponseEntity.ok(admin.catalog(workspace.id(), strategies.keySet()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ConnectionDetailDTO> read(WorkspaceContext workspace, @PathVariable Long id) {
         Connection connection = admin.findInWorkspaceOrThrow(workspace.id(), id);

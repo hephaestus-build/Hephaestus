@@ -1,20 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionSetup;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
@@ -31,13 +25,10 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -46,13 +37,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-/** Application service for sync status, catalog, and manual job control. */
+/** Application service for sync status and manual job control. */
 @ConditionalOnServerRole
 @Service
 public class SyncStatusService {
 
     private final ConnectionAdminService connectionAdminService;
-    private final ConnectionQueries connectionQueries;
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final SyncJobService syncJobService;
     private final SyncJobRepository syncJobRepository;
@@ -60,35 +50,24 @@ public class SyncStatusService {
     private final AsyncTaskExecutor taskExecutor;
     private final List<ConnectionSyncStateProvider> providers;
     private final List<IntegrationSyncRunner> runners;
-    private final Set<IntegrationKind> connectableKinds;
-    private final IntegrationManifestRegistry manifests;
 
     public SyncStatusService(
             ConnectionAdminService connectionAdminService,
-            ConnectionQueries connectionQueries,
             SyncJobService syncJobService,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
             List<ConnectionSyncStateProvider> providers,
             List<IntegrationSyncRunner> runners,
-            RepositoryAvailabilityProvider repositoryAvailabilityProvider,
-            List<ConnectionStrategy> connectionStrategies,
-            IntegrationManifestRegistry manifests) {
-        this.manifests = manifests;
+            RepositoryAvailabilityProvider repositoryAvailabilityProvider) {
         this.repositoryAvailabilityProvider = repositoryAvailabilityProvider;
         this.connectionAdminService = connectionAdminService;
-        this.connectionQueries = connectionQueries;
         this.syncJobService = syncJobService;
         this.syncJobRepository = syncJobRepository;
         this.connectionActivityRepository = connectionActivityRepository;
         this.taskExecutor = taskExecutor;
         this.providers = List.copyOf(providers);
         this.runners = List.copyOf(runners);
-        // A kind connects only through its strategy, and an operator setting such as
-        // `hephaestus.integration.outline.enabled` decides whether that bean exists.
-        this.connectableKinds =
-                connectionStrategies.stream().map(ConnectionStrategy::kind).collect(Collectors.toUnmodifiableSet());
     }
 
     private @Nullable ConnectionSyncStateProvider providerFor(IntegrationKind kind) {
@@ -325,62 +304,6 @@ public class SyncStatusService {
         SyncJob job =
                 syncJobRepository.findById(jobId).orElseThrow(() -> new EntityNotFoundException("SyncJob", jobId));
         return SyncJobDTO.from(job);
-    }
-
-    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
-        Map<IntegrationKind, Connection> byKind = new EnumMap<>(IntegrationKind.class);
-        List<Connection> connections = connectionAdminService.listForWorkspace(workspaceId);
-        for (Connection c : connections) {
-            byKind.merge(c.getKind(), c, SyncStatusService::preferred);
-        }
-        Map<Long, ConnectionSetup> setups = connectionQueries.findSetups(workspaceId).stream()
-                .collect(Collectors.toMap(ConnectionSetup::connectionId, Function.identity()));
-
-        // A workspace runs at most one SCM at a time, so once one is LIVE we hide the sibling SCM kind.
-        // But an UNINSTALLED SCM must NOT keep hiding the alternative — otherwise the admin can never
-        // switch vendors after disconnecting one. Only an active (non-UNINSTALLED) SCM narrows the list.
-        IntegrationKind activeScm = connections.stream()
-                .filter(c ->
-                        c.getKind().family() == IntegrationFamily.SCM && c.getState() != IntegrationState.UNINSTALLED)
-                .map(Connection::getKind)
-                .findFirst()
-                .orElse(null);
-
-        return manifests.registeredKinds().stream()
-                .filter(kind -> !kind.readerOnly())
-                .sorted()
-                .filter(kind -> activeScm == null || kind.family() != IntegrationFamily.SCM || kind == activeScm)
-                .map(kind -> {
-                    Connection c = byKind.get(kind);
-                    boolean connected = c != null && c.getState() != IntegrationState.UNINSTALLED;
-                    Long connectionId = c == null ? null : c.getId();
-                    ConnectionSetup setup = connectionId == null ? null : setups.get(connectionId);
-                    String displayName = manifests
-                            .manifestFor(kind)
-                            .map(IntegrationManifest::displayName)
-                            .orElse(kind.name());
-                    return new IntegrationCatalogEntryDTO(
-                            kind,
-                            displayName,
-                            connected,
-                            connectableKinds.contains(kind),
-                            connectionId,
-                            c == null ? null : c.getState(),
-                            setup != null && setup.appInstallation(),
-                            setup != null && setup.credentialsStored(),
-                            c == null ? null : c.credentialsUnreadableSince(),
-                            c == null ? null : c.getAttentionProblem());
-                })
-                .toList();
-    }
-
-    private static Connection preferred(Connection current, Connection candidate) {
-        boolean currentLive = current.getState() != IntegrationState.UNINSTALLED;
-        boolean candidateLive = candidate.getState() != IntegrationState.UNINSTALLED;
-        if (currentLive != candidateLive) {
-            return currentLive ? current : candidate;
-        }
-        return candidate.getCreatedAt().isAfter(current.getCreatedAt()) ? candidate : current;
     }
 
     /**
