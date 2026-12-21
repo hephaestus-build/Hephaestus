@@ -61,9 +61,12 @@ class SyncConnectionIdsMigrationTest {
                 assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO sync_job VALUES (2, 10)"))
                         .hasMessageContaining("fk_sync_job_connection_workspace");
                 connection.rollback();
-                assertThat(statement.executeUpdate("DELETE FROM connection WHERE id = 20")).isEqualTo(1);
-                assertThat(statement.executeUpdate("DELETE FROM connection_activity")).isZero();
-                assertThat(statement.executeUpdate("DELETE FROM sync_job WHERE workspace_id = 1 AND connection_id = 10"))
+                assertThat(statement.executeUpdate("DELETE FROM connection WHERE id = 20"))
+                        .isEqualTo(1);
+                assertThat(statement.executeUpdate("DELETE FROM connection_activity"))
+                        .isZero();
+                assertThat(statement.executeUpdate(
+                                "DELETE FROM sync_job WHERE workspace_id = 1 AND connection_id = 10"))
                         .isEqualTo(1);
             }
         }

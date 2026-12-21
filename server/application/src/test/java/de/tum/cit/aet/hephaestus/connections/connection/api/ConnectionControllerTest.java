@@ -93,7 +93,11 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         controller = new ConnectionController(
-                admin, connectionService, objectMapper, List.of(githubStrategy, gitlabStrategy), List.of(), BROWSER_BINDING);
+                admin,
+                connectionService,
+                objectMapper,
+                new ConnectionStrategies(List.of(githubStrategy, gitlabStrategy), List.of()),
+                BROWSER_BINDING);
     }
 
     @Test
@@ -108,9 +112,13 @@ class ConnectionControllerTest extends BaseUnitTest {
         when(provider.kind()).thenReturn(IntegrationKind.GITLAB);
         when(provider.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
         var configured = new ConnectionController(
-                admin, connectionService, objectMapper,
-                List.of(githubStrategy, gitlabStrategy, new FakeStrategy(IntegrationKind.SLACK)),
-                List.of(provider), BROWSER_BINDING);
+                admin,
+                connectionService,
+                objectMapper,
+                new ConnectionStrategies(
+                        List.of(githubStrategy, gitlabStrategy, new FakeStrategy(IntegrationKind.SLACK)),
+                        List.of(provider)),
+                BROWSER_BINDING);
 
         configured.getIntegrationCatalog(ctx(42L));
         verify(admin).catalog(42L, Set.of(IntegrationKind.GITLAB, IntegrationKind.SLACK));
@@ -206,8 +214,12 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     @DisplayName("initiate with no registered strategy throws IllegalArgumentException (→ 400 via" + " advice)")
     void initiate_unknownKind_throwsBadRequest() {
-        ConnectionController bare =
-                new ConnectionController(admin, connectionService, objectMapper, List.of(), List.of(), BROWSER_BINDING);
+        ConnectionController bare = new ConnectionController(
+                admin,
+                connectionService,
+                objectMapper,
+                new ConnectionStrategies(List.of(), List.of()),
+                BROWSER_BINDING);
         InitiateConnectionRequestDTO req = new InitiateConnectionRequestDTO(IntegrationKind.SLACK, Map.of());
         assertThatThrownBy(() -> bare.initiate(ctx(1L), req, null, servletResponse))
                 .isInstanceOf(IllegalArgumentException.class)

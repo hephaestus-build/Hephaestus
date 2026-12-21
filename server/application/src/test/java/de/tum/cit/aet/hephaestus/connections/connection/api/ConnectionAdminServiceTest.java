@@ -151,8 +151,18 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 8, IntegrationKind.GITLAB, IntegrationState.UNINSTALLED, Instant.EPOCH, false, false, null, null);
         when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(removed));
 
-        assertThat(service.catalog(1L, Set.of())).containsExactly(new IntegrationCatalogEntryDTO(
-                IntegrationKind.GITLAB, "GitLab", false, false, 8L, IntegrationState.UNINSTALLED, false, false, null, null));
+        assertThat(service.catalog(1L, Set.of()))
+                .containsExactly(new IntegrationCatalogEntryDTO(
+                        IntegrationKind.GITLAB,
+                        "GitLab",
+                        false,
+                        false,
+                        8L,
+                        IntegrationState.UNINSTALLED,
+                        false,
+                        false,
+                        null,
+                        null));
     }
 
     @Test
