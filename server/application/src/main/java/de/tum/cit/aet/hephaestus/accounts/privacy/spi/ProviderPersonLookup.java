@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.connections.spi;
+package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.util.List;
 import java.util.Set;
 
