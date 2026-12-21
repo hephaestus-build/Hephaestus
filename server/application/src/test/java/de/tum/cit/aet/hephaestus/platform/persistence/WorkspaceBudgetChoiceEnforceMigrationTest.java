@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,7 +77,7 @@ class WorkspaceBudgetChoiceEnforceMigrationTest {
 
     private static TestDatabase database(String prefix) {
         String name = prefix + UUID.randomUUID().toString().replace("-", "");
-        var database = PostgreSQLTestContainer.createDatabase(name);
+        var database = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         return PostgreSQLTestContainer.asOwner(database);
     }
