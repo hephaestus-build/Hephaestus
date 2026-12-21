@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.StandingReview;
@@ -60,6 +61,7 @@ public class OpenWorkService {
     private final ActivityScopeResolver scopes;
     private final ActivityPeopleService people;
     private final WorkspaceRepositoryMonitors monitors;
+    private final IdentityProviderLookup providers;
 
     /**
      * The open work of the member {@code login}, only from repositories that the account {@code reader} may read (ADR
@@ -137,18 +139,21 @@ public class OpenWorkService {
                 .sorted(STANDING)
                 .forEach(review -> reviewed.computeIfAbsent(review.getPullRequestId(), id -> new HashMap<>())
                         .put(review.getReviewer().getId(), reviewer(review.getReviewer(), state(review))));
-        Map<Long, List<ReviewRequest>> requested = workItems.findRequestedReviewers(ids).stream()
-                .collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
+        var requests = workItems.findRequestedReviewers(ids);
+        var instances = providers.requireByIds(
+                requests.stream().map(ReviewRequest::getProviderId).collect(Collectors.toSet()));
+        var requested = requests.stream().collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
         Map<Long, List<ReviewerDTO>> reviewers = new HashMap<>();
         for (PullRequest pullRequest : pullRequests) {
-            boolean gitLab = pullRequest.getProvider().getType() == IdentityProviderType.GITLAB;
             Map<Long, ReviewerDTO> byUser = new HashMap<>(reviewed.getOrDefault(pullRequest.getId(), Map.of()));
             for (ReviewRequest request : requested.getOrDefault(pullRequest.getId(), List.of())) {
                 User user = request.getReviewer();
                 ReviewState stated = request.getReviewState();
                 if (stated != null) {
                     byUser.put(user.getId(), reviewer(user, state(stated)));
-                } else if (!gitLab || !byUser.containsKey(user.getId())) {
+                } else if (!byUser.containsKey(user.getId())
+                        || Objects.requireNonNull(instances.get(request.getProviderId())).type()
+                                != IdentityProviderType.GITLAB) {
                     byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
                 }
             }

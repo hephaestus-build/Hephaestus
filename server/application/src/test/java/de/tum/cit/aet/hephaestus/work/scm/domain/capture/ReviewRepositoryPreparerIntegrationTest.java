@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
@@ -65,6 +66,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -167,7 +171,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var git = mock(GitRepositoryManager.class);
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
-        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        preparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, List.of(tokens), repositories, providerLookup);
     }
 
     @AfterEach
@@ -184,7 +189,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 new FabricLayout(temporary.resolve("fabric").toString()),
                 GitTransportFixtures.simulator(upstream.getPort()),
                 new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        var realPreparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, List.of(tokens), repositories, providerLookup);
 
         var remote = realPreparer.remote(context.pinned(), context.work());
 
@@ -204,7 +210,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var git = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
         var snapshots =
                 new GitTreeSnapshots(git, properties, locks, layout, transports, GitTransportFixtures.copyFence());
-        var realPreparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        var realPreparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, List.of(tokens), repositories, providerLookup);
         var content =
                 new PullRequestContentSource(new JsonMapper(), git, pullRequests, comments, realPreparer, delivered);
         var tree = new RepositoryTreeContentSource(git, snapshots, realPreparer, personCopies);

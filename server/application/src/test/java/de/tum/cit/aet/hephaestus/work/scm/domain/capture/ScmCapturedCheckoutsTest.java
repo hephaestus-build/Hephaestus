@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
@@ -80,8 +80,7 @@ class ScmCapturedCheckoutsTest {
         var transports = GitTransportFixtures.guarded();
         git = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
         snapshots = new GitTreeSnapshots(git, properties, locks, layout, transports, GitTransportFixtures.copyFence());
-        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(List.of());
-        when(preparer.activeTokenSource(WORKSPACE)).thenReturn(Optional.empty());
+        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.empty());
     }
 
     @Test
@@ -155,13 +154,13 @@ class ScmCapturedCheckoutsTest {
                 .doCallRealMethod()
                 .when(evicting)
                 .copyCheckout(any(), any(), any(), any(), any());
-        var repository = TestEntities.repository(KEY.repositoryId(), "owner/repo");
-        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(List.of(repository));
+        var repository = new ReviewRepositoryPreparer.CheckoutRepository(KEY.repositoryId(), "owner/repo", null);
         var source = mock(ScmTokenSource.class);
-        when(source.serverUrl(WORKSPACE))
-                .thenReturn(Optional.of(temporary.resolve("srv").toUri().toString()));
         when(source.accessToken(WORKSPACE)).thenReturn(Optional.of(""));
-        when(preparer.activeTokenSource(WORKSPACE)).thenReturn(Optional.of(source));
+        var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
+                IntegrationKind.GITHUB, temporary.resolve("srv").toUri().toString(), List.of(repository));
+        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.of(permitted));
+        when(preparer.currentSource(WORKSPACE, permitted)).thenReturn(Optional.of(source));
         var checkouts = new ScmCapturedCheckouts(git, evicting, preparer, meters);
 
         checkouts.copy(

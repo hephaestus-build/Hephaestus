@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -22,7 +22,9 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -49,6 +51,7 @@ public class GitLabRepositoryMonitors {
     private final WorkspaceProviderAccounts providerAccounts;
     private final ConnectionCommands connectionCommands;
     private final SyncTargetProvider syncTargetProvider;
+    private final IdentityProviderLookup providers;
 
     public GitLabRepositoryMonitors(
             WorkspaceScopeFilter workspaceScopeFilter,
@@ -57,7 +60,8 @@ public class GitLabRepositoryMonitors {
             RepositoryRepository repositoryRepository,
             WorkspaceProviderAccounts providerAccounts,
             ConnectionCommands connectionCommands,
-            SyncTargetProvider syncTargetProvider) {
+            SyncTargetProvider syncTargetProvider,
+            IdentityProviderLookup providers) {
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.monitors = monitors;
         this.monitorCommands = monitorCommands;
@@ -65,6 +69,7 @@ public class GitLabRepositoryMonitors {
         this.providerAccounts = providerAccounts;
         this.connectionCommands = connectionCommands;
         this.syncTargetProvider = syncTargetProvider;
+        this.providers = providers;
     }
 
     /**
@@ -88,7 +93,7 @@ public class GitLabRepositoryMonitors {
 
     private int reconcile(Workspace given, Collection<Repository> repositories, boolean createAll) {
         Long workspaceId = given.getId();
-        if (workspaceId == null) {
+        if (workspaceId == null || repositories.isEmpty()) {
             return 0;
         }
         // The connection's lifecycle lock, held until this transaction ends, serializes this with disconnect, manual
@@ -111,16 +116,20 @@ public class GitLabRepositoryMonitors {
         int created = 0;
         // Callers may hand in repositories a finished transaction loaded; they are read again here, as stored now.
         List<Long> ids = repositories.stream().map(Repository::getId).toList();
-        for (Repository repository : repositoryRepository.findAllById(ids)) {
-            String path = repository.getNameWithOwner();
-            if (!isOfConnection(repository, origin.get(), group)) {
+        var stored = repositoryRepository.findMonitorCandidates(ids);
+        var instances = providers.requireByIds(
+                stored.stream().map(RepositoryRepository.MonitorCandidate::providerId).collect(Collectors.toSet()));
+        for (var repository : stored) {
+            String path = repository.path();
+            var provider = Objects.requireNonNull(instances.get(repository.providerId()));
+            if (!isOfConnection(path, provider, origin.get(), group)) {
                 log.debug(
                         "Skipped repository monitor: reason=notOfCurrentConnection, workspaceId={}, repoId={}",
                         workspaceId,
-                        repository.getId());
+                        repository.id());
                 continue;
             }
-            Long nativeId = repository.getNativeId();
+            Long nativeId = repository.nativeId();
             if (config.projectExclusions().excludes(nativeId)) {
                 continue;
             }
@@ -136,7 +145,7 @@ public class GitLabRepositoryMonitors {
                         log.warn(
                                 "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={}, repoId={}",
                                 workspaceId,
-                                repository.getId());
+                                repository.id());
                         continue;
                     }
                     RepositoryToMonitor monitor = monitorCommands.add(workspaceId, path, nativeId);
@@ -173,14 +182,13 @@ public class GitLabRepositoryMonitors {
         return created;
     }
 
-    /** Whether {@code repository} is a project of the connection's current GitLab instance, inside its current group. */
-    private static boolean isOfConnection(Repository repository, String origin, String group) {
-        IdentityProvider provider = repository.getProvider();
-        String path = repository.getNameWithOwner();
+    /** Whether the project is on the connection's current GitLab instance, inside its current group. */
+    private static boolean isOfConnection(
+            String path, IdentityProviderLookup.Provider provider, String origin, String group) {
         String candidate = path.toLowerCase(Locale.ROOT);
         String root = group.toLowerCase(Locale.ROOT);
-        return provider.getType() == IdentityProviderType.GITLAB
-                && ScmOrigin.of(provider.getServerUrl()).equals(Optional.of(origin))
+        return provider.type() == IdentityProviderType.GITLAB
+                && ScmOrigin.of(provider.serverUrl()).equals(Optional.of(origin))
                 && (candidate.equals(root) || candidate.startsWith(root + "/"));
     }
 }

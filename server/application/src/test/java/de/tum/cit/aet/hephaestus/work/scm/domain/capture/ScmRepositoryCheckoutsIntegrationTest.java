@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -84,6 +85,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -191,7 +195,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any(), any());
-        var preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        var preparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, List.of(tokens), repositories, providerLookup);
         checkouts = new ScmRepositoryCheckouts(git, snapshots, preparer, pullRequests, teamRepositorySettings);
         loader = new ScmContextLoader(
                 checkouts, preparer, teamRepositorySettings, pullRequests, work, authoredWork, access);

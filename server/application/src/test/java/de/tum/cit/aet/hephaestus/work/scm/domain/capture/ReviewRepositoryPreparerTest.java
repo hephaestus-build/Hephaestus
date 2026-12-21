@@ -11,15 +11,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
@@ -36,6 +34,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ConnectionService connections = mock(ConnectionService.class);
+    private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final ScmTokenSource tokens = mock(ScmTokenSource.class);
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
@@ -52,22 +51,18 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                         .put("base_ref_oid", "b".repeat(40)),
                 1L,
                 false);
-        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://scm.example");
-        provider.setId(4L);
-        var repository = new Repository();
-        repository.setId(2L);
-        repository.setProvider(provider);
-        repository.setNameWithOwner("owner/repo");
-        var pr = new PullRequest();
-        pr.setId(3L);
-        pr.setRepository(repository);
-        when(pullRequests.findByIdWithAuthorAndRepository(3L)).thenReturn(Optional.of(pr));
+        when(pullRequests.findReviewRepository(3L))
+                .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/repo")));
         when(repositories.isMonitored(1L, 2L)).thenReturn(true);
         when(connections.findActive(1L, IntegrationKind.GITHUB)).thenReturn(Optional.of(mock(Connection.class)));
         when(tokens.kind()).thenReturn(IntegrationKind.GITHUB);
         when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
         when(tokens.accessToken(1L)).thenReturn(Optional.of("test-token"));
-        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        when(providers.findById(4L))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                        4L, IdentityProviderType.GITHUB, "https://scm.example")));
+        preparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, List.of(tokens), repositories, providers);
     }
 
     @Test
@@ -97,6 +92,26 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseTheCredentialWhenTheServerChangesAfterListingRepositories() {
+        var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
+                IntegrationKind.GITHUB, "https://other.example", List.of());
+        when(connections.findActiveProviderKind(1L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+
+        assertThat(preparer.currentSource(1L, permitted)).isEmpty();
+        verify(tokens, never()).accessToken(anyLong());
+    }
+
+    @Test
+    void shouldRefuseAMissingProviderBeforeFetchingTheMirror() {
+        when(providers.findById(4L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> preparer.authorize(context))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
+        verify(tokens, never()).accessToken(anyLong());
+    }
+
+    @Test
     void shouldRefuseWorkOutsideWorkspaceMonitors() {
         when(repositories.isMonitored(1L, 2L)).thenReturn(false);
         assertThatThrownBy(() -> preparer.authorize(context))
@@ -107,16 +122,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     /** A repository that Hephaestus stored with a path that is no provider path is invalid: no retry repairs it. */
     @Test
     void shouldRefuseARepositoryWithAnInvalidProviderPathAsAnInvalidStoredRecord() {
-        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://scm.example");
-        provider.setId(4L);
-        var repository = new Repository();
-        repository.setId(2L);
-        repository.setProvider(provider);
-        repository.setNameWithOwner("owner/../repo");
-        var pr = new PullRequest();
-        pr.setId(3L);
-        pr.setRepository(repository);
-        when(pullRequests.findByIdWithAuthorAndRepository(3L)).thenReturn(Optional.of(pr));
+        when(pullRequests.findReviewRepository(3L))
+                .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/../repo")));
         var invalid = ScmCaptureFixtures.context(
                 new ObjectMapper()
                         .createObjectNode()

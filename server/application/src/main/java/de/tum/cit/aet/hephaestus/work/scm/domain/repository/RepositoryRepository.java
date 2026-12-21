@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -151,12 +152,29 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     List<Repository> findAllByWorkspaceMonitors(@Param("workspaceId") Long workspaceId);
 
+    /** What the GitLab adapter checks before it monitors a project. */
+    @NamedInterface("spi")
+    record MonitorCandidate(long id, long nativeId, long providerId, String path) {}
+
+    /** Reload the current project identities under the connection lock before reconciling monitors. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository$MonitorCandidate(
+            r.id, r.nativeId, r.provider.id, r.nameWithOwner)
+        FROM Repository r WHERE r.id IN :ids
+        """)
+    List<MonitorCandidate> findMonitorCandidates(@Param("ids") List<Long> ids);
+
     interface MonitoredRepositoryRow {
         long getId();
 
         long getNativeId();
 
         long getProviderId();
+
+        String getNameWithOwner();
+
+        @Nullable
+        String getDefaultBranch();
 
         /** As {@link Repository#isPublicOnProvider}. */
         boolean getPublicOnProvider();
@@ -168,9 +186,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         Instant getReadersListedAt();
     }
 
-    /** The repositories of {@link #findAllByWorkspaceMonitors}, with what their stored copy says about who reads them. */
+    /** The monitored repositories and the facts needed to check who may read and check out each one. */
     @Query("""
         SELECT r.id AS id, r.nativeId AS nativeId, r.provider.id AS providerId,
+            r.nameWithOwner AS nameWithOwner, r.defaultBranch AS defaultBranch,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility.PUBLIC
                 AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility.PRIVATE
@@ -183,7 +202,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
                 AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
         )
         """)
-    List<MonitoredRepositoryRow> findMonitoredReaders(@Param("workspaceId") long workspaceId);
+    List<MonitoredRepositoryRow> findMonitoredRepositories(@Param("workspaceId") long workspaceId);
 
     /** The ids of the repositories that {@link #isMonitored} accepts for this workspace. */
     @Query("""
