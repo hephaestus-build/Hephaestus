@@ -55,8 +55,8 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause) {
-        var ids = lineages.lockForErasure(
-                workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
+        var ids =
+                lineages.lockForErasure(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
         advice.beforeResultsDeleted(workspaceId, resultIds, cause);
         if (ids.isEmpty()) return 0;
         if (cause != AdviceStaleCause.RETENTION) redactChatAnswers(workspaceId, ids);

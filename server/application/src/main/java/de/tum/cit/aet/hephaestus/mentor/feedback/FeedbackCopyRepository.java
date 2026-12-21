@@ -53,27 +53,37 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
     /**
-     * Locks the copies of these feedback and the threads that they start, without waiting. Returns the feedback with a
-     * copy or a thread that another transaction holds. Once this returns, no other transaction can change or first
-     * resolve a thread of the others, so a later read of their threads stays true until the caller commits.
+     * Locks the copies of these feedback without waiting, and returns the feedback with a copy that another transaction
+     * holds. Until the caller commits, no other transaction can add a thread to a locked copy.
      */
     @Query(value = """
-        WITH copies AS (
+        WITH locked AS (
           SELECT c.id FROM feedback_copy c
           WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
-          FOR UPDATE SKIP LOCKED),
-        threads AS (
+          FOR UPDATE SKIP LOCKED)
+        SELECT DISTINCT c.feedback_id FROM feedback_copy c
+        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
+          AND c.id NOT IN (SELECT id FROM locked)
+        """, nativeQuery = true)
+    List<UUID> lockCopiesAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
+
+    /**
+     * Locks the threads that the copies of these feedback start, without waiting, and returns the feedback with a thread
+     * that another transaction holds. Call it after {@link #lockCopiesAndFindHeld}, as a statement of its own: only then
+     * does it see every thread that was added before the copies were locked.
+     */
+    @Query(value = """
+        WITH locked AS (
           SELECT t.id FROM feedback_thread_resolution t
           JOIN feedback_copy c ON c.id = t.copy_id AND c.workspace_id = t.workspace_id
           WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
           FOR UPDATE OF t SKIP LOCKED)
         SELECT DISTINCT c.feedback_id FROM feedback_copy c
-        LEFT JOIN feedback_thread_resolution t ON t.copy_id = c.id AND t.workspace_id = c.workspace_id
+        JOIN feedback_thread_resolution t ON t.copy_id = c.id AND t.workspace_id = c.workspace_id
         WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
-          AND (c.id NOT IN (SELECT id FROM copies)
-            OR (t.id IS NOT NULL AND t.id NOT IN (SELECT id FROM threads)))
+          AND t.id NOT IN (SELECT id FROM locked)
         """, nativeQuery = true)
-    List<UUID> lockFreeAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
+    List<UUID> lockThreadsAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
 
     /**
      * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#requireAcknowledged} in SQL. A

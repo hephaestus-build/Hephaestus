@@ -67,8 +67,10 @@ public class FeedbackLineages {
         if (!locked.containsAll(
                 feedback.writtenByDeleteOf(workspaceId, array(feedback.lineageIds(workspaceId, array(page)))))) return;
         // A thread change locks its thread and its copy, not the feedback. Retention never waits for one, because the
-        // change may wait for another row of this page. The locks come before the last read of the threads' state.
-        var held = copies.lockFreeAndFindHeld(workspaceId, array(lineages));
+        // change may wait for another row of this page. The copies come first, so no thread is added after the threads
+        // are locked, and both locks come before the last read of the threads' state.
+        var held = new HashSet<>(copies.lockCopiesAndFindHeld(workspaceId, array(lineages)));
+        held.addAll(copies.lockThreadsAndFindHeld(workspaceId, array(lineages)));
         var expired = new HashSet<>(feedback.stillExpired(workspaceId, array(lineages), cutoff));
         if (!held.isEmpty()) feedback.lineageIds(workspaceId, array(held)).forEach(expired::remove);
         var sending = sends.current(workspaceId, expired).values().stream()
