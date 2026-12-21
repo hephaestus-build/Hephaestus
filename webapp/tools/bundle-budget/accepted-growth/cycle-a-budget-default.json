@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"growthBytes": 4679,
+			"acceptedBy": "branch cycle-a/budget-default",
+			"reason": "The instance AI models page gains the card and dialog that set the shared-model budget each new workspace starts with. Only instance admins load this page."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/usage.tsx?tsr-split=component",
+			"growthBytes": 1430,
+			"acceptedBy": "branch cycle-a/budget-default",
+			"reason": "The workspace AI usage page shows whether each budget is a limit, a chosen no limit, a no limit that no person chose, or not chosen, and alerts when nobody chose. Only workspace admins load this page."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"growthBytes": 1369,
+			"acceptedBy": "branch cycle-a/budget-default",
+			"reason": "The instance AI usage table shows the same budget choice states and who chooses each budget. Only instance admins load this page."
+		}
+	]
+}
