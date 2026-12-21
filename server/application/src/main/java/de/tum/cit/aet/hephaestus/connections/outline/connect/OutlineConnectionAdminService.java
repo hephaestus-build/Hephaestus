@@ -35,16 +35,19 @@ public class OutlineConnectionAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionAdminService.class);
 
+    private final OutlineConnectionResolver resolver;
     private final ConnectionService connectionService;
     private final ConnectionCommands connectionCommands;
     private final OutlineTokenClient apiClient;
     private final TransactionTemplate transactionTemplate;
 
     public OutlineConnectionAdminService(
+            OutlineConnectionResolver resolver,
             ConnectionService connectionService,
             ConnectionCommands connectionCommands,
             OutlineTokenClient apiClient,
             TransactionTemplate transactionTemplate) {
+        this.resolver = resolver;
         this.connectionService = connectionService;
         this.connectionCommands = connectionCommands;
         this.apiClient = apiClient;
@@ -58,7 +61,7 @@ public class OutlineConnectionAdminService {
      * write, outside its transaction, because the check calls Outline.
      */
     public OutlineTokenStatusDTO replaceToken(long workspaceId, String token, long actorAccountId) {
-        Connection connection = requireActiveConnection(workspaceId);
+        Connection connection = resolver.requireActiveConnection(workspaceId);
         String serverUrl =
                 Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).serverUrl());
         OutlineIdentity identity;
@@ -116,23 +119,19 @@ public class OutlineConnectionAdminService {
      * than an error: "your token no longer works" is exactly the answer the admin card came to ask.
      */
     public OutlineTokenStatusDTO tokenStatus(long workspaceId) {
-        Connection connection = requireActiveConnection(workspaceId);
-        ConnectionConfig.OutlineConfig config = (ConnectionConfig.OutlineConfig) connection.getConfig();
-        String serverUrl = Objects.requireNonNull(config.serverUrl(), "Outline connection must have a server URL");
-        String token = connectionService
-                .findActiveBearerToken(workspaceId, IntegrationKind.OUTLINE)
-                .map(BearerToken::token)
-                .orElse(null);
+        var install = resolver.require(workspaceId);
+        String serverUrl = install.serverUrl();
+        String token = install.token().orElse(null);
         if (token == null) {
             return new OutlineTokenStatusDTO(false, null, null, null, null);
         }
         try {
-            apiClient.validateToken(serverUrl, token);
+            install.grant().call(resolver, () -> apiClient.validateToken(serverUrl, token));
         } catch (OutlineApiException e) {
             log.debug("outline.admin: token probe rejected for workspaceId={}: {}", workspaceId, e.toString());
             return new OutlineTokenStatusDTO(false, null, null, null, null);
         }
-        return acceptedTokenStatus(workspaceId, serverUrl, token);
+        return install.grant().call(resolver, () -> acceptedTokenStatus(workspaceId, serverUrl, token));
     }
 
     /** The state of a key that Outline accepts, with the metadata that Outline lets the key read about itself. */
@@ -152,10 +151,5 @@ public class OutlineConnectionAdminService {
                     e.toString());
             return new OutlineTokenStatusDTO(true, null, null, null, null);
         }
-    }
-
-    /** The workspace's ACTIVE Outline connection, or a 404 when not connected — see {@link OutlineConnectionResolver}. */
-    private Connection requireActiveConnection(long workspaceId) {
-        return OutlineConnectionResolver.requireActiveConnection(connectionService, workspaceId);
     }
 }

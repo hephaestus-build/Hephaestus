@@ -11,8 +11,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.OutlineSubscription;
 import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -69,6 +72,11 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final OutlineSubjectKeyDeriver DERIVER = new OutlineSubjectKeyDeriver(MAPPER);
     private static final OutlineSubjectParser PARSER = new OutlineSubjectParser();
+
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", 71L);
+
+    @Mock
+    private OutlineAccess access;
 
     @Mock
     private ConnectionService connectionService;
@@ -137,11 +145,18 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     }
 
     private void verifyHandlerRouting(byte[] rawBody, String subscriptionId, String event, String payloadId) {
+        var grant = new Grant(REF, "https://wiki.example.com", 2L, 4L);
+        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
+                .thenReturn(Optional.of(new OutlineAccess.Install(grant, Optional::empty)));
         when(connectionService.findOutlineSubscription(subscriptionId))
                 .thenReturn(Optional.of(new OutlineSubscription(WORKSPACE_ID, "https://wiki.example.com", ROUTE)));
 
         OutlineWebhookMessageHandler handler = new OutlineWebhookMessageHandler(
-                connectionService, syncScheduler, MAPPER, new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+                connectionService,
+                access,
+                syncScheduler,
+                MAPPER,
+                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
         // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
         // event/payload.id for routing (never the document body), but feeding the
@@ -154,7 +169,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
         if (event.startsWith("documents.")) {
             ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
-            verify(syncScheduler).refreshDocumentNow(eq(WORKSPACE_ID), eq(event), eq(payloadId), model.capture());
+            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture());
             // Every committed fixture carries a full payload.model — the HMAC-authenticated metadata the
             // handler trusts, sparing the sync path its own documents.info round-trip.
             assertThat(model.getValue())
@@ -163,7 +178,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             assertThat(model.getValue().getId()).isEqualTo(payloadId);
             assertThat(model.getValue().getCollectionId()).isNotBlank();
         } else if (event.startsWith("collections.")) {
-            verify(syncScheduler).refreshCollectionCatalogNow(WORKSPACE_ID, event, payloadId);
+            verify(syncScheduler).refreshCollectionCatalogNow(grant, event, payloadId);
         } else {
             throw new AssertionError("Unhandled fixture event prefix: " + event);
         }

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.outline.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -13,11 +12,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.OutlineSubscription;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
@@ -45,6 +48,11 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     private static final String ROUTE = "key/route";
 
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 42L, "team-1", 71L);
+
+    @Mock
+    private OutlineAccess access;
+
     @Mock
     private ConnectionService connectionService;
 
@@ -54,6 +62,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     private OutlineWebhookMessageHandler handler() {
         return new OutlineWebhookMessageHandler(
                 connectionService,
+                access,
                 syncScheduler,
                 JsonMapper.builder().build(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
@@ -94,7 +103,11 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
         return msg;
     }
 
+    private static final Grant GRANT = new Grant(REF, "https://wiki.example.com", 2L, 4L);
+
     private void resolves(String subscriptionId, long workspaceId) {
+        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null)))
+                .thenReturn(Optional.of(new OutlineAccess.Install(GRANT, Optional::empty)));
         when(connectionService.findOutlineSubscription(subscriptionId))
                 .thenReturn(Optional.of(new OutlineSubscription(workspaceId, "https://wiki.example.com", ROUTE)));
     }
@@ -105,6 +118,33 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", "key/other-route")));
 
         handler().onMessage(message("sub-1", "documents.update", "doc-9"));
+
+        verifyNoInteractions(syncScheduler);
+    }
+
+    @Test
+    void shouldDropAnEarlierDeletionEvenWhenTheSubscriptionStillResolvesToOneWorkspace() {
+        when(connectionService.findOutlineSubscription("sub-1"))
+                .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", ROUTE)));
+        var workspace = new IntegrationRef(IntegrationKind.OUTLINE, 42L, null);
+        when(access.find(workspace)).thenReturn(Optional.empty());
+        var deletion = message("sub-1", "documents.delete", "doc-9");
+
+        handler().onMessage(deletion);
+
+        verify(access).find(workspace);
+        verifyNoInteractions(syncScheduler);
+    }
+
+    @Test
+    void shouldDiscardADeletionWhenTheWorkspaceNowPointsToAnotherOrigin() {
+        when(connectionService.findOutlineSubscription("sub-1"))
+                .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", ROUTE)));
+        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, 42L, null)))
+                .thenReturn(Optional.of(new OutlineAccess.Install(
+                        new Grant(REF, "https://other.example.com", 2L, 4L), Optional::empty)));
+
+        handler().onMessage(message("sub-1", "documents.delete", "doc-9"));
 
         verifyNoInteractions(syncScheduler);
     }
@@ -128,8 +168,8 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler.onMessage(message("sub-1", "documents.update", "doc-9"));
 
-        verify(syncScheduler).refreshDocumentNow(42L, "documents.update", "doc-9", null);
-        verify(syncScheduler, never()).syncWorkspaceNow(anyLong());
+        verify(syncScheduler).refreshDocumentNow(GRANT, "documents.update", "doc-9", null);
+        verify(syncScheduler, never()).syncWorkspaceNow(any());
     }
 
     @Test
@@ -138,7 +178,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler().onMessage(message("sub-1", "documents.delete", "doc-9"));
 
-        verify(syncScheduler).refreshDocumentNow(42L, "documents.delete", "doc-9", null);
+        verify(syncScheduler).refreshDocumentNow(GRANT, "documents.delete", "doc-9", null);
     }
 
     @Test
@@ -147,8 +187,8 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler().onMessage(message("sub-1", "documents.update", null));
 
-        verify(syncScheduler).syncWorkspaceNow(42L);
-        verify(syncScheduler, never()).refreshDocumentNow(anyLong(), anyString(), anyString(), any());
+        verify(syncScheduler).syncWorkspaceNow(GRANT);
+        verify(syncScheduler, never()).refreshDocumentNow(any(), anyString(), anyString(), any());
         // No document id → nothing to attribute an event row to.
     }
 
@@ -158,7 +198,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler().onMessage(message("sub-1", "collections.delete", "col-3"));
 
-        verify(syncScheduler).refreshCollectionCatalogNow(42L, "collections.delete", "col-3");
+        verify(syncScheduler).refreshCollectionCatalogNow(GRANT, "collections.delete", "col-3");
         // The event log is a documents.* trail only.
     }
 
@@ -168,7 +208,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler().onMessage(message("sub-1", "collections.update", null));
 
-        verify(syncScheduler).refreshCollectionCatalogNow(42L, "collections.update", null);
+        verify(syncScheduler).refreshCollectionCatalogNow(GRANT, "collections.update", null);
     }
 
     @Test
@@ -216,7 +256,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler().onMessage(msg);
 
-        verify(syncScheduler).refreshDocumentNow(42L, "documents.update", "doc-9", null);
+        verify(syncScheduler).refreshDocumentNow(GRANT, "documents.update", "doc-9", null);
     }
 
     @Test
@@ -231,7 +271,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
         handler().onMessage(msg);
 
         ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
-        verify(syncScheduler).refreshDocumentNow(eq(42L), eq("documents.update"), eq("doc-9"), model.capture());
+        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), model.capture());
         assertThat(model.getValue()).isNotNull();
         assertThat(model.getValue().getId()).isEqualTo("doc-9");
         assertThat(model.getValue().getCollectionId()).isEqualTo("col-1");
@@ -248,6 +288,6 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
         handler().onMessage(msg);
 
-        verify(syncScheduler).refreshDocumentNow(42L, "documents.update", "doc-9", null);
+        verify(syncScheduler).refreshDocumentNow(GRANT, "documents.update", "doc-9", null);
     }
 }

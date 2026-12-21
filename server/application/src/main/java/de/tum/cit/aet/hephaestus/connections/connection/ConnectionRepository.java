@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Limit;
@@ -17,6 +19,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -94,6 +97,26 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             "Connect checks shared ownership; webhook admission locks the source GitHub App installation before fan-out")
     List<Connection> findAllByKindAndInstanceKeyAndStateIn(
             IntegrationKind kind, String instanceKey, Collection<IntegrationState> states);
+
+    /** After author admission, never wait for teardown or flush a dirty document before locking its collection. */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @NativeQuery("""
+        SELECT id FROM connection
+        WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE'
+          AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
+        FOR SHARE SKIP LOCKED
+        """)
+    Optional<Long> tryHoldGrant(long workspaceId, long connectionId, long lifecycle, long credentials);
+
+    /** The kind's connections that are not disconnected, in an active workspace. A disconnect erased the others' data. */
+    @Query("""
+        SELECT c FROM Connection c JOIN FETCH c.workspace
+        WHERE c.workspace.id = :workspaceId
+          AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
+          AND c.kind = :kind
+          AND c.state <> de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.UNINSTALLED
+        """)
+    List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
