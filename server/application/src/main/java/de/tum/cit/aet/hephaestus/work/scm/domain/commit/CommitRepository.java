@@ -188,9 +188,10 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * Upsert a commit by SHA and repository_id.
      * <p>
      * On conflict (same SHA in same repository), updates the mutable fields. {@code COALESCE} keeps an
-     * existing value where the caller passes null, because a webhook or API payload carries less
+     * existing value where the caller passes null, because an API payload carries less
      * than JGit. What JGit captured — {@code git_details_captured_at} set — is never
      * overwritten by a lesser source: the message, the timestamps and the statistics stay.
+     * A push has its own statement, {@link #upsertPushedCommit}.
      * Existing actor links take precedence over the stored-email match supplied by commit capture.
      * Only provider resolution may replace a linked actor.
      * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.

@@ -513,7 +513,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
 
             handler.handleEvent(event);
 
-            // Should fall back to webhook processing with null stats (preserves existing data)
+            // Should fall back to webhook processing without a file count (keeps the stored one)
             verify(commitRepository)
                     .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(0), any());
         }
@@ -638,7 +638,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             verify(gitRepositoryManager, never())
                     .forEachCommitInRange(any(RepositoryKey.class), any(), any(), any(), any());
 
-            // Should process via webhook instead (non-fallback: additions=0, not null)
+            // Should process via webhook instead (no fallback: with the file count)
             verify(commitRepository)
                     .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(1), any());
         }

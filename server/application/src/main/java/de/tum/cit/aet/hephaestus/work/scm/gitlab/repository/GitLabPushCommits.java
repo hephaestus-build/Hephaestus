@@ -169,8 +169,8 @@ class GitLabPushCommits {
 
     /**
      * Persists the push payload's commits, one transaction each so one bad commit does not roll back
-     * its neighbours. As the fallback after a local-git failure the statistics and file lists are
-     * withheld so {@code COALESCE} keeps what JGit already captured.
+     * its neighbours. As the fallback after a local-git failure it stores no file count and
+     * no file list, so that a later capture or sync supplies them.
      */
     void processCommitsViaWebhook(
             GitLabPushEventDTO event,
@@ -233,7 +233,7 @@ class GitLabPushCommits {
                 authoredAt,
                 authoredAt,
                 new CommitObservation.Actor(null, authorEmail),
-                // The webhook does not name the committer. The author is often another person, so leave it to the sync.
+                // The webhook does not name the committer. The author is often another person, so it stays empty.
                 new CommitObservation.Actor(null, null));
         observation.storePush(commitRepository, asFallback, changedFiles);
 

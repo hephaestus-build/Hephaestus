@@ -144,6 +144,28 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheStoredUrlAndAuthorEmailWhenAPushNamesOthers() {
+        String sha = sha();
+        detailed(sha, "Subject", "Body", Instant.EPOCH, Instant.EPOCH, null).storeProviderCommit(commits, 1, 1, 1);
+
+        new CommitObservation(
+                        repository.getId(),
+                        sha,
+                        "Subject",
+                        "Body",
+                        "https://example.com/pushed",
+                        Instant.EPOCH,
+                        Instant.EPOCH,
+                        new CommitObservation.Actor(null, "pusher@example.com"),
+                        new CommitObservation.Actor(null, null))
+                .storePush(commits, false, 1);
+
+        var commit = commits.findByShaAndRepositoryId(sha, repository.getId()).orElseThrow();
+        assertThat(commit.getHtmlUrl()).isEqualTo(repository.getHtmlUrl() + "/commit/" + sha);
+        assertThat(commit.getAuthorEmail()).isEqualTo(email);
+    }
+
+    @Test
     void shouldKeepAnEmptySubjectAndZeroFilesThatGitCapturedBeforeAPush() {
         String sha = sha();
         var authored = Instant.parse("2026-01-01T10:00:00Z");
