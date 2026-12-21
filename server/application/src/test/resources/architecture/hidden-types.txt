@@ -77,21 +77,21 @@ de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x5
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x7
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics$Job yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x3
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper$Rule -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics$Outcome yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x1
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper$Run -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
@@ -751,7 +751,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit
 
 # Reviews has no interface with reviews.agent.job.ReviewJobRepository yet.
 de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
-de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x6
+de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x4
 de.tum.cit.aet.hephaestus.mentor.handler.MentorReviewSeals -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3

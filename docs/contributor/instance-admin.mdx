@@ -90,6 +90,11 @@ Otherwise a stale session could point the workspace at a repository that its hol
 The criteria and scripts of reviews would then come from that repository.
 Sync now asks for no recent sign-in. It applies only the default branch of the repository that such a change chose.
 
+It also applies when a workspace admin creates or changes the workspace's own AI provider connection.
+That connection stores the provider key and decides where the workspace's code and questions go.
+A refusal records `WORKSPACE_LLM_CONNECTION_CHANGE`.
+Removing the connection is exempt, because adding it again asks for a recent sign-in.
+
 The completed OAuth login stamps the standard `auth_time` claim once.
 Every rotation copies it unchanged.
 Thus, silent keep-alive cannot make a session appear newly signed in.
@@ -105,6 +110,8 @@ Declare the requirement with `@RequiresRecentSignIn` on the handler.
 To decline it, use `@RecentSignInExempt(reason = …)` on the handler or controller.
 `RecentSignInByDefaultArchTest` fails the build when an instance-admin mutation carries neither annotation.
 The same rule applies to every workspace role mutation: a mutation that `@Audited` files as `WORKSPACE_ROLE`.
+It also applies to every mutation that `@Audited` files as `WORKSPACE_LLM_CONNECTION`.
+Issue #7163 tracks the other workspace credential endpoints.
 
 It also applies to every delete handler.
 Deleting your own account and deleting a workspace require a recent sign-in, because neither can be undone.

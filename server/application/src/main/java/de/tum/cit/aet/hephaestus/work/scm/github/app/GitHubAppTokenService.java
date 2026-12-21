@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -59,6 +60,8 @@ import reactor.netty.http.client.HttpClient;
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppTokenService {
+
+    private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
     private final long appId;
     private final PrivateKey privateKey;
@@ -441,6 +444,42 @@ public class GitHubAppTokenService {
             // Network errors, timeouts, or other transient issues
             throw new UncheckedIOException(
                     new IOException("GitHub error checking installation status for " + installationId, e));
+        }
+    }
+
+    /**
+     * Whether this App has an installation on the GitHub account with this id, read with the App JWT. The account id
+     * stays when an organization or a person changes the login.
+     *
+     * @throws UncheckedIOException if GitHub gives no answer
+     */
+    public boolean installedOnAccount(long accountId) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("GitHub App credentials not configured.");
+        }
+        try {
+            String appJwt = generateAppJWT();
+            for (int page = 1; ; page++) {
+                List<AppInstallation> installations = webClient
+                        .get()
+                        .uri("/app/installations?per_page={size}&page={page}", INSTALLATIONS_PAGE_SIZE, page)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + appJwt)
+                        .retrieve()
+                        .bodyToFlux(AppInstallation.class)
+                        .collectList()
+                        .block();
+                if (installations == null || installations.isEmpty()) return false;
+                for (AppInstallation installation : installations) {
+                    AppInstallation.Account account = installation.account();
+                    if (account != null && account.id() == accountId) return true;
+                }
+                if (installations.size() < INSTALLATIONS_PAGE_SIZE) return false;
+            }
+        } catch (WebClientResponseException e) {
+            throw new UncheckedIOException(
+                    new IOException("GitHub API error listing the installations of this App: " + e.getStatusCode(), e));
+        } catch (RuntimeException e) {
+            throw new UncheckedIOException(new IOException("GitHub error listing the installations of this App", e));
         }
     }
 

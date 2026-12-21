@@ -579,6 +579,7 @@ function restoreScript(majorVersion: 18 | 19): string {
 					enabled: true,
 					clientTlsSecret: "hephaestus-postgresql-backup-tls",
 					s3: { bucket: "hephaestus-backups", endpoint: "s3.example.test", region: "eu-central-1" },
+					readOnly: false,
 					restore: { enabled: true },
 				},
 			},

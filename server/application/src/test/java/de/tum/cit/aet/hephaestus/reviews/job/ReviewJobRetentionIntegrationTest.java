@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -38,6 +39,9 @@ import tools.jackson.databind.ObjectMapper;
 class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ReviewJobRepository jobRepository;
@@ -290,6 +294,13 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         var finished = oldTerminalJob(workspace);
         finished.setOutput(objectMapper.createObjectNode().put("receipt", "delivered"));
         jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished));
+        owners.ofWorkspaceJob(workspace.getId());
+        var recordId = UUID.randomUUID();
+        runtimeJdbc.update("""
+                INSERT INTO composition_record (id, workspace_id, review_id, job_id,
+                    public_review_digest, practice_page_prepared_at, conversation_prepared_at)
+                VALUES (?, ?, ?, ?, repeat('a', 64), now(), now())
+                """, recordId, workspace.getId(), finished.getReviewId(), finished.getId());
         Instant cutoff = Instant.now().minus(Duration.ofDays(90));
         jobRepository.stripTerminalPayloads(cutoff, 500);
         assertThat(jobRepository.findById(pending.getId()).orElseThrow().getOutput())
@@ -298,10 +309,14 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .isNotNull();
         assertThat(jobRepository.findById(finished.getId()).orElseThrow().getOutput())
                 .isNull();
+        assertThat(runtimeJdbc.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, recordId))
+                .containsExactly(recordId);
         assertThat(jobRepository.deleteUnreferencedTerminalRowsOlderThan(cutoff, 500))
                 .extracting(ReviewJobRepository.DeletedJob::getRunId)
                 .contains(finished.getRunId())
                 .doesNotContain(pending.getRunId(), unsettled.getRunId());
+        assertThat(runtimeJdbc.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, recordId))
+                .isEmpty();
         assertThat(runtimeJdbc.queryForList(
                         "SELECT id FROM review_job WHERE id IN (?, ?, ?)",
                         UUID.class,

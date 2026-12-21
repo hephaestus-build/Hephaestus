@@ -169,6 +169,9 @@ public class AuthEvent {
         // A change of where a workspace's practices are edited, refused for want of a recent sign-in; the change
         // itself is on the workspace's config audit trail.
         PRACTICE_REPOSITORY_CHANGE,
+        // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
+        // itself is on the workspace's config audit trail.
+        WORKSPACE_LLM_CONNECTION_CHANGE,
         // Instance LLM catalog: GLOBAL, so the workspace-scoped config trail cannot carry it.
         LLM_CONNECTION_CREATED,
         LLM_CONNECTION_UPDATED,

@@ -62,6 +62,16 @@ class AgentPersonDataCatalogDatabaseTest {
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         plain.update("UPDATE review_job SET capture='{}'::jsonb WHERE id=?", job);
+        var compositionId = plain.queryForObject("""
+                INSERT INTO composition_record (id, workspace_id, review_id, job_id, public_review_digest,
+                    practice_page_prepared_at, conversation_prepared_at)
+                SELECT gen_random_uuid(), workspace_id, review_id, id, repeat('a', 64), now(), now()
+                FROM review_job WHERE id = ?
+                ON CONFLICT (job_id, workspace_id) DO UPDATE SET public_review_digest = repeat('a', 64),
+                    practice_page_prepared_at = now(), conversation_prepared_at = now()
+                RETURNING id
+                """, UUID.class, job);
+        assertThat(compositionId).isNotNull();
         var unacknowledgedStore = noAcknowledgement.contributors().stream()
                 .filter(store -> store.store().equals("review_job"))
                 .findFirst()
@@ -113,6 +123,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 .sorted(Comparator.comparingInt(entry -> entry.store().getOrder()))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
         assertThat(plain.queryForList("SELECT id FROM review_job WHERE id=?", UUID.class, job))
+                .isEmpty();
+        assertThat(plain.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, compositionId))
                 .isEmpty();
         verify(runs).forget(eq(992101L), argThat(forgotten -> forgotten.contains(Objects.requireNonNull(run))));
         assertThat(plain.queryForList(

@@ -440,7 +440,7 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 	const time = "2026-10-24 19:25:31+00";
 	const restoring = rendered([
 		...enabled,
-		{ postgresql: { backup: { restore: { enabled: true, time } } } },
+		{ postgresql: { backup: { readOnly: false, restore: { enabled: true, time } } } },
 	]);
 	for (const component of ["postgresql", "server"]) {
 		assert.equal(get(workload(restoring, component), "spec", "replicas"), 0, component);
@@ -486,6 +486,140 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 		assert.equal(get(job, "spec", "suspend"), false, nameOf(job));
 	}
 	assert.equal(named(running, "Job", "heph-postgresql-backup-restore-1"), false);
+});
+
+const backupJobs = (resources: Resource[]) =>
+	resources
+		.filter(
+			(resource) =>
+				["CronJob", "Job", "Role"].includes(String(kindOf(resource))) &&
+				nameOf(resource).includes("backup"),
+		)
+		.map((resource) => `${String(kindOf(resource))}/${nameOf(resource)}`)
+		.toSorted(byCodePoint);
+
+const archiveSettings = (resources: Resource[]) =>
+	list(get(podSpec(workload(resources, "postgresql")), "containers", 0, "args")).filter((arg) =>
+		String(arg).startsWith("archive_"),
+	);
+
+await test("a restore drill on a clone reads the backups and writes nothing to their bucket", () => {
+	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
+	const source = [
+		...layersFor("small"),
+		{
+			postgresql: {
+				majorVersion: 19,
+				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
+			},
+		},
+	];
+	const drill = [...source, { postgresql: { backup: { readOnly: true } } }];
+
+	// The clone restores from the repository: the restore Job alone, no stanza Job and no scheduled backups.
+	const restoring = rendered([
+		...drill,
+		{ postgresql: { backup: { restore: { enabled: true } } } },
+	]);
+	assert.deepEqual(backupJobs(restoring), ["Job/heph-postgresql-backup-restore-1"]);
+
+	// After the restore, PostgreSQL replays the WAL from the repository and pushes none to it.
+	const clone = rendered(drill);
+	assert.deepEqual(backupJobs(clone), []);
+	assert.deepEqual(archiveSettings(clone), ["archive_mode=off"]);
+	assert.ok(
+		clone.some(
+			(resource) =>
+				kindOf(resource) === "ConfigMap" && componentOf(resource) === "postgresql-backup",
+		),
+		"archive-get reads the repository from this configuration",
+	);
+	const server = workload(clone, "server");
+	assert.equal(envValue(server, "HEPHAESTUS_DATABASE_BACKUP_COVERAGE"), "NONE");
+	// The privacy journal stays in the clone's database, never under the source's bucket.
+	assert.equal(envValue(server, "HEPHAESTUS_PRIVACY_JOURNAL_BUCKET"), undefined);
+
+	const notes = installNotes(drill);
+	assert.ok(notes.includes("This release is the clone of a restore drill"), notes);
+	assert.ok(notes.includes("HephaestusBackupNotConfigured"), notes);
+	assert.ok(!notes.includes("WARNING: the bundled PostgreSQL has no backup."), notes);
+
+	const externalDrill = [...drill, { postgresql: { backup: { externallyManaged: true } } }];
+	const externalClone = rendered(externalDrill);
+	assert.equal(
+		envValue(workload(externalClone, "server"), "HEPHAESTUS_DATABASE_BACKUP_COVERAGE"),
+		"EXTERNAL",
+	);
+	assert.deepEqual(backupJobs(externalClone), []);
+	assert.deepEqual(archiveSettings(externalClone), ["archive_mode=off"]);
+	const externalNotes = installNotes(externalDrill);
+	assert.ok(externalNotes.includes("This release is the clone of a restore drill"), externalNotes);
+	assert.ok(!externalNotes.includes("HephaestusBackupNotConfigured"), externalNotes);
+
+	// The installation that owns the backups keeps writing to them.
+	const live = rendered(source);
+	assert.ok(archiveSettings(live).includes("archive_mode=on"));
+	assert.equal(
+		envValue(workload(live, "server"), "HEPHAESTUS_DATABASE_BACKUP_COVERAGE"),
+		"SCHEDULED",
+	);
+	assert.equal(
+		envValue(workload(live, "server"), "HEPHAESTUS_PRIVACY_JOURNAL_BUCKET"),
+		"hephaestus-backups",
+	);
+});
+
+await test("a restore states whether it runs on a clone, and a clone refuses a journal bucket", () => {
+	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
+	const source = [
+		...layersFor("small"),
+		{
+			postgresql: {
+				majorVersion: 19,
+				backup: { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 },
+			},
+		},
+	];
+	const unstated = render([...source, { postgresql: { backup: { restore: { enabled: true } } } }]);
+	assert.equal(unstated.ok, false);
+	assert.match(
+		unstated.stderr,
+		/postgresql\.backup\.restore\.enabled needs postgresql\.backup\.readOnly/u,
+	);
+
+	const journal = render([
+		...source,
+		{ postgresql: { backup: { readOnly: true } } },
+		{ privacyJournal: { bucket: "hephaestus-journal" } },
+	]);
+	assert.equal(journal.ok, false);
+	assert.match(journal.stderr, /clear privacyJournal\.bucket/u);
+
+	const withoutBackups = render([
+		...layersFor("small"),
+		{ postgresql: { backup: { readOnly: true } } },
+	]);
+	assert.equal(withoutBackups.ok, false);
+	assert.match(
+		withoutBackups.stderr,
+		/postgresql\.backup\.readOnly needs postgresql\.backup\.enabled/u,
+	);
+});
+
+await test("the restore guide sets readOnly for a clone and clears it for the live installation", () => {
+	const guide = readFileSync(path.join(chart, "../../../docs/admin/backup-restore.mdx"), "utf8");
+	const section = (heading: string) => {
+		const start = guide.indexOf(`### ${heading}`);
+		assert.ok(start !== -1, heading);
+		const end = guide.indexOf("\n### ", start + 1);
+		return guide.slice(start, end === -1 ? undefined : end);
+	};
+	assert.match(section("Isolated restore drill"), /`postgresql\.backup\.readOnly: true`/u);
+	assert.match(section("Recover the live installation"), /`postgresql\.backup\.readOnly: false`/u);
+	const older = section("Drill with an older chart");
+	assert.match(older, /independent copy of the pgBackRest repository/u);
+	assert.match(older, /`privacyJournal.bucket`/u);
+	assert.match(older, /omit `postgresql\.backup\.readOnly`/u);
 });
 
 await test("a private S3 CA reaches only Pods that use the backup bucket", () => {
@@ -630,6 +764,7 @@ await test("every revision migrates the database once, in a Job that only reache
 					clientTlsSecret: "hephaestus-postgresql-backup-tls",
 					enabled: true,
 					s3: { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" },
+					readOnly: false,
 					restore: { enabled: true },
 				},
 			},
@@ -660,7 +795,12 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 		const restoring = rendered([
 			...layersFor(name),
 			api,
-			{ postgresql: { backup: { ...backup, restore: { enabled: true } }, majorVersion: 19 } },
+			{
+				postgresql: {
+					backup: { ...backup, readOnly: false, restore: { enabled: true } },
+					majorVersion: 19,
+				},
+			},
 		]);
 		const stanza = resources.find(
 			(resource) => kindOf(resource) === "Job" && nameOf(resource).includes("-stanza-"),

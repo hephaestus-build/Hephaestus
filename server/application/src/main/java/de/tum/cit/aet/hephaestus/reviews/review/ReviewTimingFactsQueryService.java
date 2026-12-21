@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFact;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFacts;
@@ -30,6 +31,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private final ReviewTimingRepository repository;
     private final TeamContentReader teamContent;
     private final ItemMergeTimeQuery mergeTimes;
+    private final PublicReviewTimes publicTimes;
 
     @Override
     public List<ReviewTimingFact> window(long workspaceId, Instant from, Instant to) {
@@ -111,14 +113,16 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 .toList();
         var output = new ArrayList<ReviewTimingFact>();
         for (int start = 0; start < ids.size(); start += PAGE_SIZE) {
-            var rows = repository
-                    .timelines(
-                            workspaceId,
-                            ids.subList(start, Math.min(start + PAGE_SIZE, ids.size())),
-                            content.teamsParameter(),
-                            content.endedReviewsParameter())
-                    .stream()
-                    .map(row -> row(workspaceId, row))
+            var page = repository.timelines(
+                    workspaceId,
+                    ids.subList(start, Math.min(start + PAGE_SIZE, ids.size())),
+                    content.teamsParameter(),
+                    content.endedReviewsParameter());
+            var accepted = publicTimes.acceptedAt(
+                    workspaceId,
+                    page.stream().map(ReviewTimingRepository.TimelineRow::getId).toList());
+            var rows = page.stream()
+                    .map(row -> row(workspaceId, row, accepted.get(row.getId())))
                     .toList();
             var merged = mergeTimes.mergedAt(
                     workspaceId, rows.stream().map(Row::item).distinct().toList());
@@ -141,7 +145,8 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
         return List.copyOf(output);
     }
 
-    private static Row row(long workspaceId, ReviewTimingRepository.TimelineRow row) {
+    private static Row row(
+            long workspaceId, ReviewTimingRepository.TimelineRow row, @Nullable Instant publicCompletedAt) {
         var completed = row.getCompletedAt();
         return new Row(
                 new ItemRef(
@@ -157,7 +162,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         row.getCreatedAt(),
                         row.getEventAt(),
                         completed,
-                        row.getPublicCompletedAt(),
+                        publicCompletedAt,
                         row.getFirstPostedAt(),
                         row.getFirstReadAt(),
                         null,

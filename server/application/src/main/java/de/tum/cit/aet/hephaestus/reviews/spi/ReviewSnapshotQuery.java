@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +42,6 @@ public interface ReviewSnapshotQuery {
      * A review that {@link #find} would not find is absent.
      */
     Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds);
-
-    Optional<Instant> publicReviewedAt(long workspaceId, UUID reviewId);
 
     Optional<BigDecimal> budgetUsd(long workspaceId, UUID reviewId);
 }

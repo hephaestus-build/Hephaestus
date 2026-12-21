@@ -40,6 +40,7 @@ import type {
 	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
+	CancelErasureResponse,
 	CancelReviewResponse,
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
@@ -216,6 +217,7 @@ import type {
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
 	RevokeSupportShareResponse,
+	ScheduleErasureResponse,
 	SendCardCommandResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
@@ -1453,6 +1455,9 @@ const workspaceListItemSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
 	return data;
 };
 
@@ -1468,6 +1473,9 @@ const workspaceSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
 	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };
@@ -4705,6 +4713,20 @@ export const updateSlackUserPreferencesResponseTransformer = async (
 };
 
 export const updateStatusResponseTransformer = async (data: any): Promise<UpdateStatusResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const cancelErasureResponseTransformer = async (
+	data: any,
+): Promise<CancelErasureResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const scheduleErasureResponseTransformer = async (
+	data: any,
+): Promise<ScheduleErasureResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
 	return data;
 };

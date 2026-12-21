@@ -11,7 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -29,7 +32,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 // Bearer clients must pass the same recent-sign-in gate as the SPA.
@@ -58,6 +64,9 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private IssuedJwtRepository issuedJwtRepository;
+
+    @Autowired
+    private WorkspaceLlmConnectionRepository connectionRepository;
 
     @Test
     void shouldAskAStaleSessionToConfirmAccessBeforeItSignsOutEveryOtherSession() {
@@ -345,6 +354,79 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .allSatisfy(event -> assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE));
     }
 
+    /**
+     * A stale session must not store or replace a workspace's own provider key: the connection decides where the
+     * workspace's code and questions are sent. The same admin, signed in recently, connects the provider.
+     */
+    @Test
+    void aStaleAdminIsAskedToConfirmAccessBeforeStoringOrReplacingTheWorkspaceProviderKey() {
+        Workspace workspace = workspace("stale-provider-key");
+        Account admin = persistUser("Stale Admin Kai");
+        join(workspace, admin, Membership.WorkspaceRole.ADMIN);
+        String root = "/workspaces/stale-provider-key/llm/connections";
+        Map<String, String> connect = Map.of(
+                "slug", "own-provider",
+                "displayName", "Own provider",
+                "baseUrl", LlmCatalogTestFixtures.PUBLIC_BASE_URL,
+                "apiProtocol", "openai-completions",
+                "apiKey", "sk-first-key-1111");
+
+        webTestClient
+                .post()
+                .uri(root)
+                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .bodyValue(connect)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
+
+        webTestClient
+                .post()
+                .uri(root)
+                .headers(h -> h.setBearerAuth(tokenFor(admin, Instant.now())))
+                .bodyValue(connect)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+        long connectionId = persistedId(connectionRepository
+                .findByWorkspaceIdAndSlug(workspace.getId(), "own-provider")
+                .orElseThrow()
+                .getId());
+        String storedKey = sealedKey(connectionId);
+        assertThat(storedKey).isNotNull();
+
+        webTestClient
+                .patch()
+                .uri(root + "/{id}", connectionId)
+                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .bodyValue(Map.of("displayName", "Replaced provider", "apiKey", "sk-other-key-2222"))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+        assertThat(connectionRepository.findById(connectionId))
+                .get()
+                .extracting(WorkspaceLlmConnection::getDisplayName)
+                .isEqualTo("Own provider");
+        assertThat(sealedKey(connectionId)).isEqualTo(storedKey);
+        assertThat(authEventRepository.findByAccountSince(
+                        persistedId(admin.getId()), Instant.now().minusSeconds(60)))
+                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_LLM_CONNECTION_CHANGE)
+                .hasSize(2)
+                .allSatisfy(event -> {
+                    assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE);
+                    assertThat(event.getFailureReason()).isEqualTo(StepUpRequiredException.CODE);
+                });
+    }
+
     @Test
     void aStaleOwnerIsAskedToConfirmAccessBeforeGrantingOwnerAndNothingChanges() {
         Workspace workspace = workspace("stale-owner-grant");
@@ -553,6 +635,67 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(AuthEvent.Result.FAILURE);
     }
 
+    @Test
+    void onlyAnOwnerWhoSignedInRecentlySetsTheErasureDateOfAClosedWorkspace() {
+        Workspace workspace = workspace("closed-erasure-date");
+        workspace.close();
+        workspaceRepository.save(workspace);
+        Account owner = persistUser("Closing Owner Ola");
+        Account admin = persistUser("Closing Admin Ari");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+        join(workspace, admin, Membership.WorkspaceRole.ADMIN);
+
+        erasureDate(workspace, HttpMethod.PUT, admin, Instant.now())
+                .isForbidden()
+                .expectBody(Void.class);
+        erasureDate(workspace, HttpMethod.PUT, owner, staleSignIn())
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        assertThat(eraseAfter(workspace)).isNull();
+
+        erasureDate(workspace, HttpMethod.PUT, owner, Instant.now())
+                .isOk()
+                .expectBody()
+                .jsonPath("$.eraseAfter")
+                .isNotEmpty();
+        assertThat(eraseAfter(workspace)).isNotNull();
+
+        erasureDate(workspace, HttpMethod.DELETE, admin, Instant.now())
+                .isForbidden()
+                .expectBody(Void.class);
+        assertThat(eraseAfter(workspace)).isNotNull();
+        erasureDate(workspace, HttpMethod.DELETE, owner, staleSignIn()).isOk().expectBody(Void.class);
+        assertThat(eraseAfter(workspace)).isNull();
+    }
+
+    @Test
+    void anOwnerCannotSetAnErasureDateForAWorkspaceThatIsNotClosed() {
+        Workspace workspace = workspace("open-erasure-date");
+        Account owner = persistUser("Open Owner Oda");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+
+        erasureDate(workspace, HttpMethod.PUT, owner, Instant.now())
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class);
+
+        assertThat(eraseAfter(workspace)).isNull();
+    }
+
+    private StatusAssertions erasureDate(Workspace workspace, HttpMethod method, Account account, Instant signIn) {
+        return webTestClient
+                .method(method)
+                .uri("/workspaces/{slug}/status/erasure", workspace.getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(tokenFor(account, signIn)))
+                .exchange()
+                .expectStatus();
+    }
+
+    private @Nullable Object eraseAfter(Workspace workspace) {
+        return jdbc.queryForObject("SELECT erase_after FROM workspace WHERE id = ?", Object.class, workspace.getId());
+    }
+
     /** Adopting an installation creates a workspace with the admin as owner, so a stale session cannot. */
     @Test
     void aStaleAdminCannotAdoptAGitHubInstallation() {
@@ -669,6 +812,11 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), persistedId(account.getId()))
                 .orElseThrow()
                 .getRole();
+    }
+
+    private @Nullable String sealedKey(long connectionId) {
+        return jdbc.queryForObject(
+                "SELECT api_key FROM workspace_llm_connection WHERE id = ?", String.class, connectionId);
     }
 
     private Instant staleSignIn() {
