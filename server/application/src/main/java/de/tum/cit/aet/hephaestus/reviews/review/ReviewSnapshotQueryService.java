@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -68,13 +67,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                                 row.origin(),
                                 item,
                                 row.audience() == ReviewAudience.TEAM ? row.audienceTeamId() : null)));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> publicReviewedAt(long workspaceId, UUID reviewId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .flatMap(review -> Optional.ofNullable(review.getPublicReviewAt()));
     }
 
     @Override

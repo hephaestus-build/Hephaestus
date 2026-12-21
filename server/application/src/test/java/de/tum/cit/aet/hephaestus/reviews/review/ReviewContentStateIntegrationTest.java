@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -514,7 +515,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
             timed.add(shownResult());
         }
         for (var result : timed) {
-            jdbc.sql("UPDATE review SET public_review_at = completed_at WHERE id = :id")
+            JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                    .sql("INSERT INTO composition_record (id, workspace_id, review_id, public_review_at)"
+                            + " SELECT gen_random_uuid(), workspace_id, id, completed_at FROM review WHERE id = :id")
                     .param("id", result.getReviewId())
                     .update();
             rows.postedCopy(result, rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));

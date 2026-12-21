@@ -143,9 +143,6 @@ public class Review {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant sealedAt;
 
-    @Column(name = "public_review_at")
-    private @Nullable Instant publicReviewAt;
-
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "report", columnDefinition = "jsonb")

@@ -61,6 +61,17 @@ erDiagram
         BYTEA answer
     }
 
+    CompositionRecord {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        UUID job_id FK
+        TIMESTAMPTZ public_review_at
+        VARCHAR(64) public_review_digest
+        TIMESTAMPTZ practice_page_prepared_at
+        TIMESTAMPTZ conversation_prepared_at
+    }
+
     Conversation {
         UUID id PK,UK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -782,6 +793,8 @@ erDiagram
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
     AgentRun ||--o{ ComposerTranscriptPart : has
+    ReviewJob ||--o{ CompositionRecord : has
+    Review ||--o{ CompositionRecord : has
     Account ||--o{ Conversation : has
     Conversation ||--o{ Conversation : has
     Workspace ||--o{ Conversation : has

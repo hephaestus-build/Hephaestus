@@ -98,6 +98,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
             // The revision text is in the team_advice_revision store.
             "team_advice",
+            // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
+            // the private pieces: ids, a hash and times, no account and no text. A row goes with its review.
+            "composition_record",
             "team_advice_source",
             "team_advice_decision_source",
             // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
