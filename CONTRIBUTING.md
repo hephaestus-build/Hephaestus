@@ -101,12 +101,12 @@ bullet of that issue is met.
 
 After a pull that changes the lockfile, run `vp install`.
 The [local verification guide](https://docs.hephaestus.build/contributor/local-verification) explains its changes to your Git hooks.
-Use `vp run check:affected` for fast feedback.
-Before you push, the hook runs `check:push`: only checks that take seconds.
-Pull request CI compiles, builds and tests.
-Before you request review, run `vp run verify`.
+Run the tests of your change.
+Before you push, run `vp run format`.
+The hook then runs `check:push`: only checks that take seconds. It compiles nothing and runs no test.
+CI compiles, builds and tests.
 
-The local verification guide defines the scope and exclusions of each command.
+The local verification guide defines the scope and exclusions of each command, and when to run the complete `vp run check`.
 
 1. **External contributors only**: Fork the Repository and create a branch.
 2. **Create a feature branch**: Work on your changes in a separate branch.

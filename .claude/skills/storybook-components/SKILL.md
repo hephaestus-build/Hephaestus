@@ -79,5 +79,5 @@ Beyond oxlint:
 
 ## Not here
 
-`/composition-patterns` owns the React 19 API shape (`react19-no-forwardref`), render props, and
-the generic compound-component pattern. This skill states only what those cost *here*.
+`/ui-sdk-write-code` owns the React 19 API shape.
+Render props and compound components are generic React patterns. This skill states only what those cost *here*.

@@ -78,11 +78,11 @@ await test("STE paths are explicit, unique, and grow only", () => {
 	}
 	assert.deepEqual(
 		parsePaths(
-			'[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/composition-patterns/metadata.json"]',
+			'[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/vendored-pack/metadata.json"]',
 		),
-		[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/composition-patterns/metadata.json"],
+		[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/vendored-pack/metadata.json"],
 	);
-	assert.throws(() => parsePaths('[".claude/skills/composition-patterns/other.json"]'));
+	assert.throws(() => parsePaths('[".claude/skills/vendored-pack/other.json"]'));
 	assert.deepEqual(parsePaths('["server/application/src/main/resources/messages.properties"]'), [
 		"server/application/src/main/resources/messages.properties",
 	]);

@@ -121,10 +121,7 @@ await test("a CLAUDE.md that imports something else does not count as importing 
 });
 
 await test("an AGENTS.md under an agent root is a skill's payload, not a tree that needs a guide", () => {
-	for (const file of [
-		".claude/skills/react-best-practices/AGENTS.md",
-		".opencode/skill/x/AGENTS.md",
-	]) {
+	for (const file of [".claude/skills/vendored-pack/AGENTS.md", ".opencode/skill/x/AGENTS.md"]) {
 		assert.deepEqual(analyse(snapshot({ [file]: "# Vendored\n" })), [], file);
 	}
 	// Under `.agents/skills/` it is also a Codex mirror, so it needs its counterpart to be legal.
@@ -645,7 +642,7 @@ await test("a skill Codex is meant to have cannot quietly become one copy", () =
 });
 
 await test("a Codex copy of a skill that CODEX_SKILLS does not list is reported, even when identical", () => {
-	// A skills CLI install writes both directories, which is how the knowledge packs gained copies.
+	// A skills CLI install writes both directories, so a skill can gain a copy that nobody listed.
 	const skill = "---\nname: shadcn\n---\n\n# shadcn\n";
 	assert.match(
 		only(

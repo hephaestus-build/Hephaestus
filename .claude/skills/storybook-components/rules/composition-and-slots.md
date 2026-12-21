@@ -61,8 +61,6 @@ nothing, which is often what makes the call.
 Prefer the cheap version first: a `const FACETS = [...]` descriptor array mapped twice removes the
 duplication with no context and no subcomponents. The compound API is the follow-on refinement.
 
-`/composition-patterns` has the generic pattern. Do not restate it here.
-
 ## 4. Slots go through `render=`, never `asChild`
 
 This kit takes its behavior from UI SDK (`@ui-sdk/react`, ADR 0171), not Radix. `<Item render={<Link to="…" />}>`,
