@@ -39,7 +39,7 @@ class DraftPracticeFilterArchTest {
             Map.entry(
                     "ScanMembershipQueriesImpl.java",
                     "reads practices through scan memberships, and no scan selects a draft"),
-            Map.entry("PracticeRepository.java", "deletes every practice of a purged workspace, drafts too"),
+            Map.entry("PracticePurgeRepository.java", "deletes every practice of a purged workspace, drafts too"),
             Map.entry(
                     "UsageReleaseRepository.java",
                     "counts the review items of reviews that are not trials, and only a trial reviews a draft"));

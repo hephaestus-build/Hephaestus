@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.repository.PracticeRepositorySettingRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -20,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
     private final PracticeVersionRepository versions;
-    private final PracticeRepository practices;
+    private final PracticePurgeRepository practices;
     private final PracticeGroupRepository groups;
     private final PracticeRepositorySettingRepository repositorySettings;
 

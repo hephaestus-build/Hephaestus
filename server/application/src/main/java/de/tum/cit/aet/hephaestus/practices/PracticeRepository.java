@@ -76,11 +76,6 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @Query("SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.editedIn = :editedIn")
     List<Practice> findEditedIn(@Param("workspaceId") Long workspaceId, @Param("editedIn") PracticeEditedIn editedIn);
 
-    /** Deletes the workspace's practices, drafts too. Native, so the draft filter does not hide any. */
-    @Modifying
-    @Query(value = "DELETE FROM practice WHERE workspace_id = :workspaceId", nativeQuery = true)
-    void deleteAllByWorkspaceId(long workspaceId);
-
     /** Deletes the trials of a practice, so that a draft practice can go: trials are all that refer to a draft. */
     @Modifying
     @Query(
