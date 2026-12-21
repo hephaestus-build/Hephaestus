@@ -1005,7 +1005,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(updates).comment(eq(PRIVATE_REPOSITORY), eq(92L), body.capture());
         when(issues.findByMarker(
                         eq(PUBLIC_REPOSITORY),
-                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
                         any()))
                 .thenReturn(Optional.of(issue));
         when(updates.states(anyList()))
@@ -1073,7 +1073,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         when(issues.findByMarker(
                         eq(PUBLIC_REPOSITORY),
-                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
                         any()))
                 .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                         301, "I_301", "https://github.com/acme/feedback-public/issues/301")));
@@ -1091,13 +1091,14 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
-    void shouldLookForAnUncertainPublishSinceTheFirstCommandWhenAMaintainerAsksAgain() {
+    void shouldLookForAnUncertainPublishSinceTheFirstFilingAttemptWhenAMaintainerAsksAgain() {
         UUID id = publishable();
         when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
         publishCommented(id, 1_000L);
+        // Before every command: a restore can lose a command and its date, but not the filing's first attempt.
         Instant first =
-                Objects.requireNonNull(filings.findById(id).orElseThrow().getPublishRequestedAt());
+                Objects.requireNonNull(filings.findById(id).orElseThrow().getFirstAttemptAt());
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'ADMITTED'",
                 "file_issue:" + id);
@@ -1112,8 +1113,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, atLeastOnce())
                 .findByMarker(
                         eq(PUBLIC_REPOSITORY),
-                        eq(IssueRenderer.promotionMarker(id).toString()),
-                        eq(first.minusSeconds(60)));
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
+                        eq(first));
     }
 
     /** A private issue whose reporter allows public, with a current consent and a draft. */
@@ -1715,8 +1716,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = send(reporter, true, null);
         filedPrivately(id);
         jdbc.update(
-                "UPDATE product_feedback_filing SET repository = ?, repository_id = ?, installation_id = ?"
-                        + " WHERE feedback_id = ?",
+                "UPDATE product_feedback_filing SET repository = ?, repository_id = ?, installation_id = ?,"
+                        + " issue_node_id = 'I_12' WHERE feedback_id = ?",
                 PRIVATE_REPOSITORY.fullName(),
                 PRIVATE_REPOSITORY.id(),
                 PRIVATE_REPOSITORY.installationId(),
@@ -1727,15 +1728,20 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filing.setRepositoryId(PUBLIC_REPOSITORY.id());
         filing.setRoute(FilingRoute.PUBLIC);
         filing.setIssueNumber(44L);
+        filing.setIssueNodeId("I_44");
         filings.save(filing);
 
         feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
 
+        // The closed private issue keeps the report's marker; the public issue carries the marker of its publication.
         assertThat(jdbc.queryForList(
-                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ? ORDER BY issue_number",
+                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ?", Long.class, id))
+                .containsExactly(12L);
+        assertThat(jdbc.queryForList(
+                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ?",
                         Long.class,
-                        id))
-                .containsExactly(12L, 44L);
+                        IssueRenderer.promotionMarker(id, "I_12")))
+                .containsExactly(44L);
     }
 
     @Test

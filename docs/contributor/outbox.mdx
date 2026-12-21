@@ -306,6 +306,97 @@ The check reads at most 20 pages from the action's source timestamp.
 The existing channel join check reads the app's Slack membership.
 The restore checks for mentor posts are in [PR #6304](https://github.com/hephaestus-build/Hephaestus/pull/6304).
 
+### Product-feedback restore checks
+
+Product feedback writes only to GitHub, so each check reads the GitHub issues of the instance app by their marker.
+A read that fails, or a repository that the app cannot reach, proves nothing: the action stays `PENDING`.
+
+| Kind | The check reads | Result |
+| --- | --- | --- |
+| `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
+| `TRANSFER_ISSUE` | The marker of the moved issue in the target repository. | `FOUND`, or `ABSENT`. A move asked before this release ends `UNPROVEN` with `WRITE_UNCONFIRMED`. |
+| `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. In the public repository, also the earlier promotion marker. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
+| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. A public repository is also read for the earlier promotion marker. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
+
+The `FILE_ISSUE` check does not read the promotion marker.
+A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
+So the filing records the closed private issue.
+
+The follow-up reads the `/publish` comment on it again and queues a new `PUBLISH_REPORT`.
+Each `PUBLISH_REPORT` attempt reads the promotion marker before it writes, from the filing's first attempt on.
+It reads the current public destination, then the private destination.
+So the new command finds the public issue and records it, and it creates no second public issue.
+That repair needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
+
+- The report is erased before the follow-up reads the comment again. A replayed erasure always runs first.
+  Erasure keeps a promotion record only for a frozen recipient: the ids of an unfrozen public destination are not stored.
+  So the public issue keeps the erased text, and no cleanup record or maintainer step names it.
+- The `/publish` comment is deleted in the lost interval. Nothing reads it again, the filing does not link the public issue, and a later erasure does not scrub it.
+- The public destination is unreachable. The command is refused, and only a new `/publish` links the issue.
+- The public destination changed in the lost interval. The command reads the restored destination and creates a second public issue there.
+
+A promotion never moves the private issue: GitHub cannot transfer an issue from a private repository to a public one.
+So when the reporter makes a published issue private and then allows public again, `/publish` creates a new public issue.
+Each public issue gets its own promotion marker, derived from the private issue that it was published from (`ProductFeedbackFiling.promotionMarker`).
+No two issues carry one promotion marker, so an issue that the command finds in the private destination is never the filing's own issue.
+It is a publication and a move to private that a restore lost.
+
+The filing takes that issue, and the issue that the command was given on becomes its predecessor.
+The filing also takes the result of the move: the reporter does not allow public, as after each **Make private**.
+So the command refuses, and the reporter can allow public again.
+The command posts this refusal on the linked issue, not on the issue where the maintainer commented.
+
+If the restored filing allowed public, the command first reads the promotion marker of the linked issue.
+The restore can also have lost a publication of that issue. A public issue found so is recorded.
+The follow-up then reads the linked issue from its first comment.
+
+The predecessor of a filing is the issue that its current issue was published from.
+So the filing gives the one marker that its current issue carries (`ProductFeedbackFiling.issueMarker`).
+**Make private** and the cleanup record of the current issue read back only by that marker.
+A readback never takes the closed private issue or the moved copy of an earlier publication, because those issues carry other markers.
+
+An issue that `/publish` created before this release carries the earlier promotion marker, derived only from the report's id (`IssueRenderer.earlierPromotionMarker`).
+Every publication of a report shared it, and a move to private keeps it.
+So only a public repository is read for it:
+
+- A `/publish` attempt reads it in the frozen recipient, else in the public destination.
+  A command that waited at the upgrade finds the issue that it created and creates no second one.
+- For a frozen recipient, erasure keeps a second promotion record under the earlier marker.
+  Its scrub finds an issue that an attempt before the upgrade created.
+  A scrub ends a promotion record whose issue was never created with no maintainer step.
+- A cleanup record kept before this release names a published issue by the report's id.
+  Its scrub also reads the record's public repository for the earlier marker.
+
+In the private destination, such a record's own marker also finds the report's closed private issue.
+That issue has its own cleanup record, so a scrub never takes an issue that another record names.
+This holds only while that record exists.
+If it ends before a retry of the earlier record, the retry can take the closed private issue.
+The public issue then gets no maintainer step.
+Issue #7114 tracks the cover of every issue of a report.
+
+The private destination is never read for the earlier marker.
+So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.
+The check ends `UNPROVEN`, and a maintainer takes the step.
+A record that erasure keeps after the upgrade for such an issue gets the marker that the filing derives, which the issue does not carry.
+Its restore check also ends `UNPROVEN`.
+
+After an unclear answer, **Make private** of such an issue finds no moved copy, so it sends the move again.
+If GitHub moves the issue, the move ends `DONE`.
+If GitHub refuses, the move ends `FAILED`. The report then still shows the public issue.
+A new **Make private** names the same issue, so it meets the same refusal.
+
+If the private destination does not resolve, a `/publish` attempt cannot prove that no move exists.
+A command that is refused for another reason posts that refusal at once, because a refusal writes nothing public.
+Otherwise the attempt retries. The last attempt posts that the report cannot be published now because the private repository is unreachable.
+A maintainer can then comment `/publish` again.
+In a restore check, an unreachable private destination keeps a `PUBLISH_REPORT` or `CLEANUP_ISSUE` action `PENDING`, so it holds the barrier until access returns.
+
+The edit and the close of a cleanup are safe to repeat, so a known issue that cannot have moved is `LOCATED` with no read.
+The scrub removes the marker, and the restore can lose the issue number that the scrub remembered.
+So a record whose issue no repository shows ends `UNPROVEN` with `MARKER_REMOVED`, with or without a known number.
+A maintainer then finishes it from its locator, as for an unfinished scrub.
+A record whose issue was never created also goes to a maintainer, because no read can tell the two cases apart.
+
 ## Observe it
 
 The executor's metrics (`action.attempts`, `action.ended`) and the backlog gauges of `ActionBacklogSampler` are in the [Metrics](/admin/metrics#outbox-metrics), with their alerts.
@@ -341,6 +432,7 @@ A reader that decodes the row, such as the feedback send lane, fails on an unkno
 1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`.
 2. Add the value to `ck_agent_action_kind` in your branch's changelog. If the kind is at most once, add it to `guard_agent_action`. If it is instance-level, add it to `ck_agent_action_workspace`.
 3. Write the adapter in the module that owns the effect. Declare what it decodes in `variants()` ([Rows from a newer build](#rows-from-a-newer-build)).
+   If the kind's restore treatment is `CHECK`, declare `check` in the adapter itself. `RestoreCheckCoverageArchTest` fails on an adapter that inherits it.
 4. Keep the domain lifecycle, such as a feedback's state, on the domain row. The outbox owns only the delivery of the effect. Move the domain row in `ended`.
 5. Delete the delivery code that the kind replaces, in the same pull request.
 

@@ -308,6 +308,17 @@ class FilingService {
         Instant now = clock.instant();
         ProductFeedback report = feedback.findById(feedbackId).orElseThrow();
         if (ended.state() == ActionState.DONE && issue != null) {
+            var moved = issue.movedTo();
+            // A restore check found the issue moved private: the filing records it there, as a move does.
+            if (moved != null) {
+                filing.setRoute(FilingRoute.PRIVATE);
+                filing.setReason(FilingReason.OPTED_OUT);
+                filing.setAllowPublic(false);
+                filing.setRepository(moved.fullName());
+                filing.setRepositoryId(moved.id());
+                filing.setRepositoryNodeId(moved.nodeId());
+                filing.setInstallationId(moved.installationId());
+            }
             filed(filing, report, issue, now);
         } else if (ended.reason() == ActionStopReason.ABSENT) {
             // No earlier generation reached GitHub: the report takes the ordinary path again, from routing.

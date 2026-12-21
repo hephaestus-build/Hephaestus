@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackCleanupNeedsActionEvent;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -41,6 +43,7 @@ class CleanupService {
     private static final Logger log = LoggerFactory.getLogger(CleanupService.class);
     static final String ERASED = "Erased at the reporter's request";
     static final Duration MANUAL_AFTER = Duration.ofDays(30);
+    static final String MARKER_REMOVED = "MARKER_REMOVED";
 
     private final ProductFeedbackCleanupRepository cleanups;
     private final DestinationSettings destinations;
@@ -101,23 +104,7 @@ class CleanupService {
 
     /** One attempt of a record's scrub. A record that is gone, or already waits for a maintainer, needs nothing. */
     ActionResult clean(ActionAttempt attempt, UUID recordId) {
-        Job job = transactions.execute(status -> cleanups.findById(recordId)
-                .filter(row -> row.getManualSince() == null)
-                .map(row -> new Job(
-                        row.getId(),
-                        new ProductFeedbackIssues.Repository(
-                                row.getRepositoryId(),
-                                "",
-                                row.getRepository(),
-                                row.getInstallationId(),
-                                !row.isPublicIssue()),
-                        row.getMarker(),
-                        row.getIssueNumber(),
-                        row.getIssueNodeId(),
-                        row.isPublicIssue(),
-                        row.getSince(),
-                        row.getCreatedAt()))
-                .orElse(null));
+        Job job = job(recordId);
         if (job == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         // An attempt after a failed write keeps rereading, and expiry does not end an action whose write may have
         // started: the deadline holds here too, so the record goes to a maintainer in time.
@@ -130,7 +117,9 @@ class CleanupService {
             if (number == null || nodeId == null) {
                 var found = findIssue(job.repository(), number, job);
                 if (found == null && number == null) {
-                    // A complete read found no issue: the create never reached GitHub, so nothing is left to scrub.
+                    // A complete read found no issue, and none was remembered: the create never reached GitHub. This
+                    // holds because the number is remembered before the scrub removes the marker. A restore can lose
+                    // that, so a restored scrub ends at its check instead (MARKER_REMOVED).
                     done(job.id());
                     return new ActionResult.Done(null);
                 }
@@ -155,7 +144,7 @@ class CleanupService {
             }
             if (target != null && attempt.writeStarted()) {
                 // An earlier attempt may have moved the issue: its marker is still in it, since no edit ran yet.
-                var transferred = findIssue(target, null, job);
+                var transferred = findMoved(target, job);
                 if (transferred != null) {
                     remember(job.id(), target, transferred.number(), transferred.nodeId(), false);
                     repository = target;
@@ -201,6 +190,72 @@ class CleanupService {
         }
     }
 
+    private @Nullable Job job(UUID recordId) {
+        return transactions.execute(status -> cleanups.findById(recordId)
+                .filter(row -> row.getManualSince() == null)
+                .map(row -> new Job(
+                        row.getId(),
+                        new ProductFeedbackIssues.Repository(
+                                row.getRepositoryId(),
+                                "",
+                                row.getRepository(),
+                                row.getInstallationId(),
+                                !row.isPublicIssue()),
+                        row.getMarker(),
+                        row.getIssueNumber(),
+                        row.getIssueNodeId(),
+                        row.isPublicIssue(),
+                        row.getSince(),
+                        row.getCreatedAt()))
+                .orElse(null));
+    }
+
+    /** Where a restore check found the issue, for the record. */
+    record FoundIssue(ProductFeedbackIssues.Repository repository, long number, String nodeId, boolean publicIssue)
+            implements RestoreFollowUp.Data {}
+
+    /**
+     * Reads back a scrub that a restore left live. Its edit and close are safe to repeat, so only the move needs proof:
+     * the marker in the private repository, then in the record's own one. A found issue is only located, and the scrub
+     * runs after the lift. The scrub removes the marker, so an issue found nowhere may have been scrubbed, maybe after
+     * a move that no read can prove. That holds also when the record never remembered a number: the restore can have
+     * lost the number that the scrub remembered. So it goes to a maintainer with its locator, as an unfinished scrub
+     * does. A record whose issue was never created goes there too, because no read can tell the two apart.
+     */
+    CheckResult check(UUID recordId) {
+        Job job = job(recordId);
+        // The attempt after the lift finds no record and writes nothing.
+        if (job == null) return new CheckResult.Absent();
+        // Only a public issue moves, and only to a private repository, as the scrub requires.
+        String privateName = job.publicIssue() ? destinations.current().getPrivateRepository() : null;
+        ProductFeedbackIssues.Repository target = null;
+        if (privateName != null) {
+            // The app cannot reach the repository that may hold the moved issue, so nothing is proved.
+            var reached = issues.repository(privateName);
+            if (reached.isEmpty()) return new CheckResult.Unknown();
+            target = reached.filter(ProductFeedbackIssues.Repository::isPrivate).orElse(null);
+        }
+        // A known issue that cannot have moved is where the record says, and its scrub repeats safely.
+        if (job.number() != null && target == null) return new CheckResult.Located();
+        if (target != null) {
+            var moved = findMoved(target, job);
+            if (moved != null)
+                return new CheckResult.WithFollowUp(
+                        new CheckResult.Located(), new FoundIssue(target, moved.number(), moved.nodeId(), false));
+        }
+        var found = findIssue(job.repository(), job.number(), job);
+        if (found != null)
+            return new CheckResult.WithFollowUp(
+                    new CheckResult.Located(),
+                    new FoundIssue(job.repository(), found.number(), found.nodeId(), job.publicIssue()));
+        return new CheckResult.Unprovable(MARKER_REMOVED);
+    }
+
+    /** Records where a restore check found the issue, in the settle transaction. */
+    void located(UUID recordId, FoundIssue found) {
+        remember(recordId, found.repository(), found.number(), found.nodeId(), found.publicIssue());
+    }
+
     /** A scrub that ends unfinished, after {@link #MANUAL_AFTER} or its attempts, goes to a maintainer. */
     void ended(UUID recordId, ActionState state) {
         if (state == ActionState.DONE) return;
@@ -209,15 +264,35 @@ class CleanupService {
                 .ifPresent(row -> needsMaintainer(row, ProductFeedbackCleanup.ManualStep.UNFINISHED, clock.instant())));
     }
 
+    /**
+     * Reads the record's issue back in its own repository by the one marker that the issue carries ({@link
+     * CleanupRecords}). Other issues of the report carry other markers, so the read never finds one of them. Two issues
+     * with that marker are no answer: the read throws, so neither is taken. A record kept before this release names a
+     * published issue by the report's id, and that issue carries the report's earlier promotion marker. So a public
+     * repository is also read for that marker. The private destination never is: a copy that the reporter made private
+     * keeps it.
+     */
     private ProductFeedbackIssues.@Nullable Issue findIssue(
             ProductFeedbackIssues.Repository repository, @Nullable Long number, Job job) {
-        // A promoted issue carries the promotion marker, not the report's own.
-        for (UUID marker : List.of(job.marker(), IssueRenderer.promotionMarker(job.marker()))) {
-            var found = issues.findByMarker(repository, marker.toString(), job.since())
-                    .filter(issue -> number == null || issue.number() == number);
-            if (found.isPresent()) return found.get();
-        }
-        return null;
+        var found = issues.findByMarker(repository, job.marker().toString(), job.since());
+        if (found.isEmpty() && job.publicIssue())
+            found = issues.findByMarker(
+                    repository,
+                    IssueRenderer.earlierPromotionMarker(job.marker()).toString(),
+                    job.since());
+        return found.filter(issue -> number == null || issue.number() == number).orElse(null);
+    }
+
+    /**
+     * Reads back the copy of the record's public issue that a move put in the private destination. An issue there that
+     * another record names is that record's issue, never this copy. A record kept before this release names a published
+     * issue by the report's id, which the report's closed private issue also carries, and that issue has its own record.
+     */
+    private ProductFeedbackIssues.@Nullable Issue findMoved(ProductFeedbackIssues.Repository target, Job job) {
+        return issues.findByMarker(target, job.marker().toString(), job.since())
+                .filter(issue -> !Boolean.TRUE.equals(transactions.execute(status ->
+                        cleanups.existsByRepositoryIdAndIssueNumberAndIdNot(target.id(), issue.number(), job.id()))))
+                .orElse(null);
     }
 
     private void remember(
