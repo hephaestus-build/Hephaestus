@@ -366,7 +366,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                         scenario.workspace().getId(),
                         List.of(scenario.practice().getId()),
                         Instant.now()))
-                .extracting(version -> version.getId())
+                .extracting(v -> v.id())
                 .containsExactly(currentId);
     }
 

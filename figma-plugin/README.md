@@ -64,7 +64,8 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 2. Under **Team**, choose your team. The list shows your teams across workspaces.
    With one team, it is already chosen. With several, **Get feedback** stays off until you choose one.
    The plugin never picks a team from the file.
-3. If the team has previous work, **Save as** lets you keep **New work** or add a version to an existing item.
+3. If the team has previous work, **Save the selection as** starts at **Choose where the work goes**, and **Get feedback** stays off until you choose **New work** or an existing item.
+   A team without previous work saves the selection as new work, and the field does not show.
    After it stores new work, the panel chooses that work, so the next submission is its next version.
    The plugin chooses no other item for you.
 4. Choose **Get feedback**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.

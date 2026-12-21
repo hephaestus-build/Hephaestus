@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.UnofferedItemCapabilities;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewGate {
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final PracticeItemOptions items;
     private final JsonMapper json;
     private final ClasspathSourceCatalogRegistry sources;
@@ -55,11 +54,9 @@ public class ReviewGate {
         var refusal = refusal(workspace, origin);
         if (refusal.isPresent()) return refusal.orElseThrow();
         var descriptor = items.require(item.item().kind());
-        var matched = practices
-                .findByWorkspaceIdAndKind(workspace.id(), item.item().kind())
-                .stream()
-                .filter(p -> selected.isEmpty() || selected.contains(p.getId()))
-                .filter(p -> runnable(p, descriptor, item.state(), origin, occasions, carried.contains(p.getId())))
+        var matched = practices.inUseForKind(workspace.id(), item.item().kind()).stream()
+                .filter(p -> selected.isEmpty() || selected.contains(p.id()))
+                .filter(p -> runnable(p, descriptor, item.state(), origin, occasions, carried.contains(p.id())))
                 .toList();
         if (matched.isEmpty())
             return new GateDecision.Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE);
@@ -73,14 +70,13 @@ public class ReviewGate {
      */
     @Transactional(readOnly = true)
     public GateDecision trial(
-            ReviewWorkspace workspace, ItemSnapshot item, Practice practice, PracticeVersion version) {
-        if (workspace.id() != item.item().workspaceId()
-                || !Objects.equals(practice.getWorkspace().getId(), workspace.id()))
+            ReviewWorkspace workspace, ItemSnapshot item, PracticeFacts practice, PracticeVersionFacts version) {
+        if (workspace.id() != item.item().workspaceId() || practice.workspaceId() != workspace.id())
             throw new InvalidInputException("The item belongs to another workspace.");
         var refusal = refusal(workspace, ReviewOrigin.TRIAL);
         if (refusal.isPresent()) return refusal.orElseThrow();
-        var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
-        var trialRefusal = practice.getKind().equals(item.item().kind())
+        var definition = json.convertValue(version.definition(), PracticeDefinition.class);
+        var trialRefusal = practice.kind().equals(item.item().kind())
                 ? refusal(definition, items.require(item.item().kind()))
                 : TrialRefusal.OTHER_KIND;
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
@@ -114,7 +110,7 @@ public class ReviewGate {
      * never selected: capture would withhold it on every review and leave each review partial.
      */
     private boolean runnable(
-            Practice practice,
+            PracticeFacts practice,
             ItemDescriptor descriptor,
             Map<String, String> state,
             ReviewOrigin origin,
@@ -133,9 +129,8 @@ public class ReviewGate {
      * The definition of a practice that Hephaestus reviews, whose events and About role its item kind offers, and whose
      * reads the current source catalog can capture for that kind.
      */
-    public Optional<PracticeDefinition> selectable(Practice practice, ItemDescriptor descriptor) {
-        return selectable(
-                json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class), descriptor);
+    public Optional<PracticeDefinition> selectable(PracticeFacts practice, ItemDescriptor descriptor) {
+        return selectable(json.convertValue(practice.current().definition(), PracticeDefinition.class), descriptor);
     }
 
     private Optional<PracticeDefinition> selectable(PracticeDefinition definition, ItemDescriptor descriptor) {

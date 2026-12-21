@@ -775,8 +775,8 @@ de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceDrafts -> de.tum.cit.aet.heph
 de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
-de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x48
-de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x15
+de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x47
+de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x5
 de.tum.cit.aet.hephaestus.mentor.handler.PublicHistoryReads -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x2
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x16
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x3
@@ -804,11 +804,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadbackRepeats -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.NoteCitations -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1

@@ -83,6 +83,11 @@ public interface WorkPlaceCompositions {
         public Prompt {
             historyPeople = historyPeople == null ? null : List.copyOf(historyPeople);
         }
+
+        @Override
+        public ReviewModelCalls.Session session() {
+            return ReviewModelCalls.Session.WORK_PLACE;
+        }
     }
 
     /** Why a work place has nothing to hand off. */

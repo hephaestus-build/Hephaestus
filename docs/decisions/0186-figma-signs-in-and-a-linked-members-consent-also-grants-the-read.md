@@ -96,7 +96,7 @@ ADR 0175 lists this change in its `**Amended by:**` line. ADR 0088 keeps the sam
 - A test that the code pick approves only the host, and that a pairing approval creates no link.
 - A test that the mismatch warning shows only to a signed-in person.
 - `HostPairingIntegrationTest` keeps the code pick that this decision retains (ADR 0175 rules 2, 3 and 8).
-- `NoKeycloakImportTest` keeps Keycloak libraries out of the server code (option 3). No check finds an external broker behind an OpenID Connect provider. Review finds it.
+- Check the server dependency lockfile for Keycloak libraries (option 3). No check finds an external broker behind an OpenID Connect provider. Review finds it.
 - Reverse-state tests: unlinking deletes the grants; the last sign-in identity cannot be unlinked when it is a Figma identity; erasure removes the identity and every grant.
 
 ## Revisit trigger

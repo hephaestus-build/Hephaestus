@@ -49,23 +49,27 @@ public sealed interface Outcome {
     /**
      * A sealed review was decided, with one code per outcome. {@code work} is the checked feedback for the work, which
      * the commit submits: what the composer wrote ({@code SUBMITTED}), or the drafts it withheld ({@code
-     * NOTHING_TO_SAY}). It is empty for every other work outcome.
+     * NOTHING_TO_SAY}). {@code page} is the checked feedback for the person's practice page, on the same terms for the
+     * advice outcome. Each is empty for every other outcome.
      */
-    record Reviewed(ReviewDecision decision, List<FeedbackDraft> work) implements Outcome {
+    record Reviewed(ReviewDecision decision, List<FeedbackDraft> work, List<FeedbackDraft> page) implements Outcome {
         public Reviewed {
             work = List.copyOf(work);
-            if (!work.isEmpty() && !submits(decision))
+            page = List.copyOf(page);
+            if (!work.isEmpty() && !submits(decision.work()))
                 throw new IllegalArgumentException("Only a submitted or quiet work outcome carries feedback");
+            if (!page.isEmpty() && !submits(decision.advice()))
+                throw new IllegalArgumentException("Only a submitted or quiet page outcome carries feedback");
         }
 
-        /** Whether the decision's work outcome submits the feedback it carries. */
-        static boolean submits(ReviewDecision decision) {
-            return decision.work() == ReviewOutcome.SUBMITTED || decision.work() == ReviewOutcome.NOTHING_TO_SAY;
+        /** Whether an outcome submits the feedback it carries. */
+        static boolean submits(@Nullable ReviewOutcome outcome) {
+            return outcome == ReviewOutcome.SUBMITTED || outcome == ReviewOutcome.NOTHING_TO_SAY;
         }
 
-        /** A decision that submits nothing for the work. */
+        /** A decision that submits nothing. */
         public Reviewed(ReviewDecision decision) {
-            this(decision, List.of());
+            this(decision, List.of(), List.of());
         }
     }
 

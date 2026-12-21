@@ -1,10 +1,9 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 
-import type { Practice, PracticeStanding } from "@/api/types.gen";
-
-import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
-import { practiceLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
+import {
+	type DetailStackEntry,
+	detailSearch,
+} from "@/components/layout/detail-drawer/detail-stack";
 import type { Command } from "@/lib/commands/command-list";
 
 /**
@@ -37,17 +36,20 @@ export interface DataPage {
 /** A page that the palette can list under Recent: a command's page or a page that data names. */
 export type PalettePage = Extract<Command, { kind: "page" }> | DataPage;
 
+interface PracticeDestination {
+	name: string;
+	level: DetailStackEntry;
+}
+
 export interface DataPageInputs {
 	workspaceSlug: string;
 	/** At least an admin of the workspace. */
 	isAdmin: boolean;
 	practicesEnabled: boolean;
 	/** The person's own practices, as their practice profile reads them. */
-	practices?: readonly Pick<PracticeStanding, "slug" | "name">[];
+	practices?: readonly PracticeDestination[];
 	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
-	practiceSettings?: readonly (Pick<Practice, "slug" | "editedIn"> & {
-		currentVersion: Pick<Practice["currentVersion"], "name">;
-	})[];
+	practiceSettings?: readonly PracticeDestination[];
 	/** The repositories that the workspace monitors, as the GitHub or GitLab settings page reads them. */
 	repositories?: readonly string[];
 }
@@ -71,14 +73,14 @@ export function dataPages({
 		for (const practice of practices) {
 			pages.push({
 				kind: "data-page",
-				id: `practice:${workspaceSlug}:${practice.slug}`,
+				id: `practice:${workspaceSlug}:${practice.level.id}`,
 				label: practice.name,
 				group: "Practices",
 				keywords: ["practice"],
 				link: linkOptions({
 					to: "/w/$workspaceSlug/practice-profile",
 					params,
-					search: detailSearch(practiceLevel(practice.slug)),
+					search: detailSearch(practice.level),
 				}),
 			});
 		}
@@ -89,14 +91,14 @@ export function dataPages({
 	for (const practice of practiceSettings) {
 		pages.push({
 			kind: "data-page",
-			id: `practice-settings:${workspaceSlug}:${practice.slug}`,
-			label: practice.currentVersion.name ?? practice.slug,
+			id: `practice-settings:${workspaceSlug}:${practice.level.id}`,
+			label: practice.name,
 			group: "Practice settings",
 			keywords: ["practice", "setup", "edit"],
 			link: linkOptions({
 				to: "/w/$workspaceSlug/admin/practices",
 				params,
-				search: detailSearch(practiceSetupLevelFor(practice.slug, practice.editedIn)),
+				search: detailSearch(practice.level),
 			}),
 		});
 	}

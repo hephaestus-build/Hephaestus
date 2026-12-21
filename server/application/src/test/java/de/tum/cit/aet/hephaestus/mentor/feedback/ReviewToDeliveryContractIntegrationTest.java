@@ -2357,7 +2357,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(placeAttempts.commit(
                             lease,
                             new Outcome.Reviewed(
-                                    new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null), drafts)))
+                                    new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null), drafts, List.of())))
                     .isEqualTo(
                             new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
             assertThat(workPlaceRows(review, "mentor_request")).singleElement().satisfies(request -> {
@@ -2441,7 +2441,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(placeAttempts.commit(
                             lease,
                             new Outcome.Reviewed(
-                                    new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null), drafts)))
+                                    new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null), drafts, List.of())))
                     .isEqualTo(
                             new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
             var feedbackId = (UUID)

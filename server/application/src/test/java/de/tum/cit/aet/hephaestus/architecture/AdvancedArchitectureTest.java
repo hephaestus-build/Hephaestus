@@ -282,7 +282,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         void controllersDoNotAccessJpaDirectly() {
             ArchRule rule = noClasses()
                     .that()
-                    .areAnnotatedWith(RestController.class)
+                    .areMetaAnnotatedWith(RestController.class)
                     .should()
                     .dependOnClassesThat()
                     .areAssignableTo(EntityManager.class)

@@ -214,15 +214,18 @@ function drawReview(
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
 		targets: [
+			// A team with earlier work: the member chooses before Get feedback sends anything.
+			...(state === "versions" ? [{ value: "", label: "Choose where the work goes" }] : []),
 			{ value: "new", label: "New work" },
 			...(state === "versions"
 				? [{ value: "8", label: "New version of Bike share (version 3, 18 Dec 2026, 09:12)" }]
 				: []),
 		],
-		target: "new",
-		destination:
-			"Get feedback sends this preview to Team Wheelie. Only current members of the team can see it.",
-		canSubmit: ["ready", "versions", "relaunch", "cell"].includes(state),
+		target: state === "versions" ? "" : "new",
+		destination: `Get feedback sends this preview to Team Wheelie. Only current members of the team can see it.${
+			state === "versions" ? " Choose where the work goes first." : ""
+		}`,
+		canSubmit: ["ready", "relaunch", "cell"].includes(state),
 		locked: false,
 		message: messages[state],
 		retry: false,
@@ -297,7 +300,7 @@ export const Ready = meta.story({
 		await expect(root.getElementById("relaunch")).not.toBeVisible();
 	},
 });
-/** The team holds earlier work, so the member chooses between new work and a new version of it. */
+/** The team holds earlier work, so the member chooses between new work and a new version of it before sending. */
 export const Versions = meta.story({
 	render: () => panel("versions"),
 	play: async ({ canvas }) => {
@@ -314,6 +317,9 @@ export const Versions = meta.story({
 		});
 		await expect(field).toBeVisible();
 		await expect(field).toHaveTextContent("Save the selection as");
+		const root = field.ownerDocument;
+		await expect(root.querySelector("#review-target")).toHaveValue("");
+		await expect(root.getElementById("review-submit")).toHaveAttribute("disabled");
 	},
 });
 /** Any member who selects an item that carries the plugin's relaunch button can take the button off. */

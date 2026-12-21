@@ -384,8 +384,8 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         var feedback = new AgentRunRef(UUID.randomUUID(), workspace);
         String review = "review:" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO agent_run(id, workspace_id, holder, kind, band, concurrency_key, deadline, hold_reason)
-                VALUES (?, ?, 'SERVER', 'FEEDBACK', 'BATCH', ?, now() + interval '1 hour', 'BUDGET')
+                INSERT INTO agent_run(id, workspace_id, holder, kind, band, concurrency_key, deadline)
+                VALUES (?, ?, 'SERVER', 'FEEDBACK', 'BATCH', ?, now() + interval '1 hour')
                 """, feedback.id(), workspace, review);
 
         var personal = runs.find(answer).orElseThrow();
@@ -393,11 +393,12 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         assertThat(personal.getKind()).isEqualTo(AgentRunKind.ANSWER);
         assertThat(personal.getAuthorizationStamp().account()).isEqualTo(7L);
         assertThat(personal.getAuthorizationStamp().workspace()).isNull();
-        transactions.executeWithoutResult(status -> runs.releaseHolds(workspace, AgentRunHold.BUDGET));
         var shared = runs.find(feedback).orElseThrow();
         assertThat(shared.getKind()).isEqualTo(AgentRunKind.FEEDBACK);
         assertThat(shared.getAuthorizationStamp().workspace()).isEqualTo(0L);
-        assertThat(shared.getHoldReason()).isNull();
+        assertThat(shared.getHoldReason())
+                .as("no hold keeps the run from a sandbox")
+                .isNull();
 
         var kinds = Set.of(AgentRunKind.ANSWER, AgentRunKind.FEEDBACK);
         assertThat(runs.due(kinds, 0, 10)).isEmpty();

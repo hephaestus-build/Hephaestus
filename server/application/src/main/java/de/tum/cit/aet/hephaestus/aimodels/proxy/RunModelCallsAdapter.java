@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -85,7 +88,8 @@ class RunModelCallsAdapter implements RunModelCalls {
                         call.deadline(),
                         // A model with no limit is refused by the proxy, as a sandbox's call is.
                         ProxyRouting.outputLimitOf(
-                                routed.model().contextWindow(), routed.model().maxOutputTokens())),
+                                routed.model().contextWindow(), routed.model().maxOutputTokens()),
+                        call.part()),
                 () -> {
                     MDC.put(StructuredLogKeys.WORKSPACE_ID, Long.toString(workspace));
                     MDC.put(StructuredLogKeys.REVIEW_ID, call.reviewId().toString());
@@ -186,7 +190,16 @@ class RunModelCallsAdapter implements RunModelCalls {
             }
             byte[] bytes = bytes(response.getBody());
             if (bytes.length > MAX_RESPONSE_BYTES) return new Answer.Refused("RESPONSE_TOO_LARGE", false);
-            JsonNode answer = mapper.readTree(bytes);
+            JsonNode answer;
+            try {
+                answer = mapper.readTree(bytes);
+            } catch (JacksonException malformed) {
+                // The provider's fault, as a server error is: a later claim asks again.
+                return new Answer.Refused("RESPONSE_UNREADABLE", false);
+            }
+            // An empty body reads as a missing node, without an exception. No protocol answers with less than an
+            // object.
+            if (!answer.isObject()) return new Answer.Refused("RESPONSE_UNREADABLE", false);
             // A tool call in a cut answer can be incomplete, so a cut answer never counts as a call.
             if ("length".equals(ModelStopReason.outcome(ModelStopReason.of(answer, protocol)))) return new Answer.Cut();
             @Nullable String arguments = arguments(protocol, answer, prompt.toolName());
@@ -210,11 +223,9 @@ class RunModelCallsAdapter implements RunModelCalls {
      */
     static Answer.Refused refused(int status, @Nullable String rule) {
         if (rule != null) return new Answer.Refused(rule, !PASSING.contains(rule));
-        boolean ended = status >= 400
-                && status < 500
-                && status != HttpStatus.REQUEST_TIMEOUT.value()
-                && status != HttpStatus.TOO_MANY_REQUESTS.value();
-        return new Answer.Refused("STATUS_" + status, ended);
+        // The provider answered this status. Only an outage passes: any other answer would come again.
+        boolean outage = ProviderOutage.of(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, status)) != null;
+        return new Answer.Refused("STATUS_" + status, !outage);
     }
 
     private byte[] bytes(@Nullable Object result) {

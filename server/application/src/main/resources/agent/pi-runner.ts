@@ -972,6 +972,7 @@ async function runReview(): Promise<void> {
 		partialSourceKinds,
 		unreadOnlySourceKinds,
 		sourceFileSources,
+		derivedFileSources,
 		citationCapabilities,
 	} = folderCitationIndex(folderIndex);
 	/** A search can bound its claim to the text of a source whose capture left out only unread content. */
@@ -2608,6 +2609,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			contextReference: taskEnvelope.paths.contextRoot,
 			change,
 			sourceKindOf: (sourcePath) => sourceFileSources.get(sourcePath),
+			derivedKindOf: (sourcePath) => derivedFileSources.get(sourcePath),
 		};
 	}
 

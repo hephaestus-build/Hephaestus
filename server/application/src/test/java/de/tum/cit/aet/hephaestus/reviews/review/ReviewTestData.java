@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures;
@@ -13,42 +14,41 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class ReviewTestData {
     private ReviewTestData() {}
 
-    public static Practice practice(long workspaceId, long practiceId, String slug) {
+    public static PracticeFacts practice(long workspaceId, long practiceId, String slug) {
         return practice(workspaceId, practiceId, slug, DefinitionTestFixtures.definition());
     }
 
-    public static Practice practice(long workspaceId, long practiceId, String slug, PracticeDefinition definition) {
-        var workspace = new Workspace();
-        workspace.setId(workspaceId);
-        workspace.setWorkspaceSlug("test-workspace");
-        var practice = new Practice();
-        practice.setId(practiceId);
-        practice.setWorkspace(workspace);
-        practice.setSlug(slug);
-        practice.setKind(new ItemKind("scm.pull_request"));
-        var version = TestEntities.version(practice, 1, new JsonMapper().valueToTree(definition), null);
-        ReflectionTestUtils.setField(version, "id", practiceId + 1000);
-        ReflectionTestUtils.setField(version, "name", definition.name());
-        ReflectionTestUtils.setField(version, "reviewDigest", "v6:" + "a".repeat(64));
-        practice.setCurrentVersion(version);
-        return practice;
+    public static PracticeFacts practice(
+            long workspaceId, long practiceId, String slug, PracticeDefinition definition) {
+        return practice(workspaceId, practiceId, slug, definition, new ItemKind("scm.pull_request"));
+    }
+
+    public static PracticeFacts practice(
+            long workspaceId, long practiceId, String slug, PracticeDefinition definition, ItemKind kind) {
+        var version = new PracticeVersionFacts(
+                workspaceId,
+                practiceId + 1000,
+                practiceId,
+                slug,
+                1,
+                definition.name(),
+                "v6:" + "a".repeat(64),
+                new JsonMapper().valueToTree(definition));
+        return new PracticeFacts(workspaceId, practiceId, slug, kind, 0, null, version);
     }
 
     public static ResultView view(long itemId, UUID reviewId, Instant at, ItemKind kind, ResultOutcome outcome) {
         var practice = practice(1, 1, "test-practice");
-        var version = practice.getCurrentVersion();
+        var version = practice.current();
         var review = Review.builder()
                 .id(reviewId)
                 .workspaceId(1)
@@ -67,7 +67,7 @@ public final class ReviewTestData {
                 .workspaceId(1)
                 .reviewId(reviewId)
                 .practiceId(1)
-                .practiceVersionId(version.getId())
+                .practiceVersionId(version.id())
                 .itemId(itemId)
                 .itemVersion("version-1")
                 .developerId(7L)

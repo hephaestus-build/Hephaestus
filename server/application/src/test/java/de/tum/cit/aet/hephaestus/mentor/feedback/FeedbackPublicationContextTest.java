@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,7 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class FeedbackPublicationContextTest extends BaseUnitTest {
     private final FeedbackPublicationRepository rows = mock(FeedbackPublicationRepository.class);
     private final FeedbackPublicationContext publication =
-            new FeedbackPublicationContext(rows, mock(ReviewRepository.class));
+            new FeedbackPublicationContext(rows, mock(FeedbackReviews.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"99999999999999999999", "7,9223372036854775808"})

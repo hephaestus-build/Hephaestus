@@ -154,7 +154,7 @@ class FeedbackSendTransactionsTest {
     void shouldRefuseAnExpiredOwnerBeforeOpeningAnyFence() {
         assertThat(transactions.fence(1, id, expired, List.of(copyId), List.of()))
                 .isFalse();
-        verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
+        verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -173,7 +173,7 @@ class FeedbackSendTransactionsTest {
                         null,
                         now,
                         new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)));
-        when(copies.beginWrite(1, id, copyId, now)).thenReturn(1);
+        when(copies.beginWrite(1, id, copyId, now, null, null)).thenReturn(1);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isTrue();
         verify(parents).updateDelivery(1, id, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
     }
@@ -298,7 +298,7 @@ class FeedbackSendTransactionsTest {
         when(privacy.holdForAccountWrite(2)).thenReturn(false);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
-        verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
+        verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test

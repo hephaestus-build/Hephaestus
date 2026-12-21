@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import java.util.Collection;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -18,17 +20,24 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackCopyCleanupCustody {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
+    private final AgentActions actions;
 
     /**
      * Refuses while a copy of one of these feedback may still be written: its write started, it never posted, and no
      * readback proved it absent. A conversation copy whose receipt settled it passes, also unconfirmed, as a posted one
      * does: its turn ended, so nothing writes it any more. Each caller then treats it as a posted conversation copy. The
      * person erasure redacts the answers of its turn and its admission decides whether a Slack reply needs an
-     * administrator's removal first (#5440). A claim that no receipt settled yet still refuses (#5449).
+     * administrator's removal first (#5440). A claim that no receipt settled yet still refuses (#5449). An edit of a
+     * comment that Hephaestus posted passes too, also when no read can prove the edit: the copy names that comment,
+     * which holds the old or the new words, so the caller treats it as a posted copy.
      * {@link FeedbackCopyRepository#UNRESOLVED} is the same rule in SQL.
      */
     @Transactional
     public void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds) {
+        refuseUnacknowledged(workspaceId, feedbackIds);
+    }
+
+    private void refuseUnacknowledged(long workspaceId, Collection<UUID> feedbackIds) {
         for (UUID id : feedbackIds.stream()
                 .sorted(Comparator.comparing(UUID::toString))
                 .toList()) {
@@ -45,6 +54,7 @@ public class FeedbackCopyCleanupCustody {
                 if (!absent
                         && !settledConversationCopy
                         && copy.getPostedAt() == null
+                        && copy.getEditedRef() == null
                         && (copy.getWriteStartedAt() != null || copy.getState() == FeedbackCopyState.WRITE_STARTED))
                     throw unresolvedCopy(
                             workspaceId,
@@ -54,6 +64,16 @@ public class FeedbackCopyCleanupCustody {
                             copy.getKind());
             }
         }
+    }
+
+    /**
+     * {@link #requireAcknowledged} for a caller that deletes these feedback in the same transaction: it also ends the
+     * hold that their uncertain writes have on later sends to the same work.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void release(long workspaceId, Collection<UUID> feedbackIds) {
+        refuseUnacknowledged(workspaceId, feedbackIds);
+        ErasedFeedbackWrites.release(actions, workspaceId, feedbackIds);
     }
 
     /**

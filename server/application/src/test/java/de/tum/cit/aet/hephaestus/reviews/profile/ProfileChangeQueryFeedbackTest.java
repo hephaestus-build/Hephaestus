@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Facts;
@@ -15,10 +14,10 @@ import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
@@ -112,9 +111,7 @@ class ProfileChangeQueryFeedbackTest extends BaseUnitTest {
     }
 
     private static ResultView view() {
-        var practice = new Practice();
-        practice.setSlug("tests");
-        practice.setCurrentVersion(TestEntities.practiceVersion());
+        var practice = ReviewTestData.practice(1, 1, "tests");
         var item = mock(ItemRefDTO.class, withSettings().strictness(Strictness.LENIENT));
         when(item.kind()).thenReturn("scm.issue");
         var result = mock(ResultFacts.class, withSettings().strictness(Strictness.LENIENT));

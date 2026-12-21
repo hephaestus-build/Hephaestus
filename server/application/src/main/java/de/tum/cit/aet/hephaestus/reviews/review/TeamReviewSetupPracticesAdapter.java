@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -11,7 +10,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,16 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 class TeamReviewSetupPracticesAdapter implements TeamReviewSetupPractices {
 
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewGate gate;
 
     @Override
     public Map<String, Long> inUse(long workspaceId, Collection<String> slugs) {
-        // Entity reads hide drafts. The state check keeps out any other practice that is not in use.
-        return practices.findByWorkspaceIdAndSlugIn(workspaceId, slugs).stream()
-                .filter(practice -> practice.getState() == PracticeState.ACTIVE)
-                .collect(Collectors.toMap(Practice::getSlug, Practice::getId));
+        return practices.idsInUse(workspaceId, Set.copyOf(slugs));
     }
 
     @Override
@@ -45,9 +41,9 @@ class TeamReviewSetupPracticesAdapter implements TeamReviewSetupPractices {
                 .orElse(null);
         if (!itemKind.isTeamWork() || descriptor == null) return new Verdict(false, List.of());
         // A practice that the review gate never selects would make every review request of the set fail.
-        var unreviewed = practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
+        var unreviewed = practices.inUseById(workspaceId, Set.copyOf(practiceIds)).values().stream()
                 .filter(practice -> gate.selectable(practice, descriptor).isEmpty())
-                .map(Practice::getSlug)
+                .map(PracticeFacts::slug)
                 .sorted()
                 .toList();
         return new Verdict(true, unreviewed);

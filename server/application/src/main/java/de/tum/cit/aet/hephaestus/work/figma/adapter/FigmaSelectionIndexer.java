@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.figma.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
@@ -12,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -67,7 +69,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     private static final Set<String> PLACED = Set.of("cell", "tables");
 
     private static final Map<String, Set<String>> OPTIONAL_KEYS =
-            Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED);
+            Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED, "connector", Set.of("freeEnds"));
     /** A stamp carries no text and no relation, so leaving it out leaves the text and its relations whole. */
     private static final String STAMP = "STAMP";
 
@@ -102,7 +104,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         JsonNode normalizer = root.path("normalizer");
         if (!normalizer.isString() || !NORMALIZER.equals(normalizer.stringValue()))
             throw refused(SnapshotRefusal.UNSUPPORTED_VERSION);
-        requireKeys(root, ROOT_KEYS);
+        requireKeys(root, ROOT_KEYS, Set.of());
         JsonNode elements = root.path("elements");
         if (!elements.isArray()) throw refused(SnapshotRefusal.MALFORMED);
         if (elements.size() > MAX_ELEMENTS) throw refused(SnapshotRefusal.TOO_LARGE);
@@ -132,6 +134,13 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         }
         // Every parent and connector end was checked against the document, and every line was split above.
         return new SnapshotIndex(indexed, limitations(root.path("limitations"), notPlaced));
+    }
+
+    /** The same document as {@link #index} reads it, as typed records: {@link #index} refuses what this refuses. */
+    @Override
+    public Optional<SnapshotBoard> board(byte[] normalized) {
+        var index = index(normalized);
+        return Optional.of(FigmaBoard.of(readTree(normalized).path("elements"), index.limitations()));
     }
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser's message quotes the submitted document.
@@ -360,6 +369,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     private static SnapshotIndex.Element connector(
             JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId, Names names) {
         String text = string(element, "text");
+        FigmaBoard.freeEnds(element);
         // Every line of the label, on one line: the member previewed all of it.
         String joined = String.join(
                 " ",
@@ -411,12 +421,10 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         if (total != expected) throw refused(SnapshotRefusal.MALFORMED);
     }
 
-    /** Exactly these keys: a missing one is malformed, an unpublished one is an unknown field. */
-    private static void requireKeys(JsonNode object, Set<String> keys) {
-        requireKeys(object, keys, Set.of());
-    }
-
-    /** The required keys, and any of the optional ones. */
+    /**
+     * Exactly these keys and any of the optional ones: a missing key is malformed, an unpublished one is an unknown
+     * field.
+     */
     private static void requireKeys(JsonNode object, Set<String> keys, Set<String> optional) {
         var names = Set.copyOf(object.propertyNames());
         if (!names.stream().allMatch(name -> keys.contains(name) || optional.contains(name)))

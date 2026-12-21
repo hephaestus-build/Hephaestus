@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,8 +42,10 @@ class TransferIssueAdapter implements ActionAdapter {
     /**
      * One move of one issue.
      *
-     * @param marker the marker the issue carries: the report's own, or its promotion marker once it was published, so
-     *     a lookup never finds the closed private issue that a publication left behind
+     * @param marker the marker the issue carries ({@link ProductFeedbackFiling#issueMarker}): the report's own, or the
+     *     promotion marker of its publication. No other issue of the report carries it, so a lookup never finds the
+     *     closed private issue or the moved copy of an earlier publication. A move asked before this release can carry
+     *     the report's earlier promotion marker, which every publication of the report shared.
      * @param since a time before the issue's last update, so a lookup by its marker finds it
      * @param requestedAt when the reporter asked; each request is its own move
      */
@@ -113,7 +118,7 @@ class TransferIssueAdapter implements ActionAdapter {
         try {
             if (FileIssueAdapter.mayHaveWritten(attempt)) {
                 // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
-                var moved = issues.findByMarker(payload.to(), payload.marker(), payload.since());
+                var moved = findMoved(payload);
                 if (moved.isPresent()) return done(moved.get(), payload.to());
             }
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
@@ -135,8 +140,41 @@ class TransferIssueAdapter implements ActionAdapter {
     }
 
     private ActionResult done(ProductFeedbackIssues.Issue issue, ProductFeedbackIssues.Repository to) {
-        return new ActionResult.Done(
-                mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), to)));
+        return new ActionResult.Done(ref(issue, to));
+    }
+
+    private String ref(ProductFeedbackIssues.Issue issue, ProductFeedbackIssues.Repository to) {
+        return mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), to));
+    }
+
+    /**
+     * Reads back a move that a restore left live: the issue keeps its marker in the private repository. A move asked
+     * before this release is not read back, so nothing proves it either way.
+     */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        Payload payload = mapper.treeToValue(check.payload(), Payload.class);
+        if (askedBeforeThisRelease(payload))
+            return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        return findMoved(payload)
+                .<CheckResult>map(moved -> new CheckResult.Found(ref(moved, payload.to())))
+                .orElseGet(CheckResult.Absent::new);
+    }
+
+    /**
+     * The issue that the move put in the target. A move asked before this release carries the report's earlier
+     * promotion marker, which a copy that the reporter made private of an earlier publication also carries. So it is not
+     * read, and the move is sent again: GitHub's answer ends it.
+     */
+    private Optional<ProductFeedbackIssues.Issue> findMoved(Payload payload) {
+        if (askedBeforeThisRelease(payload)) return Optional.empty();
+        return issues.findByMarker(payload.to(), payload.marker(), payload.since());
+    }
+
+    private static boolean askedBeforeThisRelease(Payload payload) {
+        return payload.marker()
+                .equals(IssueRenderer.earlierPromotionMarker(payload.feedbackId())
+                        .toString());
     }
 
     /** A done move takes the filing to the private repository, in the transaction that ended the action. */

@@ -52,7 +52,7 @@ stateDiagram-v2
 ```
 
 `AgentRunState` holds this table. The trigger `guard_agent_run` refuses every other transition, and every change of a run's identity.
-Only a queued run may move to another subject (`AgentRuns.moveQueued`), as when an account absorption merges two conversations.
+Only a queued sandbox run may move to another subject (`AgentRuns.moveQueued`), as when an account absorption merges two conversations.
 A claim takes the next epoch. No other write changes the epoch.
 `attempt` counts only the claims that spent the kind's retry budget: a lost lease, or a requeue that the holder charges.
 
@@ -65,7 +65,7 @@ A queued run can wait for a reason that is not a retry's backoff. `hold_reason` 
 
 | Hold | The run waits until |
 | --- | --- |
-| `BUDGET` | the workspace's model budget allows a review again. Raising or clearing a cap releases the workspace's budget holds at once (`AgentRuns.releaseHolds`). |
+| `BUDGET` | the workspace's model budget allows a review again. Raising or clearing a cap releases the workspace's budget holds of sandbox runs at once (`AgentRuns.releaseHolds`). A server run's hold ends at its own delay ([Runs that the server holds](#runs-that-the-server-holds)). |
 | `SANDBOX_ROOM` | the sandbox runtime has room for its sandbox. Nothing of the attempt ran, so it spends no retry. |
 
 Only a queued run has a hold, and the claim clears it. The checks `ck_agent_run_hold_reason` and `ck_agent_run_hold_queued` enforce both rules.
@@ -583,12 +583,22 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
   Before the claim locks the run, it compares the run's stamp with the current generation, without a lock.
   The claim does not lease a run with a stale stamp. The run stays queued for its owner.
 - A lease or a renewal of a server run never passes its deadline. A requeue keeps the deadline.
+  `endBy` and `limit` move the lease of a leased server run to the new deadline too.
 - Sandbox claims, wakeups and dispatch never offer a server run.
 - The owner lock comes before the run lock.
-  Before `end`, `cancel` or `endBy` writes a server run, the kind's handler must confirm that this transaction holds the owner lock (`AgentRunHandler.requireLocked`).
+  Before `end`, `cancel`, `endBy`, `limit`, `retire` or `forget` writes a server run, the kind's handler must confirm that this transaction holds the owner lock (`AgentRunHandler.requireLocked`).
+  The owner thus deletes an ended server run with `retire`, and an erasure that names a server run in `forget` must hold its owner lock.
   The reaper and `AgentRunAuthority.require` call `AgentRunHandler.lock` first.
-- `cancelAll` and the workspace deletion know only run ids, not owner locks, so they skip server runs.
-  The owner removes its server runs before the workspace purge deletes the workspace.
+- These paths serve only sandbox work and know no owner locks, so they skip server runs:
+
+  | Path | Why it skips a server run |
+  | --- | --- |
+  | `cancelAll` | A fleet-wide capacity verdict ends sandbox runs by id. |
+  | Workspace deletion | The owner removes its server runs before the workspace purge deletes the workspace. |
+  | `retireAll` | Review retention deletes ended runs by id, in every workspace. The owner retires its own with `retire`. |
+  | `moveQueued` | The owner names and orders the subject of a server run. A move would break the owner's key, such as `place:`. |
+  | `releaseHolds` | Only the owner offers a server run. A hold of a server run ends at its own delay. |
+
 - Two database triggers tie a Mentor attempt and its model calls to one server run.
   An attempt links only a server answer or feedback run of its own workspace.
   A Mentor call names the run that its attempt links.

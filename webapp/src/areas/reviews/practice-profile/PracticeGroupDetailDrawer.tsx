@@ -7,6 +7,7 @@ import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import type {
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
@@ -16,15 +17,13 @@ import { hasText } from "@/lib/text";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import type { AllPracticeGroupsTableProps } from "./AllPracticeGroupsTable";
+import type { PracticeTab } from "./feedback-search";
 import type { ObservationFilter, SelectedObservationState } from "./observation-filter";
 import { isNeverApplied } from "./practice-folds";
 import { practicePatternOf } from "./practice-pattern";
 import {
-	ALL_PRACTICE_GROUPS,
 	openLevelId,
-	type PracticeGroupDetailSelection,
 	type PracticeProfileDetailLevelKind,
-	type PracticeTab,
 	REVIEWS_OF_YOUR_WORK,
 } from "./practice-profile-search";
 import { PracticeDetailLevel } from "./PracticeDetailLevel";
@@ -34,6 +33,26 @@ import {
 } from "./PracticeGroupDetailLevel";
 import { ProfileReviewLevel, type ProfileReviewLevelProps } from "./ProfileReviewLevel";
 import { ProfileReviewsLevel, type ProfileReviewsLevelProps } from "./ProfileReviewsLevel";
+
+/** The selection inside an open level; each is cleared when its level closes. */
+interface PracticeGroupDetailSelection {
+	practiceTab?: PracticeTab;
+	/**
+	 * The observation a link asked for, read on its own so it shows whatever review pages have
+	 * loaded. It opens alone; see `observation-filter.ts`.
+	 */
+	observation?: string;
+	/** The Observations tab's text filter: words, work (such as "#15") and problems. */
+	observationQuery?: string;
+	/** The Observations tab's outcome filter. */
+	observationOutcome?: ObservationFilter["outcome"];
+	/** How far back the Observations tab reaches; absent is every observation. */
+	observationSince?: ObservationFilter["since"];
+	/** The feedback card a link asked for on the Feedback tab, by its feedback id: shown and marked. */
+	feedbackCard?: string;
+	/** The work an observation link narrowed the Observations tab to, by its id. */
+	observationWork?: string;
+}
 
 export type GroupLevelOverview = Pick<PracticeGroupDetailLevelProps, "practiceSentences">;
 

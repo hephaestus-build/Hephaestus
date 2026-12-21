@@ -43,8 +43,21 @@ final class IssueRenderer {
         return MARKER_PREFIX + marker;
     }
 
-    /** The marker of the public issue a promotion creates, derived so that every attempt and cleanup can find it. */
-    static UUID promotionMarker(UUID feedbackId) {
+    /**
+     * The marker of the public issue that a promotion of the private issue {@code fromIssueNodeId} creates. Each
+     * publication starts from another issue, so no two issues share a marker. The filing keeps that issue as its
+     * predecessor, so every attempt, move and cleanup derives the one marker that its issue carries.
+     */
+    static UUID promotionMarker(UUID feedbackId, String fromIssueNodeId) {
+        return UUID.nameUUIDFromBytes((feedbackId + "-public-" + fromIssueNodeId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The marker that {@code /publish} gave every public issue of a report before each publication got its own. A copy
+     * that the reporter made private keeps it, so it is read only in a public repository: in the private destination it
+     * can find an earlier publication instead of the issue that a read looks for.
+     */
+    static UUID earlierPromotionMarker(UUID feedbackId) {
         return UUID.nameUUIDFromBytes((feedbackId + "-public").getBytes(StandardCharsets.UTF_8));
     }
 

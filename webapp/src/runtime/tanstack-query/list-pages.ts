@@ -11,6 +11,11 @@ export interface OffsetPage<T> {
 	totalPages: number;
 }
 
+/** Keep the server's row order, including rows that appear on more than one page. */
+export function pageContents<T>(pages: readonly { content?: T[] }[]): T[] {
+	return pages.flatMap((page) => page.content ?? []);
+}
+
 export const offsetPageParams = {
 	initialPageParam: 0,
 	getNextPageParam: <T>(lastPage: OffsetPage<T>) =>

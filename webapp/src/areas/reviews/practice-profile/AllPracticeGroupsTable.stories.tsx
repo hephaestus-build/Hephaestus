@@ -15,10 +15,10 @@ import {
 } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { withProvider } from "@/stories/decorators";
 import { AllPracticeGroupsTable } from "./AllPracticeGroupsTable";
 import { composeOverview } from "./compose-overview";
-import { PRACTICE_PROFILE_SEARCH_DEFAULTS } from "./practice-profile-search";
 
 const meta = preview.meta({
 	decorators: [withProvider("GITHUB")],
@@ -29,7 +29,7 @@ const meta = preview.meta({
 		standings: groupStandings,
 		practicesByGroup,
 		sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-		sort: PRACTICE_PROFILE_SEARCH_DEFAULTS.dir,
+		sort: DEFAULT_PRACTICE_GROUP_SORT,
 		onSortChange: fn(),
 		onOpenGroup: fn(),
 		onOpenPractice: fn(),

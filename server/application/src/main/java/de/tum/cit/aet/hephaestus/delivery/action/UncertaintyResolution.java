@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-/** The proof that lets a target lane move past an uncertain write. */
+/** What lets a target lane move past an uncertain write: proof, or that its owner was deleted. */
 public enum UncertaintyResolution {
     FOUND,
     ABSENT,
     REFUSED,
-    RECONCILED
+    RECONCILED,
+    /** The owner of the write was deleted, so no later check can prove it. */
+    ERASED
 }

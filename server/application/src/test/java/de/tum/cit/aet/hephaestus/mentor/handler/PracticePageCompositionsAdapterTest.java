@@ -1,0 +1,391 @@
+package de.tum.cit.aet.hephaestus.mentor.handler;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions.Prompt;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/** What the mentor's practice-page call offers, and which of its answers the check refuses. */
+@Tag("unit")
+class PracticePageCompositionsAdapterTest {
+    private static final long ACCOUNT = 5L;
+    private static final Instant AT = Instant.parse("2026-12-14T10:00:00Z");
+    private static final String QUOTE = "return without the failure cause";
+
+    private final JsonMapper mapper = new JsonMapper();
+    private final SealedAdmissions admissions = mock(SealedAdmissions.class);
+    private final SealedReviewReads sealed = mock(SealedReviewReads.class);
+    private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
+    private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
+    private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
+    private final TransactionTemplate transactions = new TransactionTemplate() {
+        @Override
+        public <T extends @Nullable Object> T execute(TransactionCallback<T> action) {
+            return action.doInTransaction(new SimpleTransactionStatus());
+        }
+    };
+    private final PracticePageCompositionsAdapter adapter = new PracticePageCompositionsAdapter(
+            admissions, sealed, receipts, composition, projection, transactions, mapper);
+    private final SealedReviewRef review = review();
+
+    @BeforeEach
+    void readsRun() {
+        when(receipts.indexLateRead(any(), any(), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        when(receipts.captureAttempt(any(), anyLong(), anyInt())).thenReturn(Optional.of(0));
+        when(admissions.databaseClock()).thenReturn(AT);
+        when(projection.answeredProblems(anyLong(), any(), any(), any())).thenReturn(Set.of());
+    }
+
+    /** A review can find more unmet practices than one package of feedback holds. Each gets its own decision. */
+    @Test
+    void shouldDecideEveryUnmetPracticeWhenOnePackageCannotHoldThem() {
+        int unmet = OnWorkFeedback.MAX_DRAFTS + 1;
+        var rows = results(unmet);
+        support(List.of());
+        Prompt prompt = open();
+        assertThat(mapper.readTree(prompt.toolParameters()).at("/properties/cards/items/properties/practiceSlug/enum"))
+                .hasSize(unmet);
+        var answer = mapper.createObjectNode();
+        var cards = answer.putArray("cards");
+        for (int practice = 1; practice <= unmet; practice++)
+            cards.addObject()
+                    .put("practiceSlug", "practice-" + practice)
+                    .put("action", "WITHHOLD")
+                    .putArray("basedOn")
+                    .add(rows.get(practice - 1).id().toString());
+
+        assertThat(adapter.call(review, ACCOUNT, prompt, prompt.toolName(), answer.toString()))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Checked.class,
+                        checked -> assertThat(checked.drafts())
+                                .hasSize(unmet)
+                                .allSatisfy(draft -> assertThat(draft.stopReason())
+                                        .isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD)));
+    }
+
+    /** A card describes a pattern, so no part of it repeats the words of the current work. */
+    @ParameterizedTest
+    @ValueSource(strings = {"title", "body", "nextStep"})
+    void shouldRefuseACardThatCopiesAQuoteInAnyPart(String part) {
+        assertThat(answerWith(Map.of(part, "You " + QUOTE + ".")))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.errors())
+                                .anySatisfy(error -> assertThat(error).contains("do not copy a quote")));
+    }
+
+    /** The page shows "Try next:" between the body and the next step, so words that run across them copy nothing. */
+    @Test
+    void shouldAcceptACardWhoseBodyAndNextStepOnlyTogetherMatchAQuote() {
+        int space = QUOTE.lastIndexOf(' ');
+        assertThat(answerWith(
+                        Map.of("body", "You " + QUOTE.substring(0, space), "nextStep", QUOTE.substring(space + 1))))
+                .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+    }
+
+    /**
+     * The person answered one of a result's two problems before the session. The model reads the open one only: not the
+     * answered one, and not the result's own words, which can repeat it. The check reads the same cutoff.
+     */
+    @Test
+    void shouldLeaveAnAnsweredProblemAndItsResultsWordsOutOfThePrompt() {
+        var row = withProblems(results(1).getFirst(), "The answered point", "The open point");
+        when(sealed.forOwner(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(List.of(row));
+        when(projection.answeredProblems(anyLong(), any(), any(), any()))
+                .thenReturn(Set.of(row.problems().getFirst().id()));
+        support(List.of());
+
+        Prompt prompt = open();
+
+        assertThat(prompt.answerCutoff()).isEqualTo(AT);
+        assertThat(prompt.input())
+                .contains("The open point")
+                .doesNotContain(
+                        "The answered point",
+                        row.candidate().summary(),
+                        row.candidate().explanation());
+        assertThat(adapter.call(review, ACCOUNT, prompt, prompt.toolName(), withhold("practice-1", row)))
+                .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+        verify(composition).readForPreparation(anyLong(), any(), any(), eq(Set.of()), eq(prompt.answerCutoff()));
+    }
+
+    /**
+     * A practice whose every point the person answered, and one that the page's support closed, have nothing new to
+     * say. The model is not asked about them, and each is stored as withheld with that reason beside the decided one.
+     */
+    @Test
+    void shouldWithholdAPracticeWithNothingNewWithoutAskingTheModel() {
+        var rows = results(3);
+        var answered = withProblems(rows.get(0), "The answered point");
+        when(sealed.forOwner(review.workspaceId(), review.reviewId(), ACCOUNT))
+                .thenReturn(List.of(answered, rows.get(1), rows.get(2)));
+        when(projection.answeredProblems(anyLong(), any(), any(), any()))
+                .thenReturn(Set.of(answered.problems().getFirst().id()));
+        reads(
+                page(List.of()),
+                Map.of(FeedbackDestination.PRACTICE_PAGE, List.of(rows.get(1).id())));
+
+        Prompt prompt = open();
+
+        assertThat(mapper.readTree(prompt.toolParameters())
+                        .at("/properties/cards/items/properties/practiceSlug/enum")
+                        .toString())
+                .isEqualTo("[\"practice-3\"]");
+        assertThat(adapter.call(review, ACCOUNT, prompt, prompt.toolName(), withhold("practice-3", rows.get(2))))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Checked.class,
+                        checked -> assertThat(checked.drafts())
+                                .allSatisfy(draft -> assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD))
+                                .extracting(FeedbackDraft::stopReason)
+                                .containsExactlyInAnyOrder(
+                                        FeedbackStopReason.COMPOSER_WITHHELD,
+                                        FeedbackStopReason.NOTHING_NEW,
+                                        FeedbackStopReason.NOTHING_NEW));
+    }
+
+    /** When no unmet practice has anything new to say, there is no prompt, and the withheld drafts record why. */
+    @Test
+    void shouldStayQuietWhenNoPracticeHasAnythingNew() {
+        var answered = withProblems(results(1).getFirst(), "The answered point");
+        when(sealed.forOwner(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(List.of(answered));
+        when(projection.answeredProblems(anyLong(), any(), any(), any()))
+                .thenReturn(Set.of(answered.problems().getFirst().id()));
+        support(List.of());
+
+        assertThat(adapter.prompt(review, ACCOUNT).orElseThrow())
+                .isInstanceOfSatisfying(
+                        PracticePageCompositions.Session.Quiet.class,
+                        quiet -> assertThat(quiet.drafts())
+                                .singleElement()
+                                .extracting(FeedbackDraft::stopReason)
+                                .isEqualTo(FeedbackStopReason.NOTHING_NEW));
+    }
+
+    /**
+     * An erasure freezes and deletes a person's results under the copy fence. The session and the check both read the
+     * results only after they hold it, so no erasure can fit between the read and the answer that rests on it.
+     */
+    @Test
+    void shouldReadTheResultsOnlyUnderTheCopyFence() {
+        var row = results(1).getFirst();
+        support(List.of());
+
+        Prompt prompt = open();
+        adapter.call(review, ACCOUNT, prompt, prompt.toolName(), withhold("practice-1", row));
+
+        var order = inOrder(receipts, sealed);
+        for (int read = 0; read < 2; read++) {
+            order.verify(receipts).holdCopyAdmission();
+            order.verify(sealed).forOwner(review.workspaceId(), review.reviewId(), ACCOUNT);
+        }
+        order.verifyNoMoreInteractions();
+    }
+
+    private String withhold(String slug, AdmittedResultSnapshot row) {
+        var answer = mapper.createObjectNode();
+        answer.putArray("cards")
+                .addObject()
+                .put("practiceSlug", slug)
+                .put("action", "WITHHOLD")
+                .putArray("basedOn")
+                .add(row.id().toString());
+        return answer.toString();
+    }
+
+    private static AdmittedResultSnapshot withProblems(AdmittedResultSnapshot row, String... summaries) {
+        return new AdmittedResultSnapshot(
+                row.id(),
+                row.candidate(),
+                IntStream.range(0, summaries.length)
+                        .mapToObj(position -> new AdmittedProblemSnapshot(
+                                UUID.randomUUID(),
+                                new ProblemCandidate(
+                                        position,
+                                        "point-" + position,
+                                        Severity.MAJOR,
+                                        summaries[position],
+                                        summaries[position] + ", explained.",
+                                        row.candidate().evidence().citations(),
+                                        new StateBasis("The work shows it."),
+                                        null)))
+                        .toList());
+    }
+
+    /** What the check says of one new card about a pattern, with {@code parts} in place of its own words. */
+    private WorkPlaceCompositions.Check answerWith(Map<String, String> parts) {
+        var row = results(1).getFirst();
+        support(List.of(occurrence(row.id(), "42"), occurrence(UUID.randomUUID(), "84")));
+        Prompt prompt = open();
+        var answer = mapper.createObjectNode();
+        var card = answer.putArray("cards")
+                .addObject()
+                .put("practiceSlug", "practice-1")
+                .put("action", "NEW")
+                .put("title", "A pattern")
+                .put("body", "A pattern across your work.")
+                .put("nextStep", "Try one thing next time.");
+        card.putArray("basedOn").add(row.id().toString());
+        parts.forEach(card::put);
+        return adapter.call(review, ACCOUNT, prompt, prompt.toolName(), answer.toString());
+    }
+
+    private Prompt open() {
+        return assertThat(adapter.prompt(review, ACCOUNT).orElseThrow())
+                .asInstanceOf(type(PracticePageCompositions.Session.Open.class))
+                .actual()
+                .prompt();
+    }
+
+    private SealedReviewRef review() {
+        var job = RuntimeReviewTestData.job();
+        when(admissions.find(job.getId(), job.getWorkspaceId(), job.getReviewId(), "admission"))
+                .thenReturn(Optional.of(new SealedAdmissions.Sealed(
+                        job.getId(),
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        UUID.randomUUID(),
+                        0,
+                        job.getInput(),
+                        null)));
+        return new SealedReviewRef(job.getWorkspaceId(), job.getReviewId(), job.getId(), "admission");
+    }
+
+    /** {@code count} practices, {@code practice-1} first, each with one result that did not meet it. */
+    private List<AdmittedResultSnapshot> results(int count) {
+        when(admissions.practiceSlugs(any()))
+                .thenReturn(IntStream.rangeClosed(1, count)
+                        .boxed()
+                        .collect(Collectors.toMap(Integer::longValue, practice -> "practice-" + practice)));
+        var rows = IntStream.rangeClosed(1, count)
+                .mapToObj(PracticePageCompositionsAdapterTest::notMet)
+                .toList();
+        when(sealed.forOwner(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(rows);
+        return rows;
+    }
+
+    private void support(List<PracticePageSupport.Occurrence> occurrences) {
+        reads(page(occurrences), Map.of());
+    }
+
+    private static PracticePageSupport page(List<PracticePageSupport.Occurrence> occurrences) {
+        return new PracticePageSupport(
+                PracticePageSupport.State.COMPLETE,
+                AT,
+                occurrences.isEmpty()
+                        ? List.of()
+                        : List.of(new PracticePageSupport.PracticeSupport(
+                                "practice-1", PracticePageDecision.ADMIT, null, occurrences)),
+                null);
+    }
+
+    private void reads(PracticePageSupport page, Map<FeedbackDestination, List<UUID>> nothingNew) {
+        var read = new FeedbackCompositionService.Read(
+                new FeedbackCompositionContext(page, null, nothingNew), List.of(), List.of(), null, Map.of(), null, AT);
+        when(composition.readForPracticePage(anyLong(), any(), any(), any(), any()))
+                .thenReturn(read);
+        when(composition.readForPreparation(anyLong(), any(), any(), any(), any()))
+                .thenReturn(read);
+    }
+
+    private static PracticePageSupport.Occurrence occurrence(UUID result, String item) {
+        return new PracticePageSupport.Occurrence(
+                result,
+                "scm.pull_request",
+                item,
+                ResultOutcome.NOT_MET,
+                ReviewOrigin.EVENT,
+                "The cause is dropped",
+                null,
+                null,
+                null,
+                AT);
+    }
+
+    private static AdmittedResultSnapshot notMet(int practice) {
+        return new AdmittedResultSnapshot(
+                UUID.randomUUID(),
+                new ResultCandidate(
+                        practice,
+                        21,
+                        42,
+                        "v1",
+                        ACCOUNT,
+                        ResultOutcome.NOT_MET,
+                        "The cause is dropped",
+                        "The handler catches the failure.",
+                        new ResultEvidence(
+                                List.of(new EvidenceCitation(
+                                        new SourceKind("scm.pull-request.core"),
+                                        "record",
+                                        "record",
+                                        null,
+                                        null,
+                                        3,
+                                        3,
+                                        QUOTE,
+                                        null,
+                                        null)),
+                                null,
+                                null,
+                                List.of()),
+                        null,
+                        new HostCoverage(true, List.of(), 0, 0, 0, List.of()),
+                        List.of()),
+                List.of());
+    }
+}

@@ -3718,7 +3718,7 @@ tests:
       - eval_time: 20m
         alertname: HephaestusMentorReviewStalled
 
-  - name: five refused mentor review calls of one reason in 15 minutes fire, a changed consent or authorization and passing ones do not
+  - name: five refused mentor review calls of one reason in 15 minutes fire, a page call's included, a changed consent or authorization and passing ones do not
     interval: 1m
     input_series:
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_refused"}'
@@ -3726,6 +3726,8 @@ tests:
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="limits_changed"}'
         values: "0+0.2x30"
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="review_unavailable"}'
+        values: "0 0 0 0 0 0+1x30"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="page_timed_out"}'
         values: "0 0 0 0 0 0+1x30"
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="consent_changed"}'
         values: "0+2x30"
@@ -3740,6 +3742,12 @@ tests:
       - eval_time: 20m
         alertname: HephaestusMentorReviewCallsRefused
         exp_alerts:
+          - exp_labels:
+              severity: warning
+              refusal: page_timed_out
+            exp_annotations:
+              summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
           - exp_labels:
               severity: warning
               refusal: provider_refused

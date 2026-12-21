@@ -335,7 +335,7 @@ function element(value: unknown, at: string): CapturedElement {
 			};
 		}
 		case "connector": {
-			const f = fields(value, at, ["id", "kind", "parent", "text", "from", "to"]);
+			const f = fields(value, at, ["id", "kind", "parent", "text", "from", "to", "freeEnds"]);
 			return {
 				id: text(f.id, `${at}.id`),
 				kind,
@@ -343,6 +343,14 @@ function element(value: unknown, at: string): CapturedElement {
 				text: text(f.text, `${at}.text`),
 				from: textOrNull(f.from, `${at}.from`),
 				to: textOrNull(f.to, `${at}.to`),
+				freeEnds: optional(f.freeEnds, `${at}.freeEnds`, (entries, entriesAt) =>
+					list(entries, entriesAt, (entry, entryAt) => {
+						if (entry !== "from" && entry !== "to") {
+							throw new Error(`${entryAt}: not a connector end`);
+						}
+						return entry;
+					}),
+				),
 			};
 		}
 		default: {

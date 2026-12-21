@@ -32,6 +32,9 @@ interface ProductFeedbackCleanupRepository extends JpaRepository<ProductFeedback
 
     List<ProductFeedbackCleanup> findAllByIdInAndManualSinceNotNullOrderByRepositoryAscIssueNumberAsc(List<UUID> ids);
 
+    /** Whether another record names this issue, so a read by marker does not take it for its own. */
+    boolean existsByRepositoryIdAndIssueNumberAndIdNot(long repositoryId, long issueNumber, UUID id);
+
     /** Public issues that automatic cleanup may still move into the private repository. */
     long countByManualSinceIsNullAndPublicIssueTrue();
 }

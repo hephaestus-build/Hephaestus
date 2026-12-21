@@ -14,6 +14,7 @@ import {
 	pullRequestChecksRecordSchema,
 	repositoryRecordSchema,
 } from "./scm/records.ts";
+import { boardRecordSchema } from "./team/records.ts";
 
 const CONTRACTS = path.join(
 	import.meta.dirname,
@@ -29,6 +30,7 @@ const PAIRS = [
 	["../source-use/3.0.0/pull-request-checks.schema.json", pullRequestChecksRecordSchema],
 	["scm/repository.schema.json", repositoryRecordSchema],
 	["scm/file.schema.json", fileRecordSchema],
+	["team/board.schema.json", boardRecordSchema],
 ] as const;
 
 const schemaKeywords = new Set([

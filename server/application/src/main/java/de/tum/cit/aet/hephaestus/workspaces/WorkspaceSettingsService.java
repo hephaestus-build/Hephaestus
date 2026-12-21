@@ -21,6 +21,10 @@ public class WorkspaceSettingsService {
     private final WorkspaceRepository workspaceRepository;
     private final ConfigAuditPort configAudit;
 
+    public boolean isAdminPasskeyRequired(Long workspaceId) {
+        return requireWorkspace(workspaceId).isAdminPasskeyRequired();
+    }
+
     @Transactional
     public void updatePasskeyPolicy(Long workspaceId, boolean required) {
         Workspace workspace = requireWorkspace(workspaceId);
