@@ -360,6 +360,13 @@ export function commandList({
 			linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
 		);
 		page(
+			"instance-failed-events",
+			"Failed events",
+			group,
+			linkOptions({ to: "/admin/failed-events", search }),
+			["replay", "webhook", "dead letter"],
+		);
+		page(
 			"instance-settings",
 			"Instance settings",
 			group,
