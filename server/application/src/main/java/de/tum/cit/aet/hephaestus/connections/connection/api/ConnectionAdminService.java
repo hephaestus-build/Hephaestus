@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -24,12 +25,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
 import java.util.EnumMap;
-import java.util.Set;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -99,7 +99,8 @@ public class ConnectionAdminService {
         }
         // Only a live SCM binding rules out setting up another SCM.
         var scm = selected.values().stream()
-                .filter(row -> row.kind().family() == IntegrationFamily.SCM && row.state() != IntegrationState.UNINSTALLED)
+                .filter(row ->
+                        row.kind().family() == IntegrationFamily.SCM && row.state() != IntegrationState.UNINSTALLED)
                 .map(CatalogRow::kind)
                 .findFirst()
                 .orElse(null);
@@ -118,11 +119,17 @@ public class ConnectionAdminService {
         return candidate.createdAt().isAfter(current.createdAt()) ? candidate : current;
     }
 
-    private IntegrationCatalogEntryDTO catalogEntry(IntegrationKind kind, boolean connectable, @Nullable CatalogRow row) {
+    private IntegrationCatalogEntryDTO catalogEntry(
+            IntegrationKind kind, boolean connectable, @Nullable CatalogRow row) {
         boolean app = row != null && row.appInstallation();
         return new IntegrationCatalogEntryDTO(
-                kind, providerNames.displayName(kind), row != null && row.state() != IntegrationState.UNINSTALLED,
-                connectable, row == null ? null : row.id(), row == null ? null : row.state(), app,
+                kind,
+                providerNames.displayName(kind),
+                row != null && row.state() != IntegrationState.UNINSTALLED,
+                connectable,
+                row == null ? null : row.id(),
+                row == null ? null : row.state(),
+                app,
                 row != null && !app && row.credentialPresent(),
                 row == null || app ? null : row.rotationFailedAt(),
                 row == null ? null : row.attentionProblem());

@@ -243,8 +243,7 @@ public class SyncStatusService {
                     workspaceId, connectionId, connection.kind(), type, SyncJobTrigger.MANUAL, triggeredByAccountId));
             try {
                 taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> {
-                    if (type == SyncJobType.RECONCILIATION
-                            && ref.family() == IntegrationFamily.SCM) {
+                    if (type == SyncJobType.RECONCILIATION && ref.family() == IntegrationFamily.SCM) {
                         repositoryAvailabilityProvider.recheckUnavailableRepositories(workspaceId);
                     }
                     if (type == SyncJobType.BACKFILL) {

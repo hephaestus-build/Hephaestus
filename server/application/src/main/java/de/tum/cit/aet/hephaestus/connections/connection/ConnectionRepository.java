@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -25,8 +25,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     /** The overview never needs a credential, a key or the provider configuration. */
-    record CatalogRow(long id, IntegrationKind kind, IntegrationState state, Instant createdAt,
-            boolean appInstallation, boolean credentialPresent, @Nullable Instant rotationFailedAt,
+    record CatalogRow(
+            long id,
+            IntegrationKind kind,
+            IntegrationState state,
+            Instant createdAt,
+            boolean appInstallation,
+            boolean credentialPresent,
+            @Nullable Instant rotationFailedAt,
             @Nullable Problem attentionProblem) {}
 
     @Query("""

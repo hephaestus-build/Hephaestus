@@ -139,9 +139,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .extracting(SyncJobDTO::id)
                 .containsExactly(first.job().getId());
 
-        transactions.executeWithoutResult(status -> assertThat(
-                        syncJobRepository.pruneOldJobs(workspace.getId(), connection.getId(), 1))
-                .isEqualTo(1));
+        transactions.executeWithoutResult(
+                status -> assertThat(syncJobRepository.pruneOldJobs(workspace.getId(), connection.getId(), 1))
+                        .isEqualTo(1));
         assertThat(syncJobRepository.findById(first.job().getId())).isEmpty();
         assertThat(status(second)).isEqualTo(SyncJobStatus.PENDING);
     }

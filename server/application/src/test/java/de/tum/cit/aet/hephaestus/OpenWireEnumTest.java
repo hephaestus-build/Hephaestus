@@ -38,6 +38,19 @@ class OpenWireEnumTest {
     }
 
     @Test
+    void shouldLimitManualSyncCommandsWithoutClosingTheJobHistory() throws IOException {
+        var specification = read(Files.readString(Path.of("..", "openapi.yaml")));
+        var command = specification.at("/components/schemas/TriggerSyncJobRequest/properties/type");
+
+        // A sibling enum on the response reference leaves generated callers with an unconstrained string.
+        assertThat(command.has("$ref")).isFalse();
+        assertThat(command.path("enum")).isEqualTo(read("[RECONCILIATION, BACKFILL]"));
+        var history = specification.at("/components/schemas/SyncJobType");
+        assertThat(history.path("type").asString()).isEqualTo("string");
+        assertThat(history.has("enum")).isFalse();
+    }
+
+    @Test
     void shouldDetectAClosedEnumInsideAReferencedPublicResponse() {
         var specification = read("""
             openapi: 3.1.0

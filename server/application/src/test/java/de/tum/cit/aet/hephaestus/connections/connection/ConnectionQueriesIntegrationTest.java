@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -79,9 +79,15 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         assertThat(syncConnections.findForSync(mine.getId(), foreignId)).isEmpty();
         assertThat(syncConnections.holdForSync(mine.getId(), foreignId)).isEmpty();
         var source = new SyncConnections.Source(
-                mine.getId(), paused.getId(), IntegrationKind.OUTLINE, IntegrationState.SUSPENDED, paused.getInstanceKey());
+                mine.getId(),
+                paused.getId(),
+                IntegrationKind.OUTLINE,
+                IntegrationState.SUSPENDED,
+                paused.getInstanceKey());
         assertThat(syncConnections.findForSync(mine.getId(), paused.getId())).contains(source);
-        assertThat(source.toRef()).isEqualTo(new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), paused.getInstanceKey(), paused.getId()));
+        assertThat(source.toRef())
+                .isEqualTo(new IntegrationRef(
+                        IntegrationKind.OUTLINE, mine.getId(), paused.getInstanceKey(), paused.getId()));
         assertThat(syncConnections.holdForSync(mine.getId(), paused.getId())).contains(source);
         assertThat(queries.findByWorkspaceId(mine.getId()))
                 .contains(
@@ -165,10 +171,14 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         session.clear();
         var rows = connections.findCatalogRows(workspace.getId());
         assertThat(session.getStatistics().getEntityCount()).isZero();
-        assertThat(rows).filteredOn(ConnectionRepository.CatalogRow::appInstallation)
-                .extracting(ConnectionRepository.CatalogRow::id).containsExactly(app.getId());
-        assertThat(rows).filteredOn(row -> row.kind() == IntegrationKind.OUTLINE)
-                .singleElement().satisfies(row -> {
+        assertThat(rows)
+                .filteredOn(ConnectionRepository.CatalogRow::appInstallation)
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactly(app.getId());
+        assertThat(rows)
+                .filteredOn(row -> row.kind() == IntegrationKind.OUTLINE)
+                .singleElement()
+                .satisfies(row -> {
                     assertThat(row.credentialPresent()).isTrue();
                     assertThat(row.rotationFailedAt()).isEqualTo(Instant.parse("2026-09-01T00:00:00Z"));
                     assertThat(row.attentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);

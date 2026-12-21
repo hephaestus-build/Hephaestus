@@ -9992,7 +9992,7 @@ paths:
       summary: "Every integration kind this workspace could connect, joined against\
         \ existing connections"
       tags:
-      - Sync
+      - Connections
   /workspaces/{workspaceSlug}/connections/outline/token:
     get:
       description: "Probes Outline directly. Reports whether the token is still accepted\
@@ -28077,10 +28077,12 @@ components:
         connectionId:
           type: integer
           format: int64
-          description: "Connection id, if connected"
+          description: "ID of the selected connection, including a disconnected one\
+            \ when it is the last on record"
         connectionState:
           $ref: "#/components/schemas/IntegrationState"
-          description: "Connection state, if connected"
+          description: "State of the selected connection, including UNINSTALLED after\
+            \ disconnect"
         credentialsStored:
           type: boolean
           description: Whether a credential is stored for the connection that this
@@ -40410,6 +40412,9 @@ components:
           $ref: "#/components/schemas/SyncJobType"
           description: "RECONCILIATION for a full re-sync, BACKFILL for historical\
             \ data"
+          enum:
+          - RECONCILIATION
+          - BACKFILL
       required:
       - type
     UnverifiableReason:

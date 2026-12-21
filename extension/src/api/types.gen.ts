@@ -3670,11 +3670,11 @@ export type IntegrationCatalogEntry = {
 	 */
 	connected: boolean;
 	/**
-	 * Connection id, if connected
+	 * ID of the selected connection, including a disconnected one when it is the last on record
 	 */
 	connectionId?: number;
 	/**
-	 * Connection state, if connected
+	 * State of the selected connection, including UNINSTALLED after disconnect
 	 */
 	connectionState?: IntegrationState;
 	/**

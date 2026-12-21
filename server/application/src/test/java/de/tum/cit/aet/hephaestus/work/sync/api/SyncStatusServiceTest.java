@@ -67,9 +67,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     private static final long JOB_ID = 555L;
 
-
-
-
     @Mock
     private SyncConnections syncConnections;
 
@@ -84,7 +81,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Mock
     private AsyncTaskExecutor taskExecutor;
-
 
     @Mock
     private ConnectionSyncStateProvider githubProvider;
@@ -482,9 +478,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
         service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null);
         var order = inOrder(syncTargetProvider, githubRunner);
         order.verify(syncTargetProvider).recheckUnavailableRepositories(WORKSPACE_ID);
-        order.verify(githubRunner).reconcile(
-                eq(new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
-                any(), eq(SyncJobType.RECONCILIATION));
+        order.verify(githubRunner)
+                .reconcile(
+                        eq(new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
+                        any(),
+                        eq(SyncJobType.RECONCILIATION));
     }
 
     @Test
