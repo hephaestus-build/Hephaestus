@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineConnectionResolver implements OutlineAccess {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
+    private final WorkspaceLocks workspaces;
 
     @Override
     public Optional<Install> find(IntegrationRef ref) {
@@ -55,8 +57,10 @@ public class OutlineConnectionResolver implements OutlineAccess {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(Grant grant) {
-        // The mirror starts a fresh transaction for each attempt. Lock before the first binding read.
-        return connections
+        // The workspace before the connection, as a purge locks them: a later insert needs the workspace row for its
+        // foreign key. The mirror starts a fresh transaction for each attempt. Lock before the first binding read.
+        return workspaces.holdActive(grant.workspaceId())
+                && connections
                         .findAndLockLifecycleConnection(grant.connectionId(), grant.workspaceId())
                         .isPresent()
                 && current(grant).isPresent();

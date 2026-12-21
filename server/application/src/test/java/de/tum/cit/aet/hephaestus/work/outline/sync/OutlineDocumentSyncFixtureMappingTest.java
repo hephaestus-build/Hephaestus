@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -91,6 +92,9 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private CredentialReader credentials;
 
     @Mock
+    private WorkspaceLocks workspaces;
+
+    @Mock
     private OutlineApiClient outlineApiClient;
 
     @Mock
@@ -115,7 +119,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, credentials);
+        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -138,6 +142,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
         lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
+        lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
         lenient()
                 .when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE))
                 .thenReturn(Optional.of(CONNECTION));

@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -102,6 +103,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     private CredentialReader credentials;
 
     @Mock
+    private WorkspaceLocks workspaces;
+
+    @Mock
     private OutlineApiClient outlineApiClient;
 
     @Mock
@@ -134,7 +138,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, credentials);
+        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -157,6 +161,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
         lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
+        lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
         lenient()
                 .when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE))
                 .thenReturn(Optional.of(CONNECTION));
@@ -254,7 +259,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
-                new OutlineConnectionResolver(connections, credentials),
+                new OutlineConnectionResolver(connections, credentials, workspaces),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));

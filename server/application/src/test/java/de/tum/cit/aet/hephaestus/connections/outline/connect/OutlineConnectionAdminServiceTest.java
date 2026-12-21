@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +72,9 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private CredentialReader credentials;
 
+    @Mock
+    private WorkspaceLocks workspaces;
+
     private OutlineConnectionAdminService service() {
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
@@ -80,7 +84,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
-                new OutlineConnectionResolver(connections, credentials),
+                new OutlineConnectionResolver(connections, credentials, workspaces),
                 connectionService,
                 connectionCommands,
                 apiClient,

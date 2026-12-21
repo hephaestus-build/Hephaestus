@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -74,6 +75,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private CredentialReader credentials;
 
     @Mock
+    private WorkspaceLocks workspaces;
+
+    @Mock
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
@@ -97,6 +101,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 
     private OutlineCollectionAdminService service() {
+        lenient().when(workspaces.holdActive(WS)).thenReturn(true);
         lenient()
                 .when(connections.findAndLockLifecycleConnection(CONNECTION_ID, WS))
                 .thenReturn(Optional.of(CONNECTION_ID));
@@ -116,7 +121,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
             return saved;
         });
         return new OutlineCollectionAdminService(
-                new OutlineConnectionResolver(connections, credentials),
+                new OutlineConnectionResolver(connections, credentials, workspaces),
                 TransactionOperations.withoutTransaction(),
                 collectionRepository,
                 documentRepository,

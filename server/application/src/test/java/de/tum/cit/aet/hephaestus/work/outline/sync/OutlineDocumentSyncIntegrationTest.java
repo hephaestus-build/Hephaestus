@@ -431,6 +431,34 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWaitForTheWorkspaceBeforeItLocksTheConnectionForAnEvent() throws Exception {
+        var queued = grant();
+        var document = saveBody(connectionId, COLLECTION_ID, "saved");
+        document.setContentHash("saved-hash");
+        var snapshot = OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(document));
+        var recorded = transactions.execute(status -> {
+            workspaceRepository.findByIdForUpdate(workspaceId).orElseThrow();
+            var pending = CompletableFuture.supplyAsync(
+                    () -> eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK));
+            Awaitility.await()
+                    .pollInSameThread()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(eventJdbc.queryForObject(
+                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class)));
+            // A purge takes the connection next. The recorder must not hold it while it waits for the workspace.
+            assertThat(eventJdbc.queryForObject(
+                            "SELECT id FROM connection WHERE workspace_id = ? AND id = ? FOR UPDATE NOWAIT",
+                            Long.class,
+                            workspaceId,
+                            connectionId))
+                    .isEqualTo(connectionId);
+            return pending;
+        });
+        assertThat(Objects.requireNonNull(recorded).get(30, TimeUnit.SECONDS)).isPresent();
+    }
+
+    @Test
     void shouldRollBackRosterAdmissionWhenTheCollectionWasRemoved() {
         var author = PersonIdentity.of(providers.resolveProviderId("OUTLINE", SERVER_URL), "removed-author", "team-1");
         assertThat(people.findHuman(author)).isEmpty();
