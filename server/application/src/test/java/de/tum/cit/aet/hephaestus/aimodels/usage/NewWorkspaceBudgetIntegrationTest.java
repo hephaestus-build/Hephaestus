@@ -95,8 +95,16 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** The database does not check the pair, so a row can hold both; the amount wins, as it does on a workspace. */
     @Test
     void shouldLetAStoredAmountWinOverTheNoLimitFlag() {
-        jdbc.update("UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = 25.00,"
-                + " new_workspace_llm_budget_unlimited = TRUE");
+        // Test cleanup can remove the instance settings row.
+        jdbc.update("""
+                INSERT INTO instance_llm_settings
+                    (id, allow_workspace_connections, new_workspace_monthly_llm_budget_usd,
+                     new_workspace_llm_budget_unlimited)
+                VALUES (1, TRUE, 25.00, TRUE)
+                ON CONFLICT (id) DO UPDATE SET
+                    new_workspace_monthly_llm_budget_usd = EXCLUDED.new_workspace_monthly_llm_budget_usd,
+                    new_workspace_llm_budget_unlimited = EXCLUDED.new_workspace_llm_budget_unlimited
+                """);
 
         NewWorkspaceBudgetDTO read = get();
         assertThat(read.choice()).isEqualTo(LlmBudgetChoice.LIMIT);
