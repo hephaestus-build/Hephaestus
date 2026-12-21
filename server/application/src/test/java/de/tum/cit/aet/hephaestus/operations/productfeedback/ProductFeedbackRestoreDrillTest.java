@@ -336,8 +336,10 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         verifyNoMoreInteractions(updates);
     }
 
+    /** GitHub lists only issues changed since the given time, so each search must start at the first attempt. */
     private void onGitHub(Repository repository, UUID marker, ProductFeedbackIssues.Issue issue) {
-        when(issues.findByMarker(eq(repository), eq(marker.toString()), any())).thenReturn(Optional.of(issue));
+        when(issues.findByMarker(eq(repository), eq(marker.toString()), eq(since)))
+                .thenReturn(Optional.of(issue));
     }
 
     private void publishedOnGitHub(ProductFeedback report) {
