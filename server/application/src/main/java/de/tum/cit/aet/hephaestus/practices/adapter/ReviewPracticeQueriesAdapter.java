@@ -44,6 +44,14 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
     }
 
     @Override
+    public Map<Long, ScanScope> scanScopes(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        return versions.scanKinds(workspaceId, versionIds).stream()
+                .collect(toUnmodifiableMap(
+                        PracticeVersionRepository.ScanKind::getId, row -> new ScanScope(row.getItemKind())));
+    }
+
+    @Override
     public List<PracticeFacts> inUse(long workspaceId) {
         return active(practices.findByWorkspaceId(workspaceId)).toList();
     }

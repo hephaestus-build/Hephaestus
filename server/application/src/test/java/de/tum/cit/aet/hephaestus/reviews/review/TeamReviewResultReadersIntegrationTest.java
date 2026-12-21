@@ -281,7 +281,10 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(profile.firstOpportunities(ws, developer))
                 .as("a team result is older")
                 .singleElement()
-                .satisfies(first -> assertThat(first.getRecordedAt()).isEqualTo(shown.getRecordedAt()));
+                .satisfies(first -> {
+                    assertThat(first.getPracticeId()).isEqualTo(shown.getPracticeId());
+                    assertThat(first.getRecordedAt()).isEqualTo(shown.getRecordedAt());
+                });
 
         var onlyInTeams = data.member(ws);
         long other = Objects.requireNonNull(onlyInTeams.getId());
