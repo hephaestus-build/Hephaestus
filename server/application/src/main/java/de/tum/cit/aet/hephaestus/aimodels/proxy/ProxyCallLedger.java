@@ -191,7 +191,8 @@ class ProxyCallLedger {
      */
     private void hold(ProxyRouting routing, OpenCall open) {
         UsageFundingSource purse = open.price().fundingSource();
-        ProxyRefusal refused = budgetGate.holdRefusal(routing, purse, open.costBoundUsd());
+        ProxyRefusal refused =
+                budgetGate.holdRefusal(routing, purse, open.price().pricingState(), open.costBoundUsd());
         if (refused != null) throw new BudgetHeld(refused, purse);
     }
 

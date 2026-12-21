@@ -99,7 +99,9 @@ class ScanBudgetTest extends BaseUnitTest {
                 .thenAnswer(
                         call -> Optional.of(BigDecimal.valueOf((long) call.getArgument(1) + (long) call.getArgument(2))
                                 .movePointLeft(6)));
-        when(monthly.verdict(eq(1L), any())).thenAnswer(call -> monthlyDecision.forFunding(call.getArgument(1)));
+        when(monthly.verdict(eq(1L), any()))
+                .thenAnswer(call -> monthlyDecision.forFunding(
+                        call.getArgument(1, ModelRoute.class).funding()));
     }
 
     @Test

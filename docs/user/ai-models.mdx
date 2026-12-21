@@ -108,12 +108,16 @@ To remove a provider, delete its models first, then select **Disconnect**.
 
 For no cap, select **No limit**.
 A new workspace has no choice yet, so the page asks you to choose an amount or **No limit**.
+Until you choose, models on your own provider do not run, unless they have no metered API cost.
+
 **No limit (not chosen by a person)** means that the cap was empty before an upgrade and nobody chose since.
 Choose again to confirm it.
 The button appears in the current month, when your workspace uses its own provider.
 Your workspace uses its own provider when it has an active model on an active provider, or a call on one this month.
 
 Your instance admin sets the shared-model budget of your workspace, and only they can raise it.
+Until your instance admin chooses it, the shared models do not run, unless they have no metered API cost.
+A conversation answer then says who chooses the budget or cap.
 The shared-model budget and your provider cap each apply to one UTC calendar month.
 A cap of $0 pauses your own provider at once.
 

@@ -382,6 +382,19 @@ An amount wins over an origin.
 The previous release writes only the amount, so during an upgrade or after a rollback a row can hold both.
 The database checks only the origin's values, not the pair.
 
+A `NOT_CHOSEN` budget refuses every call that it pays for, except a call of a `NO_CHARGE` model.
+An `UNPRICED` model's call is refused too, because nobody chose to pay for an unknown cost.
+Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a check without a model skips it.
+`LlmBudgetService#hold` refuses the same call before it opens its row, and before it takes the purse's lock.
+The proxy maps that hold to its `BUDGET` refusal.
+A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
+
+The refusal names who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap.
+The upgrade fills each budget that is still `NOT_CHOSEN`.
+The shared-model budget takes the instance default, if there is one.
+Every other such budget gets `UPGRADE`.
+A workspace that the previous release creates after that stays `NOT_CHOSEN` until a person chooses.
+
 ## Where the words are enforced
 
 | Concern | Owner |
@@ -391,6 +404,7 @@ The database checks only the origin's values, not the pair.
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
 | What a budget is (rule 12) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
 | The budget a new workspace starts with (rule 12) | `Workspace#create`, `NewWorkspaceBudgets` |
+| Which calls wait for a choice (rule 12) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

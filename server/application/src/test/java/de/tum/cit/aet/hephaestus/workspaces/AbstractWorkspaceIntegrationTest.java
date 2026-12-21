@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspace
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
@@ -79,6 +80,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private GitLabWorkspaceInstance gitLabWorkspaces;
+
+    @Autowired
+    private WorkspaceRepository budgetChoiceWorkspaces;
 
     private final AtomicLong userIdGenerator = new AtomicLong(50_000);
 
@@ -155,12 +159,21 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return user;
     }
 
+    /**
+     * Creates the workspace as the application does, then chooses no limit for each budget that nobody chose
+     * ({@link WorkspaceTestFixtures#withBudgetsChosen}). A test of the unchosen state calls {@code workspaceService}.
+     */
     protected Workspace createWorkspace(
             String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        return workspaceService.createWorkspace(slug, displayName, accountLogin, accountType, owner.getId());
+        return withBudgetsChosen(
+                workspaceService.createWorkspace(slug, displayName, accountLogin, accountType, owner.getId()));
+    }
+
+    private Workspace withBudgetsChosen(Workspace created) {
+        return budgetChoiceWorkspaces.save(WorkspaceTestFixtures.withBudgetsChosen(created));
     }
 
     /**
@@ -188,7 +201,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return patWorkspaces.createWorkspace(request).row();
+            return withBudgetsChosen(patWorkspaces.createWorkspace(request).row());
         } finally {
             SecurityContextHolder.setContext(previous);
         }

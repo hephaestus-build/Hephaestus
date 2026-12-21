@@ -246,9 +246,11 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .getResponseBody());
     }
 
+    /** Through the service itself: the fixture's {@code createWorkspace} would choose the budgets afterwards. */
     private Workspace createdByTheService(String slug) {
         User owner = persistUser(slug + "-owner");
-        return createWorkspace(slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, owner);
+        return workspaceService.createWorkspace(
+                slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, owner.getId());
     }
 
     private Workspace createdByTheInstallation(String slug) {

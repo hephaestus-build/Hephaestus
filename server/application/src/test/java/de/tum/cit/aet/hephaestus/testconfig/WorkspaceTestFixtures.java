@@ -30,7 +30,7 @@ public final class WorkspaceTestFixtures {
 
     private WorkspaceTestFixtures() {}
 
-    /** Unsaved active workspace with conventional defaults. */
+    /** Unsaved active workspace with conventional defaults, both budgets chosen as no limit. */
     public static Workspace activeWorkspace(String slug) {
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug(slug);
@@ -39,6 +39,19 @@ public final class WorkspaceTestFixtures {
         workspace.setAccountType(AccountType.ORG);
         workspace.setPublicActivityEnabled(true);
         workspace.resume();
+        return withBudgetsChosen(workspace);
+    }
+
+    /**
+     * Chooses no limit for each budget of {@code workspace} that nobody chose, as an admin of a running deployment
+     * has. A budget that nobody chose refuses paid model calls, so a test that makes them starts from here. A test of
+     * the unchosen state creates its workspace without this.
+     */
+    public static Workspace withBudgetsChosen(Workspace workspace) {
+        if (workspace.getMonthlyLlmBudgetUsd() == null && workspace.getMonthlyLlmBudgetUnlimitedOrigin() == null)
+            workspace.chooseInstanceLlmBudget(null);
+        if (workspace.getMonthlyByoLlmBudgetUsd() == null && workspace.getMonthlyByoLlmBudgetUnlimitedOrigin() == null)
+            workspace.chooseOwnProviderLlmBudget(null);
         return workspace;
     }
 
@@ -268,7 +281,7 @@ public final class WorkspaceTestFixtures {
         }
 
         public Workspace build() {
-            return workspace;
+            return withBudgetsChosen(workspace);
         }
     }
 
@@ -299,7 +312,7 @@ public final class WorkspaceTestFixtures {
         }
 
         public Workspace build() {
-            return workspace;
+            return withBudgetsChosen(workspace);
         }
     }
 }

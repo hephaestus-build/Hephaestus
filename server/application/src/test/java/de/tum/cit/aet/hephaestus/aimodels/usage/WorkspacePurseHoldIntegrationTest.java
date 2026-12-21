@@ -107,7 +107,12 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         var held = new CountDownLatch(1);
         var insert = new CountDownLatch(1);
         Future<LlmBudgetHold> first = threads.submit(() -> transactions.execute(tx -> {
-            var verdict = budget.hold(workspace, UsageSourceType.MENTOR_ATTEMPT, UsageFundingSource.WORKSPACE, bound);
+            var verdict = budget.hold(
+                    workspace,
+                    UsageSourceType.MENTOR_ATTEMPT,
+                    UsageFundingSource.WORKSPACE,
+                    UsagePricingState.PRICED,
+                    bound);
             held.countDown();
             await(insert);
             recorder.open(call(workspace, OWN_PROVIDER, bound, Instant.now().plusSeconds(600)));
@@ -217,12 +222,47 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isZero();
     }
 
+    /**
+     * Nobody chose either budget of a new workspace. A priced call and a call of unknown price wait for the choice and
+     * open no row; neither takes the purse lock. A free model's call opens its row.
+     */
+    @Test
+    void shouldRefuseAPaidCallOfAPurseThatNobodyChoseAndOpenAFreeOne() {
+        String slug = "hold-not-chosen";
+        long workspace = workspaceService
+                .createWorkspace(
+                        slug,
+                        "Hold " + slug,
+                        slug + "-org",
+                        AccountType.ORG,
+                        persistUser(slug + "-owner").getId())
+                .getId();
+
+        assertThat(open(workspace, SHARED, DIME).verdict()).isEqualTo(LlmBudgetHold.NOT_CHOSEN);
+        assertThat(open(workspace, snapshot(UsageFundingSource.WORKSPACE, UsagePricingState.UNPRICED), DIME)
+                        .verdict())
+                .isEqualTo(LlmBudgetHold.NOT_CHOSEN);
+        assertThat(holdAndCountLocks(workspace, UsageFundingSource.INSTANCE, DIME))
+                .isEqualTo(new Locked(LlmBudgetHold.NOT_CHOSEN, 0));
+        assertThat(callRows(workspace)).as("a refused call opens no row").isZero();
+
+        var free = open(workspace, snapshot(UsageFundingSource.INSTANCE, UsagePricingState.NO_CHARGE), DIME);
+
+        assertThat(free.verdict()).isEqualTo(LlmBudgetHold.FITS);
+        assertThat(row(Objects.requireNonNull(free.call()))).containsEntry("call_state", "OPEN");
+        assertThat(callRows(workspace)).isEqualTo(1);
+    }
+
     /** A person's own call is held by its dispatch grant on the personal purse, never by a workspace's purse. */
     @Test
     void shouldLeaveThePersonalPurseToItsGrant() {
         long workspace = workspace("hold-personal", "1.00", null);
         assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> budget.hold(
-                        workspace, UsageSourceType.PERSONAL_CONVERSATION, UsageFundingSource.INSTANCE, DIME)))
+                        workspace,
+                        UsageSourceType.PERSONAL_CONVERSATION,
+                        UsageFundingSource.INSTANCE,
+                        UsagePricingState.PRICED,
+                        DIME)))
                 .isInstanceOf(IllegalArgumentException.class);
 
         MonthWindow month = MonthWindow.of(YearMonth.from(usage.databaseClock().atOffset(ZoneOffset.UTC)));
@@ -244,8 +284,12 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         var repeatable = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 
-        assertThatThrownBy(() -> repeatable.executeWithoutResult(tx ->
-                        budget.hold(workspace, UsageSourceType.MENTOR_ATTEMPT, UsageFundingSource.WORKSPACE, DIME)))
+        assertThatThrownBy(() -> repeatable.executeWithoutResult(tx -> budget.hold(
+                        workspace,
+                        UsageSourceType.MENTOR_ATTEMPT,
+                        UsageFundingSource.WORKSPACE,
+                        UsagePricingState.PRICED,
+                        DIME)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("READ COMMITTED");
         assertThat(open(workspace, OWN_PROVIDER, DIME).verdict())
@@ -258,7 +302,8 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** As {@code ProxyCallLedger} opens a mentor attempt's call: the hold, then the row, in one transaction. */
     private Opened open(long workspace, LlmPriceSnapshot price, BigDecimal bound) {
         return Objects.requireNonNull(transactions.execute(tx -> {
-            var verdict = budget.hold(workspace, UsageSourceType.MENTOR_ATTEMPT, price.fundingSource(), bound);
+            var verdict = budget.hold(
+                    workspace, UsageSourceType.MENTOR_ATTEMPT, price.fundingSource(), price.pricingState(), bound);
             if (verdict != LlmBudgetHold.FITS) return new Opened(verdict, null);
             return new Opened(
                     verdict,
@@ -290,7 +335,8 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private Locked holdAndCountLocks(long workspace, UsageFundingSource purse, @Nullable BigDecimal bound) {
         return Objects.requireNonNull(transactions.execute(tx -> new Locked(
-                budget.hold(workspace, UsageSourceType.MENTOR_ATTEMPT, purse, bound), purseLocks(workspace, true))));
+                budget.hold(workspace, UsageSourceType.MENTOR_ATTEMPT, purse, UsagePricingState.PRICED, bound),
+                purseLocks(workspace, true))));
     }
 
     /** The workspace's purse lock in {@code pg_locks}: a bigint advisory key is split into two 32-bit halves. */
@@ -336,14 +382,25 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         return id;
     }
 
+    private long callRows(long workspace) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM llm_usage_event WHERE workspace_id = ?", Long.class, workspace));
+    }
+
     private static LlmPriceSnapshot priced(UsageFundingSource purse) {
+        return snapshot(purse, UsagePricingState.PRICED);
+    }
+
+    /** A priced snapshot has rates; a free one and one of unknown price have none. */
+    private static LlmPriceSnapshot snapshot(UsageFundingSource purse, UsagePricingState pricing) {
+        boolean priced = pricing == UsagePricingState.PRICED;
         return new LlmPriceSnapshot(
                 purse,
-                UsagePricingState.PRICED,
+                pricing,
                 null,
                 null,
-                new BigDecimal("2.00"),
-                new BigDecimal("8.00"),
+                priced ? new BigDecimal("2.00") : null,
+                priced ? new BigDecimal("8.00") : null,
                 null,
                 null);
     }

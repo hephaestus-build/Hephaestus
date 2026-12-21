@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
@@ -180,10 +181,19 @@ class ProxyBudgetGateTest extends BaseUnitTest {
             when(budgetService.headroom(WORKSPACE_ID)).thenReturn(instanceCapOfOneDollar("0.10"));
             assertThat(gate.isBlocked(routing(UsageFundingSource.INSTANCE))).isFalse();
             var bound = new BigDecimal("0.10");
-            when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.INSTANCE, bound))
+            when(budgetService.hold(
+                            WORKSPACE_ID,
+                            UsageSourceType.REVIEW_JOB,
+                            UsageFundingSource.INSTANCE,
+                            UsagePricingState.PRICED,
+                            bound))
                     .thenReturn(LlmBudgetHold.EXHAUSTED);
 
-            assertThat(gate.holdRefusal(routing(UsageFundingSource.INSTANCE), UsageFundingSource.INSTANCE, bound))
+            assertThat(gate.holdRefusal(
+                            routing(UsageFundingSource.INSTANCE),
+                            UsageFundingSource.INSTANCE,
+                            UsagePricingState.PRICED,
+                            bound))
                     .isEqualTo(ProxyRefusal.BUDGET);
         }
 
@@ -194,21 +204,44 @@ class ProxyBudgetGateTest extends BaseUnitTest {
         @Test
         void shouldHoldTheRowsPurseNotTheRoutes() {
             var bound = new BigDecimal("0.10");
-            when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.INSTANCE, bound))
+            when(budgetService.hold(
+                            WORKSPACE_ID,
+                            UsageSourceType.REVIEW_JOB,
+                            UsageFundingSource.INSTANCE,
+                            UsagePricingState.PRICED,
+                            bound))
                     .thenReturn(LlmBudgetHold.EXHAUSTED);
 
-            assertThat(gate.holdRefusal(routing(UsageFundingSource.WORKSPACE), UsageFundingSource.INSTANCE, bound))
+            assertThat(gate.holdRefusal(
+                            routing(UsageFundingSource.WORKSPACE),
+                            UsageFundingSource.INSTANCE,
+                            UsagePricingState.PRICED,
+                            bound))
                     .isEqualTo(ProxyRefusal.BUDGET);
             verify(budgetService, never())
-                    .hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, bound);
+                    .hold(
+                            WORKSPACE_ID,
+                            UsageSourceType.REVIEW_JOB,
+                            UsageFundingSource.WORKSPACE,
+                            UsagePricingState.PRICED,
+                            bound);
         }
 
         @Test
         void shouldOpenACallThatItsPurseHolds() {
-            when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, null))
+            when(budgetService.hold(
+                            WORKSPACE_ID,
+                            UsageSourceType.REVIEW_JOB,
+                            UsageFundingSource.WORKSPACE,
+                            UsagePricingState.PRICED,
+                            null))
                     .thenReturn(LlmBudgetHold.FITS);
 
-            assertThat(gate.holdRefusal(routing(UsageFundingSource.WORKSPACE), UsageFundingSource.WORKSPACE, null))
+            assertThat(gate.holdRefusal(
+                            routing(UsageFundingSource.WORKSPACE),
+                            UsageFundingSource.WORKSPACE,
+                            UsagePricingState.PRICED,
+                            null))
                     .isNull();
         }
 
@@ -226,14 +259,16 @@ class ProxyBudgetGateTest extends BaseUnitTest {
                     Instant.now().plusSeconds(60),
                     null);
 
-            assertThat(gate.holdRefusal(noWorkspace, UsageFundingSource.INSTANCE, BigDecimal.ONE))
+            assertThat(gate.holdRefusal(
+                            noWorkspace, UsageFundingSource.INSTANCE, UsagePricingState.PRICED, BigDecimal.ONE))
                     .isNull();
             verifyNoInteractions(budgetService);
         }
 
         /**
          * The mentor ends its request on BUDGET and asks again on the next claim on BUDGET_HELD. A sandbox's run ends on
-         * either, so its calls keep BUDGET. An unverifiable month and an unbounded call are final for everyone.
+         * either, so its calls keep BUDGET. An unverifiable month, an unbounded call and a budget that nobody chose are
+         * final for everyone.
          */
         @ParameterizedTest(name = "{0} of a {1} call: {2}")
         @CsvSource(
@@ -250,7 +285,9 @@ class ProxyBudgetGateTest extends BaseUnitTest {
                     "EXHAUSTED, MENTOR_ATTEMPT, BUDGET",
                     "EXHAUSTED, REVIEW_JOB, BUDGET",
                     "UNBOUNDED, MENTOR_ATTEMPT, BUDGET",
-                    "UNBOUNDED, PROBE, BUDGET"
+                    "UNBOUNDED, PROBE, BUDGET",
+                    "NOT_CHOSEN, MENTOR_ATTEMPT, BUDGET",
+                    "NOT_CHOSEN, REVIEW_JOB, BUDGET"
                 })
         void shouldAnswerEachVerdictWithItsRefusal(
                 LlmBudgetHold hold, UsageSourceType source, @Nullable ProxyRefusal refusal) {

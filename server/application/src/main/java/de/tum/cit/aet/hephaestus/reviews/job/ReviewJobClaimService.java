@@ -315,17 +315,17 @@ public class ReviewJobClaimService {
         if (job.spentAttempts() > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
-        LlmBudgetBlockReason blockReason = budgets.verdict(job.getWorkspaceId(), claimedFundingSource(job, assigned));
+        ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
+        LlmBudgetBlockReason blockReason = budgets.verdict(job.getWorkspaceId(), route);
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
-            return holdOrCancelOverBudget(job, blockReason);
+            return holdOrCancelOverBudget(job, blockReason, route);
         }
 
         // Live-revalidate the catalog binding immediately before RUNNING. Submit-time behaviour
         // stays frozen; only availability/grants and the price are refreshed, and a changed binding
         // is refused rather than silently switching the queued job to another model.
-        ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
         if (route == null) {
             // A choice that changed after the review was admitted keeps its models from it; that is no outage.
             if (memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned))
@@ -420,18 +420,14 @@ public class ReviewJobClaimService {
     }
 
     // Queued work can outpace budget updates, so claim must recheck the cap.
-    // Hold without consuming an attempt; a month rollover or raised cap can release it.
-    private ClaimAttempt holdOrCancelOverBudget(ReviewJob job, LlmBudgetBlockReason blockReason) {
+    // Hold without consuming an attempt; a month rollover, a raised cap or a chosen budget can release it.
+    private ClaimAttempt holdOrCancelOverBudget(
+            ReviewJob job, LlmBudgetBlockReason blockReason, @Nullable ModelRoute route) {
         Instant now = Instant.now();
         boolean tooOldToHold = job.getSubmittedAt() != null
                 && Duration.between(job.getSubmittedAt(), now).compareTo(BUDGET_HOLD_MAX_JOB_AGE) > 0;
         if (tooOldToHold) {
-            job.cancel(
-                    ReviewJobCancellationReason.BUDGET_EXHAUSTED,
-                    "Cancelled. The monthly AI budget is exceeded, and this job is more than "
-                            + BUDGET_HOLD_MAX_JOB_AGE.toDays()
-                            + " days old.",
-                    now);
+            job.cancel(ReviewJobCancellationReason.BUDGET_EXHAUSTED, cancelledOverBudget(blockReason, route), now);
             jobRepository.save(job);
             log.info(
                     "Cancelling claim — over budget and older than {} days: jobId={}, workspaceId={}, blockReason={}",
@@ -445,12 +441,32 @@ public class ReviewJobClaimService {
         }
         log.info(
                 "Holding claim — monthly LLM budget {}: jobId={}, workspaceId={}, retryIn={}",
-                blockReason == LlmBudgetBlockReason.EXHAUSTED ? "exhausted" : "unverifiable (cap set)",
+                heldBecause(blockReason),
                 job.getId(),
                 job.getWorkspaceId(),
                 BUDGET_HOLD_INTERVAL);
         jobTelemetry.budgetHeld();
         return ClaimOutcome.BUDGET_HELD;
+    }
+
+    /** A budget that nobody chose names who chooses it: an instance admin for shared models, else a workspace admin. */
+    private static String cancelledOverBudget(LlmBudgetBlockReason blockReason, @Nullable ModelRoute route) {
+        String age = BUDGET_HOLD_MAX_JOB_AGE.toDays() + " days old.";
+        if (blockReason != LlmBudgetBlockReason.NOT_CHOSEN || route == null)
+            return "Cancelled. The monthly AI budget is exceeded, and this job is more than " + age;
+        return route.funding() == UsageFundingSource.WORKSPACE
+                ? "Cancelled. Nobody chose a monthly cap for this workspace's own AI provider, "
+                        + "and this job is more than " + age + " A workspace admin chooses the cap under AI usage."
+                : "Cancelled. Nobody chose a monthly AI budget for this workspace, and this job is more than " + age
+                        + " An instance admin chooses the budget under AI usage.";
+    }
+
+    private static String heldBecause(LlmBudgetBlockReason blockReason) {
+        return switch (blockReason) {
+            case EXHAUSTED -> "exhausted";
+            case NOT_CHOSEN -> "not chosen (no monthly limit was chosen)";
+            case NONE, UNPRICED_USAGE_BLOCKED -> "unverifiable (cap set)";
+        };
     }
 
     /**
@@ -496,9 +512,5 @@ public class ReviewJobClaimService {
         jobRepository.save(job);
         jobTelemetry.claimRefused("person_attribution_unknown");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
-    }
-
-    private @Nullable UsageFundingSource claimedFundingSource(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return memberAiPolicy.route(job, assigned).map(ModelRoute::funding).orElse(null);
     }
 }

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -29,16 +31,22 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * measured cost once it ends; a call whose usage was not measured keeps its bound ({@link
  * LlmUsageEventRepository#SPEND}). So {@link #decide} counts the calls of work that still runs, those at their
  * provider included.
+ *
+ * <p>A purse that nobody chose, with neither an amount nor a no-limit origin, refuses every paid call ({@link
+ * #verdict}, {@link #hold}): a free model's call still runs. The cap verdicts here never see such a purse as capped.
  */
 @Service
 public class LlmBudgetService implements RunModelBudgets {
 
     private final LlmUsageEventRepository usageRepository;
     private final WorkspaceQueries workspaceQueries;
+    private final ModelCharges modelCharges;
 
-    public LlmBudgetService(LlmUsageEventRepository usageRepository, WorkspaceQueries workspaceQueries) {
+    public LlmBudgetService(
+            LlmUsageEventRepository usageRepository, WorkspaceQueries workspaceQueries, ModelCharges modelCharges) {
         this.usageRepository = usageRepository;
         this.workspaceQueries = workspaceQueries;
+        this.modelCharges = modelCharges;
     }
 
     @Transactional(readOnly = true)
@@ -48,8 +56,20 @@ public class LlmBudgetService implements RunModelBudgets {
 
     @Override
     @Transactional(readOnly = true)
-    public LlmBudgetBlockReason verdict(long workspaceId, @Nullable UsageFundingSource funding) {
-        return loadHeadroom(workspaceId).decide().forFunding(funding);
+    public LlmBudgetBlockReason verdict(long workspaceId, @Nullable ModelRoute route) {
+        var budgets = workspaceQueries.llmBudgets(workspaceId).orElse(null);
+        if (budgets == null) return LlmBudgetBlockReason.NONE;
+        // An unchosen purse has no amount, so its cap verdict is NONE and the choice decides alone.
+        if (route != null && !chosen(budgets, route.funding()) && !modelCharges.free(route))
+            return LlmBudgetBlockReason.NOT_CHOSEN;
+        return headroom(budgets).decide().forFunding(route == null ? null : route.funding());
+    }
+
+    /** Whether a person or the upgrade chose the purse's budget: an amount, or no limit with its origin. */
+    private static boolean chosen(WorkspaceQueries.LlmBudgets budgets, UsageFundingSource purse) {
+        return purse == UsageFundingSource.INSTANCE
+                ? budgets.instanceBudgetUsd() != null || budgets.instanceUnlimitedOrigin() != null
+                : budgets.ownProviderBudgetUsd() != null || budgets.ownProviderUnlimitedOrigin() != null;
     }
 
     /** The same month-window reads as {@link #decide}, handed back as numbers. */
@@ -75,18 +95,24 @@ public class LlmBudgetService implements RunModelBudgets {
     /**
      * Holds a call's upper bound against the cap of the purse that pays for it, in the transaction that then opens the
      * call's row: the row is the hold. One hold of a workspace runs at a time, from its spend read until its row commits,
-     * so two calls can never both fit into the same headroom. A purse without a cap takes no lock.
+     * so two calls can never both fit into the same headroom. A purse without a cap takes no lock, and neither does a
+     * purse that nobody chose: it refuses a paid call and lets a free one or a capability probe open.
      *
      * <p>Call it last, after every row lock that the call's path takes, and immediately before the row's insert.
      *
      * @param source the call's source; never a person's own call, which its dispatch grant holds on the personal purse
      * @param purse the funding source of the row that the call opens, so the row counts where it was held
+     * @param pricing the pricing of the call's frozen price; only {@code NO_CHARGE} opens on a purse that nobody chose
      * @param boundUsd the most the call can cost; {@code null} when nothing bounds it
      * @throws IllegalStateException when the transaction declares an isolation other than READ COMMITTED
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudgetHold hold(
-            long workspaceId, UsageSourceType source, UsageFundingSource purse, @Nullable BigDecimal boundUsd) {
+            long workspaceId,
+            UsageSourceType source,
+            UsageFundingSource purse,
+            UsagePricingState pricing,
+            @Nullable BigDecimal boundUsd) {
         if (source == UsageSourceType.PERSONAL_CONVERSATION)
             throw new IllegalArgumentException("A personal call is held by its dispatch grant, never by a workspace");
         // MANDATORY joins a transaction of any isolation, and the spend read below needs READ COMMITTED. Spring knows
@@ -98,6 +124,11 @@ public class LlmBudgetService implements RunModelBudgets {
         // without this lock, so a read after the lock would not order the edit with the hold either.
         var caps = workspaceQueries.llmBudgets(workspaceId).orElse(null);
         if (caps == null) return LlmBudgetHold.FITS;
+        // An admin tests a model before choosing its budget, so a capability probe is the one paid call that opens.
+        if (!chosen(caps, purse))
+            return pricing == UsagePricingState.NO_CHARGE || source == UsageSourceType.PROBE
+                    ? LlmBudgetHold.FITS
+                    : LlmBudgetHold.NOT_CHOSEN;
         BigDecimal capUsd =
                 purse == UsageFundingSource.INSTANCE ? caps.instanceBudgetUsd() : caps.ownProviderBudgetUsd();
         if (capUsd == null) return LlmBudgetHold.FITS;

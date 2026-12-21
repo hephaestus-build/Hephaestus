@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -48,11 +49,15 @@ class LlmBudgetServiceTest extends BaseUnitTest {
     @Mock
     private WorkspaceRepository workspaceRepository;
 
+    @Mock
+    private ModelCharges modelCharges;
+
     private LlmBudgetService budgetService;
 
     @BeforeEach
     void setUp() {
-        budgetService = new LlmBudgetService(usageRepository, WorkspacePortFixtures.queries(workspaceRepository));
+        budgetService =
+                new LlmBudgetService(usageRepository, WorkspacePortFixtures.queries(workspaceRepository), modelCharges);
     }
 
     private Workspace workspaceWithBudgets(@Nullable BigDecimal instanceBudget, @Nullable BigDecimal byoBudget) {
@@ -273,11 +278,16 @@ class LlmBudgetServiceTest extends BaseUnitTest {
         private static final Instant DECEMBER = Instant.parse("2026-12-20T12:00:00Z");
 
         private LlmBudgetHold hold(UsageFundingSource purse, @Nullable String boundUsd) {
+            return hold(UsageSourceType.REVIEW_JOB, purse, UsagePricingState.PRICED, boundUsd);
+        }
+
+        private LlmBudgetHold hold(
+                UsageSourceType source,
+                UsageFundingSource purse,
+                UsagePricingState pricing,
+                @Nullable String boundUsd) {
             return budgetService.hold(
-                    WORKSPACE_ID,
-                    UsageSourceType.REVIEW_JOB,
-                    purse,
-                    boundUsd == null ? null : new BigDecimal(boundUsd));
+                    WORKSPACE_ID, source, purse, pricing, boundUsd == null ? null : new BigDecimal(boundUsd));
         }
 
         private void caps(@Nullable String instanceCap, @Nullable String ownProviderCap) {
@@ -383,6 +393,32 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             verify(usageRepository, never()).purseSpend(anyLong(), any(), any());
         }
 
+        /**
+         * Nobody chose the shared models' budget. A paid call waits for the choice whether its price is known or not. A
+         * free call and an admin's capability probe open. None of them waits for the lock.
+         */
+        @Test
+        void shouldRefuseAPaidCallOnAPurseThatNobodyChoseWithoutTheLock() {
+            Workspace workspace = new Workspace();
+            workspace.setId(WORKSPACE_ID);
+            workspace.chooseOwnProviderLlmBudget(null);
+            when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+            var shared = UsageFundingSource.INSTANCE;
+
+            assertThat(hold(UsageSourceType.REVIEW_JOB, shared, UsagePricingState.PRICED, "0.10"))
+                    .isEqualTo(LlmBudgetHold.NOT_CHOSEN);
+            assertThat(hold(UsageSourceType.MENTOR_ATTEMPT, shared, UsagePricingState.UNPRICED, null))
+                    .isEqualTo(LlmBudgetHold.NOT_CHOSEN);
+            assertThat(hold(UsageSourceType.REVIEW_JOB, shared, UsagePricingState.NO_CHARGE, "0.10"))
+                    .isEqualTo(LlmBudgetHold.FITS);
+            assertThat(hold(UsageSourceType.PROBE, shared, UsagePricingState.PRICED, "0.10"))
+                    .isEqualTo(LlmBudgetHold.FITS);
+            assertThat(hold(UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, UsagePricingState.PRICED, "0.10"))
+                    .isEqualTo(LlmBudgetHold.FITS);
+            verify(usageRepository, never()).lockPurse(anyLong());
+            verify(usageRepository, never()).purseSpend(anyLong(), any(), any());
+        }
+
         @Test
         void shouldTakeNoLockForAWorkspaceThatIsGone() {
             when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.empty());
@@ -460,6 +496,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
                             WORKSPACE_ID,
                             UsageSourceType.PERSONAL_CONVERSATION,
                             UsageFundingSource.INSTANCE,
+                            UsagePricingState.PRICED,
                             BigDecimal.ONE))
                     .isInstanceOf(IllegalArgumentException.class);
             verifyNoInteractions(usageRepository, workspaceRepository);

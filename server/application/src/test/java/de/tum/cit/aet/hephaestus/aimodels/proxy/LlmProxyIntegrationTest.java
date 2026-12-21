@@ -1733,8 +1733,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         null,
                         false));
         // The hold of the real ledger path: the call's bound must fit under the cap beside what ended calls cost.
-        when(budget.hold(eq(workspaceId), any(), any(), any())).thenAnswer(hold -> {
-            BigDecimal bound = hold.getArgument(3);
+        when(budget.hold(eq(workspaceId), any(), any(), any(), any())).thenAnswer(hold -> {
+            BigDecimal bound = hold.getArgument(4);
             if (bound == null) return LlmBudgetHold.UNBOUNDED;
             BigDecimal spent = Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT COALESCE(SUM(cost_usd), 0) FROM llm_usage_event WHERE workspace_id = ?"
@@ -1749,7 +1749,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** A budget service for a workspace without caps: every hold fits, as {@code hold} answers without a cap. */
     private static LlmBudgetService uncapped() {
         var budget = mock(LlmBudgetService.class);
-        when(budget.hold(anyLong(), any(), any(), any())).thenReturn(LlmBudgetHold.FITS);
+        when(budget.hold(anyLong(), any(), any(), any(), any())).thenReturn(LlmBudgetHold.FITS);
         return budget;
     }
 

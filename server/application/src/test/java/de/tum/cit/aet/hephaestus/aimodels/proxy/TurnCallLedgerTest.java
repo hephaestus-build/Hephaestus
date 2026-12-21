@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -172,7 +173,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
 
         ledger.open(routing, new ProxyCallLedger.Bound(80, 100L), "model-1", null);
 
-        verify(budgetGate).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any());
+        verify(budgetGate).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any(), any());
     }
 
     /**
@@ -182,14 +183,15 @@ class TurnCallLedgerTest extends BaseUnitTest {
     @Test
     void shouldHoldATurnAtUnknownRatesAgainstTheInstancePurseOnAnOwnProviderRoute() {
         var routing = routing(unreadableRates());
-        when(budgetGate.holdRefusal(routing, UsageFundingSource.INSTANCE, null)).thenReturn(ProxyRefusal.BUDGET);
+        when(budgetGate.holdRefusal(eq(routing), eq(UsageFundingSource.INSTANCE), any(), isNull()))
+                .thenReturn(ProxyRefusal.BUDGET);
 
         assertThatThrownBy(() -> ledger.open(routing, new ProxyCallLedger.Bound(80, null), "model-1", null))
                 .isInstanceOfSatisfying(ProxyCallLedger.BudgetHeld.class, held -> {
                     assertThat(held.refusal).isEqualTo(ProxyRefusal.BUDGET);
                     assertThat(held.purse).isEqualTo(UsageFundingSource.INSTANCE);
                 });
-        verify(budgetGate, never()).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any());
+        verify(budgetGate, never()).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any(), any());
         verify(recorder, never()).open(any());
     }
 }

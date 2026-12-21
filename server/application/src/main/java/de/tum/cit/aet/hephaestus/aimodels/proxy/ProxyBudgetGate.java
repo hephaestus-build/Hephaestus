@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
@@ -70,27 +71,30 @@ class ProxyBudgetGate {
      *
      * @param purse the funding source of the call's row, which can differ from the route's: a turn whose rates cannot be
      *     read opens an instance-funded row on any route
+     * @param pricing the pricing of the call's frozen price, which a purse that nobody chose refuses unless it is free
      */
     @Nullable
-    ProxyRefusal holdRefusal(ProxyRouting routing, UsageFundingSource purse, @Nullable BigDecimal boundUsd) {
+    ProxyRefusal holdRefusal(
+            ProxyRouting routing, UsageFundingSource purse, UsagePricingState pricing, @Nullable BigDecimal boundUsd) {
         Long workspaceId = routing.workspaceId();
         if (workspaceId == null) return null;
         UsageSourceType source = routing.attempt().sourceType();
-        return refusal(budgetService.hold(workspaceId, source, purse, boundUsd), source);
+        return refusal(budgetService.hold(workspaceId, source, purse, pricing, boundUsd), source);
     }
 
     /**
      * The proxy's refusal for a hold's verdict. The mentor ends its request on {@link ProxyRefusal#BUDGET}, so a mentor
      * call that only the workspace's open calls keep out is {@link ProxyRefusal#BUDGET_HELD} and is asked again on the
      * next claim. A sandbox's run ends on either, so its calls keep {@link ProxyRefusal#BUDGET}. A month of unknown cost
-     * is final too: repricing can clear it, but nobody can say when.
+     * is final too: repricing can clear it, but nobody can say when. So is a budget that nobody chose: the start gates
+     * name that reason, and a hold refuses only a model that was repriced after its start.
      */
     static @Nullable ProxyRefusal refusal(LlmBudgetHold hold, UsageSourceType source) {
         return switch (hold) {
             case FITS -> null;
             case HELD_BY_OPEN_CALLS ->
                 source == UsageSourceType.MENTOR_ATTEMPT ? ProxyRefusal.BUDGET_HELD : ProxyRefusal.BUDGET;
-            case UNVERIFIABLE, EXHAUSTED, UNBOUNDED -> ProxyRefusal.BUDGET;
+            case UNVERIFIABLE, EXHAUSTED, UNBOUNDED, NOT_CHOSEN -> ProxyRefusal.BUDGET;
         };
     }
 

@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
@@ -64,7 +64,7 @@ public class ScanBudget {
                 .orElseThrow(() -> new ScanModelUnavailableException("The frozen scan model is unavailable"));
         methods.require(selected.getFirst().practice().method(), "review", route);
         var review = admission.admit(route);
-        if (!permitsMonthlySpend(workspaceId, review.funding())) return false;
+        if (!permitsMonthlySpend(workspaceId, route.admittedAs(review))) return false;
         var calls = callCap(selected.size());
         Integer contextWindow = review.contextWindow();
         if (contextWindow == null)
@@ -83,8 +83,8 @@ public class ScanBudget {
         return spent.cost().add(estimate).compareTo(scan.budgetUsd()) <= 0;
     }
 
-    private boolean permitsMonthlySpend(long workspaceId, UsageFundingSource fundingSource) {
-        var reason = monthly.verdict(workspaceId, fundingSource);
+    private boolean permitsMonthlySpend(long workspaceId, ModelRoute route) {
+        var reason = monthly.verdict(workspaceId, route);
         if (reason == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED)
             throw new ScanUsageUnverifiableException("The cost of earlier workspace model calls is unverifiable");
         return reason == LlmBudgetBlockReason.NONE;
