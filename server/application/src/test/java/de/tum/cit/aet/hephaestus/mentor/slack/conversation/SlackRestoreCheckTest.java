@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;

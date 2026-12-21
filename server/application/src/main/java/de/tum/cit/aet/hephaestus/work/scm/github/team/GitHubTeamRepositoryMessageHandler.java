@@ -46,6 +46,6 @@ public class GitHubTeamRepositoryMessageHandler extends AbstractIntegrationMessa
 
     @Override
     protected void handleEvent(GitHubTeamEventDTO event) {
-        delegate.routeTeamEvent(event);
+        throw new IllegalStateException("A team event reads GitHub before its write transaction; dispatch it");
     }
 }

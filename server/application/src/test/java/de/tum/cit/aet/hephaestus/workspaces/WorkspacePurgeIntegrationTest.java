@@ -472,8 +472,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long ws = workspace.getId();
         var connection = connectionRepository.findByWorkspaceId(ws).getFirst();
         var job = new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 connection.getKind(),
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -698,8 +698,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var connection =
                     connectionRepository.findByWorkspaceId(workspace.getId()).getFirst();
             SyncJob job = new SyncJob(
-                    workspace,
-                    connection,
+                    workspace.getId(),
+                    connection.getId(),
                     connection.getKind(),
                     SyncJobType.RECONCILIATION,
                     SyncJobTrigger.MANUAL,

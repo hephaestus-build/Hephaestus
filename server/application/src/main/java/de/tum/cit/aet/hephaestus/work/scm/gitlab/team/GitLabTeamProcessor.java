@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -8,7 +7,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendant
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,12 +42,12 @@ public class GitLabTeamProcessor {
      *
      * @param group         the GraphQL descendant group response
      * @param rootFullPath  the root group full path (workspace account login)
-     * @param provider      the git provider entity
+     * @param providerId    the connected GitLab instance
      * @return the persisted Team, or null if input is invalid
      */
     @Transactional
     @Nullable
-    public Team process(GitLabDescendantGroupResponse group, String rootFullPath, IdentityProvider provider) {
+    public Team process(GitLabDescendantGroupResponse group, String rootFullPath, long providerId) {
         if (group == null
                 || group.id() == null
                 || group.fullPath() == null
@@ -68,27 +66,12 @@ public class GitLabTeamProcessor {
             return null;
         }
 
-        Long providerId = Objects.requireNonNull(provider.getId());
         String slug = computeRelativePath(group.fullPath(), rootFullPath);
 
-        // Upsert: try nativeId first, then natural key (organization + slug + provider)
-        Team team = teamRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
-                .orElseGet(() -> teamRepository
-                        .findByOrganizationIgnoreCaseAndSlugAndProviderId(rootFullPath, slug, providerId)
-                        .orElseGet(() -> {
-                            Team t = new Team();
-                            t.setNativeId(nativeId);
-                            t.setProvider(provider);
-                            t.setOrganization(rootFullPath);
-                            return t;
-                        }));
-
-        boolean isNew = team.getId() == null;
+        Team team = teamRepository.findOrCreateForWrite(nativeId, providerId, rootFullPath, slug);
 
         // Update fields
         team.setName(group.name());
-        team.setSlug(slug);
         team.setHtmlUrl(group.webUrl());
         team.setPrivacy(mapVisibility(group.visibility()));
         team.setLastSyncAt(Instant.now());
@@ -97,21 +80,15 @@ public class GitLabTeamProcessor {
             team.setDescription(group.description());
         }
 
-        Team saved = teamRepository.save(team);
-
-        if (isNew) {
-            log.debug("Created GitLab team: teamId={}", saved.getId());
-        } else {
-            log.debug("Updated GitLab team: teamId={}", saved.getId());
-        }
-
+        var saved = teamRepository.save(team);
+        log.debug("Stored GitLab team: teamId={}", saved.getId());
         return saved;
     }
 
     /**
      * Processes the root group as a Team entity (upsert).
      * <p>
-     * Mirrors {@link #process(GitLabDescendantGroupResponse, String, IdentityProvider)} but
+     * Mirrors {@link #process(GitLabDescendantGroupResponse, String, long)} but
      * sources data from {@link GitLabGroupResponse} (which is what the {@code GetGroup}
      * query returns for a single group by fullPath). The root team anchors the
      * parent chain for descendants and carries the staff-wide direct members
@@ -120,12 +97,12 @@ public class GitLabTeamProcessor {
      *
      * @param group         the root group payload
      * @param rootFullPath  the root group full path (also the Team.organization)
-     * @param provider      the git provider entity
+     * @param providerId    the connected GitLab instance
      * @return the persisted Team, or null if input is invalid
      */
     @Transactional
     @Nullable
-    public Team processRoot(GitLabGroupResponse group, String rootFullPath, IdentityProvider provider) {
+    public Team processRoot(GitLabGroupResponse group, String rootFullPath, long providerId) {
         if (group == null
                 || group.id() == null
                 || group.fullPath() == null
@@ -143,25 +120,11 @@ public class GitLabTeamProcessor {
             return null;
         }
 
-        Long providerId = Objects.requireNonNull(provider.getId());
         String slug = rootSlug(group.fullPath());
 
-        Team team = teamRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
-                .orElseGet(() -> teamRepository
-                        .findByOrganizationIgnoreCaseAndSlugAndProviderId(rootFullPath, slug, providerId)
-                        .orElseGet(() -> {
-                            Team t = new Team();
-                            t.setNativeId(nativeId);
-                            t.setProvider(provider);
-                            t.setOrganization(rootFullPath);
-                            return t;
-                        }));
-
-        boolean isNew = team.getId() == null;
+        Team team = teamRepository.findOrCreateForWrite(nativeId, providerId, rootFullPath, slug);
 
         team.setName(group.name());
-        team.setSlug(slug);
         team.setHtmlUrl(group.webUrl());
         team.setPrivacy(mapVisibility(group.visibility()));
         team.setLastSyncAt(Instant.now());
@@ -170,14 +133,8 @@ public class GitLabTeamProcessor {
             team.setDescription(group.description());
         }
 
-        Team saved = teamRepository.save(team);
-
-        if (isNew) {
-            log.debug("Created GitLab root team: teamId={}", saved.getId());
-        } else {
-            log.debug("Updated GitLab root team: teamId={}", saved.getId());
-        }
-
+        var saved = teamRepository.save(team);
+        log.debug("Stored GitLab root team: teamId={}", saved.getId());
         return saved;
     }
 

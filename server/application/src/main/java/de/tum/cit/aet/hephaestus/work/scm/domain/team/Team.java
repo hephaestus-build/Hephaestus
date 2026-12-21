@@ -46,8 +46,8 @@ public class Team extends BaseGitServiceEntity {
      * For GitHub: the team slug (e.g., "backend-core").
      * For GitLab: relative path from root group (e.g., "group1/alpha").
      * <p>
-     * Combined with {@code organization} and {@code provider_id}, this forms
-     * the natural key for team lookups.
+     * A label that the provider can give to another team. Find a team by {@code provider_id}
+     * and {@code native_id}.
      */
     @NonNull
     @Column(length = 512)

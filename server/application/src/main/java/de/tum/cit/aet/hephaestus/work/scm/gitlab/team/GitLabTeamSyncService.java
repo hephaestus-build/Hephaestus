@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -129,13 +128,13 @@ public class GitLabTeamSyncService {
             return Result.INCOMPLETE;
         }
 
-        IdentityProvider provider =
-                workspaceLinkService.groupWriteProvider(scopeId, groupFullPath).orElse(null);
-        if (provider == null) {
+        Long providerId = workspaceLinkService
+                .groupWriteProviderId(scopeId, groupFullPath)
+                .orElse(null);
+        if (providerId == null) {
             log.warn("Skipped team sync: reason=groupNotThisScopes, scopeId={}, groupPath={}", scopeId, groupFullPath);
             return Result.INCOMPLETE;
         }
-        Long providerId = Objects.requireNonNull(provider.getId());
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
@@ -152,7 +151,7 @@ public class GitLabTeamSyncService {
                 client,
                 scopeId,
                 groupFullPath,
-                provider,
+                providerId,
                 syncedTeamsByNativeId,
                 teamFullPathsByNativeId,
                 syncedNativeIds);
@@ -161,7 +160,7 @@ public class GitLabTeamSyncService {
                 client,
                 scopeId,
                 groupFullPath,
-                provider,
+                providerId,
                 syncedTeamsByNativeId,
                 parentNativeIdByChildNativeId,
                 teamFullPathsByNativeId,
@@ -193,8 +192,12 @@ public class GitLabTeamSyncService {
             String fullPath = teamFullPathsByNativeId.get(entry.getKey());
             if (fullPath != null) {
                 try {
-                    MemberSync members = syncTeamMembers(
-                            client, scopeId, groupFullPath, entry.getValue().getId(), fullPath, providerId);
+                    MemberSync members =
+                            syncTeamMembers(client, scopeId, groupFullPath, entry.getKey(), fullPath, providerId);
+                    if (members.listing() == Listing.GROUP_CHANGED) {
+                        // This graph cannot justify deleting the replacement or enrolling anyone from the old rows.
+                        return new Result(totalSynced, false);
+                    }
                     totalMembers += members.synced();
                     membersComplete &= members.complete();
                 } catch (Exception e) {
@@ -216,7 +219,7 @@ public class GitLabTeamSyncService {
             String fullPath = teamFullPathsByNativeId.get(entry.getKey());
             if (fullPath != null) {
                 try {
-                    int perms = syncTeamRepoPermissions(entry.getValue().getId(), fullPath, providerId);
+                    int perms = syncTeamRepoPermissions(entry.getKey(), fullPath, providerId);
                     totalPermissions += perms;
                 } catch (Exception e) {
                     log.warn(
@@ -228,7 +231,7 @@ public class GitLabTeamSyncService {
         }
         log.info("Phase D complete: groupPath={}, totalPermissions={}", groupFullPath, totalPermissions);
 
-        // Phase E: Cleanup stale teams (only if the whole graph was listed)
+        // Only listed teams can supply members to the add-only listener after an incomplete roster read.
         if (graphComplete) {
             removeDeletedTeams(groupFullPath, syncedNativeIds, providerId);
         }
@@ -265,15 +268,25 @@ public class GitLabTeamSyncService {
      * What one team sync did.
      *
      * @param teams    the teams GitLab listed and this sync recorded
-     * @param complete whether GitLab listed the whole team graph and every team's members; only a complete sync
-     *                 removes teams, parent links and team memberships everywhere
+     * @param complete whether GitLab listed the whole team graph and every team's members. A stable graph can
+     *                 remove unlisted teams. Workspace membership removals require complete rosters too.
      */
     public record Result(int teams, boolean complete) {
         static final Result INCOMPLETE = new Result(0, false);
     }
 
     /** One team's member listing: the members recorded, and whether both of its sources were read in full. */
-    record MemberSync(int synced, boolean complete) {}
+    record MemberSync(int synced, Listing listing) {
+        boolean complete() {
+            return listing == Listing.COMPLETE;
+        }
+    }
+
+    private enum Listing {
+        COMPLETE,
+        INCOMPLETE,
+        GROUP_CHANGED
+    }
 
     // Phase A.0: Fetch Root Group
 
@@ -288,7 +301,7 @@ public class GitLabTeamSyncService {
             HttpGraphQlClient client,
             Long scopeId,
             String groupFullPath,
-            IdentityProvider provider,
+            long providerId,
             Map<Long, Team> syncedTeamsByNativeId,
             Map<Long, String> teamFullPathsByNativeId,
             Set<Long> syncedNativeIds) {
@@ -330,7 +343,7 @@ public class GitLabTeamSyncService {
             return null;
         }
 
-        Team rootTeam = teamProcessor.processRoot(rootPayload, groupFullPath, provider);
+        Team rootTeam = teamProcessor.processRoot(rootPayload, groupFullPath, providerId);
         if (rootTeam == null) {
             return null;
         }
@@ -348,7 +361,7 @@ public class GitLabTeamSyncService {
             HttpGraphQlClient client,
             Long scopeId,
             String groupFullPath,
-            IdentityProvider provider,
+            long providerId,
             Map<Long, Team> syncedTeamsByNativeId,
             Map<Long, Long> parentNativeIdByChildNativeId,
             Map<Long, String> teamFullPathsByNativeId,
@@ -411,7 +424,7 @@ public class GitLabTeamSyncService {
                 // A listed subgroup this sync cannot read, or whose parent it cannot identify, is
                 // still on GitLab: dropping it would read as a deleted team or a top-level one.
                 Long parentNativeId = parentNativeId(group);
-                Team team = parentNativeId == null ? null : teamProcessor.process(group, groupFullPath, provider);
+                Team team = parentNativeId == null ? null : teamProcessor.process(group, groupFullPath, providerId);
                 if (team == null) {
                     log.warn(
                             "Stopped descendant group sync: reason=unreadableSubgroup, groupPath={}, subgroup={}",
@@ -513,15 +526,20 @@ public class GitLabTeamSyncService {
             HttpGraphQlClient client,
             Long scopeId,
             String rootGroupFullPath,
-            Long teamId,
+            Long teamNativeId,
             String groupFullPath,
             Long providerId) {
         // Phase C.1: Fetch all members via GraphQL OUTSIDE a transaction
         // to avoid holding a DB connection during network I/O and throttle delays.
-        Optional<Map<Long, ListedMember>> listing = listTeamMembers(client, scopeId, groupFullPath);
+        List<GitLabGroupMemberResponse> members = new ArrayList<>();
+        Listing pages = fetchAllGroupMembers(client, scopeId, groupFullPath, teamNativeId, members);
+        if (pages != Listing.COMPLETE) {
+            return new MemberSync(0, pages);
+        }
+        Optional<Map<Long, ListedMember>> listing = listedMembers(groupFullPath, members);
         // An incomplete listing cannot change stored memberships or roles.
         if (listing.isEmpty()) {
-            return new MemberSync(0, false);
+            return new MemberSync(0, Listing.INCOMPLETE);
         }
         Map<Long, ListedMember> listedByNativeId = listing.get();
 
@@ -529,15 +547,14 @@ public class GitLabTeamSyncService {
         // owns the group on the instance it was read from.
         MemberSync result = transactionTemplate.execute(status -> {
             if (workspaceLinkService
-                    .groupWriteProvider(scopeId, rootGroupFullPath)
-                    .map(IdentityProvider::getId)
+                    .groupWriteProviderId(scopeId, rootGroupFullPath)
                     .filter(providerId::equals)
                     .isEmpty()) {
-                return new MemberSync(0, false);
+                return new MemberSync(0, Listing.INCOMPLETE);
             }
             Team team = teamRepository
-                    .findById(teamId)
-                    .orElseThrow(() -> new IllegalStateException("Team not found: teamId=" + teamId));
+                    .findByNativeIdAndProviderId(teamNativeId, providerId)
+                    .orElseThrow(() -> new IllegalStateException("Team not found: teamNativeId=" + teamNativeId));
 
             Map<Long, TeamMembership> existingMemberships = team.getMemberships().stream()
                     .collect(Collectors.toMap(tm -> tm.getUser().getId(), tm -> tm));
@@ -553,7 +570,7 @@ public class GitLabTeamSyncService {
                 if (user == null) {
                     status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
-                    return new MemberSync(0, false);
+                    return new MemberSync(0, Listing.INCOMPLETE);
                 }
                 syncedMemberIds.add(user.getId());
                 applyMembership(team, user, Objects.requireNonNull(listed.role()), existingMemberships);
@@ -563,17 +580,17 @@ public class GitLabTeamSyncService {
             // dropping them as stale. Collaborator rows change only from the owning scope's
             // complete project listing, so a failed collaborator sync leaves its last complete
             // answer in place rather than an empty one.
-            for (User collaborator : collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
-                    groupFullPath, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
+            for (User collaborator : collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
+                    groupFullPath, teamNativeId, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
                 if (syncedMemberIds.add(collaborator.getId())) {
                     applyMembership(team, collaborator, TeamMembership.Role.MEMBER, existingMemberships);
                 }
             }
             removeStaleTeamMemberships(team, syncedMemberIds);
-            return new MemberSync(syncedMemberIds.size(), true);
+            return new MemberSync(syncedMemberIds.size(), Listing.COMPLETE);
         });
 
-        return result != null ? result : new MemberSync(0, false);
+        return result != null ? result : new MemberSync(0, Listing.INCOMPLETE);
     }
 
     /**
@@ -583,7 +600,12 @@ public class GitLabTeamSyncService {
      * readably. Only reads.
      */
     public Optional<List<GitLabUserLookup>> listOwnGroupMembers(Long scopeId, String groupFullPath) {
-        return listTeamMembers(graphQlClientProvider.forScope(scopeId), scopeId, groupFullPath)
+        List<GitLabGroupMemberResponse> members = new ArrayList<>();
+        var client = graphQlClientProvider.forScope(scopeId);
+        if (fetchAllGroupMembers(client, scopeId, groupFullPath, null, members) != Listing.COMPLETE) {
+            return Optional.empty();
+        }
+        return listedMembers(groupFullPath, members)
                 .map(listed ->
                         listed.values().stream().map(ListedMember::lookup).toList());
     }
@@ -592,13 +614,8 @@ public class GitLabTeamSyncService {
      * A group's own members that hold a team role, by native user id; empty when the listing is incomplete or an
      * entry is unreadable. A pending e-mail invitation names nobody and is skipped.
      */
-    private Optional<Map<Long, ListedMember>> listTeamMembers(
-            HttpGraphQlClient client, Long scopeId, String groupFullPath) {
-        List<GitLabGroupMemberResponse> allMembers = new ArrayList<>();
-        if (!fetchAllGroupMembers(client, scopeId, groupFullPath, allMembers)) {
-            log.warn("Skipped team membership changes: reason=incompleteListing, groupPath={}", groupFullPath);
-            return Optional.empty();
-        }
+    private Optional<Map<Long, ListedMember>> listedMembers(
+            String groupFullPath, List<GitLabGroupMemberResponse> allMembers) {
         Map<Long, ListedMember> listedByNativeId = new HashMap<>();
         for (GitLabGroupMemberResponse member : allMembers) {
             if (member != null && member.isPendingInvitation()) {
@@ -620,10 +637,14 @@ public class GitLabTeamSyncService {
      * Fetches all group members via paginated GraphQL calls.
      * Runs OUTSIDE a transaction to avoid holding a DB connection during network I/O.
      *
-     * @return true if pagination completed normally, false if interrupted or failed
+     * @return whether the roster was complete, unreadable, or belonged to a different group
      */
-    private boolean fetchAllGroupMembers(
-            HttpGraphQlClient client, Long scopeId, String groupFullPath, List<GitLabGroupMemberResponse> allMembers) {
+    private Listing fetchAllGroupMembers(
+            HttpGraphQlClient client,
+            Long scopeId,
+            String groupFullPath,
+            @Nullable Long teamNativeId,
+            List<GitLabGroupMemberResponse> allMembers) {
         String cursor = null;
         String previousCursor = null;
         int pageCount = 0;
@@ -632,7 +653,7 @@ public class GitLabTeamSyncService {
             pageCount++;
             if (pageCount >= MAX_PAGINATION_PAGES) {
                 log.warn("Reached max pagination for members: groupPath={}", groupFullPath);
-                return false;
+                return Listing.INCOMPLETE;
             }
 
             try {
@@ -640,7 +661,7 @@ public class GitLabTeamSyncService {
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return false;
+                return Listing.INCOMPLETE;
             }
 
             int pageSize = adaptPageSize(MEMBER_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
@@ -653,6 +674,18 @@ public class GitLabTeamSyncService {
                             .variable("after", cursor),
                     gitLabProperties.graphqlTimeout());
 
+            if (teamNativeId != null && response != null) {
+                String groupId = response.field("group.id").getValue();
+                if (groupId != null && !(GROUP_GLOBAL_ID_PREFIX + teamNativeId).equals(groupId)) {
+                    log.warn("Stopped team sync: reason=groupChanged, groupPath={}", groupFullPath);
+                    return Listing.GROUP_CHANGED;
+                }
+                if (groupId == null && response.field("group").getValue() != null) {
+                    log.warn("Stopped team sync: reason=missingGroupId, groupPath={}", groupFullPath);
+                    return Listing.GROUP_CHANGED;
+                }
+            }
+
             var handleResult = responseHandler.handle(response, "team members for " + groupFullPath, log);
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
                 continue;
@@ -660,18 +693,18 @@ public class GitLabTeamSyncService {
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                 graphQlClientProvider.recordFailure(
                         new GitLabSyncException("Invalid GraphQL response for group members"));
-                return false;
+                return Listing.INCOMPLETE;
             }
             graphQlClientProvider.recordSuccess();
             // A page with field errors, such as a member whose access level is missing, does not
             // say who holds which role; none of it is applied.
             if (!Objects.requireNonNull(response).getErrors().isEmpty()) {
                 log.warn("Stopped team member sync: reason=fieldErrors, groupPath={}", groupFullPath);
-                return false;
+                return Listing.INCOMPLETE;
             }
             if (!responseHandler.isWholePage(response, "group.groupMembers")) {
                 log.warn("Stopped team member sync: reason=pageNotWhole, groupPath={}", groupFullPath);
-                return false;
+                return Listing.INCOMPLETE;
             }
 
             allMembers.addAll(response.field("group.groupMembers.nodes").toEntityList(GitLabGroupMemberResponse.class));
@@ -679,7 +712,7 @@ public class GitLabTeamSyncService {
             GitLabPageInfo memberPageInfo = Objects.requireNonNull(
                     response.field("group.groupMembers.pageInfo").toEntity(GitLabPageInfo.class));
             if (!memberPageInfo.hasNextPage()) {
-                return true;
+                return Listing.COMPLETE;
             }
 
             cursor = memberPageInfo.endCursor();
@@ -688,10 +721,10 @@ public class GitLabTeamSyncService {
                         "Member pagination cursor is null despite hasNextPage=true: groupPath={}, page={}",
                         groupFullPath,
                         pageCount);
-                return false;
+                return Listing.INCOMPLETE;
             }
             if (responseHandler.isPaginationLoop(cursor, previousCursor, "team members for " + groupFullPath, log)) {
-                return false;
+                return Listing.INCOMPLETE;
             }
             previousCursor = cursor;
 
@@ -795,14 +828,14 @@ public class GitLabTeamSyncService {
 
     // Phase D: Sync Team-Repo Permissions
 
-    int syncTeamRepoPermissions(Long teamId, String groupFullPath, Long providerId) {
+    private int syncTeamRepoPermissions(Long teamNativeId, String groupFullPath, Long providerId) {
         Integer result = transactionTemplate.execute(status -> {
             Team team = teamRepository
-                    .findById(teamId)
-                    .orElseThrow(() -> new IllegalStateException("Team not found: teamId=" + teamId));
+                    .findByNativeIdAndProviderId(teamNativeId, providerId)
+                    .orElseThrow(() -> new IllegalStateException("Team not found: teamNativeId=" + teamNativeId));
 
             List<Repository> repos =
-                    repositoryRepository.findAllByOrganization_LoginIgnoreCaseAndProviderId(groupFullPath, providerId);
+                    repositoryRepository.findAllByOrganizationAndProvider(groupFullPath, teamNativeId, providerId);
 
             if (repos.isEmpty()) {
                 return 0;

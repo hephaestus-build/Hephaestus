@@ -326,9 +326,11 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThreadRepository.save(slackThread);
 
         SyncJob syncJob = new SyncJob();
-        syncJob.setWorkspace(tenantA);
-        syncJob.setConnection(
-                connectionRepository.findByWorkspaceId(tenantA.getId()).getFirst());
+        syncJob.setWorkspaceId(tenantA.getId());
+        syncJob.setConnectionId(connectionRepository
+                .findByWorkspaceId(tenantA.getId())
+                .getFirst()
+                .getId());
         syncJob.setKind(IntegrationKind.GITHUB);
         syncJob.setType(SyncJobType.INITIAL);
         syncJob.setTrigger(SyncJobTrigger.MANUAL);

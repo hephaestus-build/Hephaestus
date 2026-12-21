@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -36,6 +38,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackBindings slack;
+
+    @Autowired
+    private SyncConnections syncConnections;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -77,6 +82,22 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
+        assertThat(connections.findCatalogRows(mine.getId()))
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactlyInAnyOrder(active.getId(), paused.getId());
+        assertThat(syncConnections.findForSync(mine.getId(), foreignId)).isEmpty();
+        assertThat(syncConnections.holdForSync(mine.getId(), foreignId)).isEmpty();
+        var source = new SyncConnections.Source(
+                mine.getId(),
+                paused.getId(),
+                IntegrationKind.OUTLINE,
+                IntegrationState.SUSPENDED,
+                paused.getInstanceKey());
+        assertThat(syncConnections.findForSync(mine.getId(), paused.getId())).contains(source);
+        assertThat(source.toRef())
+                .isEqualTo(new IntegrationRef(
+                        IntegrationKind.OUTLINE, mine.getId(), paused.getInstanceKey(), paused.getId()));
+        assertThat(syncConnections.holdForSync(mine.getId(), paused.getId())).contains(source);
         assertThat(queries.findByWorkspaceId(mine.getId()))
                 .contains(
                         new ConnectionQueries.ConnectionView(
@@ -162,12 +183,38 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
         unreadable.setCredentials(new BearerToken("synthetic", null), converter);
         unreadable.markCredentialRotationFailed(Instant.parse("2026-09-01T00:00:00Z"));
+        unreadable.changeAttention(Problem.CREDENTIAL_REVOKED);
         unreadable = connections.saveAndFlush(unreadable);
 
-        assertThat(queries.findSetups(workspace.getId()))
-                .containsExactlyInAnyOrder(
-                        new ConnectionQueries.ConnectionSetup(app.getId(), true, false),
-                        new ConnectionQueries.ConnectionSetup(withoutCredential.getId(), false, false),
-                        new ConnectionQueries.ConnectionSetup(unreadable.getId(), false, true));
+        var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
+        session.clear();
+        var rows = connections.findCatalogRows(workspace.getId());
+        assertThat(session.getStatistics().getEntityCount()).isZero();
+        assertThat(rows)
+                .filteredOn(ConnectionRepository.CatalogRow::appInstallation)
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactly(app.getId());
+        assertThat(rows)
+                .filteredOn(row -> row.kind() == IntegrationKind.OUTLINE)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.credentialPresent()).isTrue();
+                    assertThat(row.rotationFailedAt()).isEqualTo(Instant.parse("2026-09-01T00:00:00Z"));
+                    assertThat(row.attentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+                });
+
+        assertThat(rows)
+                .filteredOn(row -> !row.appInstallation() && row.credentialPresent())
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactly(unreadable.getId());
+        assertThat(rows)
+                .filteredOn(row -> !row.credentialPresent())
+                .extracting(ConnectionRepository.CatalogRow::id)
+                .containsExactly(withoutCredential.getId());
+        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.GITHUB))
+                .containsExactly("100");
+        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.SLACK))
+                .isEmpty();
+        assertThat(session.getStatistics().getEntityCount()).isZero();
     }
 }

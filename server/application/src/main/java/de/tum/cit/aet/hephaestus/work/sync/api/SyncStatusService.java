@@ -2,19 +2,13 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionSetup;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
@@ -31,13 +25,10 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -46,13 +37,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-/** Application service for sync status, catalog, and manual job control. */
+/** Application service for sync status and manual job control. */
 @ConditionalOnServerRole
 @Service
 public class SyncStatusService {
 
-    private final ConnectionAdminService connectionAdminService;
-    private final ConnectionQueries connectionQueries;
+    private final SyncConnections syncConnections;
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final SyncJobService syncJobService;
     private final SyncJobRepository syncJobRepository;
@@ -60,35 +50,24 @@ public class SyncStatusService {
     private final AsyncTaskExecutor taskExecutor;
     private final List<ConnectionSyncStateProvider> providers;
     private final List<IntegrationSyncRunner> runners;
-    private final Set<IntegrationKind> connectableKinds;
-    private final IntegrationManifestRegistry manifests;
 
     public SyncStatusService(
-            ConnectionAdminService connectionAdminService,
-            ConnectionQueries connectionQueries,
+            SyncConnections syncConnections,
             SyncJobService syncJobService,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
             List<ConnectionSyncStateProvider> providers,
             List<IntegrationSyncRunner> runners,
-            RepositoryAvailabilityProvider repositoryAvailabilityProvider,
-            List<ConnectionStrategy> connectionStrategies,
-            IntegrationManifestRegistry manifests) {
-        this.manifests = manifests;
+            RepositoryAvailabilityProvider repositoryAvailabilityProvider) {
         this.repositoryAvailabilityProvider = repositoryAvailabilityProvider;
-        this.connectionAdminService = connectionAdminService;
-        this.connectionQueries = connectionQueries;
+        this.syncConnections = syncConnections;
         this.syncJobService = syncJobService;
         this.syncJobRepository = syncJobRepository;
         this.connectionActivityRepository = connectionActivityRepository;
         this.taskExecutor = taskExecutor;
         this.providers = List.copyOf(providers);
         this.runners = List.copyOf(runners);
-        // A kind connects only through its strategy, and an operator setting such as
-        // `hephaestus.integration.outline.enabled` decides whether that bean exists.
-        this.connectableKinds =
-                connectionStrategies.stream().map(ConnectionStrategy::kind).collect(Collectors.toUnmodifiableSet());
     }
 
     private @Nullable ConnectionSyncStateProvider providerFor(IntegrationKind kind) {
@@ -113,37 +92,44 @@ public class SyncStatusService {
         return match;
     }
 
+    private SyncConnections.Source requireSource(long workspaceId, long connectionId) {
+        return syncConnections.findForSync(workspaceId, connectionId).orElseThrow();
+    }
+
     public ConnectionSyncStatusDTO getStatus(long workspaceId, long connectionId) {
-        Connection connection = connectionAdminService.findInWorkspaceOrThrow(workspaceId, connectionId);
-        ConnectionSyncStateProvider provider = providerFor(connection.getKind());
+        var connection = requireSource(workspaceId, connectionId);
+        ConnectionSyncStateProvider provider = providerFor(connection.kind());
         IntegrationRef ref = connection.toRef();
         // Same predicate triggerSync guards BACKFILL with, so the UI offers the action exactly when the
         // request would be accepted. No runner registered for this kind → no backfill.
-        IntegrationSyncRunner runner = runnerFor(connection.getKind());
+        IntegrationSyncRunner runner = runnerFor(connection.kind());
         boolean backfillSupported = runner != null && runner.supportsBackfill();
         ConnectionSyncDetails providerDetails =
                 provider == null ? ConnectionSyncDetails.empty() : provider.describe(ref, connectionId);
-        Optional<ConnectionActivity> activity = connectionActivityRepository.findById(connectionId);
+        Optional<ConnectionActivity> activity =
+                connectionActivityRepository.findByWorkspaceIdAndConnectionId(workspaceId, connectionId);
         List<SyncResourceState> resources = provider == null ? List.of() : provider.resources(ref, connectionId);
 
-        Optional<SyncJob> activeJob = syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                connectionId, SyncJobStatus.ACTIVE);
-        Optional<SyncJob> lastFinishedJob = syncJobRepository.findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-                connectionId, SyncJobStatus.TERMINAL);
+        Optional<SyncJob> activeJob =
+                syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspaceId, connectionId, SyncJobStatus.ACTIVE);
+        Optional<SyncJob> lastFinishedJob =
+                syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        workspaceId, connectionId, SyncJobStatus.TERMINAL);
         Optional<SyncJob> lastSuccessfulJob =
-                syncJobRepository.findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-                        connectionId, SyncJobStatus.SUCCESSFUL);
+                syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        workspaceId, connectionId, SyncJobStatus.SUCCESSFUL);
 
         long erroredResources =
                 resources.stream().filter(r -> r.lastError() != null).count();
         ResourceCountsDTO resourceCounts = rollUp(resources, erroredResources, providerDetails.syncInterval());
-        ConnectionHealth health =
-                deriveHealth(connection, lastFinishedJob, erroredResources, providerDetails.vendorHealthDegraded());
+        ConnectionHealth health = deriveHealth(
+                connection.state(), lastFinishedJob, erroredResources, providerDetails.vendorHealthDegraded());
 
         return new ConnectionSyncStatusDTO(
-                connection.getId(),
-                connection.getKind(),
-                connection.getState(),
+                connectionId,
+                connection.kind(),
+                connection.state(),
                 health,
                 lastSuccessfulJob.map(SyncJob::getFinishedAt).orElse(null),
                 activeJob.map(SyncJobDTO::from).orElse(null),
@@ -193,12 +179,12 @@ public class SyncStatusService {
     }
 
     public boolean isSyncing(long workspaceId) {
-        return syncJobRepository.existsByWorkspace_IdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE);
+        return syncJobRepository.existsByWorkspaceIdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE);
     }
 
     public List<SyncResourceStateDTO> getResources(Long workspaceId, long connectionId) {
-        Connection connection = connectionAdminService.findInWorkspaceOrThrow(workspaceId, connectionId);
-        ConnectionSyncStateProvider provider = providerFor(connection.getKind());
+        var connection = requireSource(workspaceId, connectionId);
+        ConnectionSyncStateProvider provider = providerFor(connection.kind());
         if (provider == null) {
             return List.of();
         }
@@ -208,9 +194,9 @@ public class SyncStatusService {
     }
 
     public Page<SyncJobDTO> getJobs(Long workspaceId, long connectionId, Pageable pageable) {
-        connectionAdminService.findInWorkspaceOrThrow(workspaceId, connectionId);
+        requireSource(workspaceId, connectionId);
         return syncJobRepository
-                .findByConnection_IdAndWorkspace_Id(connectionId, workspaceId, pageable)
+                .findByConnectionIdAndWorkspaceId(connectionId, workspaceId, pageable)
                 .map(SyncJobDTO::from);
     }
 
@@ -226,14 +212,14 @@ public class SyncStatusService {
      */
     public TriggerOutcome triggerSync(
             long workspaceId, long connectionId, SyncJobType type, @Nullable Long triggeredByAccountId) {
-        Connection connection = connectionAdminService.findInWorkspaceOrThrow(workspaceId, connectionId);
-        if (connection.getState() != IntegrationState.ACTIVE) {
+        var connection = requireSource(workspaceId, connectionId);
+        if (connection.state() != IntegrationState.ACTIVE) {
             throw new SyncStateConflictException(
                     "Cannot trigger a sync. Connection " + connectionId
                             + " is not ACTIVE. Its state is "
-                            + connection.getState()
+                            + connection.state()
                             + ".",
-                    Map.of("connectionId", connectionId, "connectionState", connection.getState()));
+                    Map.of("connectionId", connectionId, "connectionState", connection.state()));
         }
         // Only RECONCILIATION and BACKFILL are client-triggerable. INITIAL is lifecycle-owned: it runs
         // once when a Connection goes ACTIVE and deliberately skips the deletion sweep (a mirror being
@@ -246,25 +232,18 @@ public class SyncStatusService {
                     Map.of("requestedType", type));
         }
 
-        IntegrationSyncRunner runner = runnerFor(connection.getKind());
+        IntegrationSyncRunner runner = runnerFor(connection.kind());
         if (runner == null || (type == SyncJobType.BACKFILL && !runner.supportsBackfill())) {
-            throw new SyncNotSupportedException(connection.getKind());
+            throw new SyncNotSupportedException(connection.kind());
         }
 
         IntegrationRef ref = connection.toRef();
         try {
             SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
-                    workspaceId,
-                    connectionId,
-                    connection.getKind(),
-                    type,
-                    SyncJobTrigger.MANUAL,
-                    triggeredByAccountId));
+                    workspaceId, connectionId, connection.kind(), type, SyncJobTrigger.MANUAL, triggeredByAccountId));
             try {
                 taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> {
-                    if (type == SyncJobType.RECONCILIATION
-                            && (connection.getKind() == IntegrationKind.GITHUB
-                                    || connection.getKind() == IntegrationKind.GITLAB)) {
+                    if (type == SyncJobType.RECONCILIATION && ref.family() == IntegrationFamily.SCM) {
                         repositoryAvailabilityProvider.recheckUnavailableRepositories(workspaceId);
                     }
                     if (type == SyncJobType.BACKFILL) {
@@ -313,8 +292,8 @@ public class SyncStatusService {
         // Validate the (workspace, connection) scope BEFORE mutating anything — a job id that exists
         // but belongs to a different connection must 404, not have its cancel flag flipped first.
         boolean jobInScope = syncJobRepository
-                .findByIdAndWorkspace_Id(jobId, workspaceId)
-                .filter(j -> j.getConnection().getId() == connectionId)
+                .findByIdAndWorkspaceId(jobId, workspaceId)
+                .filter(j -> j.getConnectionId() == connectionId)
                 .isPresent();
         if (!jobInScope) {
             throw new EntityNotFoundException("SyncJob", jobId);
@@ -322,65 +301,10 @@ public class SyncStatusService {
 
         syncJobService.requestCancel(workspaceId, jobId);
 
-        SyncJob job =
-                syncJobRepository.findById(jobId).orElseThrow(() -> new EntityNotFoundException("SyncJob", jobId));
+        SyncJob job = syncJobRepository
+                .findByIdAndWorkspaceId(jobId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("SyncJob", jobId));
         return SyncJobDTO.from(job);
-    }
-
-    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
-        Map<IntegrationKind, Connection> byKind = new EnumMap<>(IntegrationKind.class);
-        List<Connection> connections = connectionAdminService.listForWorkspace(workspaceId);
-        for (Connection c : connections) {
-            byKind.merge(c.getKind(), c, SyncStatusService::preferred);
-        }
-        Map<Long, ConnectionSetup> setups = connectionQueries.findSetups(workspaceId).stream()
-                .collect(Collectors.toMap(ConnectionSetup::connectionId, Function.identity()));
-
-        // A workspace runs at most one SCM at a time, so once one is LIVE we hide the sibling SCM kind.
-        // But an UNINSTALLED SCM must NOT keep hiding the alternative — otherwise the admin can never
-        // switch vendors after disconnecting one. Only an active (non-UNINSTALLED) SCM narrows the list.
-        IntegrationKind activeScm = connections.stream()
-                .filter(c ->
-                        c.getKind().family() == IntegrationFamily.SCM && c.getState() != IntegrationState.UNINSTALLED)
-                .map(Connection::getKind)
-                .findFirst()
-                .orElse(null);
-
-        return manifests.registeredKinds().stream()
-                .filter(kind -> !kind.readerOnly())
-                .sorted()
-                .filter(kind -> activeScm == null || kind.family() != IntegrationFamily.SCM || kind == activeScm)
-                .map(kind -> {
-                    Connection c = byKind.get(kind);
-                    boolean connected = c != null && c.getState() != IntegrationState.UNINSTALLED;
-                    Long connectionId = c == null ? null : c.getId();
-                    ConnectionSetup setup = connectionId == null ? null : setups.get(connectionId);
-                    String displayName = manifests
-                            .manifestFor(kind)
-                            .map(IntegrationManifest::displayName)
-                            .orElse(kind.name());
-                    return new IntegrationCatalogEntryDTO(
-                            kind,
-                            displayName,
-                            connected,
-                            connectableKinds.contains(kind),
-                            connectionId,
-                            c == null ? null : c.getState(),
-                            setup != null && setup.appInstallation(),
-                            setup != null && setup.credentialsStored(),
-                            c == null ? null : c.credentialsUnreadableSince(),
-                            c == null ? null : c.getAttentionProblem());
-                })
-                .toList();
-    }
-
-    private static Connection preferred(Connection current, Connection candidate) {
-        boolean currentLive = current.getState() != IntegrationState.UNINSTALLED;
-        boolean candidateLive = candidate.getState() != IntegrationState.UNINSTALLED;
-        if (currentLive != candidateLive) {
-            return currentLive ? current : candidate;
-        }
-        return candidate.getCreatedAt().isAfter(current.getCreatedAt()) ? candidate : current;
     }
 
     /**
@@ -388,11 +312,11 @@ public class SyncStatusService {
      * ACTIVE folds in the last finished job's outcome, errored resources, and vendor-reported degradation.
      */
     private static ConnectionHealth deriveHealth(
-            Connection connection,
+            IntegrationState state,
             Optional<SyncJob> lastFinishedJob,
             long erroredResources,
             boolean vendorHealthDegraded) {
-        return switch (connection.getState()) {
+        return switch (state) {
             case PENDING -> ConnectionHealth.PENDING;
             // UNINSTALLED has no further transitions and is not independently modeled in the 5-value
             // health enum — closest semantic is SUSPENDED ("not usable right now").

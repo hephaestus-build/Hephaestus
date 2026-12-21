@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.work.sync;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
