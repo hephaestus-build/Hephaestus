@@ -8,9 +8,14 @@ import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Synthetic captures of team work. Each observation cites two places of its version 1. The team review journey submits
@@ -52,16 +57,38 @@ final class Captures {
                     .toList();
         }
 
-        /** The lines of version 1 that version 2 no longer has: what nothing may serve once version 1 is withdrawn. */
+        /**
+         * The text of version 1 that version 2 no longer has, as the index cites it and as the captured document holds
+         * it: what nothing may serve once version 1 is withdrawn.
+         */
         List<String> removedByVersion2() {
-            var kept = elements(version2).stream()
-                    .flatMap(element -> element.text().stream())
-                    .collect(Collectors.toSet());
-            return elements(version1).stream()
-                    .flatMap(element -> element.text().stream())
-                    .filter(line -> !kept.contains(line))
+            return Stream.concat(
+                            removed(cited(version1), cited(version2)), removed(written(version1), written(version2)))
                     .distinct()
                     .toList();
+        }
+
+        private static Stream<String> removed(Set<String> before, Set<String> after) {
+            return before.stream().filter(line -> !after.contains(line));
+        }
+
+        private Set<String> cited(String document) {
+            return elements(document).stream()
+                    .flatMap(element -> element.text().stream())
+                    .collect(Collectors.toSet());
+        }
+
+        /** Each line of the document's string values that has a space: ids and kinds are not content. */
+        private static Set<String> written(String document) {
+            var lines = new HashSet<String>();
+            strings(JsonMapper.shared().readTree(document), lines);
+            lines.removeIf(line -> line.indexOf(' ') < 0);
+            return lines;
+        }
+
+        private static void strings(JsonNode node, Set<String> lines) {
+            if (node.isString()) lines.addAll(List.of(node.asString().split("\n")));
+            for (var child : node) strings(child, lines);
         }
 
         private List<SnapshotIndex.Element> elements(String document) {

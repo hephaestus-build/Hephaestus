@@ -236,7 +236,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         step(Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, () -> {
             var removed = capture.removedByVersion2();
             // The reads serve version 1's text while it exists, so their silence after the withdrawal means something.
-            assertThat(served(product.reads(first), removed)).isNotEmpty();
+            assertThat(served(product.reads(first), removed)).anyMatch(read -> read.startsWith("version 1 serves"));
             product.withdraw(first, version1);
             var member = product.reads(first);
             assertThat(served(member, removed)).isEmpty();
