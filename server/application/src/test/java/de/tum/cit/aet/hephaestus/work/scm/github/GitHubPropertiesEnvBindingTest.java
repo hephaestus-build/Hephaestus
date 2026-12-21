@@ -80,10 +80,23 @@ class GitHubPropertiesEnvBindingTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"GH_APP_CLIENT_ID", "GH_APP_CLIENT_SECRET"})
+    void shouldHideInstallationWhenOnlyOneSignInValueIsPresent(String configured) throws IOException {
+        var properties = bindWith(Map.of(
+                "GH_APP_ID", "123456", "GH_APP_INSTALLATION_URL", INSTALLATION_URL, configured, "configured"));
+
+        assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl()).isEmpty();
+    }
+
+    @ParameterizedTest
     @ValueSource(
             strings = {INSTALLATION_URL, "https://github.example.com/apps/hephaestus/installations/new?target_id=42"})
     void shouldExposeUnchangedInstallationUrlWhenGitHubAppIsConfigured(String url) throws IOException {
-        var properties = bindWith(Map.of("GH_APP_ID", "123456", "GH_APP_INSTALLATION_URL", url));
+        var properties = bindWith(Map.of(
+                "GH_APP_ID", "123456",
+                "GH_APP_INSTALLATION_URL", url,
+                "GH_APP_CLIENT_ID", "Iv1.client",
+                "GH_APP_CLIENT_SECRET", "secret"));
         var availability = new GitHubWorkspaceProviderAvailability(properties);
 
         assertThat(properties.app().installationUrl()).isEqualTo(url);

@@ -86,6 +86,11 @@ public record GitHubProperties(@Valid App app) {
             clientSecret = blankToNull(clientSecret);
         }
 
+        /** An installation needs both values to verify the account that authorized it. */
+        public boolean hasUserAuthorization() {
+            return clientId != null && clientSecret != null;
+        }
+
         private static @Nullable String blankToNull(@Nullable String value) {
             return value == null || value.isBlank() ? null : value;
         }
