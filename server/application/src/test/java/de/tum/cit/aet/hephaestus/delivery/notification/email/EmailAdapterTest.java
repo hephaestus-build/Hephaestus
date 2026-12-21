@@ -361,6 +361,19 @@ class EmailAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCountFromZeroSoThatAnAlertSeesTheFirstFailure() {
+        configuredAdapter();
+
+        for (EmailKind kind : EmailKind.values())
+            for (String outcome : List.of("sent", "unavailable", "rejected"))
+                assertThat(registry.get(NotificationMetrics.EMAIL_DELIVERY)
+                                .tags("kind", kind.tag(), "outcome", outcome)
+                                .counter()
+                                .count())
+                        .isZero();
+    }
+
+    @Test
     void shouldNeverLogRelayRepliesOrExceptionsEvenAtDebugLevel() {
         Logger logger = (Logger) LoggerFactory.getLogger(EmailAdapter.class);
         var originalLevel = logger.getLevel();

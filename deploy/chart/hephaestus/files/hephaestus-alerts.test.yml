@@ -5428,6 +5428,58 @@ tests:
               summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: email that the mail server refuses fires, and stays up while the only email tries once an hour
+    interval: 1m
+    input_series:
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="unavailable"}'
+        values: "0 1 2 2 3 3 3 3 4x60 5x60 6x60 7x60"
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
+        values: "0x260"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusEmailNotSent
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: HephaestusEmailNotSent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Hephaestus tries to send email, and the mail server takes none
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 240m
+        alertname: HephaestusEmailNotSent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Hephaestus tries to send email, and the mail server takes none
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a short mail server outage stays silent once an email leaves again
+    interval: 1m
+    input_series:
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="unavailable"}'
+        values: "0 1 2 2 3x60"
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
+        values: "0x10 1x60"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: HephaestusEmailNotSent
+        exp_alerts: []
+
+  - name: one address that the mail server rejects stays silent
+    interval: 1m
+    input_series:
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="rejected"}'
+        values: "0 1x60"
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: HephaestusEmailNotSent
+        exp_alerts: []
+
   - name: sync notification failures fire but successful routing stays quiet
     interval: 1m
     input_series:
