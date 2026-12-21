@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.State;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
 import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,8 +39,8 @@ import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * What an instance admin sees of the restore barrier and how they stop its checks (#5026). The rows are written as a
- * restore leaves them; no scheduler runs in tests, so only the calls under test change them.
+ * What an instance admin sees of the restore barrier, how they stop checks and how they hold sends again.
+ * No scheduler runs in tests, so only the calls under test change the rows.
  */
 class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String URI = "/admin/restore-barrier";
@@ -215,6 +218,217 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         // The barrier is lifted, so a second stop names a barrier that no longer holds.
         stopConflict(heldSince);
         assertThat(audits()).hasSize(1);
+    }
+
+    @Test
+    void shouldAuditBeforeHoldingOnlyLiveSendsAgainAfterAStop() {
+        raise();
+        UUID stopped = live(ActionKind.SLACK_JOIN, "PENDING");
+        UUID first = live(ActionKind.SLACK_JOIN, "ABSENT");
+        UUID second = live(ActionKind.SLACK_JOIN, "ABSENT");
+        assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
+        var lifted = get(null, 200);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        // A successful request must already have written the count when it changes the barrier row.
+        owner.execute("""
+                CREATE FUNCTION test_hold_audited() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'
+                        AND acting_account_id = %d AND result = 'SUCCESS' AND details::jsonb ->> 'marked' = '2')
+                    THEN RAISE EXCEPTION 'missing hold audit'; END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER test_hold_audited BEFORE UPDATE ON restore_barrier
+                    FOR EACH ROW EXECUTE FUNCTION test_hold_audited();
+                """.formatted(adminId));
+        try {
+            hold(lifted)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.state")
+                    .isEqualTo("UP")
+                    .jsonPath("$.marked")
+                    .isEqualTo(2)
+                    .jsonPath("$.heldSince")
+                    .isEqualTo(heldSince().toString());
+        } finally {
+            owner.execute("DROP TRIGGER test_hold_audited ON restore_barrier; DROP FUNCTION test_hold_audited();");
+        }
+        var held = get(null, 200);
+        assertThat(held.state()).isEqualTo(State.UP);
+        assertThat(held.liftedAt()).isNull();
+        assertThat(held.liftCounts()).isNull();
+        assertThat(Objects.requireNonNull(held.heldSince())).isAfter(Objects.requireNonNull(lifted.liftedAt()));
+        assertThat(held.sends().content())
+                .extracting(RestoreSendDTO::id, RestoreSendDTO::outcome)
+                .containsExactlyInAnyOrder(tuple(first, Outcome.PENDING), tuple(second, Outcome.PENDING));
+        assertThat(outcome(stopped)).isEqualTo("UNPROVEN");
+        assertThat(holdAudits()).containsExactly("{\"marked\":2}");
+
+        hold(lifted).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(get(null, 200)).isEqualTo(held);
+        assertThat(holdAudits()).hasSize(1);
+    }
+
+    @Test
+    void shouldRejectAMissingActiveOrChangedHoldWithoutWriting() {
+        raise();
+        UUID send = live(ActionKind.SLACK_JOIN, "ABSENT");
+        var active = get(null, 200);
+        hold(active).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(get(null, 200)).isEqualTo(active);
+
+        jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
+        var lifted = get(null, 200);
+        hold(active).expectStatus().isEqualTo(409).expectBody(Void.class);
+        var body = holdRequest(lifted);
+        body.put(
+                "liftedAt",
+                Objects.requireNonNull(lifted.liftedAt()).minusNanos(1000).toString());
+        hold(body, "mock-jwt-admin-" + adminId).expectStatus().isEqualTo(409).expectBody(Void.class);
+        body = holdRequest(lifted);
+        body.put(
+                "heldSince",
+                Objects.requireNonNull(lifted.heldSince()).minusNanos(1000).toString());
+        hold(body, "mock-jwt-admin-" + adminId).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(get(null, 200)).isEqualTo(lifted);
+
+        jdbc.update("DELETE FROM restore_barrier");
+        hold(lifted).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(get(null, 200).state()).isEqualTo(State.NONE);
+        assertThat(outcome(send)).isEqualTo("ABSENT");
+        assertThat(holdAudits()).isEmpty();
+    }
+
+    @Test
+    void shouldHoldAnEmptyOutboxByTheExactLiftTime() {
+        String start = "2026-12-01T10:00:00.123456Z";
+        String lift = "2026-12-01T10:01:00.654321Z";
+        jdbc.update("""
+                INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
+                VALUES (1, CAST(? AS timestamptz), CAST(? AS timestamptz), '{}'::jsonb)
+                """, start, lift);
+        String token = "mock-jwt-admin-" + adminId;
+        webTestClient
+                .get()
+                .uri(URI)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.heldSince")
+                .isEqualTo(start)
+                .jsonPath("$.liftedAt")
+                .isEqualTo(lift);
+        hold(Map.of("heldSince", start, "liftedAt", "2026-12-01T10:01:00.654Z"), token)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        assertThat(holdAudits()).isEmpty();
+        hold(Map.of("heldSince", start, "liftedAt", lift), token)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.marked")
+                .isEqualTo(0);
+        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(holdAudits()).containsExactly("{\"marked\":0}");
+    }
+
+    @Test
+    void shouldRequireAnInstanceAdminWithARecentSignInToHoldSends() {
+        raise();
+        live(ActionKind.SLACK_JOIN, "ABSENT");
+        jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
+        var lifted = get(null, 200);
+        long workspaceAdmin =
+                Objects.requireNonNull(persistAccount("Workspace admin").getId());
+        jdbc.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'ADMIN', 'PERSON')",
+                team.getId(),
+                workspaceAdmin);
+        var body = holdRequest(lifted);
+        webTestClient
+                .post()
+                .uri(URI + "/hold")
+                .headers(TestAuthUtils.withCsrf(TestAuthUtils.fetchCsrfToken(webTestClient)))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+        hold(body, "mock-jwt-member-" + workspaceAdmin)
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        hold(body, "mock-jwt-stale-admin-" + adminId)
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        assertThat(get(null, 200)).isEqualTo(lifted);
+        assertThat(holdAudits()).isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT result FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'"
+                                + " AND acting_account_id = ?",
+                        String.class,
+                        adminId))
+                .containsExactly("FAILURE");
+    }
+
+    @Test
+    void shouldLeaveTheLiftAndSendsUnchangedWhenTheAuditInsertFails() {
+        raise();
+        live(ActionKind.SLACK_JOIN, "ABSENT");
+        jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
+        var lifted = get(null, 200);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("""
+                CREATE FUNCTION test_refuse_hold() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'test refuses the hold audit'; END $$;
+                CREATE TRIGGER test_refuse_hold BEFORE INSERT ON auth_event
+                    FOR EACH ROW WHEN (NEW.acting_account_id = %d AND NEW.event_type = 'RESTORE_HOLD_RAISED')
+                    EXECUTE FUNCTION test_refuse_hold();
+                """.formatted(adminId));
+        try {
+            hold(lifted).expectStatus().isEqualTo(503).expectBody(Void.class);
+        } finally {
+            owner.execute("DROP TRIGGER test_refuse_hold ON auth_event; DROP FUNCTION test_refuse_hold();");
+        }
+        assertThat(get(null, 200)).isEqualTo(lifted);
+        assertThat(holdAudits()).isEmpty();
+    }
+
+    private List<@Nullable String> holdAudits() {
+        return jdbc.queryForList(
+                "SELECT details FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'"
+                        + " AND acting_account_id = ? AND result = 'SUCCESS'",
+                String.class,
+                adminId);
+    }
+
+    private static Map<String, @Nullable String> holdRequest(RestoreBarrierDTO barrier) {
+        Map<String, @Nullable String> body = new LinkedHashMap<>();
+        body.put("heldSince", Objects.requireNonNull(barrier.heldSince()).toString());
+        @Nullable Instant liftedAt = barrier.liftedAt();
+        body.put("liftedAt", liftedAt == null ? null : liftedAt.toString());
+        return body;
+    }
+
+    private WebTestClient.ResponseSpec hold(RestoreBarrierDTO barrier) {
+        return hold(holdRequest(barrier), "mock-jwt-admin-" + adminId);
+    }
+
+    private WebTestClient.ResponseSpec hold(Map<String, ?> body, String token) {
+        return webTestClient
+                .post()
+                .uri(URI + "/hold")
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(body)
+                .exchange();
     }
 
     @Test

@@ -41,19 +41,20 @@ public class RestoreBarrier implements RestoreBarrierQuery {
         return barrier.isUp();
     }
 
+    public record Raised(Instant heldSince, int marked) {}
+
     /**
      * Raises the barrier over every live action: each one waits for its check, or for the lift when its kind repeats
      * safely. A raise over a barrier that is up marks every live action again. An action under a live lease is marked
      * too: the lease rule cannot tell an attempt that runs now from a lease that the restore brought back. Its check
      * waits until the attempt releases the lease or the lease runs out.
      *
-     * @return the barrier's time, which each marked action names
+     * @return the barrier's time and the number of actions it marked
      */
     @Transactional
-    public Instant raise(ActionAdmission admission) {
+    public Raised raise(ActionAdmission admission) {
         Instant heldSince = barrier.raise();
-        barrier.mark(heldSince, REPEAT, admission.json());
-        return heldSince;
+        return new Raised(heldSince, barrier.mark(heldSince, REPEAT, admission.json()));
     }
 
     private static List<String> kinds(RestoreTreatment treatment) {

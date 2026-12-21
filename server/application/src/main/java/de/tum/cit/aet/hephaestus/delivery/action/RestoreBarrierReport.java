@@ -89,7 +89,12 @@ public class RestoreBarrierReport {
             @Nullable
             Instant heldSince,
 
-            @Nullable Instant liftedAt,
+            @Schema(
+                    implementation = String.class,
+                    description = "When the barrier lifted, to the microsecond. Send it back as read.")
+            @Nullable
+            Instant liftedAt,
+
             @NonNull List<RestoreOutcomeCountDTO> counts,
 
             @Schema(description = "The counts when the barrier lifted") @Nullable

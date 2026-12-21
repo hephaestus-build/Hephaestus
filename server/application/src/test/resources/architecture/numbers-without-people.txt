@@ -310,6 +310,7 @@ ResourceCountsDTO.stale
 ResourceCountsDTO.total
 RestoreChecksStoppedDTO.stillPending  # outbox sends
 RestoreChecksStoppedDTO.stopped  # outbox sends
+RestoreHoldRaisedDTO.marked  # outbox sends
 RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount

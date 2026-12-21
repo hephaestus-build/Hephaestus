@@ -20,6 +20,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -94,6 +96,21 @@ public class RestoreChecks {
             threads.invokeAll(checks, LEASE.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException stopping) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Holds live sends again from now. A request without a lift names a barrier that is still up. */
+    public Optional<RestoreBarrier.Raised> hold(Instant heldSince, @Nullable Instant liftedAt, IntConsumer audit) {
+        if (liftedAt == null) return Optional.empty();
+        try {
+            var raised = store.hold(heldSince, liftedAt, admission, audit);
+            log.atInfo()
+                    .addKeyValue("event.name", "restore.hold.raised")
+                    .addKeyValue("restore.marked", raised.marked())
+                    .log("Restore hold raised");
+            return Optional.of(raised);
+        } catch (RestoreCheckStore.BarrierChanged changed) {
+            return Optional.empty();
         }
     }
 

@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-/** The restore barrier for an instance admin: what it holds and checked, and a stop for checks that cannot end. */
+/** Instance admins can read the restore barrier, stop its checks and hold sends again. */
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/admin/restore-barrier")
@@ -66,6 +66,60 @@ public class RestoreBarrierAdminController {
         return report.read(cursor, size);
     }
 
+    public record HoldRestoreSendsRequestDTO(
+            @NonNull @NotNull @Schema(implementation = String.class, description = "The heldSince string as read")
+            Instant heldSince,
+
+            @Schema(implementation = String.class, description = "The liftedAt string as read, or null while held")
+            @Nullable
+            Instant liftedAt) {}
+
+    public record RestoreHoldRaisedDTO(
+            RestoreBarrierReport.@NonNull State state,
+            @NonNull @Schema(implementation = String.class) Instant heldSince,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int marked) {}
+
+    @PostMapping("/hold")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESTORE_HOLD_RAISED")
+    @Operation(
+            operationId = "adminHoldRestoreSends",
+            summary = "Hold sends again from now",
+            description = "Needs an instance admin with a recent sign-in. Marks the live sends of every workspace. "
+                    + "Sends whose checks were stopped stay stopped.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The new hold and the count of marked sends",
+            content =
+                    @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = RestoreHoldRaisedDTO.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The hold is still up, or the barrier or its sends changed",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The audit trail is unavailable, and no new hold started",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public RestoreHoldRaisedDTO hold(@Valid @RequestBody HoldRestoreSendsRequestDTO body) {
+        var raised = checks.hold(body.heldSince(), body.liftedAt(), this::auditHold)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.CONFLICT, "The held sends changed. Read the list again."));
+        return new RestoreHoldRaisedDTO(RestoreBarrierReport.State.UP, raised.heldSince(), raised.marked());
+    }
+
+    private void auditHold(int live) {
+        if (!audit.event(AuthEvent.EventType.RESTORE_HOLD_RAISED, AuthEvent.Result.SUCCESS)
+                .actingAccount(CurrentAccount.requireId())
+                .details(mapper.writeValueAsString(Map.of("marked", live)))
+                .recordNowInCurrentTransaction())
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
+    }
+
     public record StopRestoreChecksRequestDTO(
             @NonNull
             @NotNull
@@ -81,7 +135,7 @@ public class RestoreBarrierAdminController {
             operationId = "adminStopRestoreChecks",
             summary = "End the pending restore checks as unproven",
             description = "Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends"
-                    + " as unproven, and its send is not sent. The stop is final. A check under a live attempt stays"
+                    + " as unproven, and its send is not sent. A new hold leaves stopped sends alone. A check under a live attempt stays"
                     + " pending and counts in stillPending: wait for the attempt to end, then stop again.")
     @ApiResponse(
             responseCode = "200",
