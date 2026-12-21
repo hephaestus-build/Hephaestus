@@ -270,11 +270,12 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                         + " VALUES (?, 'C-restore', 'PENDING', 'ACTIVATING') RETURNING id",
                 Long.class,
                 team.getId()));
-        UUID notice = live(ActionKind.SLACK_CONSENT, "PENDING");
-        jdbc.update(
-                "UPDATE agent_action SET idempotency_key = ? WHERE id = ?",
-                SlackConsentAnnouncement.idempotencyKey(team.getId(), request),
-                notice);
+        UUID notice = live(
+                ActionKind.SLACK_CONSENT,
+                "PENDING",
+                "ADMITTED",
+                team.getId(),
+                SlackConsentAnnouncement.idempotencyKey(team.getId(), request));
 
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
 
@@ -320,6 +321,11 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     private UUID live(ActionKind kind, String outcome, String state, long workspace) {
+        return live(kind, outcome, state, workspace, null);
+    }
+
+    /** The trigger keeps an action's identity fixed, so a key that a test needs is written with the row. */
+    private UUID live(ActionKind kind, String outcome, String state, long workspace, @Nullable String key) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
@@ -336,7 +342,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 workspace,
                 kind.name(),
                 "lane:" + id,
-                "key:" + id,
+                key == null ? "key:" + id : key,
                 "delivery:" + id,
                 state,
                 state,
