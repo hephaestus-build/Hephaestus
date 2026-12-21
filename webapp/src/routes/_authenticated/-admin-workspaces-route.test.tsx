@@ -269,13 +269,9 @@ describe("instance workspaces route", () => {
 		renderRouteAt("/admin/workspaces");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Appoint an owner of Design Lab" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
 		);
-		expect(screen.queryByRole("button", { name: "Appoint an owner of AET" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Appoint owner of AET" })).toBeNull();
 
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
 		expect(read.active).toContain("true");
@@ -286,7 +282,7 @@ describe("instance workspaces route", () => {
 
 		await waitFor(() => expect(appointed).toStrictEqual([{ accountId: "21" }]));
 		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Appoint an owner of Design Lab" })).toBeNull(),
+			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
 		);
 		screen.getByText("grace");
 	});
@@ -309,11 +305,7 @@ describe("instance workspaces route", () => {
 		renderRouteAt("/admin/workspaces");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Appoint an owner of Design Lab" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Zoe Candidate/u });
@@ -332,11 +324,7 @@ describe("instance workspaces route", () => {
 		renderRouteAt("/admin/workspaces");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Appoint an owner of Design Lab" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Member 00/u });
@@ -363,18 +351,14 @@ describe("instance workspaces route", () => {
 		renderRouteAt("/admin/workspaces");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Appoint an owner of Design Lab" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
 		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
 
 		await screen.findByText(/Design Lab has an owner/u);
 		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Appoint an owner of Design Lab" })).toBeNull(),
+			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
 		);
 	});
 });

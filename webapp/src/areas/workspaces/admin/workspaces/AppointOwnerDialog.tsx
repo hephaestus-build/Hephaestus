@@ -182,7 +182,10 @@ function CandidateList({
 	}
 	if (loading) {
 		return (
-			<div className="grid gap-2" aria-busy="true" aria-label="Loading members">
+			<div className="grid gap-2" aria-busy="true">
+				<p role="status" className="sr-only">
+					Loading members
+				</p>
 				<Skeleton className="h-12 w-full" />
 				<Skeleton className="h-12 w-full" />
 				<Skeleton className="h-12 w-full" />

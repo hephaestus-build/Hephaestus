@@ -51,7 +51,7 @@ export const Loading = meta.story({
 	args: { candidates: [], loading: true },
 	play: async () => {
 		await screen.findByRole("dialog");
-		await expect(screen.getByLabelText("Loading members")).toBeVisible();
+		await expect(screen.getByText("Loading members")).toHaveAttribute("role", "status");
 		await expect(screen.getByRole("button", { name: "Appoint owner" })).toBeDisabled();
 	},
 });

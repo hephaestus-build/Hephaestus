@@ -199,7 +199,7 @@ export function AdminWorkspacesTable({
 											<Button
 												variant="outline"
 												size="sm"
-												aria-label={`Appoint an owner of ${ws.displayName}`}
+												aria-label={`Appoint owner of ${ws.displayName}`}
 												onClick={() => onAppointOwner(ws)}
 											>
 												<UserRoundPlus aria-hidden />

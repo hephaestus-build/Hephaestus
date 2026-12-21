@@ -123,12 +123,12 @@ export const WithoutOwner = meta.story({
 		await expect(canvas.getByText("1 workspace has no owner")).toBeVisible();
 		await expect(canvas.getAllByText("No owner")).toHaveLength(2);
 		await expect(
-			canvas.queryByRole("button", { name: "Appoint an owner of Intro Course" }),
+			canvas.queryByRole("button", { name: "Appoint owner of Intro Course" }),
 		).not.toBeInTheDocument();
 		await expect(
-			canvas.queryByRole("button", { name: "Appoint an owner of AET" }),
+			canvas.queryByRole("button", { name: "Appoint owner of AET" }),
 		).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "Appoint an owner of Lab" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Appoint owner of Lab" }));
 		await expect(args.onAppointOwner).toHaveBeenCalledWith(
 			expect.objectContaining({ workspaceSlug: "lab" }),
 		);
