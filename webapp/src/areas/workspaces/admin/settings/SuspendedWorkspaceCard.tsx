@@ -1,8 +1,11 @@
 import { CirclePause } from "lucide-react";
+import { useState } from "react";
 
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDate } from "@/lib/dates";
 
 export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
@@ -14,6 +17,16 @@ export interface SuspendedWorkspaceCardProps {
 	/** Why the last resume failed, in the server's words. */
 	resumeError?: string;
 	onResume: () => void;
+	/** When the closed workspace is erased, if an owner set the date. Every admin sees it. */
+	eraseAfter?: Date;
+	/** An owner's actions on the erasure date of a closed workspace. An admin who is not an owner gets none. */
+	erasure?: {
+		pending: boolean;
+		/** Why the last change of the date failed, in the server's words. */
+		error?: string;
+		onSchedule: () => void;
+		onCancel: () => void;
+	};
 }
 
 /**
@@ -27,7 +40,10 @@ export function SuspendedWorkspaceCard({
 	resuming,
 	resumeError,
 	onResume,
+	eraseAfter,
+	erasure,
 }: SuspendedWorkspaceCardProps) {
+	const [confirming, setConfirming] = useState<string | null>(null);
 	return (
 		<Card className="max-w-4xl">
 			<CardHeader>
@@ -46,7 +62,13 @@ export function SuspendedWorkspaceCard({
 						<p>
 							Someone uninstalled the Hephaestus app in GitHub. If the workspace belongs to a GitHub
 							organization, install the app again on that organization to reopen it. To remove its
-							data, delete the workspace.
+							data, delete the workspace, or let an owner have it erased in 30 days.
+						</p>
+					)}
+					{closed && eraseAfter !== undefined && (
+						<p className="font-medium text-foreground">
+							Hephaestus erases this workspace on {formatDate(eraseAfter)}, unless the app is
+							installed again on its organization first.
 						</p>
 					)}
 					{github && !closed && (
@@ -56,6 +78,12 @@ export function SuspendedWorkspaceCard({
 						</p>
 					)}
 				</div>
+				{erasure?.error !== undefined && (
+					<Alert variant="destructive">
+						<AlertTitle>We could not change the erasure date</AlertTitle>
+						<AlertDescription>{erasure.error}</AlertDescription>
+					</Alert>
+				)}
 				{resumeError !== undefined && (
 					<Alert variant="destructive">
 						<AlertTitle>We could not resume the workspace</AlertTitle>
@@ -69,6 +97,33 @@ export function SuspendedWorkspaceCard({
 						{resuming ? "Resuming…" : "Resume workspace"}
 					</Button>
 				</CardFooter>
+			)}
+			{closed && erasure !== undefined && (
+				<CardFooter>
+					{eraseAfter === undefined ? (
+						<Button
+							variant="destructive-outline"
+							pending={erasure.pending}
+							onClick={() => setConfirming(workspaceName)}
+						>
+							Erase in 30 days
+						</Button>
+					) : (
+						<Button variant="outline" pending={erasure.pending} onClick={erasure.onCancel}>
+							Keep workspace
+						</Button>
+					)}
+				</CardFooter>
+			)}
+			{erasure !== undefined && (
+				<ConfirmDialog
+					subject={confirming}
+					title={(name) => `Erase ${name} in 30 days?`}
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace, or install the app again on its organization to reopen it."
+					confirmLabel="Erase in 30 days"
+					onConfirm={erasure.onSchedule}
+					onClose={() => setConfirming(null)}
+				/>
 			)}
 		</Card>
 	);

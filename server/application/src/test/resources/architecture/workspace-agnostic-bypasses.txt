@@ -506,6 +506,7 @@ de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService
 de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAdoptionService
 de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup.reconcile()
@@ -676,6 +677,7 @@ de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateRecentS
 de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository.endListings(long, long)
 de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository.forgetReader(long, [Ljava.lang.Long;, long)
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceErasureOverdueMeter
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.findByIdForUpdate(java.lang.Long)

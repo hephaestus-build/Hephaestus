@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -92,7 +94,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData(
-            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.accountLogin, w.createdAt,
+            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter, w.accountLogin,
+            w.createdAt,
             w.features.practicesEnabled, w.publicActivityEnabled)
         FROM Workspace w
         WHERE w.id IN :ids
@@ -344,4 +347,26 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM workspace WHERE id = :id AND kind = 'PERSONAL'", nativeQuery = true)
     int deletePersonalSpace(@Param("id") long id);
+
+    /** Closed workspaces whose erasure date has passed, by erasure date. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure$DueErasure(
+            w.id,
+            w.accountLogin,
+            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN true ELSE false END)
+        FROM Workspace w
+        WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
+          AND w.closingAt IS NOT NULL
+          AND w.eraseAfter <= :now
+        ORDER BY w.eraseAfter, w.id
+        """)
+    List<DueErasure> findDueForErasure(@Param("now") Instant now);
+
+    /** The earliest erasure date of a closed workspace, passed or not. */
+    @Query("""
+        SELECT MIN(w.eraseAfter) FROM Workspace w
+        WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
+          AND w.closingAt IS NOT NULL
+        """)
+    Optional<Instant> findEarliestErasureDate();
 }

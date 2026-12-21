@@ -18,10 +18,12 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -298,6 +300,28 @@ public class WorkspaceLifecycleService {
     }
 
     /**
+     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext)} does. The
+     * purge checks again under the workspace lock, so a new installation that reopened the workspace meanwhile keeps it.
+     *
+     * @return whether it erased the workspace
+     */
+    public boolean eraseClosedWorkspace(long workspaceId, Instant now) {
+        boolean due = Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
+                .findById(workspaceId)
+                .filter(workspace -> workspace.dueForErasure(now))
+                .isPresent()));
+        if (!due) return false;
+        removeAtProvidersBeforePurge(workspaceId);
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
+            if (workspace == null || !workspace.dueForErasure(now)) return false;
+            purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+            purge(workspace);
+            return true;
+        }));
+    }
+
+    /**
      * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
      * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
      * disconnect and send their provider removals, each in its own transaction. A purge without it, from inside a
@@ -356,6 +380,44 @@ public class WorkspaceLifecycleService {
                                 + " /workspaces/{workspaceSlug}. This request needs the OWNER"
                                 + " role.");
         };
+    }
+
+    /**
+     * An owner confirms that the closed workspace may be erased {@link Workspace#ERASURE_GRACE} from now, unless the app
+     * is installed again first. A repeated confirmation keeps the first date.
+     *
+     * @throws WorkspaceLifecycleViolationException if the workspace is not closed
+     */
+    @Transactional
+    public Workspace scheduleErasure(WorkspaceContext workspaceContext) {
+        return changeErasure(workspaceContext, workspace -> workspace.scheduleErasure(Instant.now()));
+    }
+
+    /** An owner keeps the closed workspace: its erasure date goes. Without a date, nothing changes. */
+    @Transactional
+    public Workspace cancelErasure(WorkspaceContext workspaceContext) {
+        return changeErasure(workspaceContext, Workspace::cancelErasure);
+    }
+
+    private Workspace changeErasure(WorkspaceContext workspaceContext, Predicate<Workspace> change) {
+        String slug = requireSlug(workspaceContext);
+        Workspace workspace = workspaceRepository
+                .findByWorkspaceSlugForUpdate(slug)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+        Instant previous = workspace.getEraseAfter();
+        if (!change.test(workspace)) return workspace;
+        Workspace saved = workspaceRepository.save(workspace);
+        configAudit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.WORKSPACE_STATUS,
+                saved.getId(),
+                saved.getId(),
+                new WorkspaceAuditSnapshots.ErasureSnapshot(previous),
+                new WorkspaceAuditSnapshots.ErasureSnapshot(saved.getEraseAfter())));
+        log.info(
+                "Changed erasure date of closed workspace: workspaceId={}, eraseAfter={}",
+                saved.getId(),
+                saved.getEraseAfter());
+        return saved;
     }
 
     @Transactional

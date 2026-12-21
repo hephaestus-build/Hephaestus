@@ -279,6 +279,48 @@ describe("a suspended workspace", () => {
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
 
+	it("lets the owner of a closed workspace set its erasure date and keep it after all", async () => {
+		serveSuspended();
+		let eraseAfter: Date | undefined;
+		const changes: string[] = [];
+		const closed = () =>
+			workspaceListItem("acme", {
+				displayName: "Acme",
+				status: "SUSPENDED",
+				closingAt: new Date("2026-12-01T00:00:00Z"),
+				eraseAfter,
+			});
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([closed()])),
+			http.put("*/workspaces/acme/status/erasure", () => {
+				changes.push("set");
+				eraseAfter = new Date("2027-01-20T10:00:00Z");
+				return HttpResponse.json(closed());
+			}),
+			http.delete("*/workspaces/acme/status/erasure", () => {
+				changes.push("cancel");
+				eraseAfter = undefined;
+				return HttpResponse.json(closed());
+			}),
+		);
+		renderRouteAt("/w/acme/admin/settings");
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Erase in 30 days" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(
+			within(await screen.findByRole("alertdialog")).getByRole("button", {
+				name: "Erase in 30 days",
+			}),
+		);
+		await screen.findByText(/erases this workspace on 20 January 2027/iu, {}, ROUTE_RENDER_WAIT);
+
+		await userEvent.click(screen.getByRole("button", { name: "Keep workspace" }));
+		await screen.findByRole("button", { name: "Erase in 30 days" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText(/erases this workspace on/iu)).toBeNull();
+		expect(changes).toStrictEqual(["set", "cancel"]);
+	});
+
 	it("shows the settings again once the admin resumes it", async () => {
 		const resumed = serveSuspended();
 		renderRouteAt("/w/acme/admin/settings");

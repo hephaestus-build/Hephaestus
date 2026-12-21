@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -440,6 +441,35 @@ public class GitHubAppTokenService {
             // Network errors, timeouts, or other transient issues
             throw new UncheckedIOException(
                     new IOException("GitHub error checking installation status for " + installationId, e));
+        }
+    }
+
+    /**
+     * The installation of this App on a GitHub organization, read with the App JWT, or empty if the organization has
+     * none.
+     *
+     * @throws UncheckedIOException if GitHub gives no answer
+     */
+    public Optional<AppInstallation> organizationInstallation(String organization) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("GitHub App credentials not configured.");
+        }
+        try {
+            return Optional.ofNullable(webClient
+                    .get()
+                    .uri("/orgs/{org}/installation", organization)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + generateAppJWT())
+                    .retrieve()
+                    .bodyToMono(AppInstallation.class)
+                    .block());
+        } catch (WebClientResponseException.NotFound e) {
+            return Optional.empty();
+        } catch (WebClientResponseException e) {
+            throw new UncheckedIOException(new IOException(
+                    "GitHub API error reading the installation of an organization: " + e.getStatusCode(), e));
+        } catch (RuntimeException e) {
+            throw new UncheckedIOException(
+                    new IOException("GitHub error reading the installation of an organization", e));
         }
     }
 

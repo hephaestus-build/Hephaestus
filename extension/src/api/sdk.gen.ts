@@ -247,6 +247,9 @@ import type {
 	CallbackPostData,
 	CallbackPostErrors,
 	CallbackPostResponses,
+	CancelErasureData,
+	CancelErasureErrors,
+	CancelErasureResponses,
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
@@ -1195,6 +1198,9 @@ import type {
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
+	ScheduleErasureData,
+	ScheduleErasureErrors,
+	ScheduleErasureResponses,
 	SendCardCommandData,
 	SendCardCommandErrors,
 	SendCardCommandResponses,
@@ -11859,6 +11865,46 @@ export const updateStatus = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Cancel the erasure of a closed workspace
+ *
+ * An owner keeps the closed workspace. It stays closed until the GitHub App is installed again on its organization, or until it is deleted.
+ */
+export const cancelErasure = <ThrowOnError extends boolean = false>(
+	options: Options<CancelErasureData, ThrowOnError>,
+): RequestResult<CancelErasureResponses, CancelErasureErrors, ThrowOnError> =>
+	(options.client ?? client).delete<CancelErasureResponses, CancelErasureErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/status/erasure",
+		...options,
+	});
+
+/**
+ * Set the erasure date of a closed workspace
+ *
+ * An owner confirms that the closed workspace may be erased 30 days from now, unless the GitHub App is installed again on its organization first. A repeated confirmation keeps the first date.
+ */
+export const scheduleErasure = <ThrowOnError extends boolean = false>(
+	options: Options<ScheduleErasureData, ThrowOnError>,
+): RequestResult<ScheduleErasureResponses, ScheduleErasureErrors, ThrowOnError> =>
+	(options.client ?? client).put<ScheduleErasureResponses, ScheduleErasureErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/status/erasure",
+		...options,
 	});
 
 /**

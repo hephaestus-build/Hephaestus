@@ -10981,6 +10981,10 @@ export type Workspace = {
 	 */
 	displayName: string;
 	/**
+	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
+	 */
+	eraseAfter?: Date;
+	/**
 	 * Unique identifier of the workspace
 	 */
 	id: number;
@@ -11109,6 +11113,10 @@ export type WorkspaceListItem = {
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
+	/**
+	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
+	 */
+	eraseAfter?: Date;
 	/**
 	 * Unique identifier of the workspace
 	 */
@@ -28693,6 +28701,82 @@ export type UpdateStatusResponses = {
 };
 
 export type UpdateStatusResponse = UpdateStatusResponses[keyof UpdateStatusResponses];
+
+export type CancelErasureData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/status/erasure";
+};
+
+export type CancelErasureErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CancelErasureError = CancelErasureErrors[keyof CancelErasureErrors];
+
+export type CancelErasureResponses = {
+	/**
+	 * Erasure cancelled, or no erasure date was set
+	 */
+	200: Workspace;
+};
+
+export type CancelErasureResponse = CancelErasureResponses[keyof CancelErasureResponses];
+
+export type ScheduleErasureData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/status/erasure";
+};
+
+export type ScheduleErasureErrors = {
+	/**
+	 * The caller has not signed in recently (problem type step-up-required), or is not an owner
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace is not closed
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ScheduleErasureError = ScheduleErasureErrors[keyof ScheduleErasureErrors];
+
+export type ScheduleErasureResponses = {
+	/**
+	 * Erasure date set
+	 */
+	200: Workspace;
+};
+
+export type ScheduleErasureResponse = ScheduleErasureResponses[keyof ScheduleErasureResponses];
 
 export type GetWorkspaceSupportResourcesData = {
 	body?: never;

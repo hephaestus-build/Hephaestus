@@ -177,6 +177,11 @@ Three pauses hold a workspace `SUSPENDED`, and each pause has its own time colum
 | Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization |
 
 A workspace becomes `ACTIVE` again only when all three times are empty.
+
+A closed workspace can also carry an erasure date (`erase_after`).
+Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cancelErasure`).
+`reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.
+`GitHubClosedWorkspaceErasure` erases a closed workspace at that date through `WorkspaceLifecycleService.eraseClosedWorkspace`, which checks again under the workspace lock.
 `resume` refuses while the provider or the closing still holds the workspace.
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
 

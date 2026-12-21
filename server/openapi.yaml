@@ -20661,6 +20661,93 @@ paths:
       summary: Update workspace lifecycle status
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/status/erasure:
+    delete:
+      description: "An owner keeps the closed workspace. It stays closed until the\
+        \ GitHub App is installed again on its organization, or until it is deleted."
+      operationId: cancelErasure
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+          description: "Erasure cancelled, or no erasure date was set"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Cancel the erasure of a closed workspace
+      tags:
+      - workspace
+    put:
+      description: "An owner confirms that the closed workspace may be erased 30 days\
+        \ from now, unless the GitHub App is installed again on its organization first.\
+        \ A repeated confirmation keeps the first date."
+      operationId: scheduleErasure
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+          description: Erasure date set
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller has not signed in recently (problem type step-up-required),\
+            \ or is not an owner"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace is not closed
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the erasure date of a closed workspace
+      tags:
+      - workspace
   /workspaces/{workspaceSlug}/support-resources:
     get:
       operationId: getWorkspaceSupportResources
@@ -41384,6 +41471,12 @@ components:
         displayName:
           type: string
           description: Human-readable name of the workspace
+        eraseAfter:
+          type: string
+          format: date-time
+          description: When the closed workspace is erased unless the app is installed
+            again first. An owner sets it 30 days ahead and can cancel it. Null while
+            no erasure is set
         id:
           type: integer
           format: int64
@@ -41557,6 +41650,12 @@ components:
         displayName:
           type: string
           description: Human-readable name of the workspace
+        eraseAfter:
+          type: string
+          format: date-time
+          description: When the closed workspace is erased unless the app is installed
+            again first. An owner sets it 30 days ahead and can cancel it. Null while
+            no erasure is set
         id:
           type: integer
           format: int64
