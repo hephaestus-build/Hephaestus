@@ -178,14 +178,14 @@ A feedback owns the actions whose idempotency keys start with `feedback:<feedbac
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
 A new send cancels only pending sends of that feedback.
 A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
-**Check delivery** is available in the feedback drawer when a queued removal still waits for proof of its own write. The check replaces that removal, runs ahead of pending posts and edits, and queues the removal again after proof.
+**Check delivery** is available in the feedback drawer when a queued removal or readback still waits for proof of its own write. The check replaces that send and runs ahead of pending posts and edits. After proof, the removal is queued again.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.
 So a decision or a mark that commits while the send runs is never lost.
 The hook also settles the feedback's uncertain write when each copy that the write started has a receipt or is proved absent.
 Thus, a send that stores its last receipt and then loses its lease, fails, or ends unproven after a restore does not hold the lane.
-A write with an unknown copy keeps the lane, and **Check delivery** is available for it.
+A write with an unknown copy keeps the lane. **Check delivery** is available for it while no check of it is in progress.
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.
