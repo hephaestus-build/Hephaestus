@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 class SlackNoticeAdapter implements ActionAdapter {
     private final SlackPostAdapter posts;
     private final ObjectProvider<SlackOnboardingService> onboarding;
-    private final ConnectionService connections;
+    private final SlackBindings connections;
     private final ObjectMapper mapper;
 
     @Override
@@ -67,8 +67,8 @@ class SlackNoticeAdapter implements ActionAdapter {
         var recipient = attempt.nativeRecipient();
         if (recipient == null
                 || connections
-                        .findSlackConfig(workspaceId)
-                        .filter(config -> Objects.equals(config.teamId(), recipient.teamId()))
+                        .findActiveTeamId(workspaceId)
+                        .filter(teamId -> Objects.equals(teamId, recipient.teamId()))
                         .isEmpty())
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
         var notice = mapper.treeToValue(attempt.payload(), SlackNotice.class);

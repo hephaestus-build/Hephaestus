@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -78,7 +78,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private SlackIngestService ingest;
 
     @Mock
-    private ConnectionService connections;
+    private SlackBindings connections;
 
     private SlackChannelHistorySyncService service;
 
@@ -88,8 +88,11 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = serviceWith(properties(10, 5, 10));
-        lenient().when(connections.findSlackConfig(WS)).thenReturn(Optional.empty());
-        lenient().when(channels.findConsentState(eq(WS), anyString())).thenReturn(Optional.of(ConsentState.ACTIVE));
+        lenient().when(connections.findActiveTeamId(WS)).thenReturn(Optional.of(TEAM));
+        lenient().when(connections.retentionDays(WS)).thenReturn(30);
+        lenient()
+                .when(channels.findConsentState(eq(WS), eq(TEAM), anyString()))
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
         lenient()
                 .when(channels.advanceHistoryWatermark(eq(WS), anyString(), any(), any()))
                 .thenReturn(1);
@@ -125,6 +128,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private static SlackMonitoredChannel channel(
             String channelId, @Nullable String cursor, @Nullable Instant checkedAt) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
+        channel.setId(51L);
         channel.setWorkspaceId(WS);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(channelId);
@@ -294,7 +298,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     @Test
     void shouldRemoveNothingWhenConsentChangesDuringTheRead() {
         storedOlder(row(DAY_ONE));
-        when(channels.findConsentState(WS, CHANNEL))
+        when(channels.findConsentState(WS, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the window's request
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the first page of the older day
                 .thenReturn(Optional.of(ConsentState.PAUSED));
@@ -440,7 +444,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAConsentKickToItsChannelsWindow() {
-        service.syncChannel(WS, CHANNEL);
+        service.syncChannel(WS, 51L, () -> false);
 
         verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
     }

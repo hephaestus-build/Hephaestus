@@ -32,7 +32,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.TransientDataAccessResourceException;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -127,25 +126,6 @@ public class ConnectionService {
     }
 
     /**
-     * The workspace that owns a provider instance: the one ACTIVE connection or, when none is active and
-     * {@code includeSuspended} is set, the only SUSPENDED one. A suspended connection holds its credentials and returns
-     * to ACTIVE on a new authorization, so an uninstall must reach it. One read decides, so a connection that changes
-     * state while it runs counts once. Two owners of the same rank name none.
-     */
-    @Transactional(readOnly = true)
-    public Optional<Long> findOwningWorkspaceId(IntegrationKind kind, String instanceKey, boolean includeSuspended) {
-        if (instanceKey.isBlank()) return Optional.empty();
-        var live = connectionRepository.findLiveOwners(kind, instanceKey, Limit.of(3));
-        var active = live.stream()
-                .filter(owner -> owner.state() == IntegrationState.ACTIVE)
-                .toList();
-        if (active.size() > 1) return Optional.empty();
-        if (active.size() == 1) return Optional.of(active.getFirst().workspaceId());
-        if (!includeSuspended || live.size() != 1) return Optional.empty();
-        return Optional.of(live.getFirst().workspaceId());
-    }
-
-    /**
      * Ids of every workspace with a Connection of the given kind in one of the states — the fan-out a periodic sync
      * scheduler iterates so a freshly connected workspace is picked up even before it has mirrored any data.
      */
@@ -192,15 +172,6 @@ public class ConnectionService {
                 .map(Connection::getConfig)
                 .filter(c -> c instanceof ConnectionConfig.GitLabConfig)
                 .map(c -> (ConnectionConfig.GitLabConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.SlackConfig> findSlackConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.SlackConfig)
-                .map(c -> (ConnectionConfig.SlackConfig) c);
     }
 
     /**

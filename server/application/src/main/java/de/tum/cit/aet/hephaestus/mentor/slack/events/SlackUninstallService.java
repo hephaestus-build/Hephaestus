@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
@@ -31,7 +32,7 @@ public class SlackUninstallService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackUninstallService.class);
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final ConnectionService connectionService;
     private final SlackConnectionStrategy connectionStrategy;
     private final IntegrationAttentionService attention;
@@ -39,7 +40,7 @@ public class SlackUninstallService {
     private final PrivacyJournal journal;
 
     public SlackUninstallService(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             ConnectionService connectionService,
             SlackConnectionStrategy connectionStrategy,
             IntegrationAttentionService attention,

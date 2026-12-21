@@ -16,11 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
@@ -42,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -58,13 +54,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 class ThreadItemSourceTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final SlackMessageRepository messages = mock(SlackMessageRepository.class);
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final SlackBindings connections = mock(SlackBindings.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
@@ -77,7 +72,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 messages,
                 mapper,
                 mock(PersonDataCopyRecorder.class),
-                mock(ConnectionService.class),
+                mock(SlackBindings.class),
                 mock(AccountIdentityQuery.class),
                 mock(GitProviderRegistry.class),
                 mock(SlackParticipantConsentGate.class));
@@ -91,21 +86,13 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 connections);
     }
 
-    private static Connection connection(String team, long id) {
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", id);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        return connection;
+    private static IntegrationRef connection(String team, long id) {
+        return new IntegrationRef(IntegrationKind.SLACK, 7L, team, id);
     }
 
     private SlackThreadRepository.SettledCandidateRow readableThread() {
         allowCapture();
-        lenient()
-                .when(connections.findActiveConnections(7L, IntegrationKind.SLACK))
-                .thenReturn(List.of(connection("T1", 21L)));
+        lenient().when(connections.findActiveRefs(7L)).thenReturn(List.of(connection("T1", 21L)));
         var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
         lenient().when(candidate.getSlackChannelId()).thenReturn("C1");
         lenient().when(candidate.getSlackTeamId()).thenReturn("T1");
@@ -244,7 +231,14 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayAThreadOfADisconnectedTeamIsNotVisible() {
         readyThread();
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of());
+        when(connections.findActiveRefs(7L)).thenReturn(List.of());
+        assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
+    }
+
+    @Test
+    void shouldNotGuessTheSourceWhenTwoBindingsNameTheSameTeam() {
+        readyThread();
+        when(connections.findActiveRefs(7L)).thenReturn(List.of(connection("T1", 21L), connection("T1", 22L)));
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
@@ -307,14 +301,13 @@ class ThreadItemSourceTest extends BaseUnitTest {
         allowCapture();
         var owning = connection("T1", 21L);
         var other = connection("T2", 22L);
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of(other, owning));
+        when(connections.findActiveRefs(7L)).thenReturn(List.of(other, owning));
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var pinned = source.pin(item, null);
         assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("T1");
         assertThat(Objects.requireNonNull(pinned.integration()).connectionId()).isEqualTo(21L);
         assertThat(source.capture(pinned, request()).files()).containsKey(ThreadCaptureSource.OUTPUT_KEY);
-        verify(connections, never()).findActive(7L, IntegrationKind.SLACK);
     }
 
     @Test
@@ -365,7 +358,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of());
+        when(connections.findActiveRefs(7L)).thenReturn(List.of());
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(source.permits(
@@ -406,10 +399,10 @@ class ThreadItemSourceTest extends BaseUnitTest {
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
         when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
                 .thenReturn(2L);
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of());
+        when(connections.findActiveRefs(7L)).thenReturn(List.of());
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of(connection("T1", 21L)));
+        when(connections.findActiveRefs(7L)).thenReturn(List.of(connection("T1", 21L)));
         when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.empty());
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
@@ -422,7 +415,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseThreadAccessWhenTheOwningTeamDiffersFromTheActiveConnection() {
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of(connection("T1", 21L)));
+        when(connections.findActiveRefs(7L)).thenReturn(List.of(connection("T1", 21L)));
         var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
         when(candidate.getSlackTeamId()).thenReturn("T2");
         when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.of(candidate));

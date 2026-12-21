@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -43,6 +47,16 @@ class ModulithVerificationTest {
     @Test
     void modulesAreCycleFreeAndRespectNamedInterfaces() {
         verify();
+    }
+
+    @Test
+    void shouldExposeSlackBindingsWithoutPublishingTheConnectionStore() {
+        var connections = MODULES.getModuleByName("connections").orElseThrow();
+        assertThat(connections.isExposed(SlackBindings.class)).isTrue();
+        // Modulith follows public constructors. Exposing a service can hide its callers from the debt report.
+        assertThat(connections.isExposed(ConnectionService.class)).isFalse();
+        assertThat(connections.isExposed(Connection.class)).isFalse();
+        assertThat(connections.isExposed(ConnectionRepository.class)).isFalse();
     }
 
     static void verify() {

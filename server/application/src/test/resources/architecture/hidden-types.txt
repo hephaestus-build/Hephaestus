@@ -90,9 +90,6 @@ de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.ci
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper$Run -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 
-# Connections has no interface with connections.connection.ActiveConnectionGuard yet.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard x3
-
 # Connections has no interface with connections.connection.ActiveScmConnections yet.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections x4
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections x3
@@ -120,12 +117,7 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleServic
 
 # Connections has no interface with connections.connection.Connection yet.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
-de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
-de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
-de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
-de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission -> de.tum.cit.aet.hephaestus.connections.connection.Connection x6
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission$Context -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
@@ -254,16 +246,9 @@ de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService -> de.tum
 
 # Connections has no interface with connections.connection.ConnectionConfig$SlackConfig yet.
 de.tum.cit.aet.hephaestus.mentor.slack.adapter.SlackTurnGrantAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x2
-de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
-de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackJoinAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x7
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
 de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x2
-de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
-de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
-de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
 de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorEvent -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x3
 de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$SlackConfig x1
 
@@ -294,20 +279,7 @@ de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.
 
 # Connections has no interface with connections.connection.ConnectionService yet.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
-de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackJoinAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
-de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
-de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
-de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x6
-de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
 de.tum.cit.aet.hephaestus.work.framework.DeclaredItemEventCoverage -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4

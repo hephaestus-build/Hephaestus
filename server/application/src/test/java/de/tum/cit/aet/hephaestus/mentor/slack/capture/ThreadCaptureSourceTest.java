@@ -2,17 +2,14 @@ package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
@@ -35,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
@@ -56,20 +52,67 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final SlackThreadProjector projection = mock(SlackThreadProjector.class);
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final SlackBindings connections = mock(SlackBindings.class);
     private final SlackThread thread = new SlackThread();
 
     ThreadCaptureSourceTest() {
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, "T1", new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of(connection));
+        var connection = new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 21L);
+        when(connections.findActiveRefs(7L)).thenReturn(List.of(connection));
         thread.setWorkspaceId(7L);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(THREAD_TS);
         when(threads.findByWorkspaceIdAndId(7L, 19L)).thenReturn(Optional.of(thread));
+        var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
+        when(candidate.getSlackTeamId()).thenReturn("T1");
+        when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.of(candidate));
+    }
+
+    @Test
+    void shouldNotReadThePinnedThreadThroughAnotherConnectionToTheSameTeam() {
+        when(connections.findActiveRefs(7L))
+                .thenReturn(List.of(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+        var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
+        assertThat(captured.files()).isEmpty();
+        assertThat(captured.citableTexts()).isEmpty();
+        assertThat(captured.stateOverrides())
+                .containsEntry(
+                        ThreadCaptureSource.SOURCE,
+                        new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER));
+    }
+
+    @Test
+    void shouldNotReadAChannelThatNowBelongsToAnotherTeam() {
+        var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
+        when(candidate.getSlackTeamId()).thenReturn("T2");
+        when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.of(candidate));
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+        var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
+        assertThat(captured.files()).isEmpty();
+        verifyNoInteractions(projection);
+    }
+
+    @Test
+    void shouldDiscardThePayloadWhenTheConnectionChangesDuringCapture() {
+        when(connections.findActiveRefs(7L))
+                .thenReturn(List.of(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 21L)))
+                .thenReturn(List.of(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
+        thread.setLastTs(THREAD_TS);
+        var payload = mapper.createObjectNode().put("channel", "C1");
+        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+        var captured = captureSource()
+                .capture(snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS)), request);
+        assertThat(captured.files()).isEmpty();
+        assertThat(captured.citableTexts()).isEmpty();
+        assertThat(captured.stateOverrides())
+                .containsEntry(
+                        ThreadCaptureSource.SOURCE,
+                        new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER));
     }
 
     @Test
@@ -221,7 +264,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         var item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
         return ItemFixtures.snapshot(item, Map.of())
                 .version(version)
-                .integration(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1"))
+                .integration(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 21L))
                 .label(ItemFixtures.label()
                         .itemId(41L)
                         .title("Thread")

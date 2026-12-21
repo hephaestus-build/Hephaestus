@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
@@ -98,6 +99,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
             long workspaceId, IntegrationKind kind, IntegrationState state);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef(c.kind, c.workspace.id, c.instanceKey, c.id)
+        FROM Connection c WHERE c.workspace.id = :workspaceId AND c.kind = :kind
+          AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
+          AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
+        """)
+    List<IntegrationRef> findActiveRefs(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
     /** The workspace's connections of these kinds in this state; {@code uq_connection_one_active_scm_per_workspace}. */
     List<Connection> findByWorkspaceIdAndStateAndKindIn(

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -33,6 +34,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionQueries queries;
 
+    @Autowired
+    private SlackBindings slack;
+
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -45,10 +49,14 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 mine,
                 IntegrationKind.SLACK,
                 "T-" + suffix,
-                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null, Set.of()));
+                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", 12, Set.of()));
         ConnectionFixtures.reachState(active, IntegrationState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
+        assertThat(slack.findActiveTeamId(mine.getId())).contains("T-" + suffix);
+        assertThat(slack.retentionDays(mine.getId())).isEqualTo(12);
+        assertThat(slack.findActiveTeamId(other.getId())).isEmpty();
+        assertThat(slack.retentionDays(other.getId())).isEqualTo(ConnectionConfig.SlackConfig.DEFAULT_RETENTION_DAYS);
         var paused = new Connection(
                 mine,
                 IntegrationKind.OUTLINE,
@@ -65,6 +73,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(foreign, IntegrationState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
+        assertThat(slack.retentionDays(other.getId())).isEqualTo(ConnectionConfig.SlackConfig.DEFAULT_RETENTION_DAYS);
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
@@ -85,6 +94,12 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 paused.getInstanceKey(),
                                 paused.getDisplayName()))
                 .noneMatch(row -> row.id() == foreignId);
+        assertThat(slack.findActiveRefs(mine.getId()))
+                .containsExactly(
+                        new IntegrationRef(IntegrationKind.SLACK, mine.getId(), "T-" + suffix, active.getId()));
+        assertThat(slack.findActiveRefs(other.getId()))
+                .containsExactly(
+                        new IntegrationRef(IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.SLACK))
                 .contains(new ConnectionQueries.ConnectionSnapshot(
                         active.getId(), active.getVersion(), active.getConfig()));
@@ -116,6 +131,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(active.getId());
         assertThat(session.getStatistics().getEntityCount()).isZero();
+
+        mine.suspend();
+        workspaces.saveAndFlush(mine);
+        assertThat(slack.findActiveRefs(mine.getId())).isEmpty();
     }
 
     @Test
