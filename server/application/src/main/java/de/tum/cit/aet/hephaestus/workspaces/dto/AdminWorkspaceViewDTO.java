@@ -24,6 +24,12 @@ public record AdminWorkspaceViewDTO(
         @Nullable String ownerLogin,
 
         @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Whether the workspace has a current owner. An instance admin appoints one where it has"
+                        + " none")
+        boolean hasOwner,
+
+        @Schema(
                 implementation = Integer.class,
                 description = "Members the workspace's member list shows. Absent for 1 to 4")
         @Nullable

@@ -1,14 +1,19 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -255,6 +260,170 @@ class LlmBudgetServiceTest extends BaseUnitTest {
                 String pricedCost, boolean hasUnpriced, String capUsd, LlmBudgetVerdict expected) {
             assertThat(LlmBudgetService.verdictFor(new BigDecimal(pricedCost), hasUnpriced, cap(capUsd)))
                     .isEqualTo(expected);
+        }
+    }
+
+    @Nested
+    @DisplayName("the hold: a call opens only while its purse holds its bound, read under the workspace's lock")
+    class Hold {
+        private static final Instant DECEMBER = Instant.parse("2026-12-20T12:00:00Z");
+
+        private LlmBudgetHold hold(@Nullable UsageFundingSource purse, @Nullable String boundUsd) {
+            return budgetService.hold(
+                    WORKSPACE_ID,
+                    UsageSourceType.REVIEW_JOB,
+                    purse,
+                    boundUsd == null ? null : new BigDecimal(boundUsd));
+        }
+
+        private void caps(@Nullable String instanceCap, @Nullable String ownProviderCap) {
+            when(workspaceRepository.findById(WORKSPACE_ID))
+                    .thenReturn(Optional.of(workspaceWithBudgets(cap(instanceCap), cap(ownProviderCap))));
+        }
+
+        private void spend(
+                String instanceUsd,
+                String instanceOpenUsd,
+                boolean instanceUnknown,
+                String ownProviderUsd,
+                String ownProviderOpenUsd,
+                boolean ownProviderUnknown) {
+            lenient().when(usageRepository.databaseClock()).thenReturn(DECEMBER);
+            var window = LlmBudgetService.MonthWindow.of(YearMonth.of(2026, 12));
+            lenient()
+                    .when(usageRepository.purseSpend(WORKSPACE_ID, window.from(), window.to()))
+                    .thenReturn(new LlmUsageEventRepository.PurseSpend() {
+                        @Override
+                        public BigDecimal getInstanceUsd() {
+                            return new BigDecimal(instanceUsd);
+                        }
+
+                        @Override
+                        public BigDecimal getInstanceOpenUsd() {
+                            return new BigDecimal(instanceOpenUsd);
+                        }
+
+                        @Override
+                        public boolean getInstanceUnknown() {
+                            return instanceUnknown;
+                        }
+
+                        @Override
+                        public BigDecimal getOwnProviderUsd() {
+                            return new BigDecimal(ownProviderUsd);
+                        }
+
+                        @Override
+                        public BigDecimal getOwnProviderOpenUsd() {
+                            return new BigDecimal(ownProviderOpenUsd);
+                        }
+
+                        @Override
+                        public boolean getOwnProviderUnknown() {
+                            return ownProviderUnknown;
+                        }
+                    });
+        }
+
+        @ParameterizedTest(name = "spent {0} with {1} open, unknown {2}, bound {3} under $1.00: {4}")
+        @CsvSource({
+            "0.90, 0.00, false, 0.10, FITS",
+            "0.90, 0.00, false, 0.100001, EXHAUSTED",
+            "1.00, 0.00, false, 0.00, EXHAUSTED",
+            "0.90, 0.80, false, 0.30, HELD_BY_OPEN_CALLS",
+            "0.90, 0.80, false, 0.95, EXHAUSTED",
+            "0.10, 0.00, true, 0.10, UNVERIFIABLE",
+            "0.90, 0.80, true, 0.30, UNVERIFIABLE",
+            "1.00, 0.00, true, 0.10, EXHAUSTED"
+        })
+        void shouldJudgeTheBoundAgainstTheSpendUnderTheLock(
+                String spentUsd, String openUsd, boolean unknown, String boundUsd, LlmBudgetHold expected) {
+            caps("1.00", null);
+            spend(spentUsd, openUsd, unknown, "0", "0", false);
+
+            assertThat(hold(UsageFundingSource.INSTANCE, boundUsd)).isEqualTo(expected);
+        }
+
+        /** The lock first, then the clock, then a new statement that reads the spend the previous holder committed. */
+        @Test
+        void shouldReadTheMonthAndTheSpendOnlyAfterTheLock() {
+            caps("1.00", null);
+            spend("0", "0", false, "0", "0", false);
+
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
+
+            var order = inOrder(usageRepository);
+            order.verify(usageRepository).lockPurse(WORKSPACE_ID);
+            order.verify(usageRepository).databaseClock();
+            order.verify(usageRepository).purseSpend(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class));
+        }
+
+        @Test
+        void shouldTakeTheMonthFromTheDatabaseClock() {
+            caps("1.00", null);
+            when(usageRepository.databaseClock()).thenReturn(Instant.parse("2027-01-01T00:00:01Z"));
+            var january = LlmBudgetService.MonthWindow.of(YearMonth.of(2027, 1));
+            when(usageRepository.purseSpend(WORKSPACE_ID, january.from(), january.to()))
+                    .thenThrow(new IllegalStateException("read"));
+
+            assertThatThrownBy(() -> hold(UsageFundingSource.INSTANCE, "0.10")).hasMessage("read");
+        }
+
+        @Test
+        void shouldTakeNoLockForAPurseWithoutACap() {
+            caps(null, "1.00");
+
+            assertThat(hold(UsageFundingSource.INSTANCE, null)).isEqualTo(LlmBudgetHold.FITS);
+            assertThat(hold(UsageFundingSource.INSTANCE, "100.00")).isEqualTo(LlmBudgetHold.FITS);
+            verify(usageRepository, never()).lockPurse(anyLong());
+            verify(usageRepository, never()).purseSpend(anyLong(), any(), any());
+        }
+
+        @Test
+        void shouldTakeNoLockForAWorkspaceThatIsGone() {
+            when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.empty());
+
+            assertThat(hold(null, "0.10")).isEqualTo(LlmBudgetHold.FITS);
+            verify(usageRepository, never()).lockPurse(anyLong());
+        }
+
+        /** Nobody can say what an unbounded call adds, so a capped purse refuses it before it waits for the lock. */
+        @Test
+        void shouldRefuseACallWithoutABoundOnACappedPurse() {
+            caps(null, "1.00");
+
+            assertThat(hold(UsageFundingSource.WORKSPACE, null)).isEqualTo(LlmBudgetHold.UNBOUNDED);
+            assertThat(hold(null, null)).isEqualTo(LlmBudgetHold.UNBOUNDED);
+            verify(usageRepository, never()).lockPurse(anyLong());
+        }
+
+        @Test
+        void shouldJudgeEachPurseOnlyAgainstItsOwnCap() {
+            caps("1.00", "1.00");
+            spend("1.00", "0", false, "0.10", "0", false);
+
+            assertThat(hold(UsageFundingSource.WORKSPACE, "0.50")).isEqualTo(LlmBudgetHold.FITS);
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.50")).isEqualTo(LlmBudgetHold.EXHAUSTED);
+        }
+
+        /** An unattributable call is held against both caps and takes the more final verdict. */
+        @Test
+        void shouldHoldAnUnattributableCallAgainstBothCaps() {
+            caps("1.00", "1.00");
+            spend("0.90", "0.80", false, "0.10", "0", true);
+
+            assertThat(hold(null, "0.30")).isEqualTo(LlmBudgetHold.UNVERIFIABLE);
+        }
+
+        @Test
+        void shouldNeverHoldAPersonalCall() {
+            assertThatThrownBy(() -> budgetService.hold(
+                            WORKSPACE_ID,
+                            UsageSourceType.PERSONAL_CONVERSATION,
+                            UsageFundingSource.INSTANCE,
+                            BigDecimal.ONE))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verifyNoInteractions(usageRepository, workspaceRepository);
         }
     }
 

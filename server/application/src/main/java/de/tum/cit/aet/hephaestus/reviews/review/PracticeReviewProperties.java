@@ -8,6 +8,7 @@ import org.hibernate.validator.constraints.time.DurationMin;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -31,6 +32,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.practice-review")
+@NamedInterface(name = "review", propagate = false)
 public record PracticeReviewProperties(
         @DefaultValue("false") boolean deliverToMerged,
         @Min(0) @DefaultValue("15") int cooldownMinutes,

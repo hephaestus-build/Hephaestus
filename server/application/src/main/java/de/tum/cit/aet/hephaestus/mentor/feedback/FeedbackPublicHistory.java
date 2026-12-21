@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
@@ -46,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 public class FeedbackPublicHistory {
     private final ResultViewQuery views;
     private final ResultPresentation presentation;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
     private final ObjectMapper mapper;
     private final ResultSourceAuthorization sourceAuthorization;
     private final PracticeRepository practices;
@@ -148,8 +148,7 @@ public class FeedbackPublicHistory {
             Feedback row, PublicSupport support, List<FeedbackCopy> confirmed, boolean withdrawn, boolean textAllowed) {
         Currentness freshness = currentness(row.getWorkspaceId(), support.results());
         var byId = support.authorized().stream().collect(Collectors.toMap(AuthorizedSupport::resultId, entry -> entry));
-        var review = reviews.findByIdAndWorkspaceId(row.getReviewId(), row.getWorkspaceId())
-                .orElseThrow();
+        var review = reviews.trace(row.getWorkspaceId(), row.getReviewId()).orElseThrow();
         var closed = confirmed.isEmpty()
                 ? Set.<UUID>of()
                 : Set.copyOf(copies.findClosedAsFixed(
@@ -167,7 +166,7 @@ public class FeedbackPublicHistory {
                 row.getDestination(),
                 row.getState(),
                 Objects.requireNonNull(row.getDeliveredAt()),
-                review.getItemVersion(),
+                review.itemVersion(),
                 summary,
                 confirmed.stream().anyMatch(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY)
                         ? row.getBody() == null

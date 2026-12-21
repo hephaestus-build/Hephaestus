@@ -677,6 +677,11 @@ export const AdminWorkspaceViewSchema = {
 		displayName: {
 			type: "string",
 		},
+		hasOwner: {
+			type: "boolean",
+			description:
+				"Whether the workspace has a current owner. An instance admin appoints one where it has none",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -699,7 +704,15 @@ export const AdminWorkspaceViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["accountLogin", "createdAt", "displayName", "id", "status", "workspaceSlug"],
+	required: [
+		"accountLogin",
+		"createdAt",
+		"displayName",
+		"hasOwner",
+		"id",
+		"status",
+		"workspaceSlug",
+	],
 } as const;
 
 export const AiChoiceSchema = {
@@ -805,6 +818,18 @@ export const AppliesWhenClauseSchema = {
 			type: "boolean",
 		},
 	},
+} as const;
+
+export const AppointOwnerRequestSchema = {
+	type: "object",
+	description: "The current member who becomes the owner of a workspace that has none.",
+	properties: {
+		accountId: {
+			type: "string",
+			pattern: "^[1-9][0-9]*$",
+		},
+	},
+	required: ["accountId"],
 } as const;
 
 export const AskTeamQuestionRequestSchema = {
@@ -4164,6 +4189,9 @@ export const DeliveredWorkFeedbackCopySchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/FeedbackCopyKind",
+		},
+		kindLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 		path: {
 			type: "string",
@@ -9663,6 +9691,9 @@ export const OwnFeedbackCopyRefSchema = {
 		kind: {
 			$ref: "#/components/schemas/FeedbackCopyKind",
 		},
+		kindLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		postedAt: {
 			type: "string",
 			format: "date-time",
@@ -12416,6 +12447,9 @@ export const ProblemSummarySchema = {
 		severity: {
 			$ref: "#/components/schemas/Severity",
 		},
+		severityLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		summary: {
 			type: "string",
 		},
@@ -14585,6 +14619,9 @@ export const ResultListSchema = {
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
+		currentnessLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -14599,8 +14636,14 @@ export const ResultListSchema = {
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
+		originLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		outcome: {
 			$ref: "#/components/schemas/ResultOutcome",
+		},
+		outcomeLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 		practiceName: {
 			type: "string",
@@ -14625,6 +14668,9 @@ export const ResultListSchema = {
 		severity: {
 			$ref: "#/components/schemas/Severity",
 		},
+		severityLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		summary: {
 			type: "string",
 		},
@@ -14632,6 +14678,10 @@ export const ResultListSchema = {
 			$ref: "#/components/schemas/UnverifiableReason",
 			description:
 				"Why an unverifiable observation cannot be checked against the work; absent unless currentness is UNVERIFIABLE.",
+		},
+		unverifiableReasonLabel: {
+			$ref: "#/components/schemas/Label",
+			description: "Absent unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
@@ -15341,6 +15391,9 @@ export const ReviewContextSchema = {
 		},
 		reasonDescription: {
 			type: "string",
+		},
+		reasonLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 		requestAllowed: {
 			type: "boolean",
@@ -17181,8 +17234,14 @@ export const ReviewRefSchema = {
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
+		originLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		status: {
 			$ref: "#/components/schemas/ReviewStatus",
+		},
+		statusLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 	},
 	required: ["createdAt", "id", "item", "kind", "origin", "status"],
@@ -17194,12 +17253,18 @@ export const ReviewRequestOutcomeSchema = {
 		reason: {
 			$ref: "#/components/schemas/ReviewRequestReason",
 		},
+		reasonLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewRequestStatus",
+		},
+		statusLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 	},
 	required: ["status"],

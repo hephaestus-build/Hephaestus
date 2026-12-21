@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationInputGuard.Action;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationInputGuard.Verdict;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementDTO;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -15,7 +16,8 @@ import org.junit.jupiter.api.Test;
  */
 class KeywordSlackConversationInputGuardTest extends BaseUnitTest {
 
-    private final KeywordSlackConversationInputGuard guard = new KeywordSlackConversationInputGuard();
+    private final KeywordSlackConversationInputGuard guard =
+            new KeywordSlackConversationInputGuard(() -> new OperatorStatementDTO(null, null, false, null));
 
     @Test
     void selfHarmCue_isDivertedWithSupportResponse() {
@@ -24,6 +26,19 @@ class KeywordSlackConversationInputGuardTest extends BaseUnitTest {
         assertThat(verdict.action()).isEqualTo(Action.REPLY);
         assertThat(verdict.allowsConversationTurn()).isFalse();
         assertThat(verdict.responseText()).isEqualTo(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
+        assertThat(verdict.responseText()).contains("Hephaestus").doesNotContainIgnoringCase("assistant");
+    }
+
+    @Test
+    void shouldAddInstanceSupportResourcesOnlyToTheSelfHarmReply() {
+        var withResources = new KeywordSlackConversationInputGuard(
+                () -> new OperatorStatementDTO(null, null, false, "Counselling <help@example.org>"));
+
+        assertThat(withResources.decide("I want to die").responseText())
+                .isEqualTo(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
+                        + "\n\nYou can also find help here:\nCounselling &lt;help@example.org&gt;");
+        assertThat(withResources.decide("Reply in a chat thread").responseText())
+                .isEqualTo(KeywordSlackConversationInputGuard.THREADING_RESPONSE);
     }
 
     @Test

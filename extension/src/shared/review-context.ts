@@ -116,10 +116,12 @@ export type ResultRow = Pick<
 	| "capturedAt"
 	| "recordedAt"
 	| "problems"
-> & {
-	/** Open for the reason that {@link WorkComment.kind} is. */
-	outcome: string;
-};
+> &
+	/** The outcome and severity in the server's words. A server older than this release sends none. */
+	Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">> & {
+		/** Open for the reason that {@link WorkComment.kind} is. */
+		outcome: string;
+	};
 
 export interface ResultPage {
 	/** The first page, most severe first. */

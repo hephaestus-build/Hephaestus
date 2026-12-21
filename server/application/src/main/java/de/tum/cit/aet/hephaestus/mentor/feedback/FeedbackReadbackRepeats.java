@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.CompositionTrace;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
@@ -51,7 +51,7 @@ class FeedbackReadbackRepeats {
     private final FeedbackCopyRepository copies;
     private final FeedbackBasisRepository basis;
     private final FeedbackVisibilityService visibility;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
     private final ResultRepository results;
     private final FeedbackPublicHistory publicHistory;
     private final ObjectMapper mapper;
@@ -215,8 +215,8 @@ class FeedbackReadbackRepeats {
     }
 
     private Map<UUID, FeedbackCompositionTrace> traces(long workspaceId, Map<UUID, UUID> reviewOf) {
-        var byId = reviews.findByWorkspaceIdAndIdIn(workspaceId, Set.copyOf(reviewOf.values())).stream()
-                .collect(Collectors.toMap(Review::getId, Function.identity()));
+        var byId = reviews.traces(workspaceId, Set.copyOf(reviewOf.values())).stream()
+                .collect(Collectors.toMap(CompositionTrace::id, Function.identity()));
         var traces = new HashMap<UUID, FeedbackCompositionTrace>();
         reviewOf.forEach((feedbackId, reviewId) -> {
             var review = byId.get(reviewId);

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
@@ -15,9 +16,9 @@ import org.springframework.stereotype.Component;
 /**
  * In-flight budget backstop for the LLM proxy: the submit and claim gates only decide whether a job
  * may <em>start</em>. The ledger holds each call's upper bound from the moment the call opens, and its cost once it is
- * measured. A call opens only while its own bound fits under the cap ({@link #refusesHold}), like an authorization
- * hold. A purse can overshoot by at most the bounds of the calls that passed this check at the same time, never by a
- * whole run or by each run in turn.
+ * measured. A call opens only while its own bound fits under the cap ({@link #holdRefusal}), like an authorization
+ * hold. The holds of one workspace run one at a time ({@link LlmBudgetService#hold}), so calls that open at the same
+ * time cannot pass the cap together.
  * The bound: {@code docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md}.
  */
 @Component
@@ -60,36 +61,44 @@ class ProxyBudgetGate {
     }
 
     /**
-     * Whether a call must not open because its upper bound does not fit under its purse's cap: the spend of the month,
-     * every open or unmeasured call at its bound, plus this call's own bound. Reads the ledger now, not the cached
-     * verdict, so a call that opened on another replica a moment ago counts. A diagnostic without a bound must not
-     * open against a capped purse. Other calls without a bound retain the verdict from {@link #isBlocked}.
+     * Why a call must not open, or {@code null} when its purse holds its upper bound: the spend of the month, every open
+     * or unmeasured call at its bound, plus this call's own bound, against the cap. Reads the ledger under the
+     * workspace's hold lock, not the cached verdict, so a call that opened a moment ago on any replica counts. Runs in
+     * the transaction that opens the call's row, immediately before the insert. An unattributable route (no workspace
+     * id) fails open.
      */
-    boolean refusesHold(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
+    @Nullable
+    ProxyRefusal holdRefusal(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
         Long workspaceId = routing.workspaceId();
-        if (workspaceId == null) return false;
-        if (boundUsd == null) {
-            // A diagnostic must not leave a capped workspace with an unknown charge that nobody can repair.
-            // Read the cap now: the administrator can have set it since the request's cached budget check.
-            return routing.attempt().sourceType() == UsageSourceType.PROBE
-                    && budgetService.headroom(workspaceId).cappedFor(routing.connectionScope());
-        }
-        LlmBudgetHeadroom cached = headroom(workspaceId);
-        if (cached == null || !cached.cappedFor(routing.connectionScope())) return false;
-        return budgetService.headroom(workspaceId).refusesHold(routing.connectionScope(), boundUsd);
+        if (workspaceId == null) return null;
+        UsageSourceType source = routing.attempt().sourceType();
+        return refusal(budgetService.hold(workspaceId, source, routing.connectionScope(), boundUsd), source);
     }
 
     /**
-     * Whether the purse still refuses the call once every open call of the workspace has ended: its cap is reached, or,
-     * with a {@code boundUsd}, the bound does not fit. Reads the ledger now.
+     * The proxy's refusal for a hold's verdict. The mentor ends its request on {@link ProxyRefusal#BUDGET}, so a mentor
+     * call that only the workspace's open calls keep out is {@link ProxyRefusal#BUDGET_HELD} and is asked again on the
+     * next claim. A sandbox's run ends on either, so its calls keep {@link ProxyRefusal#BUDGET}. A month of unknown cost
+     * is final too: repricing can clear it, but nobody can say when.
      */
-    boolean refusesOnceSettled(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
+    static @Nullable ProxyRefusal refusal(LlmBudgetHold hold, UsageSourceType source) {
+        return switch (hold) {
+            case FITS -> null;
+            case HELD_BY_OPEN_CALLS ->
+                source == UsageSourceType.MENTOR_ATTEMPT ? ProxyRefusal.BUDGET_HELD : ProxyRefusal.BUDGET;
+            case UNVERIFIABLE, EXHAUSTED, UNBOUNDED -> ProxyRefusal.BUDGET;
+        };
+    }
+
+    /**
+     * Whether the purse still refuses the call once every open call of the workspace has ended: its cap is reached.
+     * Reads the ledger now. Only the cached pre-check asks it; a hold judges the open calls itself.
+     */
+    boolean refusesOnceSettled(ProxyRouting routing) {
         Long workspaceId = routing.workspaceId();
         if (workspaceId == null) return false;
         LlmBudgetHeadroom settled = budgetService.settledHeadroom(workspaceId);
-        if (!settled.cappedFor(routing.connectionScope())) return false;
-        return settled.decide().blocks(routing.connectionScope())
-                || (boundUsd != null && settled.refusesHold(routing.connectionScope(), boundUsd));
+        return settled.cappedFor(routing.connectionScope()) && settled.decide().blocks(routing.connectionScope());
     }
 
     /** A call of the workspace opened or ended, and its bound or cost is in the ledger: the next call reads it again. */

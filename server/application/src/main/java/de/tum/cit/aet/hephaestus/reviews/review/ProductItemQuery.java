@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -34,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "review", propagate = false)
 public class ProductItemQuery {
     private static final Logger log = LoggerFactory.getLogger(ProductItemQuery.class);
 

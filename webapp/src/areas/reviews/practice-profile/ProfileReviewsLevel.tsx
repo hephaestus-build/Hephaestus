@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef, ProfileReview } from "@/api/types.gen";
 import {
 	AppliedFacetPills,
 	listFacet,
@@ -14,11 +14,10 @@ import {
 	type ReviewSortItem,
 	ReviewSortSelect,
 } from "@/areas/reviews/admin/practice-reviews/ReviewSortSelect";
-import { EarlierReviews } from "@/areas/reviews/profile/ReviewFeed";
-import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
 import type { FacetOption } from "@/components/common/FacetMultiSelect";
 import { FilterToggle } from "@/components/common/FilterToggle";
 import { InfoTip } from "@/components/common/InfoTip";
+import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { ResultCount } from "@/components/common/ResultCount";
 import { statusFacetOptions } from "@/components/common/status-def";
@@ -27,6 +26,7 @@ import {
 	LevelPathRow,
 } from "@/components/layout/detail-drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
+import { EarlierReviews } from "@/components/practice-vocabulary/EarlierReviews";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
@@ -36,6 +36,7 @@ import { DrawerBody, DrawerDescription, DrawerTitle } from "@/components/ui/draw
 import { ITEM_KIND_VALUES, itemKindLabel, itemName } from "@/lib/item-kinds";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import {
 	ALL_TIME,
@@ -88,10 +89,12 @@ function trackedName(item: ItemRef | undefined, loading: boolean): ReviewSelecti
 	return loading ? { status: "loading" } : { status: "ready", name: "a piece of work" };
 }
 
+export type ProfileReviewListState = PanelState<{ reviews: ProfileReview[] } & MorePages>;
+
 export interface ProfileReviewsLevelProps {
 	nested?: boolean;
 	path: LevelPath;
-	feed: ReviewFeedState;
+	feed: ProfileReviewListState;
 	onOpenReview: (reviewId: string) => void;
 	/** The review whose level is open over this one. */
 	openReviewId?: string;

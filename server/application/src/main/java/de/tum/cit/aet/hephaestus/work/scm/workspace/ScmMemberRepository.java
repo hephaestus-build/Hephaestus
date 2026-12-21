@@ -27,6 +27,8 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
           SELECT i.id FROM Identity i WHERE i.account.id=m.id.accountId AND i.disabledAt IS NULL
             AND i.teamKey='' AND i.providerId=u.provider.id AND i.providerUserKey=CAST(u.nativeId AS string))
         WHERE m.workspace.id=:workspaceId
+          AND (:activeOnly = false OR (m.leftAt IS NULL
+            AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE))
           AND (CAST(:query AS string) IS NULL OR (a.status NOT IN (
               de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETING,
               de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETED)
@@ -42,6 +44,7 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
             @Param("providerId") @Nullable Long providerId,
             @Param("query") @Nullable String query,
             @Param("teamId") @Nullable Long teamId,
+            @Param("activeOnly") boolean activeOnly,
             Pageable pageable);
 
     @Query("""

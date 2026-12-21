@@ -804,14 +804,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadbackRepeats -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.NoteCitations -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-
-# Reviews has no interface with reviews.practices.review.model.ReviewItem yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem x4

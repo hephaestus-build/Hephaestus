@@ -181,6 +181,11 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
 
     Optional<Membership> findByWorkspace_IdAndId_AccountId(Long workspaceId, Long accountId);
 
+    /** The membership, locked so that an erasure cannot delete it while its role changes. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId")
+    Optional<Membership> lockMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     @WorkspaceAgnostic("An account reads its memberships across workspaces")
     List<Membership> findById_AccountId(Long accountId);
 

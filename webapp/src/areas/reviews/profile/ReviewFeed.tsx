@@ -1,8 +1,9 @@
 import { PulseIcon } from "@primer/octicons-react";
 import type { ReactNode } from "react";
 
-import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
+import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EarlierReviews } from "@/components/practice-vocabulary/EarlierReviews";
 import {
 	Empty,
 	EmptyContent,
@@ -13,7 +14,6 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { rendersContent } from "@/lib/react-node";
-import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import type { ReviewEntry, ReviewFeedState } from "./reviews";
 import { ReviewTimeline, type ReviewTimelineProps } from "./ReviewTimeline";
@@ -129,17 +129,6 @@ export function ReviewFeed({
 			/>
 			<EarlierReviews {...feed} />
 		</>
-	);
-}
-
-/** The end of a review list; the list above draws the next page's placeholders itself. */
-export function EarlierReviews(more: MorePages) {
-	return (
-		<InfiniteListEnd
-			{...more}
-			moreLabel="View earlier reviews"
-			failedLabel="We could not load earlier reviews."
-		/>
 	);
 }
 

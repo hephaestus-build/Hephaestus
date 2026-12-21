@@ -89,6 +89,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -511,6 +512,27 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         sender.send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();
         assertWithheld(feedbackId, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+    }
+
+    @Test
+    void shouldTellAMissingReviewFromAMissingRecordAndAMissingContextWhenItChecksAPreparedPiece() {
+        UUID untraced = review();
+        UUID uncontexted = review();
+        var withoutContext = publicPiece(uncontexted, "Name the missing failure case.", null);
+        sibling(developerId, itemId, FeedbackCopyState.POSTED);
+        UUID tokened = review();
+        var withContext = publicPiece(tokened, "Name the missing failure case.", contextFor(tokened));
+
+        assertThatThrownBy(() -> refusal(unprepared(UUID.randomUUID())))
+                .as("a piece whose review is missing has no record to compare")
+                .isInstanceOf(NoSuchElementException.class);
+        assertThat(refusal(unprepared(untraced)))
+                .as("a review that recorded no composition for the piece stands for an empty history")
+                .contains(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+        assertThat(refusal(feedback.findById(withoutContext).orElseThrow()))
+                .as("a record without a context stands for an empty history")
+                .contains(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+        assertThat(refusal(feedback.findById(withContext).orElseThrow())).isEmpty();
     }
 
     @Test
@@ -1139,6 +1161,27 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     private Optional<FeedbackStopReason> refusal(UUID review, String context) {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager)
                 .execute(status -> publication.refusal(workspace.getId(), itemId, review, developerId, context)));
+    }
+
+    /** The check of a prepared on-work piece, against the context that its review's composition record retains. */
+    private Optional<FeedbackStopReason> refusal(Feedback piece) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactionManager).execute(status -> publication.refusal(piece)));
+    }
+
+    /** An on-work piece of {@code review} for which the review recorded no composition. */
+    private Feedback unprepared(UUID review) {
+        return Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(review)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.READY)
+                .body("Name the missing failure case.")
+                .createdAt(AT)
+                .build();
     }
 
     private void withdraw(Feedback parent) {

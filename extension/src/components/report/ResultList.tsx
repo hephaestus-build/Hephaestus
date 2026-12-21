@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
-import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 
 import { cn } from "cn";
@@ -23,13 +23,18 @@ function outcomeLine(row: ResultRow) {
 		tone = "text-destructive";
 	}
 	const def = statusDefOr(OUTCOME_DEFS, row.outcome);
+	// An older server sends no label, so the web app's word stands in.
+	const outcome = row.outcomeLabel?.text ?? def.label;
 	return {
 		def,
-		label: row.outcome === "NOT_MET" ? outcomeLabel(row.outcome, row.problems.length) : def.label,
+		label:
+			row.outcome === "NOT_MET" && row.problems.length > 0
+				? `${outcome} · ${problemCount(row.problems.length)}`
+				: outcome,
 		tone,
 		severity:
 			row.outcome === "NOT_MET" && row.severity != null
-				? statusDefOr(SEVERITY_DEFS, row.severity).label
+				? (row.severityLabel?.text ?? statusDefOr(SEVERITY_DEFS, row.severity).label)
 				: undefined,
 	};
 }

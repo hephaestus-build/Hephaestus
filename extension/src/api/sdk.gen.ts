@@ -217,6 +217,9 @@ import type {
 	AnswerPublicActivityOnboardingData,
 	AnswerPublicActivityOnboardingErrors,
 	AnswerPublicActivityOnboardingResponses,
+	AppointWorkspaceOwnerData,
+	AppointWorkspaceOwnerErrors,
+	AppointWorkspaceOwnerResponses,
 	ApproveHostPairingData,
 	ApproveHostPairingErrors,
 	ApproveHostPairingResponses,
@@ -8206,6 +8209,34 @@ export const getOwnMembership = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/members/me",
 		...options,
+	});
+
+/**
+ * Appoint the owner of a workspace that has none
+ *
+ * For an instance admin. Makes a current member with an active account the workspace's owner, where an erasure or an account deletion removed the last owner.
+ */
+export const appointWorkspaceOwner = <ThrowOnError extends boolean = false>(
+	options: Options<AppointWorkspaceOwnerData, ThrowOnError>,
+): RequestResult<AppointWorkspaceOwnerResponses, AppointWorkspaceOwnerErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AppointWorkspaceOwnerResponses,
+		AppointWorkspaceOwnerErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/owner",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

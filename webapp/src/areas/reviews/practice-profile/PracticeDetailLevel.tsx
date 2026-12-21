@@ -74,6 +74,8 @@ import { problemStatusOf } from "@/lib/problem-detail";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 
+import { DEFAULT_PRACTICE_TAB, PRACTICE_TABS, type PracticeTab } from "./feedback-search";
+import { FeedbackEmpty } from "./FeedbackEmpty";
 import { NoStandingYetBadge } from "./FoldedPractices";
 import {
 	carriesObservation,
@@ -87,15 +89,8 @@ import {
 } from "./observation-filter";
 import { newestFirst } from "./practice-feedback-cards";
 import { NEVER_APPLIED, practiceNoStandingYetReason } from "./practice-folds";
-import { FeedbackEmpty, LabelledBlock } from "./practice-profile-blocks";
-import {
-	ALL_TIME,
-	DEFAULT_PRACTICE_TAB,
-	PRACTICE_TABS,
-	type PracticeTab,
-	REVIEW_TIMEFRAME_OPTIONS,
-	reviewRangeStart,
-} from "./practice-profile-search";
+import { LabelledBlock } from "./practice-profile-blocks";
+import { ALL_TIME, REVIEW_TIMEFRAME_OPTIONS, reviewRangeStart } from "./practice-profile-search";
 import { requestedReviewNote } from "./requested-review-note";
 
 const TAB_LABELS: Record<PracticeTab, string> = {

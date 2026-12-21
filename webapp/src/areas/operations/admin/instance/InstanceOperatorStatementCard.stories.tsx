@@ -28,6 +28,7 @@ const SWITCH = "Not the employer of the people who use this server";
 /** Clearing a text sends null; the declaration is withdrawn with the switch. */
 export const Filled = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText(/Slack guests and non-members can receive it/u)).toBeVisible();
 		await userEvent.clear(canvas.getByLabelText("Statement address"));
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));

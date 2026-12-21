@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -16,8 +18,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.CompositionTrace;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -65,7 +67,7 @@ class FeedbackReadbackRepeatsTest {
     private final FeedbackCopyRepository copies = mock(FeedbackCopyRepository.class);
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
     private final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
-    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackPublicHistory history = mock(FeedbackPublicHistory.class);
     private final ResultHistoryQuery resultHistory = mock(ResultHistoryQuery.class);
     private final FeedbackReadbackRepeats repeats = new FeedbackReadbackRepeats(
@@ -265,6 +267,45 @@ class FeedbackReadbackRepeatsTest {
         assertThat(flag(scenario.piece(), List.of(found(mine)))).containsExactly(repeat(mine, other, null));
     }
 
+    @Test
+    void shouldReadTheRecordsOfTwoPiecesOfOneOtherReviewInOneBatch() {
+        var scenario = new Scenario();
+        var mine = scenario.mine(1, THIS_PROBLEM);
+        var first = scenario.other(OTHER_PIECE, 1, FeedbackCopyState.POSTED, LATER);
+        var second = scenario.other(UUID.randomUUID(), 2, FeedbackCopyState.POSTED, LATER);
+        scenario.stub("handles-errors", COMPLETE);
+
+        assertThat(flag(scenario.piece(), List.of(found(mine))))
+                .containsExactly(repeat(mine, first, OTHER_BODY), repeat(mine, second, OTHER_BODY));
+        verify(reviews).traces(WORKSPACE, Set.of(THIS_REVIEW, OTHER_REVIEW));
+        verifyNoMoreInteractions(reviews);
+    }
+
+    @Test
+    void shouldFlagNoNoteOfAnotherReviewThatIsMissing() {
+        var scenario = new Scenario();
+        var mine = scenario.mine(1, THIS_PROBLEM);
+        scenario.other(OTHER_PIECE, 1, FeedbackCopyState.POSTED, LATER);
+        scenario.stub("handles-errors", COMPLETE);
+        when(reviews.traces(eq(WORKSPACE), anyCollection()))
+                .thenReturn(List.of(scenario.review(THIS_REVIEW, Set.of(THIS_PIECE))));
+
+        assertThat(flag(scenario.piece(), List.of(found(mine)))).isEmpty();
+    }
+
+    @Test
+    void shouldFlagNoNoteOfAnotherPieceThatItsReviewRecordedNoCompositionFor() {
+        var scenario = new Scenario();
+        var mine = scenario.mine(1, THIS_PROBLEM);
+        scenario.other(OTHER_PIECE, 1, FeedbackCopyState.POSTED, LATER);
+        scenario.stub("handles-errors", COMPLETE);
+        when(reviews.traces(eq(WORKSPACE), anyCollection()))
+                .thenReturn(List.of(
+                        scenario.review(THIS_REVIEW, Set.of(THIS_PIECE)), scenario.review(OTHER_REVIEW, Set.of())));
+
+        assertThat(flag(scenario.piece(), List.of(found(mine)))).isEmpty();
+    }
+
     /** The repeats this piece's readback flags, cut off at its preparation. */
     private List<FeedbackRepairStatus.Repeat> flag(Feedback piece, List<CopyReadback> readback) {
         return repeats.of(piece, readback, PREPARED);
@@ -379,7 +420,7 @@ class FeedbackReadbackRepeatsTest {
                     .thenReturn(otherPieces.stream()
                             .map(piece -> new FeedbackRepository.OnWorkPiece(piece, OTHER_REVIEW))
                             .toList());
-            when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection()))
+            when(reviews.traces(eq(WORKSPACE), anyCollection()))
                     .thenReturn(List.of(
                             review(THIS_REVIEW, Set.of(THIS_PIECE)), review(OTHER_REVIEW, Set.copyOf(otherPieces))));
             when(basis.findReadRows(eq(WORKSPACE), anyCollection()))
@@ -399,16 +440,14 @@ class FeedbackReadbackRepeatsTest {
             when(history.identities(eq(WORKSPACE), any())).thenReturn(identities);
         }
 
-        private Review review(UUID id, Set<UUID> pieces) {
+        private CompositionTrace review(UUID id, Set<UUID> pieces) {
             var compositions = MAPPER.createObjectNode();
             for (var piece : pieces)
                 compositions.set(
                         piece.toString(),
                         MAPPER.valueToTree(new FeedbackCompositionTrace(
                                 Objects.requireNonNull(support.get(piece)), List.of(), null, null)));
-            var checks = MAPPER.createObjectNode();
-            checks.set("feedbackComposition", compositions);
-            return Review.builder().id(id).workspaceId(WORKSPACE).checks(checks).build();
+            return new CompositionTrace(id, null, true, compositions);
         }
     }
 }

@@ -322,13 +322,16 @@ function element(value: unknown, at: string): CapturedElement {
 		case "sticky":
 		case "shape":
 		case "text": {
-			const f = fields(value, at, ["id", "kind", "parent", "text", "cell"]);
+			const f = fields(value, at, ["id", "kind", "parent", "text", "cell", "tables"]);
 			return {
 				id: text(f.id, `${at}.id`),
 				kind,
 				parent: textOrNull(f.parent, `${at}.parent`),
 				text: text(f.text, `${at}.text`),
 				cell: optional(f.cell, `${at}.cell`, text),
+				tables: optional(f.tables, `${at}.tables`, (entries, entriesAt) =>
+					list(entries, entriesAt, text),
+				),
 			};
 		}
 		case "connector": {
@@ -358,6 +361,7 @@ const LIMITATIONS: Readonly<Record<LimitationCode, true>> = {
 	WIDGET: true,
 	DRAWING: true,
 	STAMP: true,
+	NOT_PLACED: true,
 	NOT_CAPTURED: true,
 };
 

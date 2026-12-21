@@ -1587,9 +1587,12 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
     }
 
-    /** A drawing or a hidden, excluded or other node can hold what the duty asks for, so no wording makes it true. */
+    /**
+     * A drawing, a hidden, excluded or other node, or a note over a table in no one cell can hold what the duty asks
+     * for, so no wording makes it true.
+     */
     @ParameterizedTest
-    @ValueSource(strings = {"DRAWING", "HIDDEN", "EXCLUDED", "NOT_CAPTURED"})
+    @ValueSource(strings = {"DRAWING", "HIDDEN", "EXCLUDED", "NOT_CAPTURED", "NOT_PLACED"})
     void shouldWithholdADutyThatTheBoardLacksWhenItsCaptureLeftOutMoreThanUnreadContent(String code) {
         teamPractice();
         captureOf(TEAM_ELEMENTS, List.of("IMAGE", code));

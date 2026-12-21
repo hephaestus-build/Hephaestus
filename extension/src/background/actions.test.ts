@@ -239,6 +239,24 @@ describe("one pending action, confirmed once", () => {
 		});
 	});
 
+	it("says a refusal's reason in the server's words, also for a reason this build does not know", async () => {
+		const h = harness();
+		const id = await h.launch();
+		h.api.requestReview.mockResolvedValueOnce({
+			status: "REFUSED",
+			reason: "QUOTA_REACHED",
+			reasonLabel: {
+				code: "review-request.reason.quota-reached",
+				text: "The workspace has used its reviews for today.",
+			},
+		});
+		await expect(confirmAction(h.env, h.deps, id, WINDOW_TAB)).resolves.toStrictEqual({
+			kind: "request-review",
+			status: "REFUSED",
+			reasonDescription: "The workspace has used its reviews for today.",
+		});
+	});
+
 	it("claims neither a started nor a refused review for a status that this build does not know", async () => {
 		const h = harness();
 		const id = await h.launch();

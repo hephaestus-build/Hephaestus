@@ -11,12 +11,11 @@ import {
 	practicesByGroup,
 } from "@/stories/practice-profile-story-mock-data";
 
+import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
+
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import { composeOverview } from "./compose-overview";
-import {
-	ALL_PRACTICE_GROUPS_LEVEL,
-	PRACTICE_PROFILE_SEARCH_DEFAULTS,
-} from "./practice-profile-search";
+import { ALL_PRACTICE_GROUPS_LEVEL } from "./practice-profile-search";
 
 /**
  * Every practice group as a level over the practice profile. The table's own states are drawn
@@ -33,7 +32,7 @@ const meta = preview.meta({
 		standings: groupStandings,
 		practicesByGroup,
 		sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-		sort: PRACTICE_PROFILE_SEARCH_DEFAULTS.dir,
+		sort: DEFAULT_PRACTICE_GROUP_SORT,
 		onSortChange: fn(),
 		onOpenGroup: fn(),
 		onOpenPractice: fn(),

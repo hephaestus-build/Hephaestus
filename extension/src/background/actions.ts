@@ -373,11 +373,21 @@ async function send(
 		return {
 			kind: "request-review",
 			status: "REFUSED",
-			reasonDescription:
-				outcome.reason == null ? undefined : itemEventReasonSentence(outcome.reason),
+			reasonDescription: refusalReason(outcome),
 		};
 	}
 	return { kind: "request-review", status: "UNRECOGNIZED" };
+}
+
+/** The server's words for why it refused. An older server sends no label, so the web app's sentence stands in. */
+function refusalReason(
+	outcome: Pick<ReviewRequestOutcome, "reason"> &
+		Partial<Pick<ReviewRequestOutcome, "reasonLabel">>,
+): string | undefined {
+	if (outcome.reasonLabel != null) {
+		return outcome.reasonLabel.text;
+	}
+	return outcome.reason == null ? undefined : itemEventReasonSentence(outcome.reason);
 }
 
 /** The window's own "Cancel": removes its intent, and only while it is still this window's. */

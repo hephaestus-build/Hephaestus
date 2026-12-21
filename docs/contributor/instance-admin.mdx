@@ -15,6 +15,15 @@ A **workspace admin** has powers only within one workspace.
   `WorkspaceContextFilter` grants an instance admin `WorkspaceRole.ADMIN` in **any active workspace, with or without membership**.
   It grants `ADMIN`, never `OWNER`, because members grant ownership.
   It records that access: see [Elevated workspace access](#elevated-workspace-access).
+- One exception lets an instance admin grant `OWNER`: a team workspace without a current owner.
+  An example is a workspace whose last owner was erased.
+  There, `POST /workspaces/{slug}/members/owner` (`appointWorkspaceOwner`, `@RequireInstanceAdmin`) makes a current member with an active account the owner.
+  An instance admin who is a current member can appoint themselves.
+  `OwnerAppointmentService` takes the workspace lock, then the membership lock.
+  It answers 404 when the workspace is not active, and 409 when the workspace has an owner.
+  It answers 400 when the account is not a current member with an active account.
+  The appointment needs a recent sign-in, and a refusal records `WORKSPACE_OWNER_CHANGE`.
+  Its `WORKSPACE_ROLE` audit row is always marked `elevated_via_instance_admin`: see [Elevated workspace access](#elevated-workspace-access).
 - The authority comes **only** from `appRole`.
   `JwtPrincipalFactory` removes reserved authorities (`app_admin`/`admin`) that arrive through grantable `account_feature` rows.
   Thus, an `/admin/users`-granted flag can never confer instance-admin access.
@@ -207,6 +216,9 @@ For a non-member, it records the workspace in `WorkspaceElevationContext`, a req
 The same `finally` clears it and the workspace context.
 It is deliberately not inheritable, so a background executor task starts unelevated.
 Downstream code reads the flag from this context, not an argument.
+
+The owner appointment route also records the workspace in this context, for an instance admin who is a member too.
+Only instance-admin authority makes that change.
 
 `ConfigAuditActor` explains the actor-attribution reason: a producer can neither forget the flag nor assert one it did not earn.
 

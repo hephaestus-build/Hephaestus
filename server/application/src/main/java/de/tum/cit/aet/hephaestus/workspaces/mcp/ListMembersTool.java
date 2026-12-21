@@ -77,8 +77,8 @@ class ListMembersTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         long workspaceId = WorkspaceContextHolder.getContext().id();
         int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
-        Page<Membership> found =
-                memberships.listMembers(workspaceId, null, null, PageRequest.of(page, PAGE_SIZE, Sort.by("joinedAt")));
+        Page<Membership> found = memberships.listMembers(
+                workspaceId, null, null, false, PageRequest.of(page, PAGE_SIZE, Sort.by("joinedAt")));
         List<Long> accountIds = found.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();

@@ -1121,6 +1121,31 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
+    void shouldFlagInTheReadbackTheNotesOfTwoPiecesOfOneOtherReviewThatCiteTheSameProblem() {
+        UUID earlierReview = reviewId;
+        long earlierDeveloper = developerId;
+        var race = race(AT.plusSeconds(120));
+        UUID laterReview = reviewId;
+        long laterDeveloper = developerId;
+        // A second piece of the earlier review cites the same problem in another provider comment.
+        reviewId = earlierReview;
+        developerId = earlierDeveloper;
+        var second = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var secondNote = postedNote(
+                second, race.earlier(), "https://github.com/acme/app/pull/7#discussion_r3", AT.plusSeconds(120));
+        reviewId = laterReview;
+        developerId = laterDeveloper;
+        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
+        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
+        readBack(later, laterNote);
+
+        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
+
+        assertThat(status.repeats())
+                .containsExactlyInAnyOrder(race.repeatOf(laterNote), race.repeatOf(laterNote, secondNote));
+    }
+
+    @Test
     void shouldFlagAtAQuietEditsReadbackANoteThatAnotherReviewPostedBetweenTheFirstPublicationAndTheEdit() {
         // The other note arrived after this composition first published, at AT, and before its quiet edit.
         var race = race(AT.plusSeconds(120));
@@ -1169,19 +1194,22 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(status.repeats()).isEmpty();
     }
 
-    /** Another review's note on the work, and this review's result of the same problem for another developer. */
-    private record Race(Result result, FeedbackCopy other, UUID problem) {
+    /**
+     * Another review's note on the work, and this review's result of the same problem for another developer. The other
+     * review's result is {@code earlier}.
+     */
+    private record Race(Result result, FeedbackCopy other, UUID problem, Result earlier) {
         FeedbackRepairStatus.Repeat repeatOf(FeedbackCopy mine) {
+            return repeatOf(mine, other);
+        }
+
+        /** The repeat of {@code mine} that {@code note}, a line note at line 1 of another review's piece, flags. */
+        FeedbackRepairStatus.Repeat repeatOf(FeedbackCopy mine, FeedbackCopy note) {
             return new FeedbackRepairStatus.Repeat(
                     mine.getId(),
                     List.of(problem),
                     new FeedbackRepairStatus.OtherNote(
-                            "src/A.java",
-                            1,
-                            1,
-                            "https://github.com/acme/app/pull/7#discussion_r1",
-                            other.getBody(),
-                            NoteThreadState.UNKNOWN));
+                            "src/A.java", 1, 1, note.getExternalUrl(), note.getBody(), NoteThreadState.UNKNOWN));
         }
     }
 
@@ -1235,7 +1263,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var laterResult =
                 results.findByIdAndWorkspaceId(laterResultId, workspace.getId()).orElseThrow();
         authorize(laterResult);
-        return new Race(laterResult, earlierNote, problemOf(laterResult));
+        return new Race(laterResult, earlierNote, problemOf(laterResult), earlierResult);
     }
 
     /** The provider found the note and it is not resolved. */
