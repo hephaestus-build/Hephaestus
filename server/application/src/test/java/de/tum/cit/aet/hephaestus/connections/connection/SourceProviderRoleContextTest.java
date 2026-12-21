@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.identity.AccountProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+@Tag("unit")
 class SourceProviderRoleContextTest {
 
     @ParameterizedTest
