@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 public final class BackgroundWorkGuard {
 
     public BackgroundWorkGuard() {
-        throw new IllegalStateException(ConditionalOnBackgroundWork.PROPERTY
-                + " is for the test, build and erasure-recovery profiles only; a production server must leave it true.");
+        throw new IllegalStateException(
+                ConditionalOnBackgroundWork.PROPERTY
+                        + " is for the test, build and erasure-recovery profiles only; a production server must leave it true.");
     }
 }
