@@ -391,10 +391,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.t
 # Connections has no interface with connections.connection.IntegrationCoreConnectionPersonDataCatalog yet.
 de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog x1
 
-# Connections has no interface with connections.connection.ModelLinkHosts yet.
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.MentorSlackEffectAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts x3
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts x5
-
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
 de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
@@ -636,9 +632,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit
 # Work has no interface with work.sync.SyncJobType yet.
 de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType x1
 de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType x1
-
-# Workspaces has no interface with workspaces.addresses.PublicWorkspaceHostProperties yet.
-de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts -> de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties x4
 
 # Workspaces has no interface with workspaces.addresses.WorkspaceAddresses yet.
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
