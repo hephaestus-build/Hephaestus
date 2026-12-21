@@ -52,6 +52,7 @@ export { adminGetPersonalAiSettings } from "./sdk/adminGetPersonalAiSettings.gen
 export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.js";
 export { adminGetRelease } from "./sdk/adminGetRelease.gen.js";
 export { adminGetRestoreBarrier } from "./sdk/adminGetRestoreBarrier.gen.js";
+export { adminHoldRestoreSends } from "./sdk/adminHoldRestoreSends.gen.js";
 export { adminListAuthEvents } from "./sdk/adminListAuthEvents.gen.js";
 export { adminListConfigAuditEvents } from "./sdk/adminListConfigAuditEvents.gen.js";
 export { adminListLlmCallPoolModels } from "./sdk/adminListLlmCallPoolModels.gen.js";

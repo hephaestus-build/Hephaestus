@@ -954,6 +954,7 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_DELETED",
 		"SILENT_MODE_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
+		"RESTORE_HOLD_RAISED",
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_ACTIVITY_CHANGED",
@@ -6060,6 +6061,21 @@ export const GroupRefSchema = {
 export const GuidanceSourceSchema = {
 	type: "string",
 	enum: ["RULE_BASED"],
+} as const;
+
+export const HoldRestoreSendsRequestSchema = {
+	type: "object",
+	properties: {
+		heldSince: {
+			type: "string",
+			description: "The heldSince string as read",
+		},
+		liftedAt: {
+			type: "string",
+			description: "The liftedAt string as read, or null while held",
+		},
+	},
+	required: ["heldSince"],
 } as const;
 
 export const HostCoverageSchema = {
@@ -14394,7 +14410,7 @@ export const RestoreBarrierSchema = {
 		},
 		liftedAt: {
 			type: "string",
-			format: "date-time",
+			description: "When the barrier lifted, to the microsecond. Send it back as read.",
 		},
 		sends: {
 			$ref: "#/components/schemas/CursorPageDTORestoreSend",
@@ -14429,6 +14445,20 @@ export const RestoreChecksStoppedSchema = {
 		},
 	},
 	required: ["stillPending", "stopped"],
+} as const;
+
+export const RestoreHoldRaisedSchema = {
+	type: "object",
+	properties: {
+		heldSince: {
+			type: "string",
+		},
+		marked: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["heldSince", "marked"],
 } as const;
 
 export const RestoreNoticeSchema = {
