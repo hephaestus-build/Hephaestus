@@ -1302,8 +1302,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         pending.review().getId(),
                         scenario.practice().getId())
                 .orElseThrow();
-        assertThat(pinned.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(pinned.getReason()).isEqualTo("quote_unverified");
+        // The refusal stays on the membership; closure decides the practice from it when the review ends.
+        assertThat(pinned.getStatus()).isEqualTo(ReviewPracticeStatus.READY);
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD quote_unverified");
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                         scenario.workspace().getId(), pending.review().getId()))
                 .isEmpty();
