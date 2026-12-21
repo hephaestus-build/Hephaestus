@@ -46,21 +46,6 @@ erDiagram
         TIMESTAMPTZ settled_at
     }
 
-    ComposerTranscriptPart {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID run_id FK "NOT NULL"
-        INTEGER lease_epoch "NOT NULL"
-        VARCHAR(8) kind "NOT NULL"
-        VARCHAR(64) digest "NOT NULL"
-        VARCHAR(16) destination
-        VARCHAR(256) call_id
-        VARCHAR(64) tool
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ used_at
-        BYTEA answer
-    }
-
     Conversation {
         UUID id PK,UK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -780,7 +765,6 @@ erDiagram
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
-    AgentRun ||--o{ ComposerTranscriptPart : has
     Account ||--o{ Conversation : has
     Conversation ||--o{ Conversation : has
     Workspace ||--o{ Conversation : has

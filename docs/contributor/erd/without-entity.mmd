@@ -19,6 +19,21 @@ erDiagram
         BIGINT expires_at
     }
 
+    ComposerTranscriptPart {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID run_id FK "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        VARCHAR(8) kind "NOT NULL"
+        VARCHAR(64) digest "NOT NULL"
+        VARCHAR(16) destination
+        VARCHAR(256) call_id
+        VARCHAR(64) tool
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ used_at
+        BYTEA answer
+    }
+
     EventPublication {
         UUID id PK
         TEXT listener_id "NOT NULL"
@@ -54,6 +69,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    AgentRun["AgentRun · Agent Runs"]
     MentorRequest["MentorRequest · Mentor"]
 
     %% Relationships
@@ -61,6 +77,7 @@ erDiagram
     Account ||--|| AccountPublicActivityHiddenByDefault : has
 
     %% One-to-Many relationships
+    AgentRun ||--o{ ComposerTranscriptPart : has
     MentorRequest ||--o{ ReplyCoverage : references
 
     %% Styling
@@ -70,4 +87,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class AgentRun referenceEntity
     class MentorRequest referenceEntity
