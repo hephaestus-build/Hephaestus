@@ -159,14 +159,22 @@ class MentorReviewRunner {
 
     /**
      * Starts the next accounts' questions outside a workspace, then, at most every {@link #REVIEW_EVERY} and while the
-     * reviews are on, the next owners' review attempts, the owner whose request ends first leading, while fewer than
-     * {@link #SLOTS} run. It returns at once: each run has its own thread, and a failed one is counted and left for a
-     * later claim.
+     * reviews are on, the review work ({@link #startReviews}). It returns at once: each run has its own thread.
      */
     @Scheduled(fixedDelay = 2, initialDelay = 15, timeUnit = TimeUnit.SECONDS)
     public void tick() {
         questions.start();
-        if (!properties.enabled() || !reviewsDue()) return;
+        long now = System.nanoTime();
+        if (!properties.enabled() || now - reviewed < REVIEW_EVERY.toNanos()) return;
+        reviewed = now;
+        startReviews();
+    }
+
+    /**
+     * Starts the next owners' review attempts, the owner whose request ends first leading, while fewer than
+     * {@link #SLOTS} run. A failed one is counted and left for a later claim.
+     */
+    void startReviews() {
         List<ReviewScope> due = new ArrayList<>();
         try {
             intake.due(SLOTS * 4).forEach(account -> due.add(new ReviewScope.Personal(account)));
@@ -235,14 +243,6 @@ class MentorReviewRunner {
             }
             if (!page.isEmpty()) after = page.getLast();
         } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
-    }
-
-    /** Whether {@link #REVIEW_EVERY} passed since the tick last started the review work; if so, it starts now. */
-    private boolean reviewsDue() {
-        long now = System.nanoTime();
-        if (now - reviewed < REVIEW_EVERY.toNanos()) return false;
-        reviewed = now;
-        return true;
     }
 
     @PreDestroy

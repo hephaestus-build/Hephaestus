@@ -1078,8 +1078,8 @@ class MentorReviewRunnerTest {
         when(intake.due(MentorReviewRunner.SLOTS * 4)).thenReturn(List.of(11L, 12L, 13L, 14L, 15L, 16L));
         try {
             long before = System.nanoTime();
-            runner.tick();
-            runner.tick();
+            runner.startReviews();
+            runner.startReviews();
             assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(2));
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 
@@ -1106,8 +1106,8 @@ class MentorReviewRunnerTest {
                 });
         when(intake.due(MentorReviewRunner.SLOTS * 4)).thenReturn(List.of(ACCOUNT));
         try {
-            runner.tick();
-            runner.tick();
+            runner.startReviews();
+            runner.startReviews();
 
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
