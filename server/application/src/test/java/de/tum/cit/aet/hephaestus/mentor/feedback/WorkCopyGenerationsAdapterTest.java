@@ -347,7 +347,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
              WHERE id = ?
             """, token, attempt.id())).isEqualTo(1);
 
-        assertThat(ActionTestSupport.recordRestoreFound(
+        assertThat(ActionTestSupport.recordRestoreDecision(
                         context, attempt, token, new CheckResult.Found("provider-summary", false)))
                 .isTrue();
 

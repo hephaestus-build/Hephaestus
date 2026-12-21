@@ -7,11 +7,14 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
@@ -40,6 +43,8 @@ import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -411,6 +416,177 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
+    /** How a send can end uncertain after its write is known, without its own settlement. */
+    private enum UnsettledEnd {
+        LEASE_LOST_ON_THE_LAST_ATTEMPT(ActionStopReason.LEASE_LOST_AFTER_WRITE),
+        LAST_ATTEMPT_FAILED(ActionStopReason.WRITE_UNCONFIRMED),
+        RESTORE_CHECK_UNPROVABLE(ActionStopReason.RESTORE_UNPROVEN);
+
+        private final ActionStopReason reason;
+
+        UnsettledEnd(ActionStopReason reason) {
+            this.reason = reason;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(UnsettledEnd.class)
+    void shouldSettleTheWriteWhenItsSendEndsAfterItsReceiptWasStored(UnsettledEnd end) {
+        prepare(false);
+        var owner = startSummary();
+        storeReceipt(owner, children().getFirst().getId());
+
+        endUncertain(owner, end);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(resolution(owner.id())).isEqualTo("FOUND");
+        assertLaneReleased();
+    }
+
+    @ParameterizedTest
+    @EnumSource(UnsettledEnd.class)
+    void shouldRecordTheWriteAbsentWhenItsSendEndsAfterItsAbsenceWasProved(UnsettledEnd end) {
+        prepare(false);
+        var owner = startSummary();
+        settledWrites();
+        assertThat(transactions.absent(
+                        workspace.getId(), feedbackId, owner, children().getFirst().getId(), Instant.now()))
+                .isTrue();
+
+        endUncertain(owner, end);
+
+        assertThat(resolution(owner.id())).isEqualTo("ABSENT");
+        assertLaneReleased();
+    }
+
+    @ParameterizedTest
+    @EnumSource(UnsettledEnd.class)
+    void shouldHoldTheLaneWhenItsSendEndsBeforeItsWriteIsKnown(UnsettledEnd end) {
+        prepare(false);
+        var owner = startSummary();
+
+        endUncertain(owner, end);
+
+        assertThat(resolution(owner.id())).isNull();
+        queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRemoveACommentWithdrawnBeforeItsSendEndedWithoutASettlement() {
+        prepare(false);
+        var owner = startSummary();
+        storeReceipt(owner, children().getFirst().getId());
+        withdraw();
+
+        endUncertain(owner, UnsettledEnd.LEASE_LOST_ON_THE_LAST_ATTEMPT);
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldSettleTheEarlierWriteWhenItsRecheckEndsAfterItsReceiptWasStored() {
+        prepare(true);
+        var uncertain = leaveNoteUncertain();
+        store.recheck(workspace.getId(), feedbackId, developerId);
+        var reconciling = claimSend(feedbackId);
+        storeReceipt(reconciling, children().get(1).getId());
+
+        loseLastLease(reconciling);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertLaneReleased();
+    }
+
+    @Test
+    void shouldSettleEveryUncertainWriteOfTheFeedbackOnceItsCopiesAreKnown() {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        var note = children().get(1);
+        var first = startSummary();
+        finishSend(feedbackId, first, true);
+        store.recheck(workspaceId, feedbackId, developerId);
+        // The recheck found the summary and stopped. Its next attempt starts the planned note, which stays unknown.
+        storeReceipt(claimSend(feedbackId), children().getFirst().getId());
+        expireClaim();
+        var second = claimSend(feedbackId);
+        assertThat(second.fence()
+                        .beginWrite(() -> transactions.fence(
+                                workspaceId, feedbackId, second, List.of(note.getId()), List.of())))
+                .isTrue();
+        finishSend(feedbackId, second, true);
+        assertThat(resolution(second.id())).isNull();
+        provider.physical.put(note.getId(), "Cover the failure case.");
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(List.of(first.id(), second.id()))
+                .extracting(this::resolution)
+                .containsExactly("FOUND", "FOUND");
+        assertLaneReleased();
+    }
+
+    /** Claims the feedback's send and starts the write of its summary, as a process that then stops would. */
+    private ActionAttempt startSummary() {
+        var owner = claimSend(feedbackId);
+        var summary = children().getFirst().getId();
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fencePackage(
+                                workspace.getId(), feedbackId, owner, List.of(summary), List.of())))
+                .isTrue();
+        return owner;
+    }
+
+    private void storeReceipt(ActionAttempt owner, UUID copyId) {
+        provider.physical.put(copyId, "Posted before the send stopped.");
+        transactions.receipt(
+                workspace.getId(),
+                feedbackId,
+                owner,
+                List.of(new CopyReceipt(
+                        copyId,
+                        CopyDisposition.POSTED,
+                        copyId.toString(),
+                        "https://example.test/comments/" + copyId,
+                        true,
+                        null)));
+    }
+
+    private void endUncertain(ActionAttempt owner, UnsettledEnd end) {
+        switch (end) {
+            case LEASE_LOST_ON_THE_LAST_ATTEMPT -> loseLastLease(owner);
+            case LAST_ATTEMPT_FAILED -> {
+                jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
+                ActionTestSupport.record(context, owner, new ActionResult.Reread(Duration.ofSeconds(30)));
+            }
+            case RESTORE_CHECK_UNPROVABLE -> {
+                expireClaim();
+                UUID token = UUID.randomUUID();
+                jdbc.update("""
+                    UPDATE agent_action
+                       SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
+                           check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
+                     WHERE id = ?
+                    """, token, owner.id());
+                assertThat(ActionTestSupport.recordRestoreDecision(
+                                context, owner, token, new CheckResult.Unprovable("TARGET_UNREADABLE")))
+                        .isTrue();
+            }
+        }
+        assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", owner.id()))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", end.reason.name());
+    }
+
+    /** The send's process stops on its last attempt, and the reaper ends the send. */
+    private void loseLastLease(ActionAttempt owner) {
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
+        expireClaim();
+        ActionTestSupport.endStale(context, owner.id());
+    }
+
     /** Queues another feedback's copy write on this work's lane, which an unresolved write holds. */
     private UUID queueLaterWrite() {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager)
@@ -512,12 +688,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     private UUID leaveStartedSummaryUncertain() {
-        var owner = claimSend(feedbackId);
-        var copyId = children().getFirst().getId();
-        assertThat(owner.fence()
-                        .beginWrite(() -> transactions.fencePackage(
-                                workspace.getId(), feedbackId, owner, List.of(copyId), List.of())))
-                .isTrue();
+        var owner = startSummary();
         finishSend(feedbackId, owner, true);
         return owner.id();
     }
