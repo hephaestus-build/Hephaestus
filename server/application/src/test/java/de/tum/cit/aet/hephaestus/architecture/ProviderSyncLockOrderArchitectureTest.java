@@ -19,6 +19,7 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
@@ -62,8 +63,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> CONNECTION_LOCKS =
             Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
-    private static final Set<String> NAMESPACE_WAITS =
-            Set.of("holdBeforeConnection", "ensure", "registerIdentityProvider", "createIdentityProvider");
+    private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
 
     private static final Set<String> ACTIVATIONS =
             Set.of("transition", "provisionPatConnection", "upsertGitHubAppConnection");
@@ -172,10 +172,10 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** A callee that registers a provider instance, which ends its own fence hold, and then holds a person's key. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class KeyAfterARegistration {
-        private final SourceProviderNamespaces namespaces;
+        private final IdentityProviderLookup.Registration namespaces;
         private final PersonDataWriteFence keys;
 
-        KeyAfterARegistration(SourceProviderNamespaces namespaces, PersonDataWriteFence keys) {
+        KeyAfterARegistration(IdentityProviderLookup.Registration namespaces, PersonDataWriteFence keys) {
             this.namespaces = namespaces;
             this.keys = keys;
         }
@@ -189,9 +189,14 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class FenceAfterACalleesKey {
         private final KeyAfterARegistration callee;
-        private final SourceProviderNamespaces namespaces;
+        private final SourceProviderNamespaces sources;
+        private final IdentityProviderLookup.Registration namespaces;
 
-        FenceAfterACalleesKey(KeyAfterARegistration callee, SourceProviderNamespaces namespaces) {
+        FenceAfterACalleesKey(
+                KeyAfterARegistration callee,
+                SourceProviderNamespaces sources,
+                IdentityProviderLookup.Registration namespaces) {
+            this.sources = sources;
             this.callee = callee;
             this.namespaces = namespaces;
         }
@@ -202,7 +207,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         }
 
         void tookTheFenceFirst(IdentityProviderType type, String serverUrl, long accountId) {
-            namespaces.holdBeforeConnection();
+            sources.holdBeforeConnection();
             callee.holdAKey(type, serverUrl, accountId);
             namespaces.registerIdentityProvider(type, serverUrl);
         }
@@ -309,6 +314,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         JavaClass owner = access.getTargetOwner();
         String name = access.getName();
         return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
+                || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
                 || (owner.isEquivalentTo(ConnectionService.class) && ACTIVATIONS.contains(name));
     }

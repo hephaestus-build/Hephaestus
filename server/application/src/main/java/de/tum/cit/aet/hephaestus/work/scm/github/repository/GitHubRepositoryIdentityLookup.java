@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
@@ -51,7 +50,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                 .findActiveBearerConnection(
                         workspaceId,
                         IntegrationKind.GITHUB,
-                        config -> config instanceof ConnectionConfig.GitHubPatConfig pat && onClientOrigin(pat)
+                        config -> config instanceof ConnectionConfig.GitHubPatConfig && onClientOrigin(config)
                                 ? CLIENT_ORIGIN
                                 : null)
                 .orElse(null);
@@ -87,8 +86,8 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
         return Optional.of(new RepositoryIdentity(databaseId.longValue(), reportedPath));
     }
 
-    private static boolean onClientOrigin(ConnectionConfig.GitHubPatConfig config) {
-        return SourceProviderNamespaces.originOf(IntegrationKind.GITHUB, config)
+    private static boolean onClientOrigin(ConnectionConfig config) {
+        return config.sourceOrigin(IntegrationKind.GITHUB)
                 .filter(CLIENT_ORIGIN::equals)
                 .isPresent();
     }

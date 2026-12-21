@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
@@ -105,7 +104,7 @@ public class GitHubDataSyncService {
     private final GitHubIssueCommentSyncService commentSyncService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
-    private final SourceProviderNamespaces providerNamespaces;
+    private final IdentityProviderLookup identityProviders;
     private final SyncTargetProvider syncTargetProvider;
     private final OrganizationMembershipListener organizationMembershipListener;
     private final RepositoryRepository repositoryRepository;
@@ -131,7 +130,7 @@ public class GitHubDataSyncService {
 
     public GitHubDataSyncService(
             SyncSchedulerProperties syncSchedulerProperties,
-            SourceProviderNamespaces providerNamespaces,
+            IdentityProviderLookup identityProviders,
             SyncTargetProvider syncTargetProvider,
             OrganizationMembershipListener organizationMembershipListener,
             RepositoryRepository repositoryRepository,
@@ -156,7 +155,7 @@ public class GitHubDataSyncService {
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService) {
         this.syncSchedulerProperties = syncSchedulerProperties;
-        this.providerNamespaces = providerNamespaces;
+        this.identityProviders = identityProviders;
         this.syncTargetProvider = syncTargetProvider;
         this.organizationMembershipListener = organizationMembershipListener;
         this.repositoryRepository = repositoryRepository;
@@ -182,24 +181,23 @@ public class GitHubDataSyncService {
         this.commentSyncService = commentSyncService;
     }
 
-    private Optional<Repository> fetchRepositoryMetadata(
-            SyncTarget target, IdentityProvider provider, ReadersRead read) {
+    private Optional<Repository> fetchRepositoryMetadata(SyncTarget target, long providerId, ReadersRead read) {
         if (syncTargetProvider.isRepositoryUnavailable(target.scopeId(), target.id())) {
-            return fetchRepositoryMetadataById(provider, read);
+            return fetchRepositoryMetadataById(providerId, read);
         }
         try {
             return repositorySyncService.syncRepository(
-                    read.scopeId(), target.repositoryNameWithOwner(), provider, read.repositoryNativeId(), read);
+                    read.scopeId(), target.repositoryNameWithOwner(), providerId, read.repositoryNativeId(), read);
         } catch (RepositoryNotFoundOnGitProviderException | RepositoryIdentityMismatchException e) {
-            return fetchRepositoryMetadataById(provider, read);
+            return fetchRepositoryMetadataById(providerId, read);
         }
     }
 
-    private Optional<Repository> fetchRepositoryMetadataById(IdentityProvider provider, ReadersRead read) {
+    private Optional<Repository> fetchRepositoryMetadataById(long providerId, ReadersRead read) {
         String currentName = repositorySyncService.resolveRepositoryNameById(read.scopeId(), read.repositoryNativeId());
         try {
             return repositorySyncService.syncRepository(
-                    read.scopeId(), currentName, provider, read.repositoryNativeId(), read);
+                    read.scopeId(), currentName, providerId, read.repositoryNativeId(), read);
         } catch (RepositoryIdentityMismatchException e) {
             // A rename between the two requests is incomplete metadata, not proof of absence.
             return Optional.empty();
@@ -221,12 +219,11 @@ public class GitHubDataSyncService {
             return false;
         }
 
-        IdentityProvider provider = providerNamespaces
-                .findForMirror(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
+        long providerId = identityProviders
+                .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException(
                         "IdentityProvider not found for type=GITHUB, serverUrl=" + GITHUB_SERVER_URL));
 
-        Long providerId = Objects.requireNonNull(provider.getId());
         Repository repository = repositoryRepository
                 .findByNativeIdAndProviderId(syncTarget.nativeId(), providerId)
                 .orElse(null);
@@ -251,7 +248,7 @@ public class GitHubDataSyncService {
                     safeNameWithOwner);
             Optional<Repository> syncedRepository;
             try {
-                syncedRepository = fetchRepositoryMetadata(syncTarget, provider, readersRead);
+                syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
             } catch (StaleRepositoryMetadataException e) {
                 return false;
             } catch (RepositoryNotFoundOnGitProviderException e) {
@@ -290,7 +287,7 @@ public class GitHubDataSyncService {
 
         try {
             if (!repositoryCreatedDuringSync) {
-                var syncedRepository = fetchRepositoryMetadata(syncTarget, provider, readersRead);
+                var syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
                 if (syncedRepository.isPresent()) {
                     repository = syncedRepository.get();
                     log.debug("Synced repository metadata: scopeId={}, repoId={}", scopeId, repositoryId);
@@ -380,7 +377,7 @@ public class GitHubDataSyncService {
             // collaborator/PR/issue sync so that users imported as a side effect of those syncs are
             // available for email → user_id resolution on the first cycle. Bounded by unique emails,
             // not commit count.
-            int commitsEnriched = enrichCommitAuthors(syncTarget, repository);
+            int commitsEnriched = enrichCommitAuthors(syncTarget, repository, providerId);
 
             // Enrich commits with multi-author contributor data and associated PR links.
             // Runs AFTER commit author enrichment so that users are already resolved.
@@ -1021,16 +1018,13 @@ public class GitHubDataSyncService {
      *
      * @param syncTarget the sync target with auth info
      * @param repository the repository entity
+     * @param providerId the provider that supplied the repository metadata
      * @return number of commits enriched, or -1 on error
      */
-    private int enrichCommitAuthors(SyncTarget syncTarget, Repository repository) {
+    private int enrichCommitAuthors(SyncTarget syncTarget, Repository repository, long providerId) {
         try {
             return commitAuthorEnrichmentService.enrichCommitAuthors(
-                    repository.getId(),
-                    repository.getNameWithOwner(),
-                    syncTarget.scopeId(),
-                    Objects.requireNonNull(repository.getProvider().getId()),
-                    repository);
+                    repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId, repository);
         } catch (Exception e) {
             log.warn(
                     "Commit author enrichment failed: repoId={}, error={}",

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -15,9 +16,16 @@ public interface IdentityProviderLookup {
     /** Every provider row of {@code type}, aliases of one server included. */
     List<Provider> findByType(IdentityProviderType type);
 
-    /** Registers the exact sign-in namespace in the caller's independent transaction. */
+    /** Registration inherits restrictions from equivalent instances in the caller's transaction. */
     interface Registration {
+        /** Retains the exact URL spelling that binds a source to its provider. */
+        void ensureSource(PersonSourceNamespace namespace);
+
+        /** Registers a sign-in namespace in the login resolver's independent transaction. */
         long registerIdentityProvider(IdentityProviderType type, String serverUrl);
+
+        /** Creates a new provider for a mirror write. An existing row is a conflict. */
+        long createIdentityProvider(IdentityProviderType type, String serverUrl);
     }
 
     /** Whether the workspace has an active source at this provider origin. */

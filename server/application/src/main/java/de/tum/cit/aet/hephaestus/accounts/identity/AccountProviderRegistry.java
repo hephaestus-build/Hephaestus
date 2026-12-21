@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.identity.connect;
+package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class RegistrationToGitProviderResolver implements GitProviderRegistry {
+public class AccountProviderRegistry implements GitProviderRegistry {
 
     private static final String UNKNOWN = "UNKNOWN";
 
@@ -27,7 +27,7 @@ public class RegistrationToGitProviderResolver implements GitProviderRegistry {
     private final IdentityProviderLookup.WorkspaceSources connections;
     private final IdentityProviderLookup.Registration namespaces;
 
-    public RegistrationToGitProviderResolver(
+    public AccountProviderRegistry(
             IdentityProviderLookup providers,
             ScmIdentityLookup users,
             IdentityProviderLookup.WorkspaceSources connections,

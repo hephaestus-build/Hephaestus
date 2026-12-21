@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -70,7 +69,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
-    private final SourceProviderNamespaces sourceNamespaces;
+    private final IdentityProviderLookup.Registration sourceNamespaces;
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
     private final ConnectionService connectionService;
@@ -93,7 +92,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             UserRepository userRepository,
             ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
-            SourceProviderNamespaces sourceNamespaces,
+            IdentityProviderLookup.Registration sourceNamespaces,
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
             ConnectionService connectionService,

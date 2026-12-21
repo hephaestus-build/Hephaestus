@@ -1,10 +1,11 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderPersonLookup;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.util.ArrayList;
@@ -113,7 +114,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         // A supplied scope, including one used to revalidate a preview, keeps its team keys.
         if (supplied.isEmpty()) {
             for (PersonIdentity identity : List.copyOf(identities)) {
-                if (validateProvider(identity, providers).equals("OUTLINE"))
+                if (IdentityProviderType.teamKeyFor(validateProvider(identity, providers))
+                        == IdentityProviderType.TeamKey.OPTIONAL)
                     identities.add(new PersonIdentity(identity.providerId(), identity.subject(), null));
             }
         }
@@ -180,14 +182,15 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     private List<Long> linkedOwners(PersonIdentity identity, List<Provider> providers) {
         String type = validateProvider(identity, providers);
         // An instance-only Outline request checks all verified teams; a supplied team stays exact.
-        boolean outlineInstanceIdentity = type.equals("OUTLINE") && identity.teamId() == null;
+        boolean instanceIdentity = IdentityProviderType.teamKeyFor(type) == IdentityProviderType.TeamKey.OPTIONAL
+                && identity.teamId() == null;
         return jdbc.query(
                 "SELECT DISTINCT account_id FROM identity WHERE provider_id=? AND provider_user_key=? AND (team_key=COALESCE(?,'') OR ?)",
                 (rs, row) -> rs.getLong(1),
                 identity.providerId(),
                 identity.subject(),
                 identity.teamId(),
-                outlineInstanceIdentity);
+                instanceIdentity);
     }
 
     private boolean accountExists(long accountId) {
@@ -206,13 +209,14 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 .findFirst()
                 .orElseGet(() -> providerRow(identity.providerId()));
         String type = provider.type();
-        if (type.equals("SLACK")) {
+        var teamKey = IdentityProviderType.teamKeyFor(type);
+        if (teamKey == IdentityProviderType.TeamKey.REQUIRED) {
             if (!provider.serverUrl().equals("https://slack.com"))
                 throw invalid("A Slack identity requires the configured https://slack.com provider instance");
             if (identity.teamId() == null) {
                 throw invalid("A Slack identity requires its native Slack workspace id");
             }
-        } else if (!type.equals("OUTLINE") && identity.teamId() != null) {
+        } else if (teamKey == IdentityProviderType.TeamKey.NONE && identity.teamId() != null) {
             throw invalid("Only Slack and Outline identities accept a native workspace id");
         }
         return type;
