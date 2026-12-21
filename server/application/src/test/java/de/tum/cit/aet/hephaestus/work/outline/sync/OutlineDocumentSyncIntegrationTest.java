@@ -1206,7 +1206,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineCollection collection = onlyCollection();
         assertThat(collection.getLastSyncError()).contains("no longer visible");
         var job = syncJobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(connectionId, SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        workspaceId, connectionId, SyncJobStatus.TERMINAL)
                 .orElseThrow();
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(job.getErrorSummary()).isNull();
@@ -1256,6 +1257,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // The winner's write survived; the stale write was rejected, not silently merged.
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("# concurrent winner");
+    }
+
+    @Test
+    void shouldPurgeARestoredWorkspaceThatStillHoldsMirroredDocuments() {
+        stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T1);
+        scheduler.syncAllNow();
+        assertThat(mirroredRows()).hasSize(2);
+
+        assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
+
+        assertThat(mirroredRows()).isEmpty();
+        assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+                .isEmpty();
+        assertThat(workspaceRepository.findById(workspaceId).orElseThrow().getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.PURGED);
     }
 
     @Test

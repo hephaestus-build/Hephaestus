@@ -335,7 +335,7 @@ function main(): void {
 		console.log("Complete local quality gate passed.");
 	} else {
 		console.log(
-			"Affected checks passed. The complete local gate has not run; use `vp run check` before pushing.",
+			"Affected checks passed. The complete local gate has not run; the pre-push hook and CI check the change next.",
 		);
 	}
 }

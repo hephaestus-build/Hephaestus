@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Instant;
 import java.util.ArrayList;

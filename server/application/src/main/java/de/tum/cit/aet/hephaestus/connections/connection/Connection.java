@@ -151,6 +151,13 @@ public class Connection {
         return attentionRevision;
     }
 
+    /** A new token supersedes pending alerts for the old one, even before the provider answers. */
+    void supersedeCredentialProblem() {
+        if (attentionProblem == Problem.CREDENTIAL_REVOKED || attentionProblem == Problem.CREDENTIAL_EXPIRING) {
+            changeAttention(null);
+        }
+    }
+
     void changeAttention(@Nullable Problem problem) {
         attentionProblem = problem;
         attentionRevision++;

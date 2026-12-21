@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -105,9 +104,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     @Test
     void outlineActivation_jobAlreadyActive_isSkippedWithoutPropagating() {
         SyncJob activeJob = mock(SyncJob.class);
-        Connection activeConnection = mock(Connection.class);
-        when(activeConnection.getId()).thenReturn(42L);
-        when(activeJob.getConnection()).thenReturn(activeConnection);
+        when(activeJob.getConnectionId()).thenReturn(42L);
         when(activeJob.getId()).thenReturn(99L);
         doThrow(new SyncJobConflictException(activeJob)).when(syncJobService).run(any(), any());
 

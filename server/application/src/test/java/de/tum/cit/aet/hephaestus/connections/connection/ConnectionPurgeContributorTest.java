@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -114,7 +115,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         verify(connectionStrategy).eraseLocalDataForPurge(erasureRef(connection));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong());
+        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
         assertThat(journal.facts())
                 .containsExactly(new RecordingPrivacyJournal.Fact(
                         PrivacyJournalKind.CONNECTION_ERASED,

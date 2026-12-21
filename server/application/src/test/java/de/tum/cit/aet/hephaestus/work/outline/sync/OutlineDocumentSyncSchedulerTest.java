@@ -132,9 +132,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
         active(SECOND);
 
         SyncJob activeJob = mock(SyncJob.class);
-        Connection activeConnection = mock(Connection.class);
-        when(activeConnection.getId()).thenReturn(CONNECTION_1);
-        when(activeJob.getConnection()).thenReturn(activeConnection);
+        when(activeJob.getConnectionId()).thenReturn(CONNECTION_1);
         when(activeJob.getId()).thenReturn(999L);
 
         doAnswer(invocation -> {
@@ -199,9 +197,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
         when(collectionRepository.findDistinctWorkspaceIdsWithPendingSync()).thenReturn(List.of(WORKSPACE_1));
         active(FIRST);
         SyncJob activeJob = mock(SyncJob.class);
-        Connection activeConnection = mock(Connection.class);
-        when(activeConnection.getId()).thenReturn(CONNECTION_1);
-        when(activeJob.getConnection()).thenReturn(activeConnection);
+        when(activeJob.getConnectionId()).thenReturn(CONNECTION_1);
         when(activeJob.getId()).thenReturn(1000L);
         doThrow(new SyncJobConflictException(activeJob)).when(syncJobService).run(any(), any());
 

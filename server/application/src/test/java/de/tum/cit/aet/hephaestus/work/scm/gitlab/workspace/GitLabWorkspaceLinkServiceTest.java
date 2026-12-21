@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -53,9 +52,6 @@ class GitLabWorkspaceLinkServiceTest extends BaseUnitTest {
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private SourceProviderNamespaces providerNamespaces;
-
-    @Mock
     private WorkspaceRepositoryMonitors monitors;
 
     private GitLabWorkspaceLinkService service;
@@ -65,13 +61,7 @@ class GitLabWorkspaceLinkServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new GitLabWorkspaceLinkService(
-                workspaces,
-                workspaceLookup,
-                providerAccounts,
-                organizationRepository,
-                actorSelector,
-                providerNamespaces,
-                monitors);
+                workspaces, workspaceLookup, providerAccounts, organizationRepository, actorSelector, monitors);
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
         group.setId(5L);
@@ -93,7 +83,6 @@ class GitLabWorkspaceLinkServiceTest extends BaseUnitTest {
         lenient()
                 .when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID))
                 .thenReturn(Optional.of(group));
-        lenient().when(providerNamespaces.findForMirror(PROVIDER_ID)).thenReturn(Optional.of(gitLab));
     }
 
     @Test

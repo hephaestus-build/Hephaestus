@@ -11,6 +11,7 @@ query GetTeamRepositories($orgLogin: String!, $teamSlug: String!, $first: Int!, 
     organization(login: $orgLogin) {
         team(slug: $teamSlug) {
             __typename
+            databaseId
             repositories(first: $first, after: $after) {
                 totalCount
                 pageInfo {
