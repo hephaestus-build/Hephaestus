@@ -91,7 +91,6 @@ export interface RailStage {
 	items: RailItem[];
 }
 
-/** The siblings the simple story folds into one line. */
 /**
  * Said wherever a trace lists no review. The server withholds a personal review exactly as it does an
  * unknown one, so the words hold for both and never say that a record is gone.
@@ -99,6 +98,7 @@ export interface RailStage {
 export const TRACE_COVERS =
 	"You can trace operational reviews and reviews of teams you belong to. Personal reviews stay off this trace.";
 
+/** The siblings the simple story folds into one line. */
 export interface StorySiblings {
 	results: number;
 	feedback: number;

@@ -18,7 +18,7 @@ Existing marks stay in history and keep their effect.
 An incorrect mark on a personal observation still withholds the feedback that rests on it.
 Before the upgrade, an admin can undo the mark with **Remove mark** on the observation.
 After the upgrade, the web app cannot open that observation.
-An admin can then remove the mark only through the API, with a `DELETE` request to `/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}` and a JSON body with a `reason`.
+An admin can then remove the mark only through the API, with a `DELETE` request to `/api/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}` and a JSON body with a `reason`.
 This query lists the active marks on personal observations, without the reasons:
 
 ```sql

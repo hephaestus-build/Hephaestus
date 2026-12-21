@@ -34,7 +34,12 @@ function WorkStep({ item, here }: { item: ItemRef | undefined; here: boolean }) 
 	return (
 		<Step dot={{ tone: "outline", hollow: true, here }} data-step="work">
 			<StoryNode node={{ kind: "work" }} className="px-1.5 py-1">
-				<ReviewItemLabel item={item} className="font-medium" />
+				{item === undefined ? (
+					// Every review has its work, so a trace without it leaves the work out.
+					<span className="text-muted-foreground">Work not listed</span>
+				) : (
+					<ReviewItemLabel item={item} className="font-medium" />
+				)}
 				{hasText(item?.title) && (
 					<span className="block break-words text-muted-foreground">{item.title}</span>
 				)}
@@ -237,7 +242,9 @@ function noFeedbackText(full: ReviewLineage, shown: ReviewLineage, filter: Trace
 	if (any || lineageRecords(shown).feedback.length > 0) {
 		return "No feedback listed on this path.";
 	}
-	return "No feedback listed for this review.";
+	return chainReview(records) === undefined
+		? "No feedback listed."
+		: "No feedback listed for this review.";
 }
 
 function RailStep(props: RailStepProps) {

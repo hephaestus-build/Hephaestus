@@ -217,6 +217,7 @@ export const WorkWithoutListedReview = meta.story({
 		canvas.getByText("No review listed");
 		canvas.getByText(/Personal reviews stay off this trace/u);
 		canvas.getByText("No observations listed");
+		canvas.getByText("No feedback listed.");
 		await expect(canvas.queryByText(/is gone/u)).toBeNull();
 	},
 });
@@ -239,7 +240,9 @@ export const FeedbackWithoutListedReview = meta.story({
 		canvas.getByText("No review listed");
 		canvas.getByText(/Personal reviews stay off this trace/u);
 		canvas.getByText("No observations listed");
-		await expect(canvas.queryByText(/is gone/u)).toBeNull();
+		canvas.getByText("Work not listed");
+		canvas.getByText("Observations not listed");
+		await expect(canvas.queryByText(/is gone|No reviewed work|no recorded/u)).toBeNull();
 	},
 });
 

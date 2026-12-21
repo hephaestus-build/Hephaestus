@@ -126,7 +126,7 @@ describe("traceVerdict on a review", () => {
 			feedback: [],
 		});
 		expect(traceVerdict(lineage, { kind: "work" })).toMatchObject({
-			sentence: "This work has 2 reviews, so open one to see what it did.",
+			sentence: "This trace lists 2 reviews, so open one to see what it did.",
 			end: { kind: "none", label: "Several reviews" },
 		});
 	});

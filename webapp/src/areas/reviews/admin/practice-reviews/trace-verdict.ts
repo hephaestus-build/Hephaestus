@@ -463,7 +463,7 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const review = chainReview(records);
 	if (review === undefined && records.reviews.length > 1) {
 		return {
-			sentence: `This work has ${countOf(records.reviews.length, "review", "reviews")}, so open one to see what it did.`,
+			sentence: `This trace lists ${countOf(records.reviews.length, "review", "reviews")}, so open one to see what it did.`,
 			end: end("none", "each review tells what it did", { label: "Several reviews" }),
 		};
 	}
