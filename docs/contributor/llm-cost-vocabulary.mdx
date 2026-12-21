@@ -286,7 +286,14 @@ Otherwise it adds its cost.
 `LlmUsageEventRepository.SPEND` owns this expression.
 The monthly caps, the scan budget, the scan call guard, the batch budget and the mean cost per review use it.
 
-A call opens only while its bound fits under its purse's cap: the spend total plus the call's own bound must not pass the cap (`ProxyBudgetGate#refusesHold`).
+A call opens only while its bound fits under its purse's cap: the spend total plus the call's own bound must not pass the cap (`LlmBudgetService#hold`).
+The hold runs in the transaction that inserts the call's row, immediately before the insert.
+It takes a transaction-scoped advisory lock for each workspace, so the holds of one workspace run one at a time.
+It reads the spend in a new statement after the lock, under READ COMMITTED, so it sees the row of the previous hold.
+A capped purse refuses a call without a bound, and a purse whose month has a row of unknown cost.
+
+The row is the reservation: the call's measurement, its end before the send at zero, and recovery at the bound release or keep it.
+`ProxyBudgetGate#refusal` maps a verdict that only the open calls cause to `BUDGET_HELD` for a Mentor call, and every other refusal to `BUDGET`.
 Thus, an open call holds its bound while it is at its provider, and a call whose usage was not measured keeps its bound.
 Such a call does not make a purse or a review unverifiable.
 Only a row with neither a price nor a bound does ([Rule 4](#rule-4--never-render-a-pricing-or-budget-enum)).
@@ -314,5 +321,5 @@ It refuses images, audio, files and provider-stored input because request bytes 
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
-| The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `ProxyBudgetGate#refusesHold` |
+| The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |
 | The in-flight bound behind rule 7's "within a minute" | [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) |

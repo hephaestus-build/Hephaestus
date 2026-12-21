@@ -43,17 +43,6 @@ public record LlmBudgetHeadroom(
         return instance || workspace;
     }
 
-    /**
-     * Whether a call that can cost at most {@code boundUsd} must wait for the next month: a capped purse that pays for it
-     * has reached its cap, or would pass it once the call's bound is held.
-     *
-     * @param purse who pays; {@code null} means unattributable, and such a call is held against both caps
-     */
-    public boolean refusesHold(@Nullable UsageFundingSource purse, BigDecimal boundUsd) {
-        return (purse != UsageFundingSource.WORKSPACE && passes(instanceSpentUsd, instanceBudgetUsd, boundUsd))
-                || (purse != UsageFundingSource.INSTANCE && passes(workspaceSpentUsd, workspaceBudgetUsd, boundUsd));
-    }
-
     /** This headroom once calls of the given open bounds have ended at no cost: what they hold only while they run. */
     public LlmBudgetHeadroom withoutOpenCalls(BigDecimal instanceOpenUsd, BigDecimal ownProviderOpenUsd) {
         return new LlmBudgetHeadroom(
@@ -63,13 +52,6 @@ public record LlmBudgetHeadroom(
                 workspaceSpentUsd == null ? null : workspaceSpentUsd.subtract(ownProviderOpenUsd),
                 workspaceBudgetUsd,
                 workspaceHasUnpricedSpend);
-    }
-
-    private static boolean passes(@Nullable BigDecimal spentUsd, @Nullable BigDecimal budgetUsd, BigDecimal boundUsd) {
-        return spentUsd != null
-                && budgetUsd != null
-                && (LlmBudgetService.capReached(spentUsd, budgetUsd)
-                        || spentUsd.add(boundUsd).compareTo(budgetUsd) > 0);
     }
 
     private static LlmBudgetBlockReason reason(
