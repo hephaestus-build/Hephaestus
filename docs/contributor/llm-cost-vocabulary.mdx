@@ -361,6 +361,21 @@ Its spend query takes about 110 to 120 ms on an idle connection, and the hold ru
 The test times only this size, so it does not show how the time changes with fewer calls.
 A stored monthly total per budget would make this sum unnecessary ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
 
+## Rule 12 — A budget is a choice
+
+Each of the two budgets is one of four states, which the reports give as `LlmBudgetChoice`:
+
+| State | Stored on `workspace` | On screen |
+| --- | --- | --- |
+| `LIMIT` | An amount. Zero pauses paid calls | The amount |
+| `NO_LIMIT` | No amount, origin `ADMIN` | No limit |
+| `NO_LIMIT_NOT_CHOSEN_BY_PERSON` | No amount, origin `UPGRADE` | No limit (not chosen by a person) |
+| `NOT_CHOSEN` | No amount, no origin | Not chosen |
+
+An empty amount alone is not "no limit". The budget request takes either an amount or `"unlimited": true`, and refuses anything else with 422 `budget-choice-required`.
+Only the upgrade writes `UPGRADE`, for each budget that was empty before it. A person's choice writes `ADMIN`.
+A new workspace starts with `NOT_CHOSEN` for both budgets.
+
 ## Where the words are enforced
 
 | Concern | Owner |
@@ -368,6 +383,7 @@ A stored monthly total per budget would make this sum unnecessary ([#7180](https
 | Price wording (rules 1, 4) | `webapp/src/areas/ai-models/lib/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
+| What a budget is (rule 12) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -36,7 +38,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -303,7 +307,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void reportRollsUpTheRequestedMonthByJobTypeAndDay() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-report");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("5.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("5.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "PRACTICE_REVIEW", "1.25", PREVIOUS, 3);
         seedEvent(workspace, "PRACTICE_REVIEW", "0.75", PREVIOUS, 3);
@@ -347,7 +351,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void verdictFlipsToExhaustedWhenSpendReachesTheCap() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-over");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "CONVERSATION_TURN", "1.00", CURRENT, 1);
 
@@ -378,7 +382,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void usagePausedIsTrueOnAnUnverifiableMonthForACappedWorkspace() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-unverifiable-capped");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
         workspaceRepository.save(workspace);
         seedUnpricedEvent(workspace, "CONVERSATION_TURN", CURRENT, 1);
 
@@ -400,8 +404,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void theReportShowsTheUpperBoundOfUnmeasuredCallsApartFromTheConfirmedSpend() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-unmeasured");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("2.00"));
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("1.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("2.00"));
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("1.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "CONVERSATION_TURN", "1.00", CURRENT, 1);
         seedUnmeasuredEvent(workspace, UsageFundingSource.INSTANCE, "0.40", CURRENT);
@@ -431,8 +435,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void theTwoPursesAreReportedAndPausedIndependently() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-two-purses");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("10.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("10.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "CONVERSATION_TURN", "1.00", CURRENT, 1);
         seedByoEvent(workspace, "CONVERSATION_TURN", "10.00", CURRENT, 1);
@@ -463,8 +467,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void anUnpricedOwnProviderEventPausesOnlyTheOwnProviderPurse() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-byo-unpriced");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("100.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("100.00"));
         workspaceRepository.save(workspace);
         seedUnpricedByoEvent(workspace, "CONVERSATION_TURN", CURRENT, 1);
 
@@ -492,7 +496,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // The paused flags are a LIVE gate (always evaluated against "now"), never scoped to the
         // requested report month — a closed past month can't still be "pausing" new work.
         Workspace workspace = setupWorkspaceWithAdmin("usage-paused-past-month");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "CONVERSATION_TURN", "1.00", CURRENT, 1);
         seedEvent(workspace, "CONVERSATION_TURN", "0.10", PREVIOUS, 1);
@@ -598,26 +602,58 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getMonthlyByoLlmBudgetUsd())
                 .isEqualByComparingTo("25.00");
 
-        // An empty body clears the cap back to uncapped — same shape as the instance-admin endpoint.
+        // No limit is a choice of its own, recorded as a person's — same shape as the instance-admin endpoint.
         webTestClient
                 .put()
                 .uri("/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of())
+                .bodyValue(Map.of("unlimited", true))
                 .exchange()
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getMonthlyByoLlmBudgetUsd())
-                .isNull();
+        Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(stored.getMonthlyByoLlmBudgetUsd()).isNull();
+        assertThat(stored.getMonthlyByoLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"monthlyBudgetUsd\": null}",
+                "{\"unlimited\": false}",
+                "{\"monthlyBudgetUsd\": \"5.00\", \"unlimited\": true}"
+            })
+    @WithAdminUser
+    void aBodyWithoutOneChoiceIsRefusedWith422AndChangesNothing(String body) {
+        Workspace workspace = setupWorkspaceWithAdmin("op-choice-" + body.length());
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("9.00"));
+        workspaceRepository.save(workspace);
+
+        webTestClient
+                .put()
+                .uri("/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.BUDGET_CHOICE_REQUIRED.uri().toString());
+        Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(stored.getMonthlyByoLlmBudgetUsd()).isEqualByComparingTo("9.00");
+        assertThat(stored.getMonthlyByoLlmBudgetUnlimitedOrigin()).isNull();
     }
 
     @Test
     @WithAdminUser
     void settingTheOwnProviderCapNeverTouchesTheSharedModelBudget() {
         Workspace workspace = setupWorkspaceWithAdmin("own-provider-budget-isolated");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("7.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("7.00"));
         workspaceRepository.save(workspace);
 
         webTestClient
@@ -791,7 +827,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "budget-other-admin-org",
                 AccountType.ORG,
                 persistUser("budget-other-admin-owner"));
-        otherWorkspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("5.00"));
+        otherWorkspace.chooseOwnProviderLlmBudget(new BigDecimal("5.00"));
         workspaceRepository.save(otherWorkspace);
 
         webTestClient

@@ -72,6 +72,7 @@
   "problem.account-not-active": "Dein Konto ist nicht aktiv und kann daher keinen Editor freigeben.",
   "problem.agent-job-state-conflict": "Der Auftrag hat sich geändert. Prüfe seinen aktuellen Status.",
   "problem.attempt-limit": "Zu viele falsche Codes. Warte ein paar Minuten und versuche es dann noch einmal.",
+  "problem.budget-choice-required": "Wähle einen Monatsbetrag oder Kein Limit. Es wurde nichts geändert.",
   "problem.card-command-rejected": "Wir konnten die Kopie auf deiner Arbeit nicht ändern.",
   "problem.changed-since-shown": "Das hat sich geändert, seit du es gesehen hast. Prüfe die neue Version und entscheide dann noch einmal.",
   "problem.check-in-rejected": "Wir konnten diesen Check-in nicht ändern.",

@@ -16,6 +16,7 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		currentCapUsd: 25,
+		currentChoice: "LIMIT",
 		pending: false,
 		serverError: null,
 		onOpenChange: fn(),
@@ -25,8 +26,8 @@ const meta = preview.meta({
 
 export const WithExistingCap = meta.story();
 
-export const Uncapped = meta.story({
-	args: { currentCapUsd: null },
+export const NotChosen = meta.story({
+	args: { currentCapUsd: null, currentChoice: "NOT_CHOSEN" },
 });
 
 export const Pending = meta.story({
@@ -67,30 +68,30 @@ export const MobileReflow = meta.story({
 	play: async () => {
 		const dialog = await capDialog();
 		await expectDialogFitsViewport();
-		for (const name of [/save cap/iu, /remove cap/iu, /^cancel$/iu, /^close$/iu]) {
+		for (const name of [/save cap/iu, /no limit/iu, /^cancel$/iu, /^close$/iu]) {
 			await expectControlOnScreen(dialog.getByRole("button", { name }));
 		}
 	},
 });
 
-/** Removing submits `null` — uncapped, not `0`, which would pause everything instead. */
-export const RemoveCap = meta.story({
+/** No limit submits `null` — not `0`, which would pause everything instead. */
+export const ChooseNoLimit = meta.story({
 	play: async ({ args }) => {
 		const dialog = await capDialog();
 
 		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue("25");
 
-		await userEvent.click(dialog.getByRole("button", { name: /remove cap/iu }));
+		await userEvent.click(dialog.getByRole("button", { name: /no limit/iu }));
 
 		await expect(args.onSubmit).toHaveBeenCalledWith(null);
 	},
 });
 
-export const UncappedOffersNoRemoval = meta.story({
-	args: { currentCapUsd: null },
+export const NoLimitChosenOffersOnlyAnAmount = meta.story({
+	args: { currentCapUsd: null, currentChoice: "NO_LIMIT" },
 	play: async () => {
 		const dialog = await capDialog();
 		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue("");
-		await expect(dialog.queryByRole("button", { name: /remove cap/iu })).toBeNull();
+		await expect(dialog.queryByRole("button", { name: /no limit/iu })).toBeNull();
 	},
 });

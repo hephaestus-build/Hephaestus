@@ -22,6 +22,8 @@ const report: WorkspaceLlmUsageReport = {
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderTotalCostUsd: 1.75,
+	instanceBudgetChoice: "NO_LIMIT",
+	ownProviderBudgetChoice: "NO_LIMIT",
 	instanceBudgetVerdict: "WITHIN",
 	instancePaused: false,
 	ownProviderBudgetVerdict: "WITHIN",

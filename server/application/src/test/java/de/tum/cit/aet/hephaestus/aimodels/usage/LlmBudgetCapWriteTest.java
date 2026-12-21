@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,7 +92,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().entityType()).isEqualTo(ConfigAuditEntityType.WORKSPACE_INSTANCE_LLM_BUDGET);
         assertThat(entry.getValue().workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(entry.getValue().after())
-                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(new BigDecimal("250.00")));
+                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(new BigDecimal("250.00"), LlmBudgetChoice.LIMIT));
 
         // Raising a cap must free the jobs held on it immediately, not up to an hour later — and only
         // for this workspace, or one admin's raise would un-hold every tenant's parked work.
@@ -113,8 +114,28 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().entityType()).isEqualTo(ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET);
         assertThat(entry.getValue().workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(entry.getValue().after())
-                .isEqualTo(new LlmUsageService.OwnProviderLlmBudgetSnapshot(new BigDecimal("40.00")));
+                .isEqualTo(new LlmUsageService.OwnProviderLlmBudgetSnapshot(
+                        new BigDecimal("40.00"), LlmBudgetChoice.LIMIT));
 
         verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
+    }
+
+    @Test
+    @DisplayName("choosing no limit records a person's choice, and the audit names the choice it replaced")
+    void choosingNoLimitRecordsAPersonsChoiceAndTheAuditNamesTheChoiceItReplaced() {
+        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+
+        adminService.updateBudget(SLUG, null);
+
+        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
+        assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);
+        // The other purse stays without a choice: one person's choice never decides the other purse.
+        assertThat(workspace.getMonthlyByoLlmBudgetUnlimitedOrigin()).isNull();
+        var entry = ArgumentCaptor.forClass(ConfigAuditEntry.class);
+        verify(configAudit).record(entry.capture());
+        assertThat(entry.getValue().before())
+                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(null, LlmBudgetChoice.NOT_CHOSEN));
+        assertThat(entry.getValue().after())
+                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(null, LlmBudgetChoice.NO_LIMIT));
     }
 }

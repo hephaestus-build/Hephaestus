@@ -72,6 +72,7 @@
   "problem.account-not-active": "Your account is not active, so it cannot approve an editor.",
   "problem.agent-job-state-conflict": "The job has changed. Check its current state.",
   "problem.attempt-limit": "Too many wrong codes. Wait a few minutes, then try again.",
+  "problem.budget-choice-required": "Choose a monthly amount or No limit. Nothing changed.",
   "problem.card-command-rejected": "We could not change the copy on your work.",
   "problem.changed-since-shown": "This changed since you saw it. Check the new version, then decide again.",
   "problem.check-in-rejected": "We could not change this check-in.",

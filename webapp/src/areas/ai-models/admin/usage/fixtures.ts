@@ -24,6 +24,8 @@ export function usageReport(month: string = STORY_MONTH): WorkspaceLlmUsageRepor
 		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderTotalCostUsd: 0,
+		instanceBudgetChoice: "LIMIT",
+		ownProviderBudgetChoice: "NO_LIMIT",
 		instanceBudgetVerdict: "WITHIN",
 		ownProviderBudgetVerdict: "WITHIN",
 		ownProviderInUse: false,
@@ -113,6 +115,7 @@ export function withOwnProvider(report: WorkspaceLlmUsageReport): WorkspaceLlmUs
 		...report,
 		ownProviderInUse: true,
 		ownProviderMonthlyBudgetUsd: 10,
+		ownProviderBudgetChoice: "LIMIT",
 		ownProviderTotalCostUsd: 2.4,
 		byJobType: report.byJobType.map((row) => {
 			const ownProviderTotalCostUsd = OWN_PROVIDER_COST_BY_JOB_TYPE[row.jobType];

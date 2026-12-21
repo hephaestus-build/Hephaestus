@@ -27,8 +27,8 @@ const meta = preview.meta({
 		description: "At the cap, that work pauses until the month resets. Enter $0 to pause now.",
 		fieldLabel: "Monthly cap (USD)",
 		submitLabel: "Save cap",
-		removeLabel: "Remove cap",
 		currentValueUsd: 25,
+		currentChoice: "LIMIT",
 		pending: false,
 		serverError: null,
 		onOpenChange: fn(),
@@ -38,8 +38,38 @@ const meta = preview.meta({
 
 export const WithExistingCap = meta.story();
 
-export const Uncapped = meta.story({
-	args: { currentValueUsd: null },
+/** A person already chose No limit, so the dialog offers only an amount. */
+export const NoLimitChosen = meta.story({
+	args: { currentValueUsd: null, currentChoice: "NO_LIMIT" },
+	play: async () => {
+		const dialog = await capDialog();
+		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue("");
+		await expect(dialog.queryByRole("button", { name: /no limit/iu })).toBeNull();
+	},
+});
+
+/** Nobody chose yet: an amount and No limit are both on offer, and an empty field names both. */
+export const NotChosen = meta.story({
+	args: { currentValueUsd: null, currentChoice: "NOT_CHOSEN" },
+	play: async ({ args }) => {
+		await expectAmountRejected({
+			fieldLabel: /monthly cap/iu,
+			submitLabel: /save cap/iu,
+			typed: "",
+			reason: /enter an amount, or choose no limit/iu,
+			onSubmit: args.onSubmit,
+		});
+	},
+});
+
+/** The upgrade kept no limit without a person's choice: choosing No limit confirms it. */
+export const NoLimitNotChosenByPersonCanBeConfirmed = meta.story({
+	args: { currentValueUsd: null, currentChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON" },
+	play: async ({ args }) => {
+		const dialog = await capDialog();
+		await userEvent.click(dialog.getByRole("button", { name: /no limit/iu }));
+		await expect(args.onSubmit).toHaveBeenCalledWith(null);
+	},
 });
 
 export const Pending = meta.story({
@@ -101,7 +131,7 @@ export const WithoutCurrencyHint = meta.story({
 	},
 });
 
-/** `0` is an amount, not the empty field it resembles — and not a second way to remove a cap. */
+/** `0` is an amount, not the empty field it resembles — and not a second way to choose No limit. */
 export const ZeroPausesImmediately = meta.story({
 	play: async ({ args }) => {
 		const dialog = await capDialog();
@@ -112,7 +142,7 @@ export const ZeroPausesImmediately = meta.story({
 
 		await expect(input).toBeValid();
 		await expect(dialog.queryByRole("alert")).toBeNull();
-		dialog.getByRole("button", { name: /remove cap/iu });
+		dialog.getByRole("button", { name: /no limit/iu });
 		await expect(args.onSubmit).toHaveBeenCalledWith(0);
 	},
 });

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import jakarta.persistence.CascadeType;
@@ -228,13 +229,26 @@ public class Workspace {
 
     // AI configuration
 
-    // Only instance admins set the cap on instance-funded spend; null is uncapped.
+    // Only instance admins set the cap on instance-funded spend. Null with an origin is no limit; null without one is
+    // no choice yet.
     @Column(name = "monthly_llm_budget_usd", precision = 10, scale = 2)
+    @Setter(AccessLevel.NONE)
     private @Nullable BigDecimal monthlyLlmBudgetUsd;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "monthly_llm_budget_unlimited_origin", length = 16)
+    @Setter(AccessLevel.NONE)
+    private @Nullable LlmBudgetOrigin monthlyLlmBudgetUnlimitedOrigin;
 
     // Workspace admins control own-provider spend; its cap is separate from the instance-funded cap.
     @Column(name = "monthly_byo_llm_budget_usd", precision = 10, scale = 2)
+    @Setter(AccessLevel.NONE)
     private @Nullable BigDecimal monthlyByoLlmBudgetUsd;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "monthly_byo_llm_budget_unlimited_origin", length = 16)
+    @Setter(AccessLevel.NONE)
+    private @Nullable LlmBudgetOrigin monthlyByoLlmBudgetUnlimitedOrigin;
 
     @Embedded
     @Valid
@@ -265,6 +279,21 @@ public class Workspace {
         workspace.accountLogin = accountLogin;
         workspace.accountType = accountType;
         return workspace;
+    }
+
+    /**
+     * A person's choice for the shared-model budget: a monthly amount in USD, zero pausing paid calls, or no limit when
+     * {@code amountUsd} is null.
+     */
+    public void chooseInstanceLlmBudget(@Nullable BigDecimal amountUsd) {
+        monthlyLlmBudgetUsd = amountUsd;
+        monthlyLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
+    }
+
+    /** {@link #chooseInstanceLlmBudget} for the budget of the workspace's own provider. */
+    public void chooseOwnProviderLlmBudget(@Nullable BigDecimal amountUsd) {
+        monthlyByoLlmBudgetUsd = amountUsd;
+        monthlyByoLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
     }
 
     /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */

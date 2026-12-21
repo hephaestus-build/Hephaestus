@@ -161,6 +161,12 @@ The account that sent the request is not active, so it cannot approve an editor'
 
 The account picked too many wrong pairing codes. `Retry-After` tells when it can try again.
 
+### budget-choice-required
+
+A monthly LLM budget request did not make one choice. The answer is 422, and nothing changed.
+Send `monthlyBudgetUsd` with an amount for a limit, or `"unlimited": true` without an amount for no limit.
+A null amount alone does not remove a limit.
+
 ### journal-pending
 
 The server accepted a privacy change and put the affected data on hold. It returns `503` while

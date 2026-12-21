@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797834754395-1" author="hephaestus">
+        <comment>Each monthly budget of a workspace becomes a choice: an amount, or no limit. The new column says who chose no limit: ADMIN is a person, UPGRADE is this migration. A budget with neither an amount nor an origin has no choice yet.</comment>
+        <addColumn tableName="workspace">
+            <column name="monthly_llm_budget_unlimited_origin" type="VARCHAR(16)"/>
+            <column name="monthly_byo_llm_budget_unlimited_origin" type="VARCHAR(16)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="workspace" columnName="monthly_byo_llm_budget_unlimited_origin"/>
+            <dropColumn tableName="workspace" columnName="monthly_llm_budget_unlimited_origin"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797834754395-2" author="hephaestus">
+        <comment>The previous release read an empty budget as no limit. Each empty budget keeps no limit, marked as not chosen by a person, so no workspace stops calling models after the upgrade. An amount, zero included, stays as it is. A second run changes nothing.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE public.workspace
+SET monthly_llm_budget_unlimited_origin = 'UPGRADE'
+WHERE monthly_llm_budget_usd IS NULL AND monthly_llm_budget_unlimited_origin IS NULL;
+UPDATE public.workspace
+SET monthly_byo_llm_budget_unlimited_origin = 'UPGRADE'
+WHERE monthly_byo_llm_budget_usd IS NULL AND monthly_byo_llm_budget_unlimited_origin IS NULL;
+        ]]></sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797834754395-3" author="hephaestus">
+        <comment>The database refuses an origin that the server cannot read, and an origin beside an amount. The workspace table is small, so the checks validate at once.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.workspace
+    ADD CONSTRAINT ck_workspace_monthly_llm_budget_unlimited_origin
+        CHECK (monthly_llm_budget_unlimited_origin IN ('ADMIN', 'UPGRADE')),
+    ADD CONSTRAINT ck_workspace_monthly_byo_llm_budget_unlimited_origin
+        CHECK (monthly_byo_llm_budget_unlimited_origin IN ('ADMIN', 'UPGRADE')),
+    ADD CONSTRAINT ck_workspace_monthly_llm_budget_choice
+        CHECK (monthly_llm_budget_usd IS NULL OR monthly_llm_budget_unlimited_origin IS NULL),
+    ADD CONSTRAINT ck_workspace_monthly_byo_llm_budget_choice
+        CHECK (monthly_byo_llm_budget_usd IS NULL OR monthly_byo_llm_budget_unlimited_origin IS NULL);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.workspace
+    DROP CONSTRAINT ck_workspace_monthly_llm_budget_unlimited_origin,
+    DROP CONSTRAINT ck_workspace_monthly_byo_llm_budget_unlimited_origin,
+    DROP CONSTRAINT ck_workspace_monthly_llm_budget_choice,
+    DROP CONSTRAINT ck_workspace_monthly_byo_llm_budget_choice;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

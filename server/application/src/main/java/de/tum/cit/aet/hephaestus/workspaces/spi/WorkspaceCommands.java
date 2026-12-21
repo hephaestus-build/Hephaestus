@@ -19,9 +19,17 @@ public interface WorkspaceCommands {
 
     void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths);
 
+    /** A person's choice for the shared-model budget: an amount, or no limit when {@code monthlyBudgetUsd} is null. */
     BudgetChange updateInstanceLlmBudget(String workspaceSlug, @Nullable BigDecimal monthlyBudgetUsd);
 
+    /** {@link #updateInstanceLlmBudget} for the budget of the workspace's own provider. */
     BudgetChange updateOwnProviderLlmBudget(long workspaceId, @Nullable BigDecimal monthlyBudgetUsd);
 
-    record BudgetChange(long workspaceId, @Nullable BigDecimal previousLimit) {}
+    /**
+     * The budget before the change: an amount, or no limit with who chose it, or neither when nobody had chosen.
+     */
+    record BudgetChange(
+            long workspaceId,
+            @Nullable BigDecimal previousLimit,
+            @Nullable LlmBudgetOrigin previousUnlimitedOrigin) {}
 }

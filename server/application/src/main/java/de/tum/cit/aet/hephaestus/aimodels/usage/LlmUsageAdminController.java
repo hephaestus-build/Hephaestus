@@ -61,13 +61,16 @@ public class LlmUsageAdminController {
 
     @PutMapping("/workspaces/{workspaceSlug}/llm/budget")
     @Operation(
-            summary = "Set or clear a workspace's monthly cap on host-funded LLM spend",
+            summary = "Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit",
             operationId = "adminUpdateWorkspaceLlmBudget")
-    @ApiResponse(responseCode = "204", description = "Cap updated")
+    @ApiResponse(responseCode = "204", description = "Budget chosen")
+    @ApiResponse(
+            responseCode = "422",
+            description = "The body has neither an amount nor unlimited: true, or both (budget-choice-required)")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_INSTANCE_LLM_BUDGET")
     public ResponseEntity<Void> updateBudget(
             @PathVariable String workspaceSlug, @Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
-        llmUsageAdminService.updateBudget(workspaceSlug, request.monthlyBudgetUsd());
+        llmUsageAdminService.updateBudget(workspaceSlug, request.chosenAmountUsd());
         return ResponseEntity.noContent().build();
     }
 }

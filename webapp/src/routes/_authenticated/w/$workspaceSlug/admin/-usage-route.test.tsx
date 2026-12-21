@@ -19,6 +19,8 @@ const REPORT: Wire<WorkspaceLlmUsageReport> = {
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderTotalCostUsd: 1.5,
+	instanceBudgetChoice: "NO_LIMIT",
+	ownProviderBudgetChoice: "LIMIT",
 	instanceBudgetVerdict: "WITHIN",
 	ownProviderBudgetVerdict: "WITHIN",
 	instancePaused: false,

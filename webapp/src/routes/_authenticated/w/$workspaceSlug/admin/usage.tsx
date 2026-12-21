@@ -59,8 +59,8 @@ function AdminUsageContainer() {
 				queryKey: getLlmUsageReportQueryKey({ path: { workspaceSlug } }),
 			});
 			toast.success(
-				variables.body.monthlyBudgetUsd == null
-					? "Cap removed. New calls resume within a minute."
+				variables.body.unlimited === true
+					? "No limit saved. New calls resume within a minute."
 					: "Cap saved. New calls resume within a minute.",
 			);
 			editOwnProviderCap(false);
@@ -90,6 +90,7 @@ function AdminUsageContainer() {
 			<WorkspaceSetOwnProviderBudgetDialog
 				open={isEditingOwnProviderCap}
 				currentCapUsd={report?.ownProviderMonthlyBudgetUsd ?? null}
+				currentChoice={report?.ownProviderBudgetChoice ?? "NOT_CHOSEN"}
 				fx={report?.fx}
 				isCurrentMonth={isCurrentMonth}
 				pending={updateOwnProviderCap.isPending}
@@ -107,7 +108,7 @@ function AdminUsageContainer() {
 				onSubmit={(monthlyBudgetUsd) =>
 					updateOwnProviderCap.mutate({
 						path: { workspaceSlug },
-						body: { monthlyBudgetUsd: monthlyBudgetUsd ?? undefined },
+						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
 					})
 				}
 			/>

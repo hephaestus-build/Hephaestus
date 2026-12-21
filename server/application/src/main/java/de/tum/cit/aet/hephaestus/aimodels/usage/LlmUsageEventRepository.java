@@ -713,6 +713,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             value = "SELECT w.id AS workspaceId, w.slug AS workspaceSlug, w.display_name AS"
                     + " displayName, w.monthly_llm_budget_usd AS monthlyBudgetUsd,"
                     + " w.monthly_byo_llm_budget_usd AS byoMonthlyBudgetUsd,"
+                    + " w.monthly_llm_budget_unlimited_origin AS instanceUnlimitedOrigin,"
+                    + " w.monthly_byo_llm_budget_unlimited_origin AS ownProviderUnlimitedOrigin,"
                     + " COALESCE(SUM(e.cost_usd) FILTER (WHERE e.pricing_state = 'PRICED' AND"
                     + " e.funding_source = 'INSTANCE'), 0) AS pricedTotalCostUsd,"
                     + " COALESCE(SUM(e.cost_usd) FILTER (WHERE e.pricing_state = 'PRICED' AND"
@@ -737,7 +739,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " AS events FROM workspace w LEFT JOIN llm_usage_event e ON"
                     + " e.workspace_id = w.id AND e.occurred_at >= :from AND e.occurred_at"
                     + " < :to WHERE w.kind = 'TEAM' GROUP BY w.id, w.slug, w.display_name,"
-                    + " w.monthly_llm_budget_usd, w.monthly_byo_llm_budget_usd ORDER BY"
+                    + " w.monthly_llm_budget_usd, w.monthly_byo_llm_budget_usd,"
+                    + " w.monthly_llm_budget_unlimited_origin, w.monthly_byo_llm_budget_unlimited_origin ORDER BY"
                     + " pricedTotalCostUsd DESC",
             nativeQuery = true)
     List<WorkspaceAggregate> aggregateByWorkspace(@Param("from") Instant from, @Param("to") Instant to);
@@ -788,6 +791,14 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
         @Nullable
         BigDecimal getByoMonthlyBudgetUsd();
+
+        /** {@code ADMIN} or {@code UPGRADE} when the shared-model budget has no limit; null otherwise. */
+        @Nullable
+        String getInstanceUnlimitedOrigin();
+
+        /** The same for the budget of the workspace's own provider. */
+        @Nullable
+        String getOwnProviderUnlimitedOrigin();
 
         BigDecimal getPricedTotalCostUsd();
 

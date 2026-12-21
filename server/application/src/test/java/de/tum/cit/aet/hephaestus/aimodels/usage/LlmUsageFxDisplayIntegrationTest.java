@@ -114,7 +114,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldJudgeBudgetInUsdWhenDisplayRateWouldUndercutIt() {
         Workspace workspace = workspace("fx-verdict-usd");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("8.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("8.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "9.00");
         seedTodaysRate();

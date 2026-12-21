@@ -12,13 +12,14 @@ export interface AdminSetBudgetDialogProps {
 	pending: boolean;
 	serverError?: string | null;
 	onOpenChange: (open: boolean) => void;
+	/** `null` chooses "No limit". */
 	onSubmit: (monthlyLlmBudgetUsd: number | null) => void;
 }
 
 /**
  * A workspace's monthly shared-model budget — the spend the *host* pays for. $0 pauses shared-model
- * work immediately; removing it leaves that spend uncapped. Spend on the workspace's own provider is
- * separate money with its own cap.
+ * work immediately; "No limit" leaves that spend without a limit. Spend on the workspace's own
+ * provider is separate money with its own cap.
  */
 export function AdminSetBudgetDialog({
 	workspace,
@@ -44,8 +45,8 @@ export function AdminSetBudgetDialog({
 			}
 			fieldLabel="Monthly budget (USD)"
 			submitLabel="Save budget"
-			removeLabel="Remove budget"
 			currentValueUsd={workspace?.instanceMonthlyBudgetUsd ?? null}
+			currentChoice={workspace?.instanceBudgetChoice ?? "NOT_CHOSEN"}
 			fx={fx}
 			isCurrentMonth={isCurrentMonth}
 			pending={pending}

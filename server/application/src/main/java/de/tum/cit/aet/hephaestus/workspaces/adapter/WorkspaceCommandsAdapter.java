@@ -73,10 +73,11 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
         var workspace = workspaces
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
-        var before = workspace.getMonthlyLlmBudgetUsd();
-        workspace.setMonthlyLlmBudgetUsd(monthlyBudgetUsd);
+        var change = new BudgetChange(
+                workspace.getId(), workspace.getMonthlyLlmBudgetUsd(), workspace.getMonthlyLlmBudgetUnlimitedOrigin());
+        workspace.chooseInstanceLlmBudget(monthlyBudgetUsd);
         workspaces.save(workspace);
-        return new BudgetChange(workspace.getId(), before);
+        return change;
     }
 
     @Override
@@ -84,9 +85,12 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
         var workspace = workspaces
                 .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
-        var before = workspace.getMonthlyByoLlmBudgetUsd();
-        workspace.setMonthlyByoLlmBudgetUsd(monthlyBudgetUsd);
+        var change = new BudgetChange(
+                workspace.getId(),
+                workspace.getMonthlyByoLlmBudgetUsd(),
+                workspace.getMonthlyByoLlmBudgetUnlimitedOrigin());
+        workspace.chooseOwnProviderLlmBudget(monthlyBudgetUsd);
         workspaces.save(workspace);
-        return new BudgetChange(workspace.getId(), before);
+        return change;
     }
 }

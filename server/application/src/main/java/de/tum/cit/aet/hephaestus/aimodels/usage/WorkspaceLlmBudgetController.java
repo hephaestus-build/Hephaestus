@@ -35,14 +35,17 @@ public class WorkspaceLlmBudgetController {
 
     @PutMapping
     @Operation(
-            summary = "Set or clear this workspace's monthly cap on its own-provider LLM spend",
+            summary = "Choose this workspace's monthly budget on its own-provider LLM spend: an amount, or no limit",
             operationId = "updateWorkspaceLlmBudget")
-    @ApiResponse(responseCode = "204", description = "Cap updated")
+    @ApiResponse(responseCode = "204", description = "Budget chosen")
+    @ApiResponse(
+            responseCode = "422",
+            description = "The body has neither an amount nor unlimited: true, or both (budget-choice-required)")
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_OWN_PROVIDER_LLM_BUDGET")
     public ResponseEntity<Void> updateBudget(
             WorkspaceContext workspaceContext, @Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
-        llmUsageService.updateOwnProviderBudget(workspaceContext.id(), request.monthlyBudgetUsd());
+        llmUsageService.updateOwnProviderBudget(workspaceContext.id(), request.chosenAmountUsd());
         return ResponseEntity.noContent().build();
     }
 }

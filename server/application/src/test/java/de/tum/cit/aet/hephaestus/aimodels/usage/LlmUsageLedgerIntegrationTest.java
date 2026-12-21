@@ -279,7 +279,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void recordAppendsOneLedgerRowUsingTheAdmissionPriceSnapshot() {
         Workspace workspace = setupWorkspace("ledger-instance-priced");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
         workspaceRepository.save(workspace);
         UUID sourceId = UUID.randomUUID();
 
@@ -351,7 +351,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void noChargeAdmissionIsRecordedAsZeroCostAndNeverAlerts() {
         Workspace workspace = setupWorkspace("ledger-instance-free");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("50.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("50.00"));
         workspaceRepository.save(workspace);
         double before = meterRegistry.counter("llm.budget.exhausted").count();
         LlmPriceSnapshot noCharge = new LlmPriceSnapshot(
@@ -381,7 +381,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void workspaceFundedSpendNeverCountsTowardTheInstanceBudget() {
         Workspace workspace = setupWorkspace("ledger-byo");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.00"));
         workspaceRepository.save(workspace);
         LlmPriceSnapshot workspacePrice = new LlmPriceSnapshot(
                 UsageFundingSource.WORKSPACE,
@@ -433,7 +433,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void crossingTheBudgetOnMeasuredSpendFiresTheExhaustedCounterWhileAnOpenCallHoldsABoundAboveTheCap() {
         Workspace workspace = setupWorkspace("ledger-cross-bound");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.50"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.50"));
         workspaceRepository.save(workspace);
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
         transactionTemplate.executeWithoutResult(status -> {
@@ -467,7 +467,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void crossingTheBudgetFiresTheExhaustedCounterOnce() {
         Workspace workspace = setupWorkspace("ledger-cross");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.50"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.50"));
         workspaceRepository.save(workspace);
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
         double before = meterRegistry.counter("llm.budget.exhausted").count();
@@ -484,7 +484,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void submitIsBlockedForAnExhaustedWorkspace() {
         Workspace workspace = setupWorkspace("ledger-block");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("0.50"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("0.50"));
         workspaceRepository.save(workspace);
         LlmPriceSnapshot price = pricedInstance("500.00", "0.00"); // $0.50 per 1000 input tokens
         record(workspace.getId(), agentSample(UUID.randomUUID(), 0, 1000, price));
@@ -498,7 +498,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void submitIsNotBlockedByTheInstanceCapWhenPracticeReviewRunsOnTheWorkspacesOwnProvider() {
         Workspace workspace = setupWorkspace("ledger-block-byo-open");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("0.50")); // host cap already reached
+        workspace.chooseInstanceLlmBudget(new BigDecimal("0.50")); // host cap already reached
         workspaceRepository.save(workspace);
         record(workspace.getId(), agentSample(UUID.randomUUID(), 0, 1000, pricedInstance("500.00", "0.00")));
 
@@ -510,7 +510,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void submitIsBlockedByTheWorkspacesOwnCapForOwnProviderPracticeReview() {
         Workspace workspace = setupWorkspace("ledger-block-byo");
-        workspace.setMonthlyByoLlmBudgetUsd(BigDecimal.ZERO); // an immediate pause switch
+        workspace.chooseOwnProviderLlmBudget(BigDecimal.ZERO); // an immediate pause switch
         workspaceRepository.save(workspace);
 
         var decision = budgetService.decide(workspace.getId()).forFunding(UsageFundingSource.WORKSPACE);
@@ -521,7 +521,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void theWorkspacesOwnCapNeverPausesSharedModelPracticeReview() {
         Workspace workspace = setupWorkspace("ledger-byo-cap-instance-work");
-        workspace.setMonthlyByoLlmBudgetUsd(BigDecimal.ZERO);
+        workspace.chooseOwnProviderLlmBudget(BigDecimal.ZERO);
         workspaceRepository.save(workspace);
 
         var decision = budgetService.decide(workspace.getId()).forFunding(UsageFundingSource.INSTANCE);
@@ -537,8 +537,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void theWorkspacesOwnCapReadsOnlyOwnProviderLedgerRows() {
         Workspace workspace = setupWorkspace("ledger-byo-reads");
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("100.00"));
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("100.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
         workspaceRepository.save(workspace);
         // An unpriced INSTANCE-funded event: it makes the host's month unverifiable, nothing more.
         record(
@@ -660,10 +660,10 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Test
-        @DisplayName("clearing a cap releases holds as well — uncapped can pause nothing")
+        @DisplayName("choosing no limit releases holds as well — no limit can pause nothing")
         void clearingTheOwnProviderCapAlsoReleasesHolds() {
             Workspace workspace = setupWorkspace("hold-clear");
-            workspace.setMonthlyByoLlmBudgetUsd(BigDecimal.ZERO);
+            workspace.chooseOwnProviderLlmBudget(BigDecimal.ZERO);
             workspaceRepository.save(workspace);
             ReviewJob held = queuedJob(workspace, Instant.now().plus(Duration.ofHours(1)), AgentRunHold.BUDGET);
 
@@ -1003,7 +1003,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @ValueSource(booleans = {false, true})
         void shouldPreserveHistoricalCostAndBudgetBasisWhenVerificationIsUnknown(boolean priced) {
             Workspace workspace = setupWorkspace("reprice-historical-unknown-" + priced);
-            workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
+            workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
             workspaceRepository.saveAndFlush(workspace);
             UUID sourceId = UUID.randomUUID();
             LlmPriceSnapshot admitted = new LlmPriceSnapshot(

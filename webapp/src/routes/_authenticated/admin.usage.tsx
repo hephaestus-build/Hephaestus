@@ -94,8 +94,8 @@ function AdminInstanceUsagePage() {
 				}),
 			});
 			toast.success(
-				variables.body.monthlyBudgetUsd == null
-					? "Budget removed. New calls resume within a minute."
+				variables.body.unlimited === true
+					? "No limit saved. New calls resume within a minute."
 					: "Budget saved. New calls resume within a minute.",
 			);
 			editBudgetFor(null);
@@ -117,7 +117,7 @@ function AdminInstanceUsagePage() {
 		}
 		updateBudget.mutate({
 			path: { workspaceSlug: editing.workspaceSlug },
-			body: { monthlyBudgetUsd: monthlyBudgetUsd ?? undefined },
+			body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
 		});
 	};
 

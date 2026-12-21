@@ -7,18 +7,39 @@ import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The body for both monthly caps. Which purse a request governs is carried by the path it is sent to,
- * so the field name does not encode it a second time.
+ * The body for both monthly budgets. Which purse a request governs is carried by the path it is sent to, so the field
+ * name does not encode it a second time.
  */
-@Schema(description = "Set or clear a monthly LLM budget cap")
+@Schema(
+        description = "Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no"
+                + " limit. Anything else answers 422 budget-choice-required and changes nothing.")
 public record UpdateLlmBudgetRequestDTO(
         @Nullable
         @DecimalMin(value = "0.00")
         @Digits(integer = 8, fraction = 2)
         @Schema(
-                description = "Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it"
-                        + " governs is the one the path names, and only that one:"
-                        + " /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models,"
-                        + " /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected"
+                description = "Limit in USD; 0 pauses the affected work immediately. Leave it out for no limit. The"
+                        + " purse it governs is the one the path names, and only that one:"
+                        + " /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models,"
+                        + " /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected"
                         + " provider. The two are never added together.")
-        BigDecimal monthlyBudgetUsd) {}
+        BigDecimal monthlyBudgetUsd,
+
+        @Nullable
+        @Schema(
+                description = "true chooses no limit, and then monthlyBudgetUsd must be absent. false or absent"
+                        + " needs an amount.")
+        Boolean unlimited) {
+
+    /**
+     * The amount that the request chooses, or {@code null} when it chooses no limit.
+     *
+     * @throws BudgetChoiceRequiredException when the request has neither an amount nor {@code unlimited: true}, or both
+     */
+    @Nullable
+    BigDecimal chosenAmountUsd() {
+        boolean noLimit = Boolean.TRUE.equals(unlimited);
+        if (noLimit == (monthlyBudgetUsd != null)) throw new BudgetChoiceRequiredException();
+        return monthlyBudgetUsd;
+    }
+}
