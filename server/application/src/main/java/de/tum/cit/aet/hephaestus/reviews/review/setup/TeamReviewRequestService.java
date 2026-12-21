@@ -61,8 +61,9 @@ class TeamReviewRequestService implements TeamReviewRequests {
             if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED) throw ended(unavailable);
             throw unavailable;
         } catch (ReviewRequestRejected refusal) {
-            // The setup was withdrawn or replaced after the check: the same answer as a setup that is not the team's.
-            if (refusal.reason() == ReviewRequestRejected.Reason.SETUP_UNAVAILABLE) throw notFound(refusal);
+            // The setup was withdrawn or replaced after the check: the same answer as when it was gone before it.
+            if (refusal.reason() == ReviewRequestRejected.Reason.SETUP_UNAVAILABLE)
+                throw expectedSetupId == null ? noSetup(refusal) : notFound(refusal);
             throw refusal;
         }
     }
@@ -111,8 +112,12 @@ class TeamReviewRequestService implements TeamReviewRequests {
 
     /** Only a current member of the team gets this answer, about a version that they can read. */
     private static ResponseStatusException noSetup() {
+        return noSetup(null);
+    }
+
+    private static ResponseStatusException noSetup(@Nullable Throwable cause) {
         return new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Your team has no review setup now. Ask a workspace admin to offer one.");
+                HttpStatus.NOT_FOUND, "Your team has no review setup now. Ask a workspace admin to offer one.", cause);
     }
 
     private static ReviewRequestRejected ended() {
