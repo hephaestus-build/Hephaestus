@@ -177,6 +177,8 @@ async function scopedRead<Data>(
 export const submitKey = (workspaceSlug: string) =>
 	["submitConversationTurn", workspaceSlug] as const;
 
+export const voteKey = (workspaceSlug: string) => ["conversationVote", workspaceSlug] as const;
+
 /** Sends the page no longer shows that are still on their way, until their requests end. */
 const hiddenSends = new WeakSet();
 const watchedSends = new WeakSet<MutationCache>();

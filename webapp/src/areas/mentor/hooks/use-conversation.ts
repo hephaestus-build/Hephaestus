@@ -10,13 +10,16 @@ import { toast } from "@/lib/toast";
 
 import { useEffect } from "react";
 import {
-	clearConversationVoteMutation,
 	markConversationReadMutation,
-	setConversationVoteMutation,
 	submitConversationTurnMutation,
 	updateConversationTurnStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { deleteConversation, deleteConversationEntry } from "@/api/sdk.gen";
+import {
+	clearConversationVote,
+	deleteConversation,
+	deleteConversationEntry,
+	setConversationVote,
+} from "@/api/sdk.gen";
 import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
 import type {
 	EarlierMessages,
@@ -46,6 +49,7 @@ import {
 	rereadInOrder,
 	scopeEpochOf,
 	submitKey,
+	voteKey,
 } from "@/areas/mentor/hooks/conversation-cache";
 import { usePageVisible } from "@/hooks/use-page-visible";
 
@@ -54,6 +58,7 @@ import {
 	readAtOf,
 	turnRequestOf,
 } from "@/areas/mentor/lib/conversation-entry";
+import { isRecord } from "@/lib/is-record";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 /** Attempts after the first for a read marker the server did not take. */
@@ -236,32 +241,77 @@ function reportFailure(fallback: string) {
 	};
 }
 
+interface VoteCast {
+	entry: ConversationEntry;
+	/** `null` clears the vote. */
+	vote: MessageVote | null;
+}
+
+/** The mutation cache types every mutation's variables as `unknown`, so a cast vote is recognised here. */
+function isVoteCast(variables: unknown): variables is VoteCast {
+	return isRecord(variables) && isRecord(variables.entry) && "vote" in variables;
+}
+
 function useVote(workspaceSlug: string) {
 	const queryClient = useQueryClient();
-	const callbacks = {
-		onSuccess: (entry: ConversationEntry) => {
-			inOrder(queryClient, workspaceSlug, () => applyVote(queryClient, workspaceSlug, entry));
-		},
-		onError: reportFailure("We could not save your vote. Try again."),
-	};
-	const set = useMutation({ ...setConversationVoteMutation(), ...callbacks });
-	const clear = useMutation({ ...clearConversationVoteMutation(), ...callbacks });
+	const mutationKey = voteKey(workspaceSlug);
+	const castsOn = (entry: ConversationEntry) =>
+		queryClient
+			.getMutationCache()
+			.findAll({ mutationKey })
+			.flatMap(({ state: { variables, status } }) =>
+				isVoteCast(variables) && variables.entry.id === entry.id
+					? [{ cast: variables, status }]
+					: [],
+			);
+	/** Only the newest vote on a message may change what it shows: an earlier one's answer is old news. */
+	const isNewest = (cast: VoteCast) => castsOn(cast.entry).at(-1)?.cast === cast;
 	const show = (entry: ConversationEntry, vote: MessageVote | undefined) =>
 		patchShownEntry(queryClient, workspaceSlug, entry, (shown) => ({ ...shown, vote }));
-	const submit = async (entry: ConversationEntry, vote: MessageVote | null) => {
-		const previous = entry.vote;
-		await cancelScope(queryClient, workspaceSlug, entry.parentEntryId);
-		show(entry, vote ?? undefined);
-		const restore = { onError: () => show(entry, previous) };
-		const path = { workspaceSlug, entryId: entry.id };
-		if (vote === null) {
-			clear.mutate({ path }, restore);
-		} else {
-			set.mutate({ path, body: { vote } }, restore);
-		}
+	const cast = useMutation({
+		mutationKey,
+		// The server keeps the vote that reaches it last, so votes leave in the order they were cast.
+		scope: { id: mutationKey.join("/") },
+		mutationFn: async ({ entry, vote }: VoteCast) => {
+			const path = { workspaceSlug, entryId: entry.id };
+			const { data } =
+				vote === null
+					? await clearConversationVote({ path, throwOnError: true })
+					: await setConversationVote({ path, body: { vote }, throwOnError: true });
+			return data;
+		},
+		onSuccess: (voted, variables) => {
+			inOrder(queryClient, workspaceSlug, () => {
+				if (isNewest(variables)) {
+					applyVote(queryClient, workspaceSlug, voted);
+				}
+			});
+		},
+		onError: (error, variables) => {
+			reportFailure("We could not save your vote. Try again.")(error);
+			if (!isNewest(variables)) {
+				return;
+			}
+			// Each vote remembers the one shown before it. If that one was refused too, it was never saved, so
+			// the vote to go back to is the one shown before the first of them.
+			const casts = castsOn(variables.entry);
+			let first = casts.length - 1;
+			while (
+				casts[first - 1]?.status === "error" &&
+				(casts[first - 1]?.cast.vote ?? undefined) === casts[first]?.cast.entry.vote
+			) {
+				first -= 1;
+			}
+			show(variables.entry, casts[first]?.cast.entry.vote);
+		},
+	});
+	const submit = async (variables: VoteCast) => {
+		await cancelScope(queryClient, workspaceSlug, variables.entry.parentEntryId);
+		show(variables.entry, variables.vote ?? undefined);
+		cast.mutate(variables);
 	};
 	return (entry: ConversationEntry, vote: MessageVote | null) => {
-		void submit(entry, vote);
+		void submit({ entry, vote });
 	};
 }
 
