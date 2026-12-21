@@ -9,17 +9,12 @@ import type { PracticeStanding, ReviewedPractice } from "@/api/types.gen";
 import type { PracticeGuidanceState } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
 import {
-	reviewRangeStart,
-	type ReviewTimeframe,
-} from "@/areas/reviews/practice-profile/practice-profile-search";
-import {
 	EMPTY_REVIEW_FEED,
 	type FeedbackResponseControls,
 	type ReviewFeedState,
 	reviewFeedState,
 } from "@/areas/reviews/profile/reviews";
 import { panelState } from "@/components/common/panel-state";
-import { useNow } from "@/components/common/use-now";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 
@@ -38,7 +33,7 @@ export interface PracticeGroupDetailRequest {
 	practiceStandings: PracticeStanding[];
 	reviewedPractices: ReviewedPractice[];
 	/** How far back the open practice's observations reach; absent for every one. */
-	since?: ReviewTimeframe;
+	since?: Date;
 }
 
 export interface PracticeGroupDetail {
@@ -68,7 +63,6 @@ export function usePracticeGroupDetail({
 	reviewedPractices,
 	since,
 }: PracticeGroupDetailRequest): PracticeGroupDetail {
-	const now = useNow();
 	const practice =
 		practiceSlug === undefined
 			? undefined
@@ -81,7 +75,7 @@ export function usePracticeGroupDetail({
 		query: {
 			size: REVIEW_PAGE_SIZE,
 			// The server narrows the pages, so the window holds across every page, not only the loaded.
-			since: since === undefined ? undefined : reviewRangeStart(now, since),
+			since,
 		},
 	});
 	const activityQuery = useInfiniteQuery({

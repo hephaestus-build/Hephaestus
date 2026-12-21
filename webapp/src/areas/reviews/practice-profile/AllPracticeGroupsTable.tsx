@@ -23,12 +23,15 @@ import {
 	groupMark,
 } from "@/components/practice-vocabulary/group-visuals";
 import { GroupName } from "@/components/practice-vocabulary/GroupName";
+import {
+	ALL_PRACTICE_GROUPS,
+	NO_PRACTICE_GROUPS,
+} from "@/components/practice-vocabulary/practice-group-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
 
 import { FoldedPractices, FoldedStandingCell } from "./FoldedPractices";
 import { groupHasNoStandingYet, groupNoStandingYetReason } from "./practice-folds";
-import { ALL_PRACTICE_GROUPS, NO_PRACTICE_GROUPS } from "./practice-profile-search";
 
 export interface AllPracticeGroupsTableProps {
 	/** Already sorted by the caller under `sort`. */

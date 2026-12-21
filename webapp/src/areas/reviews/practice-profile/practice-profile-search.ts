@@ -8,11 +8,8 @@ import {
 } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import type { FilterOption } from "@/components/common/FilterToggle";
 import { statusValues } from "@/components/common/status-def";
-import {
-	type DetailStackEntry,
-	detailStackSchema,
-} from "@/components/layout/detail-drawer/detail-stack";
-import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
@@ -81,13 +78,6 @@ export function reviewLevel(reviewId: string): DetailStackEntry<PracticeProfileD
 	return { kind: "review", id: reviewId };
 }
 
-/** Clear review-specific tabs, filters, and focus on a review switch so old filters cannot hide the next review. */
-export const REVIEW_SELECTION_CLEARED = {
-	reviewGroup: undefined,
-	reviewPractice: undefined,
-	reviewOutcome: undefined,
-} satisfies PracticeGroupDetailSelection;
-
 /** The orders the reviews list offers besides its default, newest first. */
 export const REVIEW_ORDERS = ["OLDEST"] as const;
 
@@ -121,16 +111,6 @@ export const REVIEW_TIMEFRAME_OPTIONS: readonly FilterOption<ReviewTimeframe | t
 		{ value: ALL_TIME, label: "All time" },
 	];
 
-/** What the level with every practice group is called, wherever it is named. */
-export const ALL_PRACTICE_GROUPS = "All practice groups";
-
-/** Shared by the Practice profile and Practices across the workspace: it is one state. */
-export const NO_PRACTICE_GROUPS = {
-	title: "No practices set up yet",
-	description:
-		"Practice groups appear here once a workspace admin sets up the practices this workspace reviews.",
-};
-
 /**
  * The "All practice groups" table as a level; there is one, so the id names the list rather than a
  * row.
@@ -139,55 +119,6 @@ export const ALL_PRACTICE_GROUPS_LEVEL: DetailStackEntry<PracticeProfileDetailLe
 	kind: "practice-groups",
 	id: "all",
 };
-
-export const PRACTICE_TABS = ["feedback", "results", "guide"] as const;
-
-export type PracticeTab = (typeof PRACTICE_TABS)[number];
-
-export const DEFAULT_PRACTICE_TAB: PracticeTab = "feedback";
-
-/** The selection inside an open level; each is cleared when its level closes. */
-export interface PracticeGroupDetailSelection {
-	practiceTab?: PracticeTab;
-	/**
-	 * The observation a link asked for, read on its own so it shows whatever review pages have
-	 * loaded. It opens alone; see `observation-filter.ts`.
-	 */
-	observation?: string;
-	/** The Observations tab's text filter: words, work (such as "#15") and problems. */
-	observationQuery?: string;
-	/** The Observations tab's outcome filter. */
-	observationOutcome?: Outcome[];
-	/** How far back the Observations tab reaches; absent is every observation. */
-	observationSince?: ReviewTimeframe;
-	/** The feedback card a link asked for on the Feedback tab, by its feedback id: shown and marked. */
-	feedbackCard?: string;
-	/** The work an observation link narrowed the Observations tab to, by its id. */
-	observationWork?: string;
-	/** The reviews list's kinds of work. */
-	reviewKind?: string[];
-	reviewSince?: ReviewTimeframe;
-	/** The reviews list's statuses. */
-	reviewStatus?: ReviewStatus[];
-	/** The reviews list's order: absent is newest first. */
-	reviewOrder?: ReviewOrder;
-	/** The work the reviews list is narrowed to, by its id: a row's Track sets it. */
-	reviewItem?: string;
-	reviewGroup?: string;
-	reviewPractice?: string;
-	/** The outcomes a review's table is narrowed to. */
-	reviewOutcome?: Outcome[];
-}
-
-/**
- * Which feedback cards the page lists, chosen by the tab row over them. The choice is the
- * `feedback` search param; an older link's `newest`, a tab that is gone, reads as the default.
- */
-export const FEEDBACK_TABS = ["open", "resolved", "all"] as const;
-
-export type FeedbackTab = (typeof FEEDBACK_TABS)[number];
-
-export const DEFAULT_FEEDBACK_TAB: FeedbackTab = "open";
 
 /**
  * A work's id in the address: a positive 64-bit number, kept as text. The router reads a numeric
@@ -203,21 +134,23 @@ export const LISTED_REVIEW_STATUSES: readonly ReviewStatus[] = statusValues(
 	OWN_REVIEW_STATUS_DEFS,
 ).filter((status) => status !== "QUEUED");
 
-const practiceProfileFilterSchema = z.object({
-	dir: z
-		.enum(SORT_DIRECTIONS)
-		.default(DEFAULT_PRACTICE_GROUP_SORT)
-		.catch(DEFAULT_PRACTICE_GROUP_SORT),
-	feedback: z.enum(FEEDBACK_TABS).default(DEFAULT_FEEDBACK_TAB).catch(DEFAULT_FEEDBACK_TAB),
-	practiceTab: z.enum(PRACTICE_TABS).default(DEFAULT_PRACTICE_TAB).catch(DEFAULT_PRACTICE_TAB),
+export const practiceGroupSortSchema = z
+	.enum(SORT_DIRECTIONS)
+	.default(DEFAULT_PRACTICE_GROUP_SORT)
+	.catch(DEFAULT_PRACTICE_GROUP_SORT);
+
+export const observationFilters = {
 	observation: z.uuid().optional().catch(undefined),
 	observationQuery: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
 	observationOutcome: multiValue.transform((values) =>
 		narrowToEnum(values, statusValues(OUTCOME_DEFS)),
 	),
 	observationSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
-	feedbackCard: z.uuid().optional().catch(undefined),
-	observationWork: itemIdSchema.optional().catch(undefined),
+};
+
+export const observationWorkSchema = itemIdSchema.optional().catch(undefined);
+
+export const profileReviewSearchSchema = z.object({
 	// Free strings: the server derives kinds from the registered integrations, so an unknown kind
 	// costs a 400 the list reports instead of a filter quietly ignored. A link from before named one kind.
 	reviewKind: multiValue.transform((values) =>
@@ -234,38 +167,9 @@ const practiceProfileFilterSchema = z.object({
 	reviewOutcome: multiValue.transform((values) => narrowToEnum(values, statusValues(OUTCOME_DEFS))),
 });
 
-/** Each param at its default, which the route leaves out of the URL. */
-export const PRACTICE_PROFILE_SEARCH_DEFAULTS = practiceProfileFilterSchema.parse({});
-
-/** The page's own params and the detail drawer's `detail` stack: the route's whole search. */
-export const practiceProfileSearchSchema = practiceProfileFilterSchema.extend({
-	...detailStackSchema(PRACTICE_PROFILE_LEVEL_KINDS).shape,
-});
-
-export type PracticeProfileSearch = z.infer<typeof practiceProfileSearchSchema>;
-
-/** The params a drawer navigation keeps: the table's sort and the page's feedback tab. */
-export const PRACTICE_PROFILE_SEARCH_PARAMS: (keyof PracticeProfileSearch)[] = ["dir", "feedback"];
-
-/**
- * The params that belong to a level and leave the URL with it. Going back restores the entry before
- * the level was pushed, which never held them, so a forward write must clear them or the next level
- * opened inherits a filter nobody set.
- */
-export const PRACTICE_PROFILE_LEVEL_PARAMS = [
-	"practiceTab",
-	"observation",
-	"observationQuery",
-	"observationOutcome",
-	"observationSince",
-	"feedbackCard",
-	"observationWork",
-	"reviewKind",
-	"reviewSince",
-	"reviewStatus",
-	"reviewOrder",
-	"reviewItem",
-	"reviewGroup",
-	"reviewPractice",
-	"reviewOutcome",
-] as const satisfies readonly (keyof PracticeGroupDetailSelection)[];
+/** Clear review-specific tabs, filters, and focus on a review switch so old filters cannot hide the next review. */
+export const REVIEW_SELECTION_CLEARED = {
+	reviewGroup: undefined,
+	reviewPractice: undefined,
+	reviewOutcome: undefined,
+} satisfies Partial<z.infer<typeof profileReviewSearchSchema>>;
