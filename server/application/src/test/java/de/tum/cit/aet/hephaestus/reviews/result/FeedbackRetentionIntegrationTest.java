@@ -225,6 +225,67 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(original);
     }
 
+    /**
+     * ADR 0184 rule 4: a thread change that has not committed yet when retention runs keeps the lineage, and retention
+     * does not wait for it. The first resolve of a thread adds its row, a later reopen changes that row.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepALineageWhoseThreadChangesWhileRetentionRuns(boolean reopen) {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID result = result(scenario, days(now, 10));
+        UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
+        UUID edit = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
+        UUID other = feedback(scenario, result, days(now, 8), days(now, 8));
+        UUID copy = UUID.randomUUID();
+        UUID thread = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,'POSTED',?,?)",
+                copy,
+                workspace,
+                original,
+                Timestamp.from(days(now, 9)),
+                Timestamp.from(days(now, 9)));
+        if (reopen) resolution(scenario, thread, copy, "DONE");
+
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            transactions.executeWithoutResult(status -> {
+                if (reopen)
+                    jdbc.update(
+                            "UPDATE feedback_thread_resolution SET resolved=false,state='PENDING',generation=2 WHERE id=?",
+                            thread);
+                else resolution(scenario, thread, copy, "PENDING");
+                assertThat(threads.submit(() -> retention.purgeWorkspace(workspace, days(now, 5))))
+                        .as("retention ends while the thread change is still open")
+                        .succeedsWithin(Duration.ofSeconds(30));
+            });
+        }
+
+        assertThat(exists("feedback", original)).isTrue();
+        assertThat(exists("feedback", edit)).isTrue();
+        assertThat(exists("feedback_thread_resolution", thread)).isTrue();
+        assertThat(exists("feedback", other)).isFalse();
+
+        jdbc.update("UPDATE feedback_thread_resolution SET state='DONE' WHERE id=?", thread);
+        retention.purgeWorkspace(workspace, days(now, 5));
+        assertThat(exists("feedback", original)).isFalse();
+        assertThat(exists("feedback", edit)).isFalse();
+    }
+
+    private void resolution(Scenario scenario, UUID id, UUID copy, String state) {
+        jdbc.update(
+                "INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,resolved,state,"
+                        + "generation,resolve_written,changed_at) VALUES(?,?,?,'thread',?,true,?,1,false,now())",
+                id,
+                scenario.workspace().getId(),
+                scenario.item().getId(),
+                copy,
+                state);
+    }
+
     private void awaitWaiter(int holder) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (System.nanoTime() < deadline) {

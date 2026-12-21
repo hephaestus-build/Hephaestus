@@ -26,6 +26,7 @@ public class FeedbackLineages {
     static final int BATCH = 500;
 
     private final FeedbackRepository feedback;
+    private final FeedbackCopyRepository copies;
     private final FeedbackCopyCleanupCustody custody;
     private final FeedbackSendQueue sends;
     private final PlatformTransactionManager transactions;
@@ -65,7 +66,11 @@ public class FeedbackLineages {
         // A row that came in before the lock has no lock of its own: the next run takes the page.
         if (!locked.containsAll(
                 feedback.writtenByDeleteOf(workspaceId, array(feedback.lineageIds(workspaceId, array(page)))))) return;
+        // A thread change locks its thread and its copy, not the feedback. Retention never waits for one, because the
+        // change may wait for another row of this page. The locks come before the last read of the threads' state.
+        var held = copies.lockFreeAndFindHeld(workspaceId, array(lineages));
         var expired = new HashSet<>(feedback.stillExpired(workspaceId, array(lineages), cutoff));
+        if (!held.isEmpty()) feedback.lineageIds(workspaceId, array(held)).forEach(expired::remove);
         var sending = sends.current(workspaceId, expired).values().stream()
                 .filter(send -> send.getState() != FeedbackSendState.DONE)
                 .map(FeedbackSend::getFeedbackId)
