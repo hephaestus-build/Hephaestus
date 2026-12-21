@@ -108,6 +108,18 @@ Other results name their cause:
 | **Not subscribed** | The recipient does not get this optional email. |
 | **Expired** | The email was too old to be useful when its turn came, so Hephaestus did not send it. |
 
+**Last email** on the same card shows what became of the newest email that Hephaestus tried to send, test emails included:
+
+| Last email | Meaning |
+| --- | --- |
+| **Sent** | The relay took it. |
+| **Not confirmed** | The relay may have taken it without a confirmation. Hephaestus does not send it again. |
+| **Not sent** | It did not leave the instance. Send a test email to see the cause. |
+
+The card also counts the emails that wait for another try.
+An email tries up to 24 times in about a day, and then it ends.
+The alert [`HephaestusEmailNotSent`](./production-operations-runbook#alert-response) reports email that the relay does not take.
+
 [Configuration readiness](./configuration-readiness#email) reports **Action required** while a host is set without a sender address.
 
 ## Undo

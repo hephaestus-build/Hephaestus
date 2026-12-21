@@ -268,7 +268,7 @@ export const instanceHandlers = [
 			],
 		}),
 	),
-	http.get("*/admin/email/status", () => HttpResponse.json({ configured: true })),
+	http.get("*/admin/email/status", () => HttpResponse.json({ configured: true, waitingForRetry: 0 })),
 	http.get("*/admin/product-feedback/destinations", () => HttpResponse.json(destinations)),
 	http.get("*/admin/product-feedback/needs-action", () =>
 		HttpResponse.json({ items: [], cleanups: [] }),

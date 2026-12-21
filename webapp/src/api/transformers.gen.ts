@@ -75,6 +75,7 @@ import type {
 	GetConversationResponse,
 	GetConversationThreadResponse,
 	GetDataExportStatusResponse,
+	GetEmailStatusResponse,
 	GetFeedbackCardResponse,
 	GetFirstAgreementResponse,
 	GetHostPairingResponse,
@@ -302,6 +303,25 @@ export const adminListConfigAuditEventsResponseTransformer = async (
 	data: any,
 ): Promise<AdminListConfigAuditEventsResponse> => {
 	data = cursorPageDtoConfigAuditEntryViewSchemaResponseTransformer(data);
+	return data;
+};
+
+const lastEmailSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const emailStatusSchemaResponseTransformer = (data: any) => {
+	if (data.lastEmail) {
+		data.lastEmail = lastEmailSchemaResponseTransformer(data.lastEmail);
+	}
+	return data;
+};
+
+export const getEmailStatusResponseTransformer = async (
+	data: any,
+): Promise<GetEmailStatusResponse> => {
+	data = emailStatusSchemaResponseTransformer(data);
 	return data;
 };
 

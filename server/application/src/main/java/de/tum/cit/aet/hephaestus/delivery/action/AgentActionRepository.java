@@ -413,6 +413,38 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int maxLiveAttempts(@Param("kinds") Collection<String> kinds);
 
+    /** What the newest attempt of a kind left behind, and how many actions of the kind wait after a failed one. */
+    interface LastAttemptRow {
+        String getState();
+
+        Instant getAt();
+
+        long getWaitingForRetry();
+    }
+
+    /**
+     * The newest attempt of a kind, ended or waiting for its next one. An action that ended without an attempt, or that
+     * was withheld, says nothing about the provider and does not count. The two branches use the indexes on the end time
+     * and on the admitted rows.
+     */
+    @WorkspaceAgnostic("One instance-wide reading of a kind; it reads no content or identifiers")
+    @Query(value = """
+            SELECT newest.state AS "state", newest.at AS "at",
+                   (SELECT count(*) FROM agent_action
+                     WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0) AS "waitingForRetry"
+              FROM ((SELECT state, ended_at AS at FROM agent_action
+                      WHERE kind = :kind AND ended_at IS NOT NULL AND attempts > 0
+                        AND (state IN ('DONE', 'UNCERTAIN')
+                          OR stop_reason IN ('REJECTED', 'ATTEMPTS_EXHAUSTED', 'EXPIRED'))
+                      ORDER BY ended_at DESC LIMIT 1)
+                    UNION ALL
+                    (SELECT state, updated_at AS at FROM agent_action
+                      WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0
+                      ORDER BY updated_at DESC LIMIT 1)) newest
+             ORDER BY newest.at DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<LastAttemptRow> lastAttempt(@Param("kind") String kind);
+
     @Query(value = "SELECT " + START_HELD, nativeQuery = true)
     boolean sendingHeld(
             @Param("workspaceId") @Nullable Long workspaceId,

@@ -274,6 +274,33 @@ describe("instance settings route", () => {
 		},
 	);
 
+	it("shows that the last email was not sent, and reads it again after a test email", async () => {
+		const user = userEvent.setup();
+		const at = "2026-12-21T10:00:00Z";
+		let status: Record<string, unknown> = {
+			configured: true,
+			lastEmail: { result: "NOT_SENT", at },
+			waitingForRetry: 2,
+		};
+		server.use(
+			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
+			http.get("*/admin/email/status", () => HttpResponse.json(status)),
+			http.post("*/admin/email/test", () => {
+				status = { configured: true, lastEmail: { result: "SENT", at }, waitingForRetry: 0 };
+				return HttpResponse.json({ outcome: "SENT", to: "ops@example.org" });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await screen.findByText("Not sent", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("2 emails wait for another try.");
+		await user.click(screen.getByRole("button", { name: "Send test email" }));
+
+		await screen.findByText("Sent");
+		expect(screen.queryByText("Not sent")).toBeNull();
+		expect(screen.queryByText("2 emails wait for another try.")).toBeNull();
+	});
+
 	it("names the stop a withheld test email hit", async () => {
 		const user = userEvent.setup();
 		const warning = vi.spyOn(toast, "warning");

@@ -779,7 +779,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Whether this instance can send email at all
+      summary: "Whether this instance can send email, and what became of the last\
+        \ one"
       tags:
       - Instance Email
   /admin/email/test:
@@ -25868,8 +25869,17 @@ components:
           type: boolean
           description: "this instance has a relay and a sender, so it can try to send\
             \ email at all"
+        lastEmail:
+          $ref: "#/components/schemas/LastEmail"
+          description: the newest email that this instance tried to send; absent while
+            none is on record
+        waitingForRetry:
+          type: integer
+          format: int64
+          description: the emails that wait for another try after one that failed
       required:
       - configured
+      - waitingForRetry
     EmailTestRequest:
       type: object
       properties:
@@ -28479,6 +28489,22 @@ components:
           type: string
       required:
       - type
+    LastEmail:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: when the attempt ended
+        result:
+          type: string
+          enum:
+          - SENT
+          - UNCONFIRMED
+          - NOT_SENT
+      required:
+      - at
+      - result
     LatestRelease:
       type: object
       description: |-

@@ -166,7 +166,7 @@ describe("instance product feedback destinations", () => {
 					totalPages: 1,
 				}),
 			),
-			http.get("*/admin/email/status", () => HttpResponse.json({ configured: false })),
+			http.get("*/admin/email/status", () => HttpResponse.json({ configured: false, waitingForRetry: 0 })),
 			http.post(`*/admin/product-feedback/${bugReport.id}/file`, () => {
 				filed.push(bugReport.id);
 				return new HttpResponse(null, { status: 204 });

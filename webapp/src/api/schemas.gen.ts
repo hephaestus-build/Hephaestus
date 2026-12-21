@@ -4422,8 +4422,18 @@ export const EmailStatusSchema = {
 			type: "boolean",
 			description: "this instance has a relay and a sender, so it can try to send email at all",
 		},
+		lastEmail: {
+			$ref: "#/components/schemas/LastEmail",
+			description:
+				"the newest email that this instance tried to send; absent while none is on record",
+		},
+		waitingForRetry: {
+			type: "integer",
+			format: "int64",
+			description: "the emails that wait for another try after one that failed",
+		},
 	},
-	required: ["configured"],
+	required: ["configured", "waitingForRetry"],
 } as const;
 
 export const EmailTestRequestSchema = {
@@ -7481,6 +7491,22 @@ export const LabelParamSchema = {
 		},
 	},
 	required: ["type"],
+} as const;
+
+export const LastEmailSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+			description: "when the attempt ended",
+		},
+		result: {
+			type: "string",
+			enum: ["SENT", "UNCONFIRMED", "NOT_SENT"],
+		},
+	},
+	required: ["at", "result"],
 } as const;
 
 export const LatestReleaseSchema = {

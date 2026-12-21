@@ -3,8 +3,11 @@ import { MailIcon, SendIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { EmailTestResponse } from "@/api/types.gen";
+import type { EmailStatus, EmailTestResponse } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,17 +27,57 @@ import {
 	FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 
 import { EMAIL_TEST_OUTCOME_DEFS } from "./email-test-outcome-defs";
+import { LAST_EMAIL_RESULT_DEFS } from "./last-email-result-defs";
+
+export type InstanceEmailState = PanelState<{ email: EmailStatus }>;
 
 export interface InstanceEmailCardProps {
+	/** Whether email is set up, and what became of the last one. */
+	state: InstanceEmailState;
 	pending: boolean;
 	result?: EmailTestResponse;
 	onSendTest: (to: string | undefined) => void;
 }
 
-export function InstanceEmailCard({ pending, result, onSendTest }: InstanceEmailCardProps) {
+function LastEmailStatus({ configured, lastEmail, waitingForRetry }: EmailStatus) {
+	const def = lastEmail && definitionFor(LAST_EMAIL_RESULT_DEFS, lastEmail.result);
+	return (
+		<div className="flex flex-col gap-1 text-sm">
+			{!configured && (
+				<p>
+					This instance does not send email. The mail server host or the sender address is not set.
+				</p>
+			)}
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="font-medium">Last email</span>
+				{lastEmail && def ? (
+					<>
+						<StatusBadge def={def} />
+						<RelativeTime value={lastEmail.at} />
+					</>
+				) : (
+					<span className="text-muted-foreground">None on record</span>
+				)}
+			</div>
+			{lastEmail && def && lastEmail.result !== "SENT" && (
+				<p className="text-muted-foreground">{def.description}</p>
+			)}
+			{waitingForRetry > 0 && (
+				<p className="text-muted-foreground">
+					{waitingForRetry === 1
+						? "1 email waits for another try."
+						: `${waitingForRetry} emails wait for another try.`}
+				</p>
+			)}
+		</div>
+	);
+}
+
+export function InstanceEmailCard({ state, pending, result, onSendTest }: InstanceEmailCardProps) {
 	const [to, setTo] = useState("");
 
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -64,6 +107,16 @@ export function InstanceEmailCard({ pending, result, onSendTest }: InstanceEmail
 			</CardHeader>
 			<form onSubmit={submit} className="flex flex-col gap-4">
 				<CardContent className="space-y-4">
+					{state.status === "loading" && <Skeleton className="h-10 rounded-lg" />}
+					{state.status === "error" && (
+						<QueryErrorAlert
+							error={state.error}
+							title="We could not load the last email"
+							pending={state.pending}
+							onRetry={state.onRetry}
+						/>
+					)}
+					{state.status === "ready" && <LastEmailStatus {...state.email} />}
 					<FieldGroup>
 						<Field orientation="responsive">
 							<FieldContent>

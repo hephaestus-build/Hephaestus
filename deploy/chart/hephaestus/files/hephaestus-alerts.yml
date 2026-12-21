@@ -942,6 +942,18 @@ groups:
         annotations:
           summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An email that keeps failing tries about once an hour, so three hours hold two of its attempts. One refused
+      # address, or an outage that ends while the emails still try, stays silent.
+      - alert: HephaestusEmailNotSent
+        expr: >-
+          sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[3h])) >= 2
+          unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[3h])) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: Hephaestus tries to send email, and the mail server takes none
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The barrier is up while a migration's session holds its lock. A session that outlived its migration stops all
       # new work, and only the alerts on waiting work show it indirectly.
       - alert: HephaestusMaintenanceBarrierStuck

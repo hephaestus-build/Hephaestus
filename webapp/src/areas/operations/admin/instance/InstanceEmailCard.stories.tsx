@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { InstanceEmailCard } from "./InstanceEmailCard";
 
@@ -8,6 +9,14 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		state: {
+			status: "ready",
+			email: {
+				configured: true,
+				lastEmail: { result: "SENT", at: hoursBefore(3) },
+				waitingForRetry: 0,
+			},
+		},
 		pending: false,
 		onSendTest: fn(),
 	},
@@ -20,6 +29,76 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("textbox", { name: "Recipient" })).toHaveAccessibleDescription(
 			"Leave empty to send to the verified address on your own account.",
 		);
+	},
+});
+
+export const LoadingStatus = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		// A test email does not wait for the status.
+		await expect(canvas.getByRole("button", { name: "Send test email" })).toBeEnabled();
+		await expect(canvas.queryByText("Last email")).toBeNull();
+	},
+});
+
+const retryStatus = fn();
+
+export const StatusUnavailable = meta.story({
+	args: {
+		state: {
+			status: "error",
+			error: { status: 503, title: "Service Unavailable" },
+			pending: false,
+			onRetry: retryStatus,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retryStatus).toHaveBeenCalledOnce();
+	},
+});
+
+export const NoEmailYet = meta.story({
+	args: { state: { status: "ready", email: { configured: true, waitingForRetry: 0 } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("None on record")).toBeVisible();
+	},
+});
+
+export const LastEmailNotSent = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			email: {
+				configured: true,
+				lastEmail: { result: "NOT_SENT", at: minutesBefore(12) },
+				waitingForRetry: 3,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not sent")).toBeVisible();
+		await expect(canvas.getByText("3 emails wait for another try.")).toBeVisible();
+	},
+});
+
+export const LastEmailUnconfirmed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			email: {
+				configured: true,
+				lastEmail: { result: "UNCONFIRMED", at: minutesBefore(12) },
+				waitingForRetry: 0,
+			},
+		},
+	},
+});
+
+export const EmailNotSetUp = meta.story({
+	args: { state: { status: "ready", email: { configured: false, waitingForRetry: 0 } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/This instance does not send email/u)).toBeVisible();
 	},
 });
 

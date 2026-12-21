@@ -1700,7 +1700,7 @@ export const adminGetConfigurationReadiness = <ThrowOnError extends boolean = fa
 	});
 
 /**
- * Whether this instance can send email at all
+ * Whether this instance can send email, and what became of the last one
  */
 export const getEmailStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetEmailStatusData, ThrowOnError>,

@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { getEmailStatusResponseTransformer } from "../transformers.gen.js";
 import type {
 	GetEmailStatusData,
 	GetEmailStatusErrors,
@@ -10,12 +11,13 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Whether this instance can send email at all
+ * Whether this instance can send email, and what became of the last one
  */
 export const getEmailStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetEmailStatusData, ThrowOnError>,
 ): RequestResult<GetEmailStatusResponses, GetEmailStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetEmailStatusResponses, GetEmailStatusErrors, ThrowOnError>({
+		responseTransformer: getEmailStatusResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

@@ -15,7 +15,7 @@ export const getEmailStatusQueryKey = (options?: Options<GetEmailStatusData>) =>
 	createQueryKey("getEmailStatus", options, false, ["Instance Email"]);
 
 /**
- * Whether this instance can send email at all
+ * Whether this instance can send email, and what became of the last one
  */
 export const getEmailStatusOptions = (options?: Options<GetEmailStatusData>) =>
 	queryOptions<
