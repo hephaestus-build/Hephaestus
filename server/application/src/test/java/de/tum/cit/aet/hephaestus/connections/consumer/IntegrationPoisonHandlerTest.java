@@ -12,7 +12,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -172,23 +171,9 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         verify(store).dead(1L, 1, badGateway.getClass().getName());
         verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
         assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
-                        .tag("kind", "github")
                         .counter()
                         .count())
                 .isEqualTo(1);
-    }
-
-    @Test
-    void shouldCountNoDeadLetterOfAnyKindAtStart() {
-        var registry = new SimpleMeterRegistry();
-        new IntegrationPoisonHandler(
-                ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.systemUTC());
-
-        // The alert reads an increase, so each series needs a sample before its first dead letter.
-        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
-                        .counters())
-                .hasSize(IntegrationKind.values().length)
-                .allSatisfy(counter -> assertThat(counter.count()).isZero());
     }
 
     @Test

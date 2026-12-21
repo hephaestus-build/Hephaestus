@@ -186,6 +186,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2")
                     .containsEntry("integration.scope.id", "41")
+                    .containsEntry("integration.route", "github.message")
                     .containsEntry("integration.dead_reason", "lease-expired");
             assertThat(records.toString()).doesNotContain(subject);
         } finally {

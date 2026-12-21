@@ -150,8 +150,8 @@ public class ProviderEventConsumer {
         var reaped = store.reapExpired(properties.poison().maxAttempts());
         if (!reaped.isEmpty()) {
             log.warn("Took back expired provider event leases: count={}", reaped.size());
-            reaped.stream().filter(ProviderEventStore.Reaped::dead).forEach(failures::leaseExpired);
             notifications.queued();
+            reaped.stream().filter(ProviderEventStore.Reaped::dead).forEach(failures::leaseExpired);
         }
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.consumer;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
@@ -65,10 +64,6 @@ public class IntegrationPoisonHandler {
         this.store = store;
         // The window starts at a database timestamp, so an evaluation's scenario time must not end it.
         this.clock = ControlledClock.operationalClock(clock);
-        // A series that a dead letter creates starts at 1, and increase() reads that first sample as no increase.
-        for (IntegrationKind kind : IntegrationKind.values()) {
-            poisonCounter(kind.name().toLowerCase(Locale.ROOT));
-        }
     }
 
     /** Records the outcome of a failed attempt; a lease that was taken back meanwhile records nothing. */
@@ -96,7 +91,7 @@ public class IntegrationPoisonHandler {
                 String state = sqlState(failure);
                 if (state != null) captured = captured.addKeyValue("db.response.status_code", state);
                 captured.log("Failed event stored for replay");
-                poisonCounter(kindTag(subject)).increment();
+                poisonCounter(subject).increment();
             }
             return;
         }
@@ -107,11 +102,11 @@ public class IntegrationPoisonHandler {
                         : ProviderEventStore.RetryKind.TRANSIENT);
     }
 
-    /** Reports an event that the reaper ended: no handler failure reports it, because its server stopped. */
+    /** Reports an event that the reaper ended: its lease expired, so no handler outcome reports it. */
     void leaseExpired(ProviderEventStore.Reaped event) {
         captured("lease-expired", event.id(), event.workspaceId(), event.subject(), event.attempt())
-                .log("Event of a stopped server stored for replay");
-        poisonCounter(kindTag(event.subject())).increment();
+                .log("Event with an expired lease stored for replay");
+        poisonCounter(event.subject()).increment();
     }
 
     private static LoggingEventBuilder captured(
@@ -227,7 +222,8 @@ public class IntegrationPoisonHandler {
                         .register(meterRegistry));
     }
 
-    private Counter poisonCounter(String kindTag) {
+    private Counter poisonCounter(String subject) {
+        String kindTag = kindTag(subject);
         return poisonCounters.computeIfAbsent(
                 kindTag,
                 k -> Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)

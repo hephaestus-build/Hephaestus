@@ -512,14 +512,14 @@ tests:
     interval: 1m
     input_series:
       - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="github"}'
-        values: "0 0 1 1 1"
+        values: "0x12 1x15"
       - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="gitlab"}'
-        values: "2x4"
+        values: "2x28"
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 12m
         alertname: HephaestusConsumerPoison
         exp_alerts: []
-      - eval_time: 4m
+      - eval_time: 14m
         alertname: HephaestusConsumerPoison
         exp_alerts:
           - exp_labels:
@@ -528,6 +528,31 @@ tests:
             exp_annotations:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 25m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: the first dead letter of a kind fires although its counter has no earlier sample
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="github"}'
+        values: "_x12 1x18"
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 25m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
 
   - name: a timed-out handler fires, completed and failed handling does not
     interval: 1m

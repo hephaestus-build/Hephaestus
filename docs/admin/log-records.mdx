@@ -100,7 +100,7 @@ The next transient failure after that window is the `ERROR` `integration.message
 - `parse`: the payload does not parse.
 - `unknown-budget`: an unknown failure used its 10 attempts.
 - `transient-window`: a transient failure came after the window.
-- `lease-expired`: the servers that handled the event stopped, and the event used its 10 attempts. No handler failure exists, so the record has no error fields.
+- `lease-expired`: no server renewed the lease of the event for 2 minutes, and that used the last of its 10 attempts. No handler failure exists, so the record has no error fields.
 
 `integration.message.timed_out` is a `WARN` when the handler stopped and its event returns to the inbox, and an `ERROR` when the handler did not stop.
 
