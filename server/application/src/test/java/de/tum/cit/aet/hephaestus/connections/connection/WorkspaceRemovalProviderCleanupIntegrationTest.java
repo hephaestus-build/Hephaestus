@@ -172,8 +172,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
         assertThat(asked).hasValue(2);
         assertThat(List.of(stateOf(first), stateOf(second))).containsExactlyInAnyOrder("UNINSTALLED", "ACTIVE");
-        Connection kept = "ACTIVE".equals(stateOf(first)) ? first : second;
-        long keptProject = kept == first ? firstProject : secondProject;
+        boolean firstKept = "ACTIVE".equals(stateOf(first));
+        Connection kept = firstKept ? first : second;
+        long keptProject = firstKept ? firstProject : secondProject;
         assertThat(credentialKept(kept)).isTrue();
         assertThat(gitlab.get(keptProject)).as("its hook stays at GitLab").isNotEmpty();
         assertThat(openRemovals(kept)).isEmpty();
