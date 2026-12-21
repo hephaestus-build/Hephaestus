@@ -85,6 +85,8 @@ class ProductFeedbackRestoreCheckTest {
     private final ProductFeedbackConsentRepository consents = mock(ProductFeedbackConsentRepository.class);
     private final TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
     private final ProductFeedbackDestination destination = new ProductFeedbackDestination();
+    private final CleanupRecords records =
+            new CleanupRecords(filings, cleanups, destinations, mock(FileIssueQueue.class), Clock.systemUTC());
 
     @BeforeEach
     void configureDestinations() {
@@ -873,6 +875,168 @@ class ProductFeedbackRestoreCheckTest {
                 .isEqualTo(new CheckResult.Unknown());
     }
 
+    @Test
+    void shouldKeepPromotionRecordsWhenTheScrubFindsAPrivateIssueThatTheBackupLacked() {
+        // The backup holds the filing before its private issue existed, so erasure cannot derive a promotion marker.
+        var own = erased(beingFiled(FilingRoute.PRIVATE, PRIVATE));
+        assertThat(own)
+                .singleElement()
+                .satisfies(row -> assertThat(row.isPublicIssue()).isFalse());
+        when(issues.findByMarker(argThat(private_()), eq(reportId.toString()), eq(SINCE)))
+                .thenReturn(Optional.of(PRIVATE_ISSUE));
+
+        assertThat(scrub(own.getFirst())).isEqualTo(new ActionResult.Done(null));
+
+        verify(updates).edit(argThat(private_()), eq(PRIVATE_ISSUE.number()), anyString(), anyString());
+        var promotions =
+                saved().stream().filter(ProductFeedbackCleanup::isPublicIssue).toList();
+        assertThat(promotions)
+                .extracting(ProductFeedbackCleanup::getMarker)
+                .containsExactlyInAnyOrder(
+                        UUID.fromString(promotionMarker(PRIVATE_ISSUE)), UUID.fromString(earlierMarker()));
+        assertThat(promotions).allSatisfy(row -> {
+            assertThat(row.getRepository()).isEqualTo(PUBLIC.fullName());
+            assertThat(row.getRepositoryId()).isNull();
+            assertThat(row.getSince()).isEqualTo(SINCE);
+        });
+
+        // The publication after the backup is then found and scrubbed.
+        kept(saved());
+        when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
+        when(updates.transfer(new ProductFeedbackIssues.Issue(ISSUE.number(), ISSUE.nodeId(), ""), PRIVATE))
+                .thenReturn(MOVED_AGAIN);
+        var publication = promotion(promotions, promotionMarker(PRIVATE_ISSUE));
+        assertThat(scrub(publication)).isEqualTo(new ActionResult.Done(null));
+        verify(updates).edit(PRIVATE, MOVED_AGAIN.number(), CleanupService.ERASED, CleanupService.ERASED + ".");
+        assertThat(publication.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+    }
+
+    @Test
+    void shouldKeepNoSecondPromotionRecordForAMarkerThatARecordNames() {
+        var own = erased(beingFiled(FilingRoute.PRIVATE, PRIVATE)).getFirst();
+        when(issues.findByMarker(argThat(private_()), eq(reportId.toString()), eq(SINCE)))
+                .thenReturn(Optional.of(PRIVATE_ISSUE));
+        when(cleanups.existsByMarker(any())).thenReturn(true);
+
+        scrub(own);
+
+        assertThat(saved()).noneMatch(ProductFeedbackCleanup::isPublicIssue);
+    }
+
+    @Test
+    void shouldKeepNoRecordByNameForAReportFiledOnThePublicRoute() {
+        assertThat(erased(publicFiled()))
+                .allSatisfy(row -> assertThat(row.getRepositoryId()).isEqualTo(PUBLIC.id()));
+
+        var own = erased(beingFiled(FilingRoute.PUBLIC, PUBLIC)).getLast();
+        when(issues.findByMarker(argThat(public_()), eq(reportId.toString()), eq(SINCE)))
+                .thenReturn(Optional.of(ISSUE));
+        when(updates.transfer(new ProductFeedbackIssues.Issue(ISSUE.number(), ISSUE.nodeId(), ""), PRIVATE))
+                .thenReturn(MOVED_AGAIN);
+        assertThat(scrub(own)).isEqualTo(new ActionResult.Done(null));
+
+        assertThat(saved()).allSatisfy(row -> assertThat(row.getRepositoryId()).isNotNull());
+    }
+
+    @Test
+    void shouldScrubTheMovedCopyOfAPublicationThatARestoreLostWhenTheReporterMadeItPrivate() {
+        // The public repository no longer shows the publication: Make private moved it, and the move kept its marker.
+        when(issues.findByMarker(PRIVATE, promotionMarker(PRIVATE_ISSUE), SINCE))
+                .thenReturn(Optional.of(MOVED_ISSUE));
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(updates, never()).transfer(any(), any());
+        verify(updates).edit(PRIVATE, MOVED_ISSUE.number(), CleanupService.ERASED, CleanupService.ERASED + ".");
+        verify(cleanups, never()).deleteById(row.getId());
+        assertThat(row.getRepositoryId()).isEqualTo(PRIVATE.id());
+        assertThat(row.getIssueNumber()).isEqualTo(MOVED_ISSUE.number());
+        assertThat(row.isPublicIssue()).isFalse();
+        assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+    }
+
+    @Test
+    void shouldRetryAPromotionRecordWhenThePrivateDestinationThatMayHoldItsMoveIsUnreachable() {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.empty());
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        assertThat(scrub(row)).isInstanceOf(ActionResult.Retry.class);
+
+        verify(issues).findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE);
+        verify(cleanups, never()).deleteById(any());
+        assertThat(row.getManualStep()).isNull();
+    }
+
+    @Test
+    void shouldReadAFrozenRecipientByItsIdsWhenItsNameNowResolvesToAnotherRepository() {
+        var filing = filedPrivately();
+        frozen(filing);
+        filing.setPublishRequestedAt(COMMAND);
+        var renamedAway = new Repository(77, "R_other", PUBLIC.fullName(), 9, false);
+        when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.of(renamedAway));
+        when(issues.findByMarker(argThat(public_()), eq(promotionMarker(PRIVATE_ISSUE)), any()))
+                .thenReturn(Optional.of(ISSUE));
+        when(updates.transfer(new ProductFeedbackIssues.Issue(ISSUE.number(), ISSUE.nodeId(), ""), PRIVATE))
+                .thenReturn(MOVED_AGAIN);
+        var row = promotion(erased(filing), promotionMarker(PRIVATE_ISSUE));
+        assertThat(row.getRepositoryId()).isEqualTo(PUBLIC.id());
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(issues, never()).findByMarker(eq(renamedAway), anyString(), any());
+        verify(updates).edit(PRIVATE, MOVED_AGAIN.number(), CleanupService.ERASED, CleanupService.ERASED + ".");
+    }
+
+    @Test
+    void shouldHandAPromotionRecordToAMaintainerWhenGitHubRefusesItsRepositoryName() {
+        when(issues.repository(PUBLIC.fullName()))
+                .thenThrow(new ProductFeedbackIssues.Refused("A GitHub repository must have an owner and a name."));
+        var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+
+        verify(cleanups, never()).deleteById(any());
+        cleanupService().ended(row.getId(), ActionState.FAILED);
+        assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
+        assertThat(row.getRepository()).isEqualTo(PUBLIC.fullName());
+    }
+
+    /** A report that the backup holds while it is filed: its repository is frozen, and its issue is not known yet. */
+    private ProductFeedbackFiling beingFiled(FilingRoute route, Repository repository) {
+        var filing = new ProductFeedbackFiling(reportId, FilingState.FILING, true, SINCE);
+        filing.setRoute(route);
+        filing.setFirstAttemptAt(SINCE);
+        filing.setRepository(repository.fullName());
+        filing.setRepositoryId(repository.id());
+        filing.setInstallationId(repository.installationId());
+        return filing;
+    }
+
+    /** A report filed as a public issue. */
+    private ProductFeedbackFiling publicFiled() {
+        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        filing.setRoute(FilingRoute.PUBLIC);
+        filing.setFirstAttemptAt(SINCE);
+        filing.setRepository(PUBLIC.fullName());
+        filing.setRepositoryId(PUBLIC.id());
+        filing.setInstallationId(PUBLIC.installationId());
+        filing.setIssueNumber(ISSUE.number());
+        filing.setIssueNodeId(ISSUE.nodeId());
+        return filing;
+    }
+
+    /** Every cleanup record kept so far. */
+    private List<ProductFeedbackCleanup> saved() {
+        var saved = ArgumentCaptor.forClass(ProductFeedbackCleanup.class);
+        verify(cleanups, atLeastOnce()).save(saved.capture());
+        return saved.getAllValues();
+    }
+
+    private static ArgumentMatcher<Repository> private_() {
+        return repository -> repository != null && repository.id() == PRIVATE.id();
+    }
+
     /** A private report filed before the backup. The restore lost its publication after the backup. */
     private ProductFeedbackFiling filedPrivately() {
         var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
@@ -1232,8 +1396,7 @@ class ProductFeedbackRestoreCheckTest {
 
     /** The cleanup records that erasure keeps for the filing, as the scrubs read them. */
     private List<ProductFeedbackCleanup> erased(ProductFeedbackFiling filing) {
-        new CleanupRecords(filings, cleanups, destinations, mock(FileIssueQueue.class), Clock.systemUTC())
-                .keepFor(List.of(filing));
+        records.keepFor(List.of(filing));
         var saved = ArgumentCaptor.forClass(ProductFeedbackCleanup.class);
         verify(cleanups, atLeastOnce()).save(saved.capture());
         kept(saved.getAllValues());
@@ -1266,6 +1429,7 @@ class ProductFeedbackRestoreCheckTest {
     private CleanupService cleanupService() {
         return new CleanupService(
                 cleanups,
+                records,
                 destinations,
                 issues,
                 updates,

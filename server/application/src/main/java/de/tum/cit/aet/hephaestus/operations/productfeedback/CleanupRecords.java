@@ -87,13 +87,36 @@ public class CleanupRecords {
             @Nullable Long installationId,
             Instant since,
             Instant now) {
-        for (UUID marker :
-                List.of(filing.promotionMarker(), IssueRenderer.earlierPromotionMarker(filing.getFeedbackId()))) {
+        for (UUID marker : markers(filing.getFeedbackId(), filing.promotionMarker())) {
             var record = new ProductFeedbackCleanup(
                     repository, repositoryId, installationId, marker, null, true, since, now);
             // The /publish action may still be writing; reconcile only after its lease has passed.
             keep(record, AFTER_A_WRITE);
         }
+    }
+
+    /**
+     * Keeps the promotion records of a report's private issue that a scrub found by the report's marker. The backup can
+     * hold the filing before that issue existed, so erasure could not derive the issue's promotion marker, and the issue
+     * may have been published since. They name the public destination, as {@link #keepPromotion} does for a private
+     * issue without a recorded promotion. A marker that a record already names gets no second record.
+     */
+    void keepPromotionsOfFound(UUID reportId, String issueNodeId, Instant since) {
+        String publicRepository = destinations.current().getPublicRepository();
+        if (publicRepository == null) return;
+        Instant now = clock.instant();
+        for (UUID marker : markers(reportId, IssueRenderer.promotionMarker(reportId, issueNodeId))) {
+            if (cleanups.existsByMarker(marker)) continue;
+            // No action of the erased report still writes: the scrub of a filing in progress waited for its lease.
+            keep(
+                    new ProductFeedbackCleanup(publicRepository, null, null, marker, null, true, since, now),
+                    Duration.ZERO);
+        }
+    }
+
+    /** A promotion's marker, and the report's earlier one, which a promotion before this release used. */
+    private static List<UUID> markers(UUID reportId, UUID promotionMarker) {
+        return List.of(promotionMarker, IssueRenderer.earlierPromotionMarker(reportId));
     }
 
     /** The private issue that a promotion closed still holds the report's text. */

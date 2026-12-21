@@ -690,6 +690,74 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         }
     }
 
+    @Test
+    void shouldScrubAPublicationOfAPrivateIssueThatTheBackupHeldBeforeItWasFiled() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = beingFiledPrivately(reporter);
+        UUID promotion = IssueRenderer.promotionMarker(report, "I_12");
+        when(issues.repository(PUBLIC_REPOSITORY.fullName())).thenReturn(Optional.of(PUBLIC_REPOSITORY));
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
+        // After the backup, filing created the private issue #12, and /publish created the public issue #301 from it.
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        12, "I_12", "https://github.com/acme/feedback-private/issues/12")));
+        when(issues.findByMarker(eq(PUBLIC_REPOSITORY), eq(promotion.toString()), any()))
+                .thenReturn(Optional.of(
+                        new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback/issues/301")));
+        when(updates.transfer(new ProductFeedbackIssues.Issue(301, "I_301", ""), PRIVATE_REPOSITORY))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        302, "I_302", "https://github.com/acme/feedback-private/issues/302"));
+        String previousPublic = publicRepository(PUBLIC_REPOSITORY.fullName());
+        privateRepository(PRIVATE_REPOSITORY.fullName());
+        try {
+            erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+
+            ProductFeedbackCleanup own = keptFor(report);
+            assertThat(own.getIssueNumber()).isNull();
+            assertThat(cleanups.findAll()).noneMatch(row -> row.getMarker().equals(promotion));
+            verifyNoInteractions(issues, updates);
+
+            sweep();
+            sweep();
+
+            verify(updates).edit(PRIVATE_REPOSITORY, 12L, CleanupService.ERASED, CleanupService.ERASED + ".");
+            ProductFeedbackCleanup publication = keptFor(promotion);
+            assertThat(publication.getRepository()).isEqualTo(PRIVATE_REPOSITORY.fullName());
+            assertThat(publication.getRepositoryId()).isEqualTo(PRIVATE_REPOSITORY.id());
+            assertThat(publication.getIssueNumber()).isEqualTo(302L);
+            assertThat(publication.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+            verify(updates).edit(PRIVATE_REPOSITORY, 302L, CleanupService.ERASED, CleanupService.ERASED + ".");
+            // No issue carries the earlier marker, in the public repository or the private one.
+            UUID earlier = IssueRenderer.earlierPromotionMarker(report);
+            verify(issues).findByMarker(eq(PRIVATE_REPOSITORY), eq(earlier.toString()), any());
+            assertThat(cleanups.findAll()).noneMatch(row -> row.getMarker().equals(earlier));
+        } finally {
+            publicRepository(previousPublic);
+            privateRepository(null);
+        }
+    }
+
+    /**
+     * A report that the restored database shows as being filed: its private repository is frozen, and it names no
+     * issue. Filing it may have finished after the backup.
+     */
+    private UUID beingFiledPrivately(Account reporter) {
+        var receipt = feedbackService.add(
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "restored-report-content", null, null),
+                Objects.requireNonNull(reporter.getId()),
+                null,
+                false);
+        ProductFeedbackFiling filing = filings.findById(receipt.id()).orElseThrow();
+        ReflectionTestUtils.setField(filing, "state", FilingState.FILING);
+        filing.setRoute(FilingRoute.PRIVATE);
+        filing.setRepository(PRIVATE_REPOSITORY.fullName());
+        filing.setRepositoryId(PRIVATE_REPOSITORY.id());
+        filing.setInstallationId(PRIVATE_REPOSITORY.installationId());
+        filing.setFirstAttemptAt(Instant.now().minusSeconds(600));
+        filings.save(filing);
+        return receipt.id();
+    }
+
     /** The cleanup record that erasure kept under the marker, which this test removes again. */
     private ProductFeedbackCleanup keptFor(UUID marker) {
         ProductFeedbackCleanup kept = cleanups.findAll().stream()
