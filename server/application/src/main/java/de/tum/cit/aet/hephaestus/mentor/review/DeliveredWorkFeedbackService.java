@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.review;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -23,7 +22,7 @@ public class DeliveredWorkFeedbackService {
     private final ProductReferenceQuery references;
     private final DeliveredWorkFeedbackRepository ledger;
     private final CurrentDeveloperLookup developer;
-    private final ResultRepository results;
+    private final ResultFactsQuery results;
     private final ResultVisibilityPolicy visibility;
 
     @Transactional(readOnly = true)
@@ -39,11 +38,7 @@ public class DeliveredWorkFeedbackService {
                 .map(f -> {
                     var basis = ledger.basis(ws, f.id());
                     var allowed = visibility.permitsHistory(
-                            ws,
-                            results.findByWorkspaceIdAndIdIn(ws, basis).stream()
-                                    .map(Result::facts)
-                                    .toList(),
-                            SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                            ws, results.facts(ws, basis), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
                     return new DeliveredWorkFeedbackItemDTO(
                             f.id(),
                             f.deliveredAt(),
