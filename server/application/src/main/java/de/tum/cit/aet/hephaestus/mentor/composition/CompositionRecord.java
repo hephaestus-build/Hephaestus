@@ -14,12 +14,8 @@ import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the Mentor's composition of one review job recorded: when the public composition was accepted, the digest of the
- * accepted package, and when the private pieces were prepared. the composition service writes them in the transaction
- * that writes the feedback they describe.
- *
- * <p>The acceptance time belongs to the review: one review has at most one row that holds it. It outlives the job, which
- * retention deletes, so a deleted job leaves its row with no job.
+ * A review keeps its first public acceptance time. Each job has a separate row for its digest and private preparation
+ * times so that retention and erasure remove them with the job.
  */
 @Entity
 @Table(
@@ -45,7 +41,6 @@ public class CompositionRecord {
     @Column(name = "job_id", columnDefinition = "UUID")
     private @Nullable UUID jobId;
 
-    @Setter
     @Column(name = "public_review_at")
     private @Nullable Instant publicReviewAt;
 
@@ -61,12 +56,21 @@ public class CompositionRecord {
     @Column(name = "conversation_prepared_at")
     private @Nullable Instant conversationPreparedAt;
 
-    public static CompositionRecord of(long workspaceId, UUID reviewId, UUID jobId) {
-        var record = new CompositionRecord();
-        record.id = UUID.randomUUID();
-        record.workspaceId = workspaceId;
-        record.reviewId = reviewId;
+    public static CompositionRecord forJob(long workspaceId, UUID reviewId, UUID jobId) {
+        var record = new CompositionRecord(workspaceId, reviewId);
         record.jobId = jobId;
         return record;
+    }
+
+    public static CompositionRecord accepted(long workspaceId, UUID reviewId, Instant acceptedAt) {
+        var record = new CompositionRecord(workspaceId, reviewId);
+        record.publicReviewAt = acceptedAt;
+        return record;
+    }
+
+    private CompositionRecord(long workspaceId, UUID reviewId) {
+        this.id = UUID.randomUUID();
+        this.workspaceId = workspaceId;
+        this.reviewId = reviewId;
     }
 }

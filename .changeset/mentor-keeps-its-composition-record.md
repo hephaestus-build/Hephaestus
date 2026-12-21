@@ -1,5 +1,7 @@
 ---
-"hephaestus": patch
+"hephaestus": minor
 ---
 
-The upgrade moves the times and the digest that a review's composition records into one table of the Mentor. Each value carries over, and nothing changes in the feedback that people read. No operator action is needed.
+The upgrade keeps the time of the first public review when a review job expires. It removes the job's digest and private preparation times with the job.
+
+**Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.

@@ -82,6 +82,18 @@ class DatabaseReaderDatabaseTest {
                         '{"timeoutSeconds": 900, "reviewSessionLimit": 6, "model": {"slug": "LEARNER"}}', '%s')
                     """.formatted(JOB_ID, ITEM_ID, JOB_OUTPUT));
             statement.execute("""
+                    INSERT INTO public.composition_record (id, workspace_id, review_id, public_review_at)
+                    SELECT gen_random_uuid(), workspace_id, review_id, '2026-01-01 10:00+00'
+                    FROM public.review_job WHERE id = '%s'
+                    """.formatted(JOB_ID));
+            statement.execute("""
+                    INSERT INTO public.composition_record (id, workspace_id, review_id, job_id,
+                        practice_page_prepared_at, conversation_prepared_at, public_review_digest)
+                    SELECT gen_random_uuid(), workspace_id, review_id, id,
+                        '2026-01-01 10:01+00', '2026-01-01 10:02+00', repeat('a', 64)
+                    FROM public.review_job WHERE id = '%s'
+                    """.formatted(JOB_ID));
+            statement.execute("""
                     INSERT INTO public.review_job_script_run (job_id, attempt, practice_id, workspace_id,
                         practice_version_id, status, script_kind, stop_reason, calls, finished_at, error, duration_ms)
                     VALUES ('%s', 1, %d, %d, %d, 'FAILED', 'BUILTIN', 'ERROR',
@@ -165,6 +177,27 @@ class DatabaseReaderDatabaseTest {
                                     + " AND recorded_at > now() - interval '7 days' GROUP BY practice_id",
                             Long.class))
                     .isNotNull();
+        }
+    }
+
+    @Test
+    void shouldReadCompositionTimesWithoutTheDigest() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            var reader = jdbc(connection);
+            assertThat(reader.queryForObject("""
+                    SELECT r.public_review_at = '2026-01-01 10:00+00'
+                       AND j.practice_page_prepared_at = '2026-01-01 10:01+00'
+                       AND j.conversation_prepared_at = '2026-01-01 10:02+00'
+                    FROM diagnosis.review_composition_times() j
+                    JOIN diagnosis.review_composition_times() r USING (workspace_id, review_id)
+                    WHERE j.job_id = ? AND r.job_id IS NULL
+                    """, Boolean.class, JOB_ID)).isTrue();
+            assertThat(reader.queryForList("SELECT * FROM diagnosis.review_composition_times() WHERE job_id = ?", JOB_ID))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row).containsOnlyKeys(
+                            "workspace_id", "review_id", "job_id", "public_review_at",
+                            "practice_page_prepared_at", "conversation_prepared_at"));
+            assertRefused(reader, "SELECT count(*) FROM public.composition_record", "42501");
         }
     }
 
@@ -315,6 +348,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_job_script_run_calls()",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.review_composition_basis_sizes()",
+                "SELECT * FROM diagnosis.review_composition_times()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
             })
     void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
@@ -341,6 +375,7 @@ class DatabaseReaderDatabaseTest {
                     .containsExactly(
                             "model_connection_hosts",
                             "review_composition_basis_sizes",
+                            "review_composition_times",
                             "review_job_limits",
                             "review_job_llm_calls",
                             "review_job_runner_timing",

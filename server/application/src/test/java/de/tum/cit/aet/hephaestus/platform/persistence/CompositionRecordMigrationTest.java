@@ -50,8 +50,8 @@ class CompositionRecordMigrationTest {
             """;
 
     /**
-     * Review n has job n. Review 1: a digest and an acceptance time. Review 2: two jobs with digests, so the first one
-     * takes the acceptance time. Review 3: only private pieces. Review 4: an acceptance time and no job with a digest.
+     * Review n has job n. Review 1: a digest and an acceptance time. Review 2: two jobs with digests and one
+     * acceptance time. Review 3: only private pieces. Review 4: an acceptance time and no job with a digest.
      * Review 5: nothing. Review 6: an acceptance time, no job at all.
      */
     private static final String ROWS = """
@@ -102,9 +102,11 @@ class CompositionRecordMigrationTest {
                     """))
                     .as("review 5 and its jobs hold nothing, so they have no row")
                     .containsExactly(
-                            "1 job 01 at 01 10:00 digest a page 01 10:01 talk -",
-                            "2 job 02 at 02 10:00 digest b page - talk 02 10:02",
+                            "1 job 01 at - digest a page 01 10:01 talk -",
+                            "1 job - at 01 10:00 digest - page - talk -",
+                            "2 job 02 at - digest b page - talk 02 10:02",
                             "2 job 22 at - digest c page - talk -",
+                            "2 job - at 02 10:00 digest - page - talk -",
                             "3 job 03 at - digest - page 03 10:03 talk 03 10:04",
                             "4 job - at 04 10:00 digest - page - talk -",
                             "6 job - at 06 10:00 digest - page - talk -");
@@ -115,13 +117,19 @@ class CompositionRecordMigrationTest {
                                           'practice_page_prepared_at', 'conversation_prepared_at')
                     """)).as("the old columns are gone").isEmpty();
 
-            statement.execute("DELETE FROM review_job WHERE id = id(1)");
+            statement.execute("DELETE FROM review_job WHERE id IN (id(1), id(2), id(3))");
             assertThat(rows(connection, """
-                    SELECT COALESCE(job_id::text, '-') || ' ' || to_char(public_review_at AT TIME ZONE 'UTC', 'DD')
-                    FROM composition_record WHERE review_id = id(1)
+                    SELECT right(review_id::text, 2) || ' ' || COALESCE(right(job_id::text, 2), '-')
+                        || ' ' || COALESCE(to_char(public_review_at AT TIME ZONE 'UTC', 'DD'), '-')
+                        || ' ' || COALESCE(left(public_review_digest, 1), '-')
+                    FROM composition_record WHERE review_id IN (id(1), id(2), id(3))
+                    ORDER BY review_id, job_id NULLS LAST
                     """))
-                    .as("deleting a job keeps the review's acceptance time and clears the job")
-                    .containsExactly("- 01");
+                    .as("only review acceptance and the surviving job remain")
+                    .containsExactly("01 - 01 -", "02 22 - c", "02 - 02 -");
+            statement.execute("DELETE FROM review WHERE id = id(2)");
+            assertThat(rows(connection, "SELECT id::text FROM composition_record WHERE review_id = id(2)"))
+                    .isEmpty();
         }
     }
 

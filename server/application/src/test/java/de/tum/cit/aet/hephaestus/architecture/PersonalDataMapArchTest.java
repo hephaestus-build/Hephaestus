@@ -99,7 +99,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The revision text is in the team_advice_revision store.
             "team_advice",
             // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
-            // the private pieces: ids, a hash and times, no account and no text. A row goes with its review.
+            // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
+            // with the job. Only the time of acceptance stays with the review.
             "composition_record",
             "team_advice_source",
             "team_advice_decision_source",

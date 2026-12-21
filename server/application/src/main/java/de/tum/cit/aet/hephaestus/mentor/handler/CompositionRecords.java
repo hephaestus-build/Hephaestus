@@ -57,13 +57,12 @@ public class CompositionRecords {
         var fence = reviews.fence(workspaceId, reviewId, jobId, attempt);
         if (fence.kind() != ReviewKind.ITEM)
             throw new IllegalArgumentException("Only an item review has a public composition.");
-        var record = recordOf(workspaceId, reviewId, jobId);
         if (!accepted(workspaceId, reviewId)) {
             if (acceptedAt.isBefore(fence.createdAt()))
                 throw new IllegalArgumentException("Public acceptance cannot precede the review request.");
-            record.setPublicReviewAt(acceptedAt.truncatedTo(ChronoUnit.MICROS));
+            records.save(CompositionRecord.accepted(workspaceId, reviewId, acceptedAt.truncatedTo(ChronoUnit.MICROS)));
         }
-        record.setPublicReviewDigest(digest);
+        recordOf(workspaceId, reviewId, jobId).setPublicReviewDigest(digest);
     }
 
     /** Records when this job prepared its private piece for the destination. */
@@ -86,6 +85,6 @@ public class CompositionRecords {
 
     private CompositionRecord recordOf(long workspaceId, UUID reviewId, UUID jobId) {
         return records.findByWorkspaceIdAndJobId(workspaceId, jobId)
-                .orElseGet(() -> records.save(CompositionRecord.of(workspaceId, reviewId, jobId)));
+                .orElseGet(() -> records.save(CompositionRecord.forJob(workspaceId, reviewId, jobId)));
     }
 }

@@ -32,13 +32,18 @@
         </createIndex>
     </changeSet>
     <changeSet id="1797840000000-4" author="hephaestus">
-        <comment>A record goes with its review. It keeps a review's acceptance time when retention deletes the job, and then names no job. One review has at most one acceptance time.</comment>
+        <comment>Each job owns its digest and private preparation times. A separate row belongs to the review and keeps the first acceptance time after the job is deleted.</comment>
         <sql splitStatements="false"><![CDATA[
 ALTER TABLE public.composition_record
     ADD CONSTRAINT sfk_composition_record_review FOREIGN KEY (review_id, workspace_id)
         REFERENCES public.review(id, workspace_id) ON DELETE CASCADE,
     ADD CONSTRAINT sfk_composition_record_job FOREIGN KEY (job_id, workspace_id)
-        REFERENCES public.review_job(id, workspace_id) ON DELETE SET NULL (job_id);
+        REFERENCES public.review_job(id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_composition_record_owner CHECK (
+        (job_id IS NOT NULL AND public_review_at IS NULL)
+        OR (job_id IS NULL AND public_review_at IS NOT NULL AND public_review_digest IS NULL
+            AND practice_page_prepared_at IS NULL AND conversation_prepared_at IS NULL)
+    );
 CREATE UNIQUE INDEX uk_composition_record_public_review ON public.composition_record (review_id)
     WHERE public_review_at IS NOT NULL;
 ALTER TABLE public.composition_record ENABLE ROW LEVEL SECURITY;
@@ -50,30 +55,22 @@ CREATE POLICY composition_record_owner ON public.composition_record TO hephaestu
             <sql>DROP POLICY composition_record_owner ON public.composition_record;
 ALTER TABLE public.composition_record DISABLE ROW LEVEL SECURITY;
 DROP INDEX public.uk_composition_record_public_review;
-ALTER TABLE public.composition_record DROP CONSTRAINT sfk_composition_record_job, DROP CONSTRAINT sfk_composition_record_review</sql>
+ALTER TABLE public.composition_record DROP CONSTRAINT ck_composition_record_owner, DROP CONSTRAINT sfk_composition_record_job, DROP CONSTRAINT sfk_composition_record_review</sql>
         </rollback>
     </changeSet>
     <changeSet id="1797840000000-5" author="hephaestus">
-        <comment>Every value that the review and its jobs held moves to the record. A job with one of its facts gets its row. A review's acceptance time goes on the row of the job that holds a digest, the first one if there are several. A review whose acceptance time has no such job, because retention deleted it, gets a row of its own with no job.</comment>
+        <comment>Copy the job facts and the review time independently. A review can outlive all of its jobs.</comment>
         <sql splitStatements="false"><![CDATA[
-INSERT INTO public.composition_record (id, workspace_id, review_id, job_id, public_review_at, public_review_digest,
+INSERT INTO public.composition_record (id, workspace_id, review_id, job_id, public_review_digest,
         practice_page_prepared_at, conversation_prepared_at)
-SELECT gen_random_uuid(), j.workspace_id, j.review_id, j.id,
-       CASE WHEN j.id = (SELECT d.id FROM public.review_job d
-                         WHERE d.review_id = j.review_id AND d.workspace_id = j.workspace_id
-                           AND d.public_review_digest IS NOT NULL
-                         ORDER BY d.submitted_at, d.id LIMIT 1) THEN r.public_review_at END,
-       j.public_review_digest, j.practice_page_prepared_at, j.conversation_prepared_at
-FROM public.review_job j
-JOIN public.review r ON r.id = j.review_id AND r.workspace_id = j.workspace_id
-WHERE j.public_review_digest IS NOT NULL OR j.practice_page_prepared_at IS NOT NULL
-   OR j.conversation_prepared_at IS NOT NULL;
+SELECT gen_random_uuid(), workspace_id, review_id, id, public_review_digest,
+       practice_page_prepared_at, conversation_prepared_at
+FROM public.review_job
+WHERE public_review_digest IS NOT NULL OR practice_page_prepared_at IS NOT NULL
+   OR conversation_prepared_at IS NOT NULL;
 INSERT INTO public.composition_record (id, workspace_id, review_id, public_review_at)
-SELECT gen_random_uuid(), r.workspace_id, r.id, r.public_review_at
-FROM public.review r
-WHERE r.public_review_at IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM public.composition_record c
-                  WHERE c.review_id = r.id AND c.workspace_id = r.workspace_id AND c.public_review_at IS NOT NULL);
+SELECT gen_random_uuid(), workspace_id, id, public_review_at
+FROM public.review WHERE public_review_at IS NOT NULL;
         ]]></sql>
         <rollback>
             <sql>DELETE FROM public.composition_record</sql>
