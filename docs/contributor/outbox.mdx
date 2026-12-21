@@ -307,6 +307,8 @@ The executor's lease rule cannot tell an attempt that runs now from a lease that
   All `CANCELLED`, `FAILED` and `UNCERTAIN` results return the action to `ADMITTED`.
   So does a `Retry` or `Reread` at the last attempt.
   The statement clears the lease and write fence, keeps the payload and makes the pending check due now.
+  Without the fence, the next attempt does not read back first.
+  The check's read by the marker takes the place of that read.
   The attempt does not count, so even at the limit an `ABSENT` action can run again after the lift.
 - A `Defer` leaves the check pending.
   With attempts left, a `Retry` releases the lease and a `Reread` holds it until its wait ends.
