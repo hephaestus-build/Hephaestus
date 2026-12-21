@@ -7174,7 +7174,7 @@ export type RestoreSend = {
 	kind: ActionKind;
 	outcome: RestoreOutcome;
 	/**
-	 * A reason code, such as checks-stopped
+	 * Why the check ended, such as checks-stopped. Free text: show it, do not match on it.
 	 */
 	reason?: string;
 	workspaceSlug?: string;
@@ -8997,6 +8997,13 @@ export type StateDimension = {
 	label: string;
 	name: string;
 	values: Array<Value>;
+};
+
+export type StopRestoreChecksRequest = {
+	/**
+	 * The heldSince of the barrier whose checks to stop, as read
+	 */
+	heldSince: Date;
 };
 
 /**
@@ -14734,13 +14741,21 @@ export type AdminGetRestoreBarrierResponse =
 	AdminGetRestoreBarrierResponses[keyof AdminGetRestoreBarrierResponses];
 
 export type AdminStopRestoreChecksData = {
-	body?: never;
+	body: StopRestoreChecksRequest;
 	path?: never;
 	query?: never;
 	url: "/admin/restore-barrier/stop-checks";
 };
 
 export type AdminStopRestoreChecksErrors = {
+	/**
+	 * The named barrier is lifted, or a later restore raised a new one
+	 */
+	409: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and no check ended
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

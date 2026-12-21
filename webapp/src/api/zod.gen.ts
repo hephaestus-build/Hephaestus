@@ -6408,6 +6408,10 @@ export const zStateBasis = zClaimBasis.and(
 	}),
 );
 
+export const zStopRestoreChecksRequest = z.object({
+	heldSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
  */

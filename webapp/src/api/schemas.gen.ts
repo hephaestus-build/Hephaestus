@@ -14499,7 +14499,8 @@ export const RestoreSendSchema = {
 		},
 		reason: {
 			type: "string",
-			description: "A reason code, such as checks-stopped",
+			description:
+				"Why the check ended, such as checks-stopped. Free text: show it, do not match on it.",
 		},
 		workspaceSlug: {
 			type: "string",
@@ -20042,6 +20043,18 @@ export const StateDimensionSchema = {
 		},
 	},
 	required: ["label", "name", "values"],
+} as const;
+
+export const StopRestoreChecksRequestSchema = {
+	type: "object",
+	properties: {
+		heldSince: {
+			type: "string",
+			format: "date-time",
+			description: "The heldSince of the barrier whose checks to stop, as read",
+		},
+	},
+	required: ["heldSince"],
 } as const;
 
 export const SubmittedVersionSchema = {

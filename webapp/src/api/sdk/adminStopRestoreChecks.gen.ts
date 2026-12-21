@@ -12,13 +12,12 @@ import type {
 /**
  * End the pending restore checks as unproven
  *
- * Ends each pending check as unproven: its send never goes out. A call that ends nothing writes no audit row,
- * because nothing changed.
+ * Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends as unproven, and its send is not sent. The stop is final. A check under a live attempt stays pending and counts in stillPending: wait for the attempt to end, then stop again.
  */
 export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminStopRestoreChecksData, ThrowOnError>,
+	options: Options<AdminStopRestoreChecksData, ThrowOnError>,
 ): RequestResult<AdminStopRestoreChecksResponses, AdminStopRestoreChecksErrors, ThrowOnError> =>
-	(options?.client ?? client).post<
+	(options.client ?? client).post<
 		AdminStopRestoreChecksResponses,
 		AdminStopRestoreChecksErrors,
 		ThrowOnError
@@ -32,4 +31,8 @@ export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
 		],
 		url: "/admin/restore-barrier/stop-checks",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
