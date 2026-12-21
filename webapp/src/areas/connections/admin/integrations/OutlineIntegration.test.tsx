@@ -5,7 +5,10 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { listOutlineCollectionsQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getOutlineTokenStatusQueryKey,
+	listOutlineCollectionsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { SyncLivenessProvider } from "@/areas/connections/hooks/use-sync-liveness";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -409,6 +412,38 @@ describe("Outline integration — token lifecycle", () => {
 		await screen.findByText(/we could not verify the outline key/iu);
 		screen.getByRole("button", { name: /retry/iu });
 	});
+
+	it.each([
+		{ accepted: true, verdict: /outline accepts this key/iu },
+		{ accepted: false, verdict: /outline no longer accepts this key/iu },
+	])(
+		"withdraws the last answer about the key ($accepted) while a new check fails",
+		async ({ accepted, verdict }) => {
+			useConnectedHandlers({ current: [engineering] });
+			const token = "*/workspaces/demo/connections/outline/token";
+			const answer = http.get(token, () => HttpResponse.json({ accepted }));
+			const outage = http.get(token, () =>
+				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
+			);
+			server.use(answer);
+			const { queryClient } = renderContainer();
+			await screen.findByText(verdict);
+
+			server.use(outage);
+			await act(async () =>
+				queryClient.invalidateQueries({
+					queryKey: getOutlineTokenStatusQueryKey({ path: { workspaceSlug: "demo" } }),
+				}),
+			);
+			await screen.findByText(/we could not verify the outline key/iu);
+			expect(screen.queryByText(verdict)).toBeNull();
+
+			server.use(answer);
+			fireEvent.click(screen.getByRole("button", { name: /retry/iu }));
+			await screen.findByText(verdict);
+			expect(screen.queryByText(/we could not verify the outline key/iu)).toBeNull();
+		},
+	);
 
 	it("surfaces a rejected token as a destructive alert instead of a healthy-looking card", async () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
