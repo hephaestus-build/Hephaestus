@@ -47,6 +47,8 @@ class ClosedPracticeStatusMigrationTest {
         pair(database, staged, "STAGED", null);
         String longReason = review(database, 10, "PARTIAL", "EXECUTION_INCOMPLETE", "DONE", null);
         pair(database, longReason, "WITHHELD", "A_LEGACY_REASON_".repeat(4));
+        String owed = review(database, 11, "RUNNING", null, "DONE", null);
+        pair(database, owed, "LISTED", null);
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -74,8 +76,8 @@ class ClosedPracticeStatusMigrationTest {
                 .as("a practice that capture withheld keeps its own reason")
                 .isEqualTo("WITHHELD/CONSENT_WITHHELD");
         assertThat(practice(database, running))
-                .as("closure decides the practice of a review that still runs")
-                .isEqualTo("WITHHELD/quote_unverified");
+                .as("a review that still runs sets its refused candidate's practice Done, because closure skips it")
+                .isEqualTo("DONE/");
         assertThat(practice(database, tried))
                 .as("a pair that a trial kept produced a candidate")
                 .isEqualTo("DONE/");
@@ -87,6 +89,9 @@ class ClosedPracticeStatusMigrationTest {
                 .isEqualTo("WITHHELD/NOT_RUN");
         assertThat(practice(database, longReason))
                 .as("a pair reason longer than the practice reason column leaves the practice as it is")
+                .isEqualTo("DONE/");
+        assertThat(practice(database, owed))
+                .as("a review that still runs keeps its Done practices")
                 .isEqualTo("DONE/");
     }
 
