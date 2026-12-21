@@ -19,7 +19,6 @@ mentor.context.WorkspaceContextBuilder
 mentor.context.providers
 mentor.conversation
 mentor.feedback
-mentor.gateway
 mentor.handler
 mentor.job
 mentor.outline

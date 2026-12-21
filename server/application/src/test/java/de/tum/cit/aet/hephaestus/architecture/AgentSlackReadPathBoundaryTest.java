@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscriptPart;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -109,7 +108,6 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
                 AgentCapacityProperties.class,
                 ReviewJobService.class,
                 LlmModel.class,
-                ComposerTranscriptPart.class,
                 PreparedEvidence.class,
                 WorkPlaceHandoffRow.class)) {
             Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));

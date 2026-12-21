@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.RETIRE_COMPOSER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -16,14 +17,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class RetireComposerMigrationTest {
-    private static final String CHANGELOG = "-mcut-delete-legacy.xml";
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
     void shouldWaitForReadbackThenEndOpenRunsAndKeepTheirHistory(String context) throws Exception {
         var database = PostgreSQLTestContainer.createDatabase("retire_composer_" + context + "_"
                 + UUID.randomUUID().toString().replace("-", ""));
-        PracticeMigrationFixture.upgradeBefore(database, context, CHANGELOG);
+        PracticeMigrationFixture.upgradeBefore(database, context, RETIRE_COMPOSER);
         var review = UUID.randomUUID();
         var run = UUID.randomUUID();
         var queued = UUID.randomUUID();
@@ -62,13 +62,13 @@ class RetireComposerMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, context, CHANGELOG))
+            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, context, RETIRE_COMPOSER))
                     .hasStackTraceContaining("still needs readback");
             assertThat(PracticeMigrationFixture.column(database, runs)).containsExactly("LEASED:", "QUEUED:");
             assertThat(PracticeMigrationFixture.column(database, pin)).containsExactly("LEGACY");
             PracticeMigrationFixture.execute(
                     database, "UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id='" + copy + "'");
-            PracticeMigrationFixture.upgradeOnly(liquibase, context, CHANGELOG);
+            PracticeMigrationFixture.upgradeOnly(liquibase, context, RETIRE_COMPOSER);
         }
         assertThat(PracticeMigrationFixture.column(database, runs))
                 .containsExactly("ENDED:ENDED_BY_UPGRADE", "ENDED:ENDED_BY_UPGRADE");

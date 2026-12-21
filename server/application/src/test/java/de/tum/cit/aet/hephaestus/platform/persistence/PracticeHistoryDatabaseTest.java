@@ -19,8 +19,10 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldRetainPartialFailureAndUncertaintyWithoutRepeatingConfirmedCopies(String context) throws Exception {
-        var database = migratedDatabase(context);
+    void shouldKeepUnconfirmedCopiesForReadbackBeforeComposerRetirement(String context) throws Exception {
+        var database = PracticeMigrationFixture.historyBefore(context, PracticeMigrationFixture.RETIRE_COMPOSER);
+        assertThat(column(database, "SELECT state FROM feedback_copy WHERE id='00000000-0000-0000-0000-000000992332'"))
+                .containsExactly("WRITE_STARTED");
         assertThat(column(database, """
             SELECT right(f.id::text,6) || '|' || f.state || '|' ||
                 (f.delivered_at='2026-01-01T00:01:30Z'::timestamptz) || '|' ||
@@ -46,6 +48,22 @@ class PracticeHistoryDatabaseTest {
                         "992317|LINE_NOTE|WRITE_STARTED|none|false",
                         "992318|SUMMARY|POSTED|provider:partial-failed|true",
                         "992318|LINE_NOTE|FAILED|none|false");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"prod", "dev"})
+    void shouldKeepThePostedSummaryAndBothReadbacksAfterComposerRetirement(String context) throws Exception {
+        var database = migratedDatabase(context);
+        assertThat(column(database, """
+            SELECT right(feedback_id::text,6) || '|' || kind || '|' || state || '|' ||
+                coalesce(external_ref,readback) || '|' || (posted_at IS NOT NULL)
+            FROM feedback_copy WHERE feedback_id IN('00000000-0000-0000-0000-000000992312',
+                '00000000-0000-0000-0000-000000992317') ORDER BY feedback_id,position
+            """))
+                .containsExactly(
+                        "992312|SUMMARY|FAILED|ABSENT|false",
+                        "992317|SUMMARY|POSTED|provider:partial-uncertain|true",
+                        "992317|LINE_NOTE|FAILED|ABSENT|false");
     }
 
     @ParameterizedTest
@@ -311,8 +329,6 @@ class PracticeHistoryDatabaseTest {
                         database,
                         "SELECT id::text FROM feedback_copy WHERE feedback_id='00000000-0000-0000-0000-000000992316'"))
                 .isEmpty();
-        assertThat(column(database, "SELECT state FROM feedback_copy WHERE id='00000000-0000-0000-0000-000000992332'"))
-                .containsExactly("WRITE_STARTED");
     }
 
     @ParameterizedTest

@@ -46,7 +46,6 @@ class AgentConflictScopeTest extends BaseUnitTest {
             "aimodels",
             "mentor.conversation.host",
             "mentor.conversation.web",
-            "mentor.gateway",
             "mentor.proxy",
             "reviews.job");
 

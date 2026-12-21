@@ -26,6 +26,7 @@ public enum WorkReason {
     HANDED_OFF(Conclusion.DONE),
     FAILED(Conclusion.FAILED),
     CANCELLED(Conclusion.CANCELLED),
+    ENDED_BY_UPGRADE(Conclusion.CANCELLED),
     NOT_STARTED(Conclusion.FAILED),
     DEADLINE(Conclusion.FAILED),
     AUTHORITY_CHANGED(Conclusion.WITHHELD),

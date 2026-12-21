@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -34,6 +35,12 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     /** Every move in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners");
+
+    // Published events still pass through the original moves even after the composer listeners retire.
+    private static final Set<String> RETIRED = Set.of(
+            ROOT + "mentor.job.CompositionInputsRelease",
+            ROOT + "mentor.job.FeedbackRepairWake",
+            ROOT + "reviews.job.CompositionAttemptEnded");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
@@ -79,9 +86,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             assertThat(after.substring(after.lastIndexOf('.')))
                     .as("%s keeps its simple name", before)
                     .isEqualTo(before.substring(before.lastIndexOf('.')));
-            assertThat(existing)
-                    .as("the class that %s names after the move and the moves that follow it", before)
-                    .contains(namedAfter(later, after));
+            String current = namedAfter(later, after);
+            if (RETIRED.contains(current)) {
+                assertThat(existing).as("retired composer class").doesNotContain(current);
+            } else {
+                assertThat(existing)
+                        .as("the class that %s names after the move and the moves that follow it", before)
+                        .contains(current);
+            }
             assertThat(existing).as("the old name of %s", after).doesNotContain(before);
         });
     }

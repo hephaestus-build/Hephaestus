@@ -26,6 +26,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 public final class PracticeMigrationFixture {
     private PracticeMigrationFixture() {}
 
+    static final String RETIRE_COMPOSER = "-mcut-delete-legacy.xml";
+
     private static final Map<String, TestDatabase> NATIVE_TEMPLATES = new HashMap<>();
 
     /**
@@ -35,16 +37,21 @@ public final class PracticeMigrationFixture {
     public static synchronized TestDatabase migratedDatabase(String context) throws Exception {
         var template = NATIVE_TEMPLATES.get(context);
         if (template == null) {
-            template = PostgreSQLTestContainer.createDatabase("practice_history_" + context);
+            template = historyBefore(context, RETIRE_COMPOSER);
+            // The previous release must finish both readbacks before the upgrade. The provider found neither
+            // the summary nor the line note. The other summary in the same review was already posted.
+            execute(template, """
+                    UPDATE feedback_copy SET state='FAILED', readback='ABSENT'
+                    WHERE workspace_id=992101 AND state='WRITE_STARTED' AND id IN (
+                        '00000000-0000-0000-0000-000000992332', 'e8c8a89f-0fd6-4cad-9158-bd826e850d9e')
+                    """);
             try (var connection = dataSource(template).getConnection();
                     var liquibase = new Liquibase(
                             "db/master.xml",
                             new ClassLoaderResourceAccessor(),
                             DatabaseFactory.getInstance()
                                     .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-                var contexts = new Contexts(context);
-                loadHistory(template, liquibase, contexts);
-                liquibase.update(contexts);
+                liquibase.update(new Contexts(context));
             }
             NATIVE_TEMPLATES.put(context, template);
         }

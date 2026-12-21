@@ -15,7 +15,7 @@ aimodels de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository read
 mentor de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository reads agent_run of agentruns x8
 reviews de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository reads agent_run of agentruns x2
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJob reads agent_run of agentruns x4
-reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads agent_run of agentruns x16
+reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads agent_run of agentruns x13
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository reads agent_run of agentruns x1
 
 # Agent Runs owns agent_sandbox and has no read port for this use yet.
@@ -48,7 +48,6 @@ agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog rea
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback of mentor x18
 operations de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository reads feedback of mentor x1
-reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads feedback of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository reads feedback of mentor x5

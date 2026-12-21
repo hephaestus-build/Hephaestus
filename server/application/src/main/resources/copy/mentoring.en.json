@@ -224,6 +224,7 @@
   "work.reason.duplicate-problem-key": "Two problems have the same identifier.",
   "work.reason.duty-quote-unverified": "The quoted requirement does not match the practice criteria.",
   "work.reason.empty-after-sanitize": "No text remained after unsafe content was removed.",
+  "work.reason.ended-by-upgrade": "The upgrade stopped the old feedback composer.",
   "work.reason.enumeration-failed": "Hephaestus could not list the items to review.",
   "work.reason.enumeration-limit": "The list of items exceeded the review limit.",
   "work.reason.error": "An error interrupted the operation.",

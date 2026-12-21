@@ -224,6 +224,7 @@
   "work.reason.duplicate-problem-key": "Zwei Probleme haben dieselbe Kennung.",
   "work.reason.duty-quote-unverified": "Die zitierte Anforderung stimmt nicht mit den Kriterien der Praktik überein.",
   "work.reason.empty-after-sanitize": "Nach dem Entfernen unsicherer Inhalte blieb kein Text übrig.",
+  "work.reason.ended-by-upgrade": "Beim Upgrade wurde die Erstellung des Feedbacks abgebrochen.",
   "work.reason.enumeration-failed": "Hephaestus konnte die zu prüfenden Einträge nicht auflisten.",
   "work.reason.enumeration-limit": "Die Anzahl der Einträge überschritt das Prüflimit.",
   "work.reason.error": "Ein Fehler hat den Vorgang unterbrochen.",

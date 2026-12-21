@@ -333,9 +333,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "review-feedbackhistoryquery",
                     "real persisted history with exact private/public source permissions" + " controlled"),
             Map.entry(
-                    "review-privatehistory",
-                    "real private history, routing and person-copy custody with only native SCM boundaries controlled"),
-            Map.entry(
                     "review-feedbackmodereview",
                     "real feedback mode inheritance with runtime attempt authority" + " controlled"),
             Map.entry(

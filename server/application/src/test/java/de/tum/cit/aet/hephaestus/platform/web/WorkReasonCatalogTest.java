@@ -96,6 +96,7 @@ class WorkReasonCatalogTest {
         assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
                 .isEqualTo(Conclusion.WITHHELD);
+        assertThat(WorkReason.ENDED_BY_UPGRADE.conclusion()).isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.REPLACED.conclusion()).isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.NOTHING_NEW.conclusion()).isEqualTo(Conclusion.NOTHING_TO_DO);
         assertThat(WorkReason.COMPLETED.conclusion()).isEqualTo(Conclusion.DONE);

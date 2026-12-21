@@ -52,7 +52,6 @@ AvailableLlmModelDTO.per1mCacheWriteUsd
 AvailableLlmModelDTO.per1mInputUsd
 AvailableLlmModelDTO.per1mOutputUsd
 BackfillSummaryDTO.percent
-Basis.practiceVersionId  # identifier
 Capabilities.protocolVersion
 Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
@@ -83,8 +82,6 @@ ConversationUsedSourceDTO.count  # repositories, files, commands or searches of 
 ConversationTurnDTO.attempt
 ConversationTurnDTO.maxAttempts
 ConversationTurnDTO.scopeEpoch  # removal generation
-Coverage.maxEntries
-Coverage.omittedWithoutCopyAuthority  # feedback entries
 CoverageOmission.count
 CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
@@ -203,8 +200,6 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
-Model.maxOutputTokens
-Model.temperature
 ModelAssignmentDTO.instanceModelId  # identifier
 ModelAssignmentDTO.timeoutSeconds
 ModelAssignmentDTO.workspaceModelId  # identifier
@@ -433,12 +428,10 @@ ScanProgressDTO.queuedJobs
 ScanProgressDTO.terminalPairs
 ScanSummaryDTO.practiceCount
 ScopeEvidenceDTO.selectedRepositories
-Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 SlackUserWorkspacePreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
-SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SupportShareDTO.readCount  # reads of the caller's own share by its one recipient
 SupportSharePreviewDTO.validForDays
 SupportShareTurnDTO.attempt
@@ -464,7 +457,6 @@ TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
 TeamVersionDTO.itemId  # identifier
 TeamVersionDTO.number  # the number of a version in its team item
-Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
 TrendSupportDTO.comparablePractices
