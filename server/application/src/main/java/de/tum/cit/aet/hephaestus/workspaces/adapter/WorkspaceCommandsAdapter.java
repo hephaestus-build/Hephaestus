@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -69,13 +70,13 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     }
     // Both caps share one row. Its lock prevents Hibernate's all-column UPDATE from reverting the other cap.
     @Override
-    public BudgetChange updateInstanceLlmBudget(String workspaceSlug, @Nullable BigDecimal monthlyBudgetUsd) {
+    public BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd) {
         var workspace = workspaces
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
         var change = new BudgetChange(
                 workspace.getId(), workspace.getMonthlyLlmBudgetUsd(), workspace.getMonthlyLlmBudgetUnlimitedOrigin());
-        workspace.chooseInstanceLlmBudget(monthlyBudgetUsd);
+        workspace.chooseInstanceLlmBudget(chosenAmountUsd.get());
         workspaces.save(workspace);
         return change;
     }

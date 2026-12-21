@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** Mutations join the caller's workspace transaction and retain its workspace row lock. */
@@ -19,8 +20,8 @@ public interface WorkspaceCommands {
 
     void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths);
 
-    /** A person's choice for the shared-model budget: an amount, or no limit when {@code monthlyBudgetUsd} is null. */
-    BudgetChange updateInstanceLlmBudget(String workspaceSlug, @Nullable BigDecimal monthlyBudgetUsd);
+    /** Resolve and lock the team workspace before checking the choice. A null result means no limit. */
+    BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd);
 
     /** {@link #updateInstanceLlmBudget} for the budget of the workspace's own provider. */
     BudgetChange updateOwnProviderLlmBudget(long workspaceId, @Nullable BigDecimal monthlyBudgetUsd);

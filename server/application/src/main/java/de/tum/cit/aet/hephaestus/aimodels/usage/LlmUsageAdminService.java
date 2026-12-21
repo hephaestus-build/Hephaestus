@@ -64,12 +64,13 @@ public class LlmUsageAdminService {
     }
 
     /**
-     * Records the instance admin's choice for the host's budget of this workspace: an amount, or no limit when {@code
-     * monthlyLlmBudgetUsd} is null. The audit write joins this transaction.
+     * The workspace command resolves the team workspace before it checks the choice.
+     * A hidden or missing workspace must return 404 even when the request has no choice.
      */
     @Transactional
-    public void updateBudget(String workspaceSlug, @Nullable BigDecimal monthlyLlmBudgetUsd) {
-        var change = workspaceCommands.updateInstanceLlmBudget(workspaceSlug, monthlyLlmBudgetUsd);
+    public void updateBudget(String workspaceSlug, UpdateLlmBudgetRequestDTO request) {
+        var change = workspaceCommands.updateInstanceLlmBudget(workspaceSlug, request::chosenAmountUsd);
+        var monthlyLlmBudgetUsd = request.monthlyBudgetUsd();
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_INSTANCE_LLM_BUDGET,
                 change.workspaceId(),

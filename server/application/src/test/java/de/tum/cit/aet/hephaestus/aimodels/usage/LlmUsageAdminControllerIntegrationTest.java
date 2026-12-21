@@ -296,18 +296,16 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(stored.getMonthlyLlmBudgetUnlimitedOrigin()).isNull();
     }
 
-    /**
-     * A typo'd slug that returned 204 would tell an operator their cap is in place when no workspace
-     * is capped at all.
-     */
-    @Test
-    void settingTheCapOnAnUnknownWorkspaceSlugIs404() {
+    /** A missing workspace takes precedence over a missing choice. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"monthlyBudgetUsd\": \"25.00\"}"})
+    void shouldReturn404BeforeCheckingTheChoiceWhenTheWorkspaceIsMissing(String body) {
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", "adm-no-such-workspace")
                 .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("monthlyBudgetUsd", "25.00"))
+                .bodyValue(body)
                 .exchange()
                 .expectStatus()
                 .isNotFound()

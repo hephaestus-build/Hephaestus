@@ -70,7 +70,7 @@ public class LlmUsageAdminController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_INSTANCE_LLM_BUDGET")
     public ResponseEntity<Void> updateBudget(
             @PathVariable String workspaceSlug, @Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
-        llmUsageAdminService.updateBudget(workspaceSlug, request.chosenAmountUsd());
+        llmUsageAdminService.updateBudget(workspaceSlug, request);
         return ResponseEntity.noContent().build();
     }
 }

@@ -429,7 +429,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactlyInAnyOrder(tuple(0, 1), tuple(0, 1), tuple(1, 1));
     }
 
-    /** An upper bound is not spend: the alert fires when measured cost crosses the cap, not when an open call's bound does. */
+    /** Only measured cost can trigger the alert. An open call's upper bound does not count as spend. */
     @Test
     void crossingTheBudgetOnMeasuredSpendFiresTheExhaustedCounterWhileAnOpenCallHoldsABoundAboveTheCap() {
         Workspace workspace = setupWorkspace("ledger-cross-bound");
@@ -605,7 +605,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Instant heldUntil = Instant.now().plus(Duration.ofHours(1));
             ReviewJob held = queuedJob(workspace, heldUntil, AgentRunHold.BUDGET);
 
-            llmUsageAdminService.updateBudget(workspace.getWorkspaceSlug(), new BigDecimal("50.00"));
+            llmUsageAdminService.updateBudget(
+                    workspace.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(new BigDecimal("50.00"), null));
 
             ReviewJob reloaded = jobRepository.findById(held.getId()).orElseThrow();
             assertThat(reloaded.getHoldReason()).isNull();

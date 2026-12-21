@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
@@ -78,7 +81,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     void theInstanceCapWriteSetsTheSharedModelCapAndFreesTheJobsHeldOnIt() {
         when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
 
-        adminService.updateBudget(SLUG, new BigDecimal("250.00"));
+        adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(new BigDecimal("250.00"), null));
 
         assertThat(workspace.getMonthlyLlmBudgetUsd()).isEqualByComparingTo("250.00");
         // The other purse is a different person's money and this write is not about it.
@@ -97,6 +100,20 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         // Raising a cap must free the jobs held on it immediately, not up to an hour later — and only
         // for this workspace, or one admin's raise would un-hold every tenant's parked work.
         verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
+    }
+
+    @Test
+    void shouldLeaveTheBudgetAndAuditUntouchedWhenTheRequestHasNoChoice() {
+        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+        var request = new UpdateLlmBudgetRequestDTO(null, null);
+
+        assertThatThrownBy(() -> adminService.updateBudget(SLUG, request))
+                .isInstanceOf(BudgetChoiceRequiredException.class);
+
+        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
+        assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isNull();
+        verify(workspaceRepository, never()).save(workspace);
+        verifyNoInteractions(configAudit, runs);
     }
 
     @Test
@@ -125,7 +142,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     void choosingNoLimitRecordsAPersonsChoiceAndTheAuditNamesTheChoiceItReplaced() {
         when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
 
-        adminService.updateBudget(SLUG, null);
+        adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(null, true));
 
         assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
         assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);

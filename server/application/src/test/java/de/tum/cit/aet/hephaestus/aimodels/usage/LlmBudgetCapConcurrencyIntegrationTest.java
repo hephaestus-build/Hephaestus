@@ -87,7 +87,8 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
                 "cap-race-org-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"),
                 AccountType.ORG,
                 owner);
-        Consumer<Workspace> setInstanceCap = ws -> adminService.updateBudget(ws.getWorkspaceSlug(), INSTANCE_CAP);
+        Consumer<Workspace> setInstanceCap = ws ->
+                adminService.updateBudget(ws.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(INSTANCE_CAP, null));
         Consumer<Workspace> setOwnProviderCap =
                 ws -> llmUsageService.updateOwnProviderBudget(ws.getId(), OWN_PROVIDER_CAP);
 
