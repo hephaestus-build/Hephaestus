@@ -1787,7 +1787,8 @@ The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
 A defer or a retry clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a repair, a retry, a restore or a recheck.
+A repair, retry, restore or recheck has no deadline.
+When the person confirms the words of a copy that missed its deadline, [a new deadline starts](#commands-on-the-card).
 
 The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
 The copies' write fence runs inside the action's write fence.

@@ -130,69 +130,81 @@ A scoped projection binds the workspace, the audience, the place kind and the pl
 - **Staged results.** `publish_package`, `edit_own` and `reply_on_work` return a staged draft. The commit admits it.
 - **The action outbox.** The commit inserts one effect on the target's ordering key. The first-write transaction checks the create predicate and marks the write started. Then the outbox writes with its marker and reads the provider back.
 - **One delivery key.** The `delivery_key` comes from source facts. Replay, readback and restore use the same key, so a write happens once.
-- **Typed commands.** The conversation agent can offer a command, such as "Leave this problem out", on the item card. Only the person issues it, after a preview. The composer gets the command and its IDs, never the person's reason.
-
-The copy deadline is 2 hours after the seal. No template comment exists: an uncomposed copy is withheld, and the item card offers "Request a new copy" at once.
-ADR 0122 decision 8 says when a withheld copy leads to a private message.
+- **Commands on the card.** The person confirms a command for the revision of the card that they read. A command that needs new words from the composer is not available yet.
 
 ## Lifecycles
 
 ### A copy on the work
 
-This diagram includes states and transitions that main does not reach yet. Issue [#6477](https://github.com/hephaestus-build/Hephaestus/issues/6477) tracks a rewrite against the code.
-
-This state machine shows the delivery of the copy on the work, with the states of `feedback.state`. Look at `WITHHELD`: each cause has its own guard, and "Request a new copy" starts the copy again.
+The diagram shows `feedback.state` for feedback on the work.
+One feedback row can cover a summary and several notes.
+Each part has its own receipt in `feedback_copy`.
+A change to delivery leaves the review results intact.
 
 ```mermaid
 stateDiagram-v2
-    accTitle: Lifecycle of a copy on the work
-    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
-    direction LR
-    [*] --> PENDING : seal / deadline_at = seal + 2 hours
-    [*] --> WITHHELD : seal [silent draw] / STUDY_SILENCE
-    state "No write started" as Open {
-        PENDING --> READY : composer commit [Automatic, before deadline_at]
-    }
-    PENDING --> WITHHELD : deadline_at passes, or second refusal
-    READY --> WITHHELD : deadline_at passes [Automatic]
-    Open --> WITHHELD : item merged or closed / ITEM_CLOSED
-    Open --> REPLACED : newer version sealed
-    READY --> DELIVERED : first-write transaction, write, readback confirms
-    READY --> UNCONFIRMED : first-write transaction, write, readback cannot confirm
-    READY --> FAILED : first-write transaction, provider refuses
-    WITHHELD --> PENDING : Request a new copy / next generation, new deadline
-    WITHHELD --> READY : Post these exact words [Automatic]
-    DELIVERED --> PENDING : Request a new copy [every copy RETRACTED]
+    accTitle: Delivery of feedback on the work
+    accDescr: Preparation makes feedback ready or withholds it. A ready send can expire, fail, or give way to a newer send. A write starts unconfirmed. Provider evidence can then confirm delivery, prove failure, or let the gate withhold the copy. A restore can recover a posted copy. A confirmed edit replaces the old feedback. A retry or a correction can reopen delivery.
+    [*] --> READY : prepared
+    [*] --> WITHHELD : refused at preparation
+    READY --> WITHHELD : gate refuses or deadline passes
+    READY --> REPLACED : newer generation wins
+    READY --> FAILED : attempts run out before a write
+    READY --> UNCONFIRMED : write starts
+    READY --> DELIVERED : restore finds all parts
+    UNCONFIRMED --> DELIVERED : receipts confirm delivery
+    UNCONFIRMED --> FAILED : absent part can be retried
+    UNCONFIRMED --> WITHHELD : absent and gate refuses
+    WITHHELD --> READY : mark removed or missed words confirmed
+    FAILED --> READY : retry before any delivery
+    FAILED --> UNCONFIRMED : retry after partial delivery
+    DELIVERED --> UNCONFIRMED : an unsent part can go out again
+    DELIVERED --> REPLACED : edit confirmed
     REPLACED --> [*]
-    FAILED --> [*]
-    UNCONFIRMED --> [*]
 ```
 
-The design adds the `PENDING` state to `feedback.state`, and the stop reasons `DEADLINE_PASSED` and `STUDY_SILENCE`.
+**Before the first write.** The delivery gate checks the feedback mode before **Post on the work**.
+Off gives `FEEDBACK_OFF` and On request gives `FEEDBACK_ON_REQUEST`.
+Only a mode that permits a post can give `WORK_COPY_OFF`.
 
-At the deadline, the server withholds every `PENDING` copy that the composer did not stage. The stop reason is `DEADLINE_PASSED`.
-The deadline also withholds a `READY` Automatic copy whose write did not start (ADR 0122 decision 4).
+With **Post feedback after merge** off, a merge or close gives `ITEM_MERGED` or `ITEM_CLOSED`.
+With it on, the gate still checks the state that each practice requires.
+A practice that requires open work can give `ITEM_STATE_INELIGIBLE`.
+A newer send for the same person and target can replace an unstarted send.
 
-Approve first ended at the cutover (C8), and no copy waits for approval.
-The cutover migration closed each draft that waited, and its planned copy, as `WITHHELD` with the stop reason `APPROVAL_RETIRED`.
-A stored copy in `AWAITING_APPROVAL` or `REJECTED` stays as history, and nothing moves it.
+An automatic send must start its first write within 2 hours of the seal.
+If it misses that deadline, the server withholds the copy with `DEADLINE_PASSED`.
+If a restore check held the send past the deadline, the reason is `RESTORE_HELD`.
+Once the write starts, the deadline cannot stop readback or the rest of the package.
 
-`WORK_COPY_OFF` is the stop reason when the feedback mode would post on the work and **Post on the work** is off.
-The gate checks the mode first, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.
-A second refusal of the composer's guardrails withholds with the refusal reason.
-A merge, a close or a newer version acts on each of the two states in "No write started". A write that started ends that state.
+**After the first write.** The server records the start before it calls the provider.
+A write with no proof stays unconfirmed.
 
-Before the provider call, the first-write transaction checks the create predicate again. It marks the action and each of its native parts started (ADR 0151 decision 2).
-Each operation names its readback proof: the marker for a create, the expected revision for an edit, and authorized absence for a delete.
-A result that no readback can prove ends in reconciliation, never in a retry (ADR 0151 decision 3).
+If readback proves absence, the server checks the gate again.
+A refusal withholds the absent part.
+Otherwise the part fails and an admin can retry it.
+A retry leaves confirmed parts alone.
 
-After a restore, egress stays held until restore reads the markers at each provider with readback.
-An effect whose identity or absence it cannot prove is suppressed and listed (ADR 0151 decision 4).
+**Corrections.** When someone removes a mark of **Incorrect**, the gate can let a withheld copy go out.
+If the provider already has the summary, a write of the remaining note makes the feedback unconfirmed again.
+Withdrawal retracts posted parts. Their receipts can show `RETRACTED` while the feedback stays `DELIVERED`.
 
-A silent draw of a delivery experiment withholds the copy at the seal with `STUDY_SILENCE`, and no composer turn starts. ADR 0149 decision 7 owns that disposition.
-"Request a new copy" also takes the next generation, and the composer writes a fresh copy.
-Withdraw retracts the copy at the provider: its `feedback_copy` rows end `RETRACTED`, and the `feedback` row stays `DELIVERED`.
-The review stays Complete in every case. A withheld copy is a delivery fact, never missing evidence.
+**Confirmation on the card.** After a missed deadline, the person can confirm the same words with `POST_EXACT` if the gate permits it.
+The new deadline is 2 hours after confirmation.
+The same command can undo the person's own withdrawal without a deadline.
+[Commands on the card](./practice-review-pipeline.mdx#commands-on-the-card) gives the conditions for each case.
+
+**After a database restore.** The server reads provider markers and records the highest generation it finds for each copy lane.
+Only a matching marker can confirm a started part.
+If the server finds some parts, it records their receipts and leaves the rest for settlement.
+
+For an unstarted send, the server can find a lost post in the same lane.
+It can then replace the action with an edit at the next generation.
+The feedback stays `READY` until the edit starts.
+
+**History and plans.** The server keeps old approval decisions as history.
+No new copy waits for approval.
+The server does not implement a pending feedback state, a silent draw at the seal or **Request a new copy**.
 
 ## Slack
 
@@ -219,7 +231,9 @@ These rules always hold. Each one has the ADR decision that states it and the te
 | --- | --- | --- |
 | A composer turn reads no private row, and a foreign ID resolves to nothing. | ADR 0121 decisions 4 and 5 | The composer isolation tests, `PackagedIsolationTest` |
 | A stale or repeated confirmation writes nothing. | ADR 0121 decision 8 | `PreviewDriftTest`, `RepeatedConfirmationTest` |
-| At its deadline, the server withholds every unstaged `PENDING` copy and every Automatic `READY` copy whose write did not start. This also holds while the executor is stopped. | ADR 0122 decision 4 | `ExpiredReadyWithStoppedExecutorTest` |
+| The deadline stops an automatic send only before its first write. | ADR 0122 decision 4 | `CopyDeadlineIntegrationTest` |
+| A confirmation after a missed deadline sends the same words and starts a new deadline. | ADR 0122 decision 9 | `CardCommandPostExactIntegrationTest` |
+| After a restore, a marker from the same lane alone cannot confirm a started write. | ADR 0151 decision 4 | `RestoreSettlesAnUncertainWriteTest`, `RestoreTwoGenerationsTest` |
 | A Slack turn never uses an app-only entry. At every level it reads language and answer length. It reads other personal records only under the Slack grant, from a closed list. | ADR 0123 decisions 4 and 5 | `AppCanaryNotInSlackTest`, `SlackGrantReadsTest` |
 | Only readback decides a started write. Its ordering key moves past an uncertain write after a proof or an explicit reconciliation. A proof shows presence or non-acceptance. | ADR 0151 decision 2 | `UncertainLaneWaitsForProofTest`, `CrashBetweenStartAndCopyFenceTest` |
 | An item card changes without a turn. A message says "posted" only for a delivered copy. | ADR 0150 decisions 1 and 5 | `CardWithoutModelTest`, `PostedClaimTest` |
@@ -232,7 +246,7 @@ These counters fence stale work.
 | --- | --- | --- | --- |
 | Lease epoch | `agent_run` ([Agent runs](./agent-runs.mdx)) | Each lease of the run | Each write and each model call of an attempt that lost its lease. ADR 0158 decision 9 fences the commit of the mentor runtime, and [Agent runs](./agent-runs.mdx) fences the rest. |
 | Request version | One request of the mentor runtime (ADR 0158 decision 4) | An edit of the question of an open request | Work on an older version, at its next commit (ADR 0158 decision 9) |
-| Copy generation | The copy on the work of one target | Request a new copy (ADR 0122 decision 9) | A preview receipt, a staged copy or a delivery key of an older generation. ADR 0121 decision 8, ADR 0122 decision 2 and ADR 0151 decision 1 state these fences. |
+| Copy generation | One person and target in a workspace | A new send in the lane or a higher generation found after a restore | An older send that has not started its first write |
 | Person authorization generation | The account, `account.authority_generation` (ADR 0134 decision 1) | The account leaving active or losing an identity link. A narrowing of one of its memberships, or of the person, such as "Keep out of this space" on a record. | A context read, a model request or a send of a run or action with an older stamp |
 | Workspace authorization generation | The workspace (ADR 0134 decision 1) | A membership change, or the workspace leaving active | The same three boundaries, for every run and action of the workspace |
 | Slack binding generation | The guard row of one Slack connection, `slack_binding_guard` | A reconnect, a reinstall, a disconnect, another team, or its workspace leaving active. A key rotation does not. | A mentor request admitted through that connection, at each recheck. Its own row keeps the recheck off the connection, which a Slack receive transaction holds. A Slack request carries no workspace generation: the person generation and a current membership refuse one person, and this generation refuses the whole connection. |
@@ -263,7 +277,7 @@ It reports only a failed retry, so this counter is the only signal of the busy p
 
 ## Trade-offs
 
-- **No fallback comment.** A template comment at the deadline would put text on the work that no composer checked. The design withholds the copy and gives the person "Request a new copy".
+- **No fallback comment.** The server withholds a copy that missed its deadline. It posts no template in its place.
 - **A composer for each shared place.** One agent for the person and the work could read private rows while it writes in public. A separate composer with scoped projections makes that boundary a SQL fact that isolation tests check.
 - **Two writers for one review.** The composer writes for the team, and the mentor runtime writes for the person. Citation tokens keep the outcomes equal, but not the emphasis.
 
