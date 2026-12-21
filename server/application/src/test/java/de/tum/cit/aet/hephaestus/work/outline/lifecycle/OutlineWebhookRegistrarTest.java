@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -163,9 +164,13 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                 .hasValueSatisfying(derived ->
                         assertThat(new String(derived, StandardCharsets.UTF_8)).isEqualTo(secret.getValue()));
 
+        ArgumentCaptor<Resource> resource = ArgumentCaptor.forClass(Resource.class);
+        verify(registrations).beginRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), resource.capture());
+        assertThat(resource.getValue().origin()).isEqualTo(SERVER_URL);
+
         @SuppressWarnings("unchecked")
         ArgumentCaptor<UnaryOperator<ConnectionConfig>> mutator = ArgumentCaptor.forClass(UnaryOperator.class);
-        verify(registrations).completeRegistration(eq(WORKSPACE_ID), anyLong(), any(), mutator.capture());
+        verify(registrations).completeRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), any(), mutator.capture());
         ConnectionConfig.OutlineConfig updated =
                 (ConnectionConfig.OutlineConfig) mutator.getValue().apply(config(null, null));
         assertThat(updated.webhookSubscriptionId()).isEqualTo("sub-99");
@@ -184,7 +189,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
-        verify(registrations).completeRegistration(eq(WORKSPACE_ID), anyLong(), any(), any());
+        verify(registrations).completeRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), any(), any());
     }
 
     @Test
@@ -197,7 +202,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
-        verify(registrations).completeRegistration(eq(WORKSPACE_ID), anyLong(), any(), any());
+        verify(registrations).completeRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), any(), any());
     }
 
     @Test
@@ -273,8 +278,8 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         // The new subscription is stored, then the disabled one is deleted upstream.
         @SuppressWarnings("unchecked")
         ArgumentCaptor<UnaryOperator<ConnectionConfig>> mutator = ArgumentCaptor.forClass(UnaryOperator.class);
-        verify(registrations).retireCurrentHook(eq(WORKSPACE_ID), anyLong());
-        verify(registrations).completeRegistration(eq(WORKSPACE_ID), anyLong(), any(), mutator.capture());
+        verify(registrations).retireCurrentHook(WORKSPACE_ID, CONNECTION_ID);
+        verify(registrations).completeRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), any(), mutator.capture());
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
         ConnectionConfig.OutlineConfig stored =
                 (ConnectionConfig.OutlineConfig) mutator.getValue().apply(config("sub-1", ROUTE));
@@ -302,7 +307,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
-        verify(registrations).retireCurrentHook(eq(WORKSPACE_ID), anyLong());
+        verify(registrations).retireCurrentHook(WORKSPACE_ID, CONNECTION_ID);
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
         verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
@@ -317,7 +322,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
-        verify(registrations).retireCurrentHook(eq(WORKSPACE_ID), anyLong());
+        verify(registrations).retireCurrentHook(WORKSPACE_ID, CONNECTION_ID);
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
         verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
@@ -331,7 +336,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
-        verify(registrations).retireCurrentHook(eq(WORKSPACE_ID), anyLong());
+        verify(registrations).retireCurrentHook(WORKSPACE_ID, CONNECTION_ID);
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
         verify(outlineApiClient).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
@@ -371,6 +376,31 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
         verifyNoInteractions(registrations);
         verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskOutlineNothingWhenTheConnectionChangedBeforeTheCheck() {
+        stubActiveConnection(config("sub-1", ROUTE));
+        when(access.current(GRANT)).thenReturn(Optional.empty());
+
+        registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
+
+        verifyNoInteractions(outlineApiClient, registrations);
+    }
+
+    @Test
+    void shouldRegisterNothingWithOutlineWhenTheConnectionChangedAfterTheRegistrationWasRecorded() {
+        stubActiveConnection(config(null, null));
+        when(registrations.beginRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), any()))
+                .thenAnswer(call -> {
+                    when(access.current(GRANT)).thenReturn(Optional.empty());
+                    return UUID.randomUUID();
+                });
+
+        registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
+
+        verifyNoInteractions(outlineApiClient);
+        verify(registrations, never()).completeRegistration(anyLong(), anyLong(), any(), any());
     }
 
     @Test

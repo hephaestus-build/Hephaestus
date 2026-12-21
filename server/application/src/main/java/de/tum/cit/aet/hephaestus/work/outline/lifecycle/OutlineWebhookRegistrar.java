@@ -179,7 +179,9 @@ public class OutlineWebhookRegistrar {
                 }
             }
             if (access.current(grant).isEmpty()) {
-                return; // Outline answered for an earlier connection or key; the next heal checks the current one
+                // Outline answered for an earlier connection or key. The next full sync checks the current one: the
+                // heal skips a connection whose stored route is current.
+                return;
             }
             log.info(
                     "outline.webhook: stored subscription {} is missing, disabled or off its current route for workspaceId={} — re-registering",
