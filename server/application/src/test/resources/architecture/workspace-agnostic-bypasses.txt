@@ -587,7 +587,6 @@ de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForIs
 de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForRepository(long, long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.page(java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper
-de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.deferConstraints()
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.hasAccountResults(long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.lockAccountResults(long, long)

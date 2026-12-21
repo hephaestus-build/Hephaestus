@@ -48,11 +48,6 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         rows.deleteWorkspaceBatches(ws);
         rows.deleteWorkspaceSchedules(ws);
         rows.deleteWorkspaceSetups(ws);
-        rows.deferConstraints();
-        rows.deleteWorkspaceVersions(ws);
-        rows.deleteWorkspacePractices(ws);
-        rows.deleteWorkspaceGroups(ws);
-        rows.deleteWorkspacePracticeRepository(ws);
     }
 
     @Override

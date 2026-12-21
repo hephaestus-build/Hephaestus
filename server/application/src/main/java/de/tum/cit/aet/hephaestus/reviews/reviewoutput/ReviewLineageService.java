@@ -135,7 +135,7 @@ public class ReviewLineageService {
                     new ReviewLineageNodeDTO(
                             reviewKey, LineageKind.REVIEW, null, reviewQuery.ref(review), null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
-            lineage.findResultsOfReview(ws, id, LIMIT).forEach(row -> resultIds.add(row.getId()));
+            resultIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
             lineage.findFeedbackIdsOfReview(ws, id, teams, ended).stream()
                     .limit(LIMIT)
                     .forEach(feedbackIds::add);

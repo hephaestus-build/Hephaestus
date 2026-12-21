@@ -39,6 +39,20 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     record DigestAt(long id, long practiceId, String reviewDigest) {}
 
+    /** The item kind that each version's scan section declares; null when it declares no scan. */
+    @Query(value = """
+        SELECT v.id AS id, v.definition -> 'scan' ->> 'itemKind' AS "itemKind" FROM practice_version v
+        WHERE v.workspace_id = :workspaceId AND v.id IN (:ids)
+        """, nativeQuery = true)
+    List<ScanKind> scanKinds(long workspaceId, Collection<Long> ids);
+
+    interface ScanKind {
+        long getId();
+
+        @Nullable
+        String getItemKind();
+    }
+
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
             Long workspaceId, Long practiceId);
 

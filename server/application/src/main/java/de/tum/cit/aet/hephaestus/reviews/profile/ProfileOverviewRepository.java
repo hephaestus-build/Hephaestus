@@ -13,10 +13,9 @@ import org.springframework.data.repository.Repository;
 
 public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     @Query(value = """
-        SELECT p.slug,min(r.recorded_at) AS recordedAt FROM result r JOIN practice p ON p.id=r.practice_id
-          AND p.workspace_id=r.workspace_id WHERE r.workspace_id=:ws AND r.person_account_id=:account
-          AND\s""" + TeamAudience.RESULT + """
-        GROUP BY p.slug
+        SELECT r.practice_id AS "practiceId",min(r.recorded_at) AS "recordedAt" FROM result r
+        WHERE r.workspace_id=:ws AND r.person_account_id=:account AND\s""" + TeamAudience.RESULT + """
+        GROUP BY r.practice_id
         """, nativeQuery = true)
     List<FirstOpportunity> firstOpportunities(long ws, long account);
 
@@ -75,7 +74,7 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     }
 
     interface FirstOpportunity {
-        String getSlug();
+        long getPracticeId();
 
         Instant getRecordedAt();
     }

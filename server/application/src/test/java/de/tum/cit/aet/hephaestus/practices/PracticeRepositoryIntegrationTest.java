@@ -66,6 +66,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsOnlyKeys(id)
                 .containsEntry(id, new AssignedPractice(own.getSlug(), own.getEditedIn()));
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
+        assertThat(labels.scanScopes(workspace, pins)).containsOnlyKeys(pin);
         assertThat(queries.reviewDigestsAt(
                         workspace, ids, own.getCurrentVersion().getCreatedAt()))
                 .containsOnlyKeys(id)
