@@ -248,14 +248,19 @@ describe("AdminInstanceLlmUsageTable", () => {
 		["NOT_CHOSEN", "Choose budget"],
 		["NO_LIMIT_NOT_CHOSEN_BY_PERSON", "Choose budget"],
 		["NO_LIMIT", "Change budget"],
-	])("names the budget it edits, and asks for a choice that no person made: %s", (choice, action) => {
-		renderTable([{ ...workspace, instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: choice }]);
+	])(
+		"names the budget it edits, and asks for a choice that no person made: %s",
+		(choice, action) => {
+			renderTable([
+				{ ...workspace, instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: choice },
+			]);
 
-		const button = within(firstDataRow()).getByRole("button", {
-			name: `${action} for Example Workspace (shared models)`,
-		});
-		expect(button.textContent).toBe(action);
-	});
+			const button = within(firstDataRow()).getByRole("button", {
+				name: `${action} for Example Workspace (shared models)`,
+			});
+			expect(button.textContent).toBe(action);
+		},
+	);
 
 	it("withdraws the budget editor on a closed month and says why, once, above the table", () => {
 		renderTable([workspace], { isCurrentMonth: false });

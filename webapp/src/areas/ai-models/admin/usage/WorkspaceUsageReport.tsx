@@ -144,8 +144,8 @@ export function WorkspaceUsageReport({
 			}
 			return (
 				<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
-					Set rates for your own models in <AiModelsLink workspaceSlug={workspaceSlug} />.
-					For shared models, ask an instance admin.
+					Set rates for your own models in <AiModelsLink workspaceSlug={workspaceSlug} />. For
+					shared models, ask an instance admin.
 				</UnavailableCostAlert>
 			);
 		}),

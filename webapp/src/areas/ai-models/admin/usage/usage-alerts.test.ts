@@ -78,7 +78,10 @@ describe("usageAlerts", () => {
 	it.each<[string, Partial<WorkspaceLlmUsageReport>, boolean]>([
 		[
 			"an upgrade's No limit, which changes nothing",
-			{ instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON" },
+			{
+				instanceMonthlyBudgetUsd: undefined,
+				instanceBudgetChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+			},
 			true,
 		],
 		[

@@ -123,7 +123,11 @@ export const NoProviderConnected = meta.story({
 /** A workspace admin chose No limit: nothing asks for a choice again. */
 export const ProviderNoLimit = meta.story({
 	args: {
-		report: { ...capped, ownProviderMonthlyBudgetUsd: undefined, ownProviderBudgetChoice: "NO_LIMIT" },
+		report: {
+			...capped,
+			ownProviderMonthlyBudgetUsd: undefined,
+			ownProviderBudgetChoice: "NO_LIMIT",
+		},
 	},
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
@@ -144,7 +148,9 @@ export const ConnectedBeforeFirstSpend = meta.story({
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(own.getByText("$0.00")).toBeVisible();
 		await expect(own.getByText("Not chosen")).toBeVisible();
-		own.getByText("Nobody has chosen this cap yet. A workspace admin chooses an amount or No limit.");
+		own.getByText(
+			"Nobody has chosen this cap yet. A workspace admin chooses an amount or No limit.",
+		);
 		const alert = within(canvas.getByRole("status"));
 		alert.getByText("Choose a cap for your own provider");
 		alert.getByText("Nobody has chosen this cap yet. Choose a monthly amount or No limit.");

@@ -469,7 +469,9 @@ export const ExpandedProviderCapNotChosen = meta.story({
 		const panel = within(await expandedPanelFor(canvas, keptByTheUpgrade.displayName));
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Legacy Lab has no provider cap yet");
-		await expect(alert).toHaveTextContent("Legacy Lab’s admins choose a monthly amount or No limit.");
+		await expect(alert).toHaveTextContent(
+			"Legacy Lab’s admins choose a monthly amount or No limit.",
+		);
 	},
 });
 
