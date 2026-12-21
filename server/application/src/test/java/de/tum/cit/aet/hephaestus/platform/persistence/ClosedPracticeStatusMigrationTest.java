@@ -50,10 +50,14 @@ class ClosedPracticeStatusMigrationTest {
         pair(database, longReason, "WITHHELD", "A_LEGACY_REASON_".repeat(4));
         String owed = review(database, 11, "RUNNING", null, "DONE", null);
         pair(database, owed, "LISTED", null);
-        String judged = review(database, 12, "COMPLETE", null, "WITHHELD", "NOT_RUN");
+        // A judged pair names a result of its own review, so the seeded review that recorded the result ends judged.
+        String judged = "00000000-0000-0000-0000-000000978011";
         PracticeMigrationFixture.execute(database, """
-                INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,state,result_id)
-                VALUES('%s',978001,978004,978006,'native-v1','JUDGED','00000000-0000-0000-0000-000000978021');
+                UPDATE review SET status='COMPLETE', completed_at=now() WHERE workspace_id=978001 AND id='%1$s';
+                UPDATE review_practice SET status='WITHHELD', reason='NOT_RUN'
+                WHERE workspace_id=978001 AND review_id='%1$s' AND practice_id=978004;
+                UPDATE review_item SET state='JUDGED', result_id='00000000-0000-0000-0000-000000978021'
+                WHERE workspace_id=978001 AND review_id='%1$s' AND practice_id=978004 AND item_id=978006;
                 """.formatted(judged));
 
         try (var connection =
