@@ -18,8 +18,8 @@ import org.springframework.data.repository.query.Param;
  * check never changes the epoch, attempts or write fence. A found or unprovable effect ends the action.
  *
  * <p>No check starts or ends an action while an attempt holds it under a live lease, by the executor's lease rule
- * ({@link AgentActionRepository#holds}). That attempt's own end settles the check ({@link AgentActionRepository#end}),
- * or its lease runs out first.
+ * ({@link AgentActionRepository#holds}). A confirmed write settles the check ({@link AgentActionRepository#end}).
+ * Otherwise the check waits until the attempt releases its lease or the lease runs out.
  */
 interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
@@ -93,7 +93,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Up to {@code limit} live actions of a suppressed kind that wait for the barrier to end them. An action under a
-     * live lease waits until its attempt ends it or the lease runs out.
+     * live lease waits until the attempt releases the lease or it runs out.
      */
     @WorkspaceAgnostic("The barrier ends the suppressed actions of every workspace")
     @Query(value = """
@@ -257,7 +257,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * Takes up to {@code limit} due checks under a check lease. A check reads only, so it ignores lanes: two actions of
      * one lane can be checked at once, and an action that holds its lane holds no check. It starts no check while a
      * migration runs, as no claim does ({@link MaintenanceBarrier}), nor while an attempt holds the action under a live
-     * lease: a read could race the attempt's write, and the attempt's own end settles the check.
+     * lease: a read could race the attempt's write.
      */
     @WorkspaceAgnostic("The barrier checks the actions of every workspace")
     @Query(value = """

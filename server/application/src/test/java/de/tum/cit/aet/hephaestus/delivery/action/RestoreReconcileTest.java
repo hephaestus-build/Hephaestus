@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
@@ -127,6 +129,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         @Override
         public ActionResult execute(ActionAttempt attempt) {
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            if (!guard().deliveryAllowed("file-issue")) return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             executed.add(attempt.id());
             seenDeliveryKeys.add(attempt.deliveryKey());
             return new ActionResult.Done(null);
@@ -890,10 +893,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveALiveAttemptToSettleItsOwnCheckAndSendItOnce() {
+    void shouldSettleFoundWhenAWriteStartedBeforeTheRaiseSucceeds() {
         UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
-        script.put("found", new CheckResult.Found("issue-1"));
-        ActionStore.Claim attempt = claimNow(id);
+        ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", "PENDING");
@@ -903,58 +905,140 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING").containsEntry("checks", 0);
         assertThat(barrier.isUp()).isTrue();
 
-        executor().run(attempt);
+        assertThat(store.settle(id, attempt.epoch(), new ActionResult.Done("issue-1"), ends::add))
+                .isPresent();
 
         assertThat(row(id))
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND")
+                .containsEntry("readback_ref", "issue-1")
+                .containsEntry("attempts", 1)
                 .containsEntry("checks", 0);
         restoreChecks().runDue();
         assertThat(barrier.isUp()).isFalse();
         assertThat(row(id)).containsEntry("checks", 0);
-        assertThat(executed).containsExactly(id);
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
         assertThat(ends).filteredOn(ended -> ended.id().equals(id)).hasSize(1);
     }
 
+    @Test
+    void shouldSendOnceAfterTheLiftWhenTheBarrierRefusesTheWrite() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
+        ActionStore.Claim attempt = claimNow(id);
+        raise(List.of(id));
+
+        assertThat(executor().run(attempt)).isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+
+        assertPendingThenSentOnce(id);
+    }
+
+    private static List<ActionResult> unconfirmedResults() {
+        return List.of(
+                new ActionResult.Failed(ActionStopReason.REJECTED),
+                new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
+                new ActionResult.Cancelled(ActionStopReason.WITHDRAWN),
+                new ActionResult.Retry(Duration.ZERO),
+                new ActionResult.Reread(Duration.ZERO),
+                new ActionResult.Defer(Duration.ZERO));
+    }
+
     @ParameterizedTest
-    @CsvSource({
-        "DONE, 3, DONE, FOUND",
-        "FAILED, 3, FAILED, UNPROVEN",
-        "UNCERTAIN, 3, UNCERTAIN, UNPROVEN",
-        "CANCELLED, 3, CANCELLED, UNPROVEN",
-        "RETRY, 1, FAILED, UNPROVEN",
-        "REREAD, 1, UNCERTAIN, UNPROVEN",
-        "RETRY, 3, ADMITTED, PENDING",
-        "REREAD, 3, EXECUTING, PENDING"
-    })
-    void shouldSettleAPendingCheckOnlyWhenTheAttemptEndsItsAction(
-            String result, int maxAttempts, String state, String outcome) {
+    @MethodSource("unconfirmedResults")
+    void shouldCheckThenSendOnceWhenTheLastAttemptCannotConfirmDelivery(ActionResult result) {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
-                payload("found"),
-                new ActionRequest.Options(null, maxAttempts, null, null, fixtureScope(ActionKind.FILE_ISSUE))));
-        ActionStore.Claim attempt = claimNow(id);
+                payload("absent"),
+                new ActionRequest.Options(null, 1, null, null, fixtureScope(ActionKind.FILE_ISSUE))));
+        ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
-        ActionResult ending = switch (result) {
-            case "DONE" -> new ActionResult.Done("issue-1");
-            case "FAILED" -> new ActionResult.Failed(ActionStopReason.REJECTED);
-            case "UNCERTAIN" -> new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-            case "CANCELLED" -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            case "RETRY" -> new ActionResult.Retry(Duration.ofMinutes(1));
-            default -> new ActionResult.Reread(Duration.ofMinutes(1));
-        };
 
-        assertThat(store.settle(id, attempt.epoch(), ending, ended -> {})).isPresent();
+        assertThat(store.settle(id, attempt.epoch(), result, ends::add)).isPresent();
 
-        assertThat(row(id)).containsEntry("state", state).containsEntry("restore_outcome", outcome);
+        assertPendingThenSentOnce(id);
+    }
+
+    private void assertPendingThenSentOnce(UUID id) {
+        assertThat(row(id))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("stop_reason", null)
+                .containsEntry("attempts", 0)
+                .containsEntry("checks", 0);
+        assertThat(jdbc.queryForObject("""
+                SELECT check_after <= clock_timestamp() AND leased_until IS NULL AND write_started_at IS NULL
+                       AND payload IS NOT NULL AND ended_at IS NULL FROM agent_action WHERE id = ?
+                """, Boolean.class, id)).isTrue();
+        assertThat(ends).noneMatch(ended -> ended.id().equals(id));
+        assertThat(executed).doesNotContain(id);
+        script.put("absent", new CheckResult.Absent());
+        restoreChecks().run(claimCheck(id));
+
+        assertThat(row(id))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("restore_outcome", "ABSENT")
+                .containsEntry("checks", 1);
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(checks.lift()).isTrue();
+
+        runNow(id);
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(row(id))
+                .containsEntry("state", "DONE")
+                .containsEntry("stop_reason", "COMPLETED")
+                .containsEntry("restore_outcome", "ABSENT")
+                .containsEntry("attempts", 1);
+        assertThat(executed).containsExactly(id);
+        assertThat(ends).filteredOn(ended -> ended.id().equals(id)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RETRY, ADMITTED", "REREAD, EXECUTING"})
+    void shouldKeepTheNormalWaitWhenAnotherAttemptRemains(String result, String state) {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        ActionStore.Claim attempt = beginWrite(id);
+        raise(List.of(id));
+        ActionResult wait = "RETRY".equals(result)
+                ? new ActionResult.Retry(Duration.ofMinutes(1))
+                : new ActionResult.Reread(Duration.ofMinutes(1));
+
+        assertThat(store.settle(id, attempt.epoch(), wait, ends::add)).isPresent();
+
+        assertThat(row(id))
+                .containsEntry("state", state)
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("attempts", 1);
         assertThat(jdbc.queryForObject(
-                        "SELECT check_after IS NULL AND check_token IS NULL FROM agent_action WHERE id = ?",
-                        Boolean.class,
-                        id))
-                .isEqualTo(!"PENDING".equals(outcome));
+                        "SELECT next_attempt_at > clock_timestamp() FROM agent_action WHERE id = ?", Boolean.class, id))
+                .isTrue();
+        assertThat(ends).noneMatch(ended -> ended.id().equals(id));
+    }
+
+    @Test
+    void shouldEndOnceWhenALateConfirmationBeatsTheClaimedCheck() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        ActionStore.Claim attempt = beginWrite(id);
+        raise(List.of(id));
+        jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+        var check = claimCheck(id);
+
+        assertThat(store.settle(id, attempt.epoch(), new ActionResult.Done("attempt-ref"), ends::add))
+                .isPresent();
+        assertThat(checks.settle(check, new CheckResult.Found("check-ref"), () -> {}, ends::add))
+                .isEmpty();
+
+        assertThat(row(id))
+                .containsEntry("state", "DONE")
+                .containsEntry("restore_outcome", "FOUND")
+                .containsEntry("readback_ref", "attempt-ref")
+                .containsEntry("checks", 1);
+        assertThat(jdbc.queryForObject("""
+                SELECT check_after IS NULL AND check_token IS NULL AND check_leased_until IS NULL
+                  FROM agent_action WHERE id = ?
+                """, Boolean.class, id)).isTrue();
+        assertThat(ends).filteredOn(ended -> ended.id().equals(id)).hasSize(1);
     }
 
     @Test
@@ -1048,6 +1132,18 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private UUID enqueue(ActionKind kind, String lane, String n) {
         return actions.enqueue(request(kind, lane, n));
+    }
+
+    private OutboundEgressGuard guard() {
+        return new OutboundEgressGuard(() -> false, barrier);
+    }
+
+    private ActionStore.Claim beginWrite(UUID id) {
+        ActionStore.Claim attempt = claimNow(id);
+        assertThat(store.beginWrite(attempt, ActionExecutor.WRITE_MARGIN, () -> true, () -> true))
+                .isTrue();
+        guard().requireDeliveryAllowed("file-issue");
+        return attempt;
     }
 
     /** Takes the action under a fresh lease, as an attempt that runs when the barrier rises. */
