@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -74,7 +75,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
 
     /** Delivers one event {@code attempts} times; the store answers as a database that records every outcome. */
     private List<ILoggingEvent> deliver(int attempts) {
-        when(store.dead(anyLong(), anyInt(), anyString())).thenReturn(true);
+        when(store.dead(anyLong(), anyInt(), anyString(), any(Duration.class))).thenReturn(true);
         when(store.retry(anyLong(), anyInt(), any(), any(ProviderEventStore.RetryKind.class)))
                 .thenReturn(true);
         var dispatcher = mock(IntegrationMessageDispatcher.class);

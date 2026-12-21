@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Arrival;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -18,6 +20,7 @@ import java.lang.ref.Reference;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -94,12 +97,18 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         workspace.suspend();
         workspace = workspaces.save(workspace);
 
-        assertThat(StoredEventHandling.claim(store, LEASE)).get().extracting(Claimed::id).isEqualTo(notice);
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .get()
+                .extracting(Claimed::id)
+                .isEqualTo(notice);
         assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
 
         workspace.resume();
         workspaces.save(workspace);
-        assertThat(StoredEventHandling.claim(store, LEASE)).get().extracting(Claimed::id).isEqualTo(rename);
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .get()
+                .extracting(Claimed::id)
+                .isEqualTo(rename);
     }
 
     private static Throwable badGateway() {
@@ -436,7 +445,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                        available_at = clock_timestamp() + interval '1 hour'
                  WHERE id = ?
                 """, first.id());
-        assertThat(StoredEventHandling.claim(store, LEASE)).as("the waiting event holds its scope").isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .as("the waiting event holds its scope")
+                .isEmpty();
 
         poison.handleFailure(nextAttempt(first.id()), badGateway());
 
@@ -448,12 +459,35 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldMakeNoAttemptBeforeTheTimeThatTheProviderNamesNotEvenForAReplay() {
+        store.store(List.of(arrival("github.?.?.installation", "l-1")));
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
+        Instant until = Instant.now().plus(Duration.ofHours(7));
+
+        poison.handleFailure(claimed, new ProviderReply.ThrottleException(until));
+
+        assertThat(store.deadLetters(null, 0, 10))
+                .singleElement()
+                .satisfies(dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
+        assertThat(store.replay(null, claimed.id(), 42L))
+                .hasValueSatisfying(
+                        dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .as("the limit still holds")
+                .isEmpty();
+
+        Claimed replayed = nextAttempt(claimed.id());
+        assertThat(replayed.attempt()).isEqualTo(1);
+        assertThat(replayed.transientSince()).isNull();
+    }
+
+    @Test
     void shouldReplayADeadLetterWithItsPayloadAndKeepItsCommittedSteps() {
         store.store(List.of(arrival("github.?.?.installation", "p-1")));
         Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(store.claimStep(claimed.id(), claimed.leaseEpoch(), "handler.github.installation"))
                 .isTrue();
-        assertThat(store.dead(claimed.id(), claimed.leaseEpoch(), "java.lang.IllegalStateException"))
+        assertThat(store.dead(claimed.id(), claimed.leaseEpoch(), "java.lang.IllegalStateException", Duration.ZERO))
                 .isTrue();
 
         Optional<ProviderEventStore.DeadLetter> replayed = store.replay(null, claimed.id(), 42L);
@@ -461,6 +495,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(replayed).hasValueSatisfying(dead -> {
             assertThat(dead.errorClass()).isEqualTo("java.lang.IllegalStateException");
             assertThat(dead.replayedBy()).isEqualTo(42L);
+            assertThat(dead.earliestRetryAt()).isNull();
         });
         assertThat(store.replay(null, claimed.id(), 42L)).isEmpty();
         Claimed again = StoredEventHandling.claim(store, LEASE).orElseThrow();

@@ -129,12 +129,14 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         long busy = enqueue("busy", 100);
         var first = new Slots(8);
         for (int i = 0; i < 2; i++) {
-            assertThat(first.claim(store, LEASE).orElseThrow().event().workspaceId()).isEqualTo(busy);
+            assertThat(first.claim(store, LEASE).orElseThrow().event().workspaceId())
+                    .isEqualTo(busy);
         }
         long quiet = enqueue("quiet", 1);
 
         // A fresh server has no local turns. Only the two database leases can make the older events yield.
-        assertThat(new Slots(8).claim(store, LEASE).orElseThrow().event().workspaceId()).isEqualTo(quiet);
+        assertThat(new Slots(8).claim(store, LEASE).orElseThrow().event().workspaceId())
+                .isEqualTo(quiet);
     }
 
     @Test
@@ -278,7 +280,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         for (int i = 0; i < busy; i++) enqueue("burst-" + i, 100);
         var server = new Slots(slots);
         var github = new ArrayList<Assignment>();
-        for (int i = 0; i < slots - 1; i++) github.add(server.claim(store, LEASE).orElseThrow());
+        for (int i = 0; i < slots - 1; i++)
+            github.add(server.claim(store, LEASE).orElseThrow());
 
         long other = enqueue("other", 10);
         WorkspaceTestFixtures.connectGitLab(
@@ -303,7 +306,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     }
 
     private void finish(Slots server, Assignment assignment) {
-        assertThat(store.complete(assignment.event().id(), assignment.event().leaseEpoch())).isTrue();
+        assertThat(store.complete(assignment.event().id(), assignment.event().leaseEpoch()))
+                .isTrue();
         server.finished(assignment);
     }
 

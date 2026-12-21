@@ -69,6 +69,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
         @Nullable
         Long getReplayedBy();
+
+        @Nullable
+        Instant getEarliestRetryAt();
     }
 
     /** The events of one provider in one open or dead state. */
@@ -248,10 +251,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Modifying
     @Query(value = """
             UPDATE provider_event SET state = 'DEAD', leased_until = NULL, ended_at = clock_timestamp(),
-                   error_class = :errorClass
+                   error_class = :errorClass, available_at = clock_timestamp() + make_interval(secs => :waitSeconds)
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
-    int dead(@Param("id") long id, @Param("epoch") int epoch, @Param("errorClass") String errorClass);
+    int dead(
+            @Param("id") long id,
+            @Param("epoch") int epoch,
+            @Param("errorClass") String errorClass,
+            @Param("waitSeconds") double waitSeconds);
 
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
@@ -410,7 +417,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
     @Query(value = """
             SELECT id, workspace_id AS "workspaceId", provider, error_class AS "errorClass", received_at AS "receivedAt",
-                   ended_at AS "failedAt", replayed_at AS "replayedAt", replayed_by AS "replayedBy"
+                   ended_at AS "failedAt", replayed_at AS "replayedAt", replayed_by AS "replayedBy",
+                   CASE WHEN available_at > clock_timestamp() THEN available_at END AS "earliestRetryAt"
             FROM provider_event
             WHERE state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND id > :idAfter
             ORDER BY id LIMIT :limit
@@ -426,12 +434,13 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
               SELECT id, error_class, ended_at FROM provider_event
               WHERE id = :id AND state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
               FOR UPDATE)
-            UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, transient_since = NULL, available_at = clock_timestamp(),
-                   ended_at = NULL, error_class = NULL, replayed_at = clock_timestamp(), replayed_by = :actor
+            UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, transient_since = NULL,
+                   available_at = GREATEST(e.available_at, clock_timestamp()), ended_at = NULL, error_class = NULL, replayed_at = clock_timestamp(), replayed_by = :actor
               FROM old WHERE e.id = old.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider,
                       old.error_class AS "errorClass", e.received_at AS "receivedAt", old.ended_at AS "failedAt",
-                      e.replayed_at AS "replayedAt", e.replayed_by AS "replayedBy"
+                      e.replayed_at AS "replayedAt", e.replayed_by AS "replayedBy",
+                      CASE WHEN e.available_at > clock_timestamp() THEN e.available_at END AS "earliestRetryAt"
             """, nativeQuery = true)
     Optional<DeadRow> replay(
             @Param("workspaceId") @Nullable Long workspaceId, @Param("id") long id, @Param("actor") long actor);

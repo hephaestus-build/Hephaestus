@@ -91,6 +91,10 @@ A session advisory lock would pin a pooled connection for that time and end with
 Database and provider transport failures retry with bounded exponential delay (`poison.base-delay` 2 s to `poison.max-delay` 5 min).
 A provider's rate limit, a read that the provider does not answer in time, and an open circuit breaker count as such failures too.
 They do not count against the unknown-failure budget.
+When GitHub or GitLab gives a retry time, the inbox waits up to 24 hours for that time, then adds the usual backoff.
+If the provider wait reaches the end of the transient window, the row becomes DEAD at once.
+The DEAD row keeps the earliest retry time in `available_at`, so a replay also waits for it.
+
 The first transient failure sets `transient_since` and starts a 6-hour window (`hephaestus.integration.consumer.poison.transient-window`).
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.

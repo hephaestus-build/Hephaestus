@@ -69,7 +69,8 @@ class ProviderEventClaimersTest extends BaseUnitTest {
             assertThat(worker.claimAndHandle()).isFalse();
             assertThat(worker.claimAndHandle()).isTrue();
             assertThat(worker.claimAndHandle()).isFalse();
-            assertThat(registry.get(InboxMetrics.CLAIM_FAILURES).counter().count()).isOne();
+            assertThat(registry.get(InboxMetrics.CLAIM_FAILURES).counter().count())
+                    .isOne();
             verify(store).complete(12L, 3);
             // With two slots, a leaked GitHub reservation would exclude GitHub from the third call.
             verify(store, times(3)).claim(any(), eq(1), eq(""), any(), anyMap());
