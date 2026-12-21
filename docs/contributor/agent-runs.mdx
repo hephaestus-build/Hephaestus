@@ -588,7 +588,7 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
 - The owner lock comes before the run lock.
   The kind's handler must confirm that this transaction holds the owner lock (`AgentRunHandler.requireLocked`).
   It confirms the lock before `end`, `cancel`, `endBy`, `limit`, `hold`, `retire` or `forget` writes a server run.
-  Each of these writes names its runs, so an owner can make it under its lock.
+  Each of these writes names the runs that it changes, so an owner can make them under its lock.
   The owner thus deletes an ended server run with `retire`, and an erasure that names a server run in `forget` must hold its owner lock.
   The reaper and `AgentRunAuthority.require` call `AgentRunHandler.lock` first.
 - These paths serve only sandbox work and know no owner locks, so they skip server runs:
