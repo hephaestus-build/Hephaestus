@@ -25,6 +25,14 @@ Product-feedback issues use `FILE_ISSUE`, `PUBLISH_REPORT`, `CLEANUP_ISSUE` and 
 Model drafts use `DRAFT_REPORT`.
 Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETRACT_FEEDBACK`.
 
+A review command that produces no feedback uses `REVIEW_COMMAND_REPLY`.
+Each action identifies the workspace, provider and native comment.
+Before each write, the adapter reads the comments on the pull request or the notes on the merge request.
+It looks for the command and a reply that the connected account wrote with the same delivery key.
+If it finds a reply, the provider's comment ID becomes the receipt.
+An incomplete read prevents the write. A complete read without the command cancels the reply.
+GitLab replies stay in the original discussion.
+
 Slack answers use `SLACK_POST`.
 Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
@@ -241,7 +249,6 @@ While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
 - `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
-  A write outside the outbox, such as a direct reply to a review command, is dropped, not held.
 - The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 
 Each action kind declares a restore scope rule, and every request carries the scope that rule requires.

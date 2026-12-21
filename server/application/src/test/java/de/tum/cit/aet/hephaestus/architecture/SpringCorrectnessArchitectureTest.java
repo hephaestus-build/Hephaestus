@@ -93,28 +93,19 @@ class SpringCorrectnessArchitectureTest extends HephaestusArchitectureTest {
         methods()
                 .that()
                 .areAnnotatedWith(ApplicationModuleListener.class)
-                .and()
-                .areDeclaredInClassesThat(
-                        new DescribedPredicate<JavaClass>(
-                                "call an outbound egress gateway directly (a call through another bean is not seen)") {
-                            @Override
-                            public boolean test(JavaClass owner) {
-                                // Only our own types: every gateway is a subclass of Object, so a call to equals would
-                                // otherwise count as a call to a gateway.
-                                return owner.getMethodCallsFromSelf().stream()
-                                        .map(call -> call.getTargetOwner())
-                                        .filter(target ->
-                                                target.getPackageName().startsWith(BASE_PACKAGE))
-                                        .anyMatch(target -> target.isAnnotatedWith(OutboundEgressGateway.class)
-                                                || target.getAllSubclasses().stream()
-                                                        .filter(HephaestusArchitectureTest::inProduction)
-                                                        .anyMatch(type ->
-                                                                type.isAnnotatedWith(OutboundEgressGateway.class)));
-                            }
-                        })
-                .should(new ArchCondition<JavaMethod>("not join a transaction") {
+                .should(new ArchCondition<JavaMethod>("run outside a transaction if the listener calls a provider") {
                     @Override
                     public void check(JavaMethod method, ConditionEvents events) {
+                        // Only our own types: every gateway is a subclass of Object, so a call to equals would
+                        // otherwise count as a call to a gateway.
+                        boolean callsProvider = method.getOwner().getMethodCallsFromSelf().stream()
+                                .map(call -> call.getTargetOwner())
+                                .filter(target -> target.getPackageName().startsWith(BASE_PACKAGE))
+                                .anyMatch(target -> target.isAnnotatedWith(OutboundEgressGateway.class)
+                                        || target.getAllSubclasses().stream()
+                                                .filter(HephaestusArchitectureTest::inProduction)
+                                                .anyMatch(type -> type.isAnnotatedWith(OutboundEgressGateway.class)));
+                        if (!callsProvider) return;
                         boolean outside = method.getAnnotationOfType(ApplicationModuleListener.class)
                                         .propagation()
                                 == Propagation.NOT_SUPPORTED;

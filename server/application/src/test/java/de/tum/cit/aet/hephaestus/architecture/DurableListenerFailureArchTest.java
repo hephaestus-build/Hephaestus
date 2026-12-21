@@ -165,16 +165,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: the reply or the requested review cannot proceed")),
             Map.entry(
-                    "reviews.review.ReviewCommandListener.on(reviews.review.CommentRequestedReviewEnded)",
-                    new Escape(
-                            Set.of(
-                                    "connections.connection.CredentialUnreadableException",
-                                    "connections.spi.FeedbackDeliveryException",
-                                    "work.scm.domain.common.exception.InstallationNotFoundException",
-                                    "work.scm.domain.common.exception.InstallationSuspendedException",
-                                    "connections.egress.OutboundEgressSuppressedException"),
-                            "#5196: the reply cannot be sent")),
-            Map.entry(
                     "mentor.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
                             Set.of("accounts.privacy.spi.PersonDataCopyUnresolved"),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,10 +15,14 @@ import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -37,6 +42,51 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
     private GitLabCommentReplySink sink() {
         return new GitLabCommentReplySink(provider, egressGuard, ScmFeedbackFixtures.formatter());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Note", "DiscussionNote", "DiffNote"})
+    void shouldRecognizeTheCommandAndOnlyOurAnswerInTheSameDiscussion(String type) {
+        var client = mock(HttpGraphQlClient.class);
+        var spec = mock(GraphQlClient.RequestSpec.class);
+        var response = mock(ClientGraphQlResponse.class);
+        var viewer = mock(ClientResponseField.class);
+        var notes = mock(ClientResponseField.class);
+        when(provider.forScope(1L)).thenReturn(client);
+        when(client.document(anyString())).thenReturn(spec);
+        when(spec.variables(any())).thenReturn(spec);
+        when(spec.execute()).thenReturn(Mono.just(response));
+        when(response.isValid()).thenReturn(true);
+        when(response.getErrors()).thenReturn(List.of());
+        when(response.field("currentUser")).thenReturn(viewer);
+        when(viewer.getValue()).thenReturn(Map.of("id", "viewer"));
+        when(response.field("mergeRequest.notes")).thenReturn(notes);
+        var thread = "gid://gitlab/Discussion/abc123";
+        when(notes.getValue())
+                .thenReturn(Map.of(
+                        "pageInfo",
+                        Map.of("hasNextPage", false),
+                        "nodes",
+                        List.of(
+                                note(type, "44", thread, "person"),
+                                note("DiscussionNote", "45", thread, "viewer"),
+                                note("Note", "46", thread, "person"),
+                                note("Note", "47", "other", "viewer"))));
+        assertThat(sink().read(1L, ADDRESS, "44", "marker"))
+                .isEqualTo(new Target("gid://gitlab/MergeRequest/7", thread, true, "gid://gitlab/DiscussionNote/45"));
+        verifyNoInteractions(egressGuard);
+    }
+
+    private static Map<String, Object> note(String type, String id, String thread, String author) {
+        return Map.of(
+                "id",
+                "gid://gitlab/" + type + "/" + id,
+                "body",
+                "marker",
+                "discussion",
+                Map.of("id", thread),
+                "author",
+                Map.of("id", author));
     }
 
     @Test
@@ -62,7 +112,13 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         when(response.field("createNote.note.id")).thenReturn(field);
         when(field.getValue()).thenReturn("gid://gitlab/Note/9");
 
-        sink().reply(1L, 42L, ADDRESS, "Nothing changed. Ask @someone");
+        assertThat(sink().reply(
+                                1L,
+                                42L,
+                                new Target("gid://gitlab/MergeRequest/7", "gid://gitlab/Discussion/abc123", true, null),
+                                "Nothing changed. Ask @someone",
+                                "marker"))
+                .isEqualTo("gid://gitlab/Note/9");
 
         verify(spec).variable("noteableId", "gid://gitlab/MergeRequest/7");
         verify(spec).variable("discussionId", "gid://gitlab/Discussion/abc123");
@@ -73,12 +129,13 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                 // Posted text: a name never notifies anyone.
                 .contains("`@someone`")
                 .contains("/feedback/42")
-                .endsWith(ScmFeedbackFormatter.REQUEST_ANSWER_MARKER);
+                .endsWith(ScmFeedbackFormatter.REQUEST_ANSWER_MARKER + "\nmarker");
     }
 
     @Test
     void shouldPostNothingForAnAddressItCannotRead() {
-        sink().reply(1L, 42L, "gid://github/Thread/1", "text");
+        assertThatThrownBy(() -> sink().read(1L, "gid://github/Thread/1", "44", "marker"))
+                .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(provider, egressGuard);
     }
@@ -89,7 +146,13 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                 .when(egressGuard)
                 .requireDeliveryAllowed("gitlab.answer-request-comment");
 
-        sink().reply(1L, 42L, ADDRESS, "text");
+        assertThatThrownBy(() -> sink().reply(
+                                1L,
+                                42L,
+                                new Target("gid://gitlab/MergeRequest/7", "gid://gitlab/Discussion/abc123", true, null),
+                                "text",
+                                "marker"))
+                .isInstanceOf(OutboundEgressSuppressedException.class);
 
         verifyNoInteractions(provider);
     }

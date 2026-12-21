@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -92,7 +93,7 @@ public class GitHubAppTokenService {
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
     }
 

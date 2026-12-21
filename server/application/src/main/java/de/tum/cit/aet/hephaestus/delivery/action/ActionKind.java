@@ -27,6 +27,9 @@ public enum ActionKind {
      */
     DELIVER_FEEDBACK(false, false, RestoreTreatment.CHECK, RestoreScopeRule.TARGET),
 
+    /** One answer to a review command. Every attempt checks the command and its reply marker before posting. */
+    REVIEW_COMMAND_REPLY(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
+
     /** Corrects the posted copies of one feedback in place, to a newer revision. */
     EDIT_FEEDBACK(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
 
