@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
@@ -34,15 +33,14 @@ class GetReviewTool implements McpTool {
              "properties": {"reviewId": {"type": "string", "format": "uuid"}}}
             """;
 
-    private static final String OUTPUT_SCHEMA =
-            """
+    private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practices", "jobCount", "activeJobCount"],
              "additionalProperties": false,
              "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review whose team the caller may not read. UNAVAILABLE: the submitted version it read is no longer available. Both list no practices."},
                  "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
                  "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
                  "item": %s, "practices": {"type": "array", "items": %s}, "jobCount": {"type": "integer"}, "activeJobCount": {"type": "integer"}}}
-            """.formatted(McpProjections.ITEM_REFERENCE_SCHEMA, ReviewStatusProjection.SCHEMA);
+            """.formatted(ItemReference.SCHEMA, ReviewStatusProjection.SCHEMA);
 
     private final ReviewSummaryQueryService reviews;
     private final McpSchema.Tool definition;
@@ -87,9 +85,9 @@ class GetReviewTool implements McpTool {
                 review.origin().name(),
                 review.status().name(),
                 review.createdAt().toString(),
-                McpProjections.time(review.completedAt()),
+                McpTool.time(review.completedAt()),
                 review.stopReason() == null ? null : review.stopReason().name(),
-                McpProjections.ItemReference.of(review.item()),
+                ItemReference.of(review.item()),
                 ReviewStatusProjection.all(review.practices()),
                 review.jobCount(),
                 review.activeJobCount()));
@@ -104,7 +102,7 @@ class GetReviewTool implements McpTool {
             String createdAt,
             @Nullable String completedAt,
             @Nullable String stopReason,
-            McpProjections.ItemReference item,
+            ItemReference item,
             List<ReviewStatusProjection> practices,
             int jobCount,
             int activeJobCount) {}

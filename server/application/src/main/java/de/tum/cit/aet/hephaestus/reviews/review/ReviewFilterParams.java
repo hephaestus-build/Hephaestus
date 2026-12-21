@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport;
+import de.tum.cit.aet.hephaestus.platform.web.TimeWindow;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
@@ -22,7 +22,7 @@ public record ReviewFilterParams(
         @Nullable ReviewListSort sort,
         @Nullable ReviewQueueState queueState) {
     public ReviewFilterParams validated() {
-        QueryFilterSupport.requireWindow(from, to);
+        new TimeWindow(from, to);
         return this;
     }
 }

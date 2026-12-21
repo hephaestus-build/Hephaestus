@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.FeedbackSourceCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;

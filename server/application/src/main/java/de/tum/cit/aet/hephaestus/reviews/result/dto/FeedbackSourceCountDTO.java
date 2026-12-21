@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.practices.dto;
+package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
