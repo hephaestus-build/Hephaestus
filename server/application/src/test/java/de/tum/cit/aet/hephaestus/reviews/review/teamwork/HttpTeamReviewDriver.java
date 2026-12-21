@@ -9,7 +9,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,8 +30,13 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final AgentRuntimeTestSupport runtime;
     private final String workspace;
     private final String staffToken;
+    private final long staff;
     /** The app session of each person, by account id. */
-    private final Map<Long, String> people;
+    private final Map<Long, String> people = new HashMap<>();
+    /** The two people who join the team. */
+    private final List<Long> members;
+
+    private final long outsider;
     /** The editor session of each person whose editor called Hephaestus, by account id. */
     private final Map<Long, String> editors = new HashMap<>();
     /** The item of each submission, by its request key. A team has one item in this journey. */
@@ -41,21 +45,32 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private @Nullable UUID team;
     private @Nullable UUID setup;
 
-    /** {@code people} are the sessions of two current members of the workspace, who join the team. */
+    /**
+     * {@code members} are the sessions of two current members of the workspace, who join the team. {@code outsider} is
+     * the session of a member of another workspace.
+     */
     HttpTeamReviewDriver(
             WebTestClient http,
             HostSessionClient host,
             AgentRuntimeTestSupport runtime,
             String workspaceSlug,
             String staffToken,
-            List<String> people) {
+            List<String> members,
+            String outsider) {
         this.http = http;
         this.host = host;
         this.runtime = runtime;
         this.workspace = "/workspaces/" + workspaceSlug;
         this.staffToken = staffToken;
-        this.people = new LinkedHashMap<>();
-        for (String session : people) this.people.put(McpAuthorizationFlow.accountId(session), session);
+        this.staff = remember(staffToken);
+        this.members = members.stream().map(this::remember).toList();
+        this.outsider = remember(outsider);
+    }
+
+    private long remember(String session) {
+        long account = McpAuthorizationFlow.accountId(session);
+        people.put(account, session);
+        return account;
     }
 
     private record Created(UUID id) {}
@@ -93,7 +108,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public List<Long> twoMembers(UUID team) {
-        for (long person : people.keySet()) {
+        for (long person : members) {
             http.put()
                     .uri(workspace + "/admin/team-projects/{team}/members/{account}", team, person)
                     .headers(h -> h.setBearerAuth(staffToken))
@@ -102,7 +117,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                     .isNoContent()
                     .expectBody(Void.class);
         }
-        return List.copyOf(people.keySet());
+        return members;
     }
 
     @Override
@@ -227,17 +242,35 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public void leave(UUID team, long member) {
-        throw unwritten();
+        http.delete()
+                .uri(workspace + "/team-projects/{team}/members/me", team)
+                .headers(h -> h.setBearerAuth(session(member)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
     }
 
     @Override
     public long outsider() {
-        throw unwritten();
+        return outsider;
     }
 
     @Override
+    public long staff() {
+        return staff;
+    }
+
+    /** The status of the person's read of the review's observations in the app. */
+    @Override
     public int statusFor(long person, UUID review) {
-        throw unwritten();
+        return http.get()
+                .uri(workspace + "/reviews/{review}/results", review)
+                .headers(h -> h.setBearerAuth(session(person)))
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus()
+                .value();
     }
 
     @Override
@@ -256,11 +289,6 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public Served served(long person, UUID version) {
-        throw unwritten();
-    }
-
-    @Override
-    public List<UUID> staffList() {
         throw unwritten();
     }
 
