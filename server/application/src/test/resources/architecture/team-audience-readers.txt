@@ -208,7 +208,7 @@ TeamDecisionReferencesRepository#findOnVersions CHECKED_IN_JAVA TeamDecisionRefe
 TeamReviewOutputRepository#findAfter ONE_REVIEW the member routes' observations page, after ContentAudienceGuard admitted the reader to the review
 TeamReviewOutputRepository#findChanges ONE_REVIEW the member comparison, after the guard admitted the reader to the review and its baseline
 TeamReviewOutputRepository#findFirst ONE_REVIEW the member routes' first observations page, after ContentAudienceGuard admitted the reader to the review
-UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count stored releases; no review content
+UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews, results and delivered feedback; no review content
 WeeklyDigestRepository#conversationCopies CHECKED_IN_JAVA the digest reads the messages of pieces that passed FeedbackVisibilityService.shown
 WeeklyDigestRepository#findReached CHECKED_IN_JAVA WeeklyDigestFacts keeps only pieces that FeedbackVisibilityService.shown admits
 ChoiceProblemRepository#findIn ALL_ROWS AGGREGATE_NO_TEXT problem, result and practice ids only, for the sources and choices of a discussion that the content audience guard admitted

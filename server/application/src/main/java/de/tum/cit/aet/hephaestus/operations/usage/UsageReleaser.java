@@ -17,8 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Releases the half-years of the public usage page (ADR 0153 decisions 4 to 7), from one statement over one snapshot.
- * Each period is stored once with only its disclosed figures; a stored period is never computed again.
+ * Releases the half-years of the public usage page (ADR 0153 decisions 4 to 7). Each module counts its figures in one
+ * statement, so over one snapshot. Each period is stored once with only its disclosed figures; a stored period is never computed again.
  */
 @ConditionalOnServerRole
 @Component

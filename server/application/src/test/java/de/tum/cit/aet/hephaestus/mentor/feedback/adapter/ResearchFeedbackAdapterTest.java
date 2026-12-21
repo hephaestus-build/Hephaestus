@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -24,13 +25,17 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The feedback part reads candidates in pages of keys and counts only what the audience rule admits, so a window is
- * refused at the first admitted row over the limit and never because of the candidates that the rule drops.
+ * refused at the first admitted row over the limit and never because of the candidates that the rule drops. What only
+ * the person may know leaves the Mentor in a form that does not tell it.
  */
 class ResearchFeedbackAdapterTest extends BaseUnitTest {
     private static final ResearchWindow WINDOW = new ResearchWindow(
@@ -133,5 +138,62 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
         verify(rows, never()).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
         verify(feedback, never()).findShownIds(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackStopReason.class,
+            names = {
+                "REACTED_DISAGREE",
+                "REACTED_NOT_APPLICABLE",
+                "NOTHING_NEW",
+                "REPEATS_DELIVERED_NOTE",
+                "COMPOSER_WITHHELD",
+                "NO_AI",
+                "DELIVERY_OFF",
+                "PERSON_SUPPRESSED",
+                "RECIPIENT_UNAVAILABLE",
+                "CONSENT_WITHHELD"
+            })
+    void shouldGiveOneReasonForFeedbackThatThePersonOrNobodyHeldBack(FeedbackStopReason stored) {
+        assertThat(exportedStopReason(stored.name())).isEqualTo("NOT_SENT_AGAIN");
+    }
+
+    @Test
+    void shouldGiveOtherStopReasonsAsStoredAndAnUnknownOneAsNone() {
+        assertThat(exportedStopReason("VOLUME_CAPPED")).isEqualTo("VOLUME_CAPPED");
+        assertThat(exportedStopReason("ITEM_MERGED")).isEqualTo("ITEM_MERGED");
+        assertThat(exportedStopReason("A_REASON_OF_A_NEWER_RELEASE")).isNull();
+        assertThat(exportedStopReason(null)).isNull();
+    }
+
+    @Test
+    void shouldGiveADisagreementAsNoResolution() {
+        assertThat(exportedResolution("DISAGREE")).isNull();
+        assertThat(exportedResolution("ADDRESSED")).isEqualTo("ADDRESSED");
+    }
+
+    private @Nullable String exportedStopReason(@Nullable String stored) {
+        var row = mock(ResearchFeedbackRepository.FeedbackRow.class);
+        when(row.getStopReason()).thenReturn(stored);
+        serve(new ArrayList<>(), 3);
+        when(rows.feedback(anyLong(), any())).thenReturn(List.of(row));
+
+        return readAll().feedback().getFirst().stopReason();
+    }
+
+    private @Nullable String exportedResolution(String stored) {
+        var row = mock(ResearchFeedbackRepository.ResponseRow.class);
+        when(row.getResolution()).thenReturn(stored);
+        serve(new ArrayList<>(), 3);
+        when(rows.responses(anyLong(), any())).thenReturn(List.of(row));
+
+        return readAll().responses().getFirst().resolution();
+    }
+
+    private ResearchRows readAll() {
+        var read = new ResearchRows();
+        new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, read);
+        return read;
     }
 }

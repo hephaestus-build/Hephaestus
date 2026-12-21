@@ -8,7 +8,10 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** The figures of the public usage page that count reviews and their results. */
+/**
+ * All figures of the public usage page. Reviews counts the delivered feedback of the Mentor too, because the trial and
+ * the team filter are on the review.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
