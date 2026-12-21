@@ -7,19 +7,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -40,9 +44,6 @@ import tools.jackson.databind.ObjectMapper;
 class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderLookup providerLookup;
-
-    @Autowired
-    private GitHubInstallationLifecycle installationLifecycle;
 
     private GitHubInstallationMessageHandler handler;
 
@@ -70,6 +71,9 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -85,7 +89,6 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 organizationService,
                 appTokens,
                 providerLookup,
-                installationLifecycle,
                 deserializer,
                 transactionTemplate);
     }
@@ -111,15 +114,57 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
-    void shouldPurgeExistingWorkspaceWhenDeleted() throws IOException {
+    void shouldCloseExistingWorkspaceWhenDeleted() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.deleted");
         Workspace workspace = createWorkspaceFor(event);
 
         handler.handleEvent(event);
 
         assertThat(workspaceRepository.findById(Objects.requireNonNull(workspace.getId())))
+                .hasValueSatisfying(persisted -> {
+                    assertThat(persisted.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+                    assertThat(persisted.getClosingAt()).isNotNull();
+                });
+    }
+
+    @Test
+    void shouldReopenTheClosedWorkspaceWhenTheOrganizationInstallsTheAppAgain() throws IOException {
+        GitHubInstallationEventDTO deleted = loadPayload("installation.deleted");
+        Workspace workspace = createWorkspaceFor(deleted);
+        handler.handleEvent(deleted);
+        var old = Objects.requireNonNull(deleted.installation());
+        var reinstalled = new GitHubInstallationDTO(
+                old.id() + 1, old.appId(), old.targetType(), "all", old.permissions(), old.events(), old.account());
+        when(appTokens.isInstallationSuspended(reinstalled.id())).thenReturn(false);
+
+        handler.handleEvent(new GitHubInstallationEventDTO("created", reinstalled, List.of(), deleted.sender()));
+
+        assertThat(workspaceRepository.findByInstallationId(reinstalled.id())).hasValueSatisfying(persisted -> {
+            assertThat(persisted.getId()).isEqualTo(workspace.getId());
+            assertThat(persisted.getClosingAt()).isNull();
+            assertThat(persisted.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        });
+    }
+
+    @Test
+    void shouldKeepTheClosedWorkspaceUnboundWhenALateEventOfTheUninstalledInstallationArrives() throws IOException {
+        GitHubInstallationEventDTO deleted = loadPayload("installation.deleted");
+        Workspace workspace = createWorkspaceFor(deleted);
+        handler.handleEvent(deleted);
+        when(appTokens.isInstallationSuspended(installationId(deleted)))
+                .thenThrow(new InstallationNotFoundException(installationId(deleted)));
+
+        handler.handleEvent(new GitHubInstallationEventDTO(
+                "new_permissions_accepted", deleted.installation(), List.of(), deleted.sender()));
+
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        assertThat(workspaceRepository.findById(workspaceId))
                 .hasValueSatisfying(
-                        persisted -> assertThat(persisted.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED));
+                        persisted -> assertThat(persisted.getClosingAt()).isNotNull());
+        assertThat(connectionRepository.findByWorkspaceId(workspaceId))
+                .as("the uninstalled installation stays unbound")
+                .extracting(Connection::getState)
+                .doesNotContain(IntegrationState.ACTIVE);
     }
 
     @Test

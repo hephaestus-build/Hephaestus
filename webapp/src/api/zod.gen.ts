@@ -8896,6 +8896,7 @@ export const zUpdateWorkspaceStatusRequest = z.object({
  */
 export const zWorkspace = z.object({
 	accountLogin: z.string(),
+	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
 	id: z.int(),
@@ -8918,6 +8919,7 @@ export const zWorkspace = z.object({
  */
 export const zWorkspaceListItem = z.object({
 	accountLogin: z.string(),
+	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
 	id: z.int(),

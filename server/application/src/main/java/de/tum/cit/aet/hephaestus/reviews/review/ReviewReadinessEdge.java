@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -47,6 +48,7 @@ class ReviewReadinessEdge {
     private final ResultRepository results;
     private final ResultFreshness freshness;
     private final ReviewRuntimeQuery runtime;
+    private final PracticeReviewDigest reviewDigests;
 
     /**
      * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
@@ -76,10 +78,10 @@ class ReviewReadinessEdge {
      * they move later. A continuing occasion leaves out every practice whose result is current; a milestone measures
      * them again.
      */
-    List<Practice> pending(
+    List<PracticeFacts> pending(
             ItemSnapshot pinned,
             Set<ItemEventName> occasions,
-            List<Practice> gated,
+            List<PracticeFacts> gated,
             Map<UUID, Currentness> currentness) {
         long workspaceId = pinned.item().workspaceId();
         long itemId = pinned.item().itemId();
@@ -90,8 +92,8 @@ class ReviewReadinessEdge {
             waiting.removeAll(memberships.owedAtVersion(
                     workspaceId, itemId, pinned.version().value(), ReviewWithholdings.CARRIED));
         }
-        var selected = gated.stream().filter(p -> !waiting.contains(p.getId())).toList();
-        var selectedIds = selected.stream().map(Practice::getId).collect(Collectors.toSet());
+        var selected = gated.stream().filter(p -> !waiting.contains(p.id())).toList();
+        var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());
         // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
         // One that never got a job stops holding the window one cap after it started.
         Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap(kind));
@@ -123,11 +125,17 @@ class ReviewReadinessEdge {
         if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
             return selected;
         var current = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspaceId, itemId).stream()
-                .filter(result -> currentness.get(result.getId()) == Currentness.CURRENT)
-                .map(Result::getPracticeVersionId)
-                .collect(Collectors.toSet());
+                .filter(result ->
+                        currentness.get(result.getId()) == Currentness.CURRENT && result.getPracticeVersionId() != null)
+                .toList();
+        // A current result of a version that asks for the same review still answers the current version.
+        var reviewed = reviewDigests
+                .keysOf(workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
+                .alike(current.stream()
+                        .map(result -> Objects.requireNonNull(result.getPracticeVersionId()))
+                        .toList());
         var pending = selected.stream()
-                .filter(p -> !current.contains(p.getCurrentVersion().getId()))
+                .filter(p -> !reviewed.contains(p.current().id()))
                 .toList();
         if (pending.isEmpty())
             throw new ReviewRequestRejected(

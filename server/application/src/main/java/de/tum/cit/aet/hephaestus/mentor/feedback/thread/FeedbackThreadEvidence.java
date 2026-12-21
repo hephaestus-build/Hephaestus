@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ProblemStandings;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
@@ -24,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 class FeedbackThreadEvidence {
     private final ReviewRepository reviews;
     private final ProblemLineageRepository lineage;
+    private final ProblemStandings standings;
     private final ResultRepository results;
     private final ObjectMapper mapper;
 
@@ -83,7 +85,7 @@ class FeedbackThreadEvidence {
 
     Standing standing(long workspaceId, List<UUID> cited) {
         if (cited.isEmpty()) return new Standing(Verdict.UNKNOWN, Set.of());
-        var rows = lineage.findStanding(workspaceId, cited);
+        var rows = standings.findStanding(workspaceId, cited);
         var deciding = new HashSet<UUID>();
         var gone = new HashSet<UUID>();
         boolean present = false;

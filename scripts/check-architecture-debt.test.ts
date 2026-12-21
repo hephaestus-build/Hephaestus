@@ -523,12 +523,10 @@ void test("a moved class with unchanged code keeps a use that its source does no
 	assert.match(gate().output, /can only shrink/u);
 });
 
-void test("a moved class keeps its meter names, its contracts and its provider names", (t) => {
+void test("a moved class keeps its meter names and its provider names", (t) => {
 	const use = `${job("Job")} -> ${runs("AgentProperties")}`;
-	const contract = `${job("Job")} implements SPI but is not in adapter package x1`;
 	const lines = {
 		"moved-meter-names.txt": ["# Agent Runs holds these names.", use],
-		"moved-spi-implementations.txt": ["# Reviews implements it.", contract],
 		"mentor-provider-names.txt": ["# Names.", `field ${job("Job")}#props | The job holds it.`],
 	};
 	const { gate, list } = moveGate(
@@ -543,7 +541,6 @@ void test("a moved class keeps its meter names, its contracts and its provider n
 	assert.ok(moved.passed, moved.output);
 	for (const [name, line] of [
 		["moved-meter-names.txt", `${job("Job")} -> ${runs("Added")}`],
-		["moved-spi-implementations.txt", contract.replace("job.Job", "job.Added")],
 		["mentor-provider-names.txt", `field ${job("Job")}#slack | The job holds it.`],
 	] as const) {
 		list(name, ...lines[name], line);

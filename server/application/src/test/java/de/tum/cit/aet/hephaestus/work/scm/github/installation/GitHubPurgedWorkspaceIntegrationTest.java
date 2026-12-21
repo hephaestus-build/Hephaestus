@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLif
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationReconciler;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
@@ -89,6 +90,9 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationProvisioning installationProvisioning;
 
     @Autowired
+    private WorkspaceLifecycleService workspaceLifecycleService;
+
+    @Autowired
     private WorkspaceService workspaceService;
 
     @Autowired
@@ -116,7 +120,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 organizationService,
                 appTokens,
                 providerLookup,
-                installationLifecycle,
                 deserializer,
                 transactionTemplate);
     }
@@ -242,17 +245,15 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The installation's workspace, created by its installation event and purged by its deletion, as GitHub sends them,
+     * The installation's workspace, created by its installation event as GitHub sends it and purged by its owner,
      * with its row as it is now.
      */
     private Purged purgedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         installations.handleEvent(withInstallation("installation.created", installationId));
-        long id = Objects.requireNonNull(workspaceRepository
-                .findByInstallationId(installationId)
-                .orElseThrow()
-                .getId());
-        installations.handleEvent(withInstallation("installation.deleted", installationId));
+        var created = workspaceRepository.findByInstallationId(installationId).orElseThrow();
+        long id = Objects.requireNonNull(created.getId());
+        workspaceLifecycleService.purgeWorkspace(created.getWorkspaceSlug());
         assertThat(row(id)).containsEntry("status", "PURGED");
         return new Purged(id, installationId, row(id), workspacesOf(installationId, row(id).get("account_login")));
     }

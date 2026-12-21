@@ -28,13 +28,16 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<PracticeVersion> findWithPractices(long workspaceId, Collection<Long> ids);
 
     @Query("""
-        SELECT v FROM PracticeVersion v
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$DigestAt(v.id, v.practice.id, v.reviewDigest)
+        FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.tried = false
         AND NOT EXISTS (SELECT newer.id FROM PracticeVersion newer
             WHERE newer.workspaceId = :workspaceId AND newer.practice.id = v.practice.id
             AND newer.createdAt <= :at AND newer.number > v.number AND newer.tried = false)
         """)
-    List<PracticeVersion> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
+    List<DigestAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
+
+    record DigestAt(long id, long practiceId, String reviewDigest) {}
 
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
             Long workspaceId, Long practiceId);
@@ -57,6 +60,17 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<PreviousDefinition> previousDefinitions(long workspaceId, Collection<Long> currentVersionIds);
 
     record PreviousDefinition(long currentVersionId, JsonNode definition, String reviewDigest) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$ReviewDigestRow(
+            v.id, v.practice.id, v.reviewDigest)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds
+        """)
+    List<ReviewDigestRow> findReviewDigests(long workspaceId, Collection<Long> practiceIds);
+
+    record ReviewDigestRow(
+            long versionId, long practiceId, @Nullable String reviewDigest) {}
 
     @Modifying
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)

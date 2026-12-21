@@ -55,7 +55,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 
 2. **Hephaestus issues its own session tokens.** It runs neither Keycloak nor Spring Authorization Server.
    It publishes keys at `/.well-known/jwks.json` and has no OIDC discovery document of its own.
-   Enforced by: `NoKeycloakImportTest`. Review checks the dependency lockfile for Spring Authorization Server.
+   Review the dependency lockfile for Keycloak and Spring Authorization Server.
 3. **The principal is the account.** The `sub` of a Hephaestus token is the account ID.
    Roster sync can create an unclaimed account. Sign-in claims it through its exact identity ([ADR 0056](0056-one-practice-model-for-items-and-scans.md)).
    Enforced by: `OidcSignInIntegrationTest#shouldCreateOneAccountKeyedOnTheIssuerAndSubjectAndFindItOnTheNextSignIn`.

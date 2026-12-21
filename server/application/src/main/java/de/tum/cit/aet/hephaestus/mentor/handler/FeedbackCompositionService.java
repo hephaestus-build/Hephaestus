@@ -59,6 +59,9 @@ public class FeedbackCompositionService {
     /** The newest matching pieces of earlier private feedback one composition reads. */
     static final int PRIVATE_HISTORY_LIMIT = 30;
 
+    private static final Set<FeedbackDestination> PRIVATE_DESTINATIONS =
+            Set.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
+
     private final FeedbackStore feedback;
     private final PreparedReviewQuery preparedReviews;
     private final ReviewAssignmentStore members;
@@ -186,11 +189,32 @@ public class FeedbackCompositionService {
 
     /** What private composition is given: its routing, its page support, and the earlier feedback on its open routes. */
     public Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, true, Set.of(), null);
+        return read(job.getWorkspaceId(), job.getReviewId(), admitted, PRIVATE_DESTINATIONS, Set.of(), null);
     }
 
     Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<UUID> answeredResultIds, Instant answerAsOf) {
-        return read(job, admitted, true, answeredResultIds, answerAsOf);
+        return read(
+                job.getWorkspaceId(), job.getReviewId(), admitted, PRIVATE_DESTINATIONS, answeredResultIds, answerAsOf);
+    }
+
+    /**
+     * What the mentor's practice-page call is given: its page support and the earlier feedback on the practice page,
+     * without the points that the person answered before {@code answerAsOf}. A note in the person's private conversation
+     * is no input to it (ADR 0160, amendment of 2026-12-14, item 6).
+     */
+    public Read readForPracticePage(
+            long workspaceId,
+            UUID reviewId,
+            List<AdmittedResultSnapshot> admitted,
+            Set<UUID> answeredResultIds,
+            Instant answerAsOf) {
+        return read(
+                workspaceId,
+                reviewId,
+                admitted,
+                Set.of(FeedbackDestination.PRACTICE_PAGE),
+                answeredResultIds,
+                answerAsOf);
     }
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
@@ -199,7 +223,17 @@ public class FeedbackCompositionService {
     }
 
     Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
-        return read(job, admitted, false, Set.of(), answerAsOf);
+        return read(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), Set.of(), answerAsOf);
+    }
+
+    /** The read that checks a practice-page answer: what its session read, with the same answered results and cutoff. */
+    Read readForPreparation(
+            long workspaceId,
+            UUID reviewId,
+            List<AdmittedResultSnapshot> admitted,
+            Set<UUID> answeredResultIds,
+            Instant answerAsOf) {
+        return read(workspaceId, reviewId, admitted, Set.of(), answeredResultIds, answerAsOf);
     }
 
     /** The private feedback this review already prepared on these admitted results, for the one person they name. */
@@ -216,10 +250,12 @@ public class FeedbackCompositionService {
                 admitted.stream().map(AdmittedResultSnapshot::id).toList());
     }
 
+    /** @param earlier the private destinations whose earlier feedback is read; none reads no feedback */
     private Read read(
-            ReviewJob job,
+            long workspaceId,
+            UUID reviewId,
             List<AdmittedResultSnapshot> admitted,
-            boolean withHistory,
+            Set<FeedbackDestination> earlier,
             Set<UUID> answeredResultIds,
             @Nullable Instant answerAsOf) {
         var people = admitted.stream()
@@ -231,10 +267,9 @@ public class FeedbackCompositionService {
                     new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null, answerAsOf);
         long developer = Objects.requireNonNull(people.getFirst());
         var resultIds = admitted.stream().map(AdmittedResultSnapshot::id).toList();
-        UUID reviewId = job.getReviewId();
         var context = answerAsOf == null
-                ? feedback.compositionContext(job.getWorkspaceId(), reviewId, resultIds)
-                : feedback.compositionContext(job.getWorkspaceId(), reviewId, resultIds, answeredResultIds, answerAsOf);
+                ? feedback.compositionContext(workspaceId, reviewId, resultIds)
+                : feedback.compositionContext(workspaceId, reviewId, resultIds, answeredResultIds, answerAsOf);
         var support = context.practicePageSupport();
         var retained = new ArrayList<ResultHistoryEntry>();
         if (support != null && support.state() == PracticePageSupport.State.COMPLETE) {
@@ -242,7 +277,7 @@ public class FeedbackCompositionService {
             for (var practice : support.practices())
                 for (var occurrence : practice.occurrences()) {
                     var result = history.find(
-                                    job.getWorkspaceId(),
+                                    workspaceId,
                                     occurrence.resultId(),
                                     developer,
                                     SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
@@ -276,11 +311,15 @@ public class FeedbackCompositionService {
                         retained.add(result);
                 }
         }
-        var routes = withHistory ? routes(context, admitted, retained) : List.<PrivateFeedbackHistory.Route>of();
+        var routes = earlier.isEmpty()
+                ? List.<PrivateFeedbackHistory.Route>of()
+                : routes(context, admitted, retained).stream()
+                        .filter(route -> earlier.contains(route.destination()))
+                        .toList();
         PrivateFeedbackHistory said = routes.isEmpty()
                 ? null
                 : feedbackHistory
-                        .forPrivateComposition(job.getWorkspaceId(), reviewId, developer, routes, PRIVATE_HISTORY_LIMIT)
+                        .forPrivateComposition(workspaceId, reviewId, developer, routes, PRIVATE_HISTORY_LIMIT)
                         .orElse(null);
         var readCopies = new ArrayList<HistoryCopy>();
         if (said != null)
@@ -294,9 +333,9 @@ public class FeedbackCompositionService {
                         entry.repositoryIds(),
                         entry.sourceJobIds()))
                 .forEach(readCopies::add);
-        Map<Long, ItemRefDTO> items = withHistory && !retained.isEmpty()
+        Map<Long, ItemRefDTO> items = !earlier.isEmpty() && !retained.isEmpty()
                 ? references.items(
-                        job.getWorkspaceId(),
+                        workspaceId,
                         retained.stream()
                                 .map(ResultHistoryEntry::itemId)
                                 .distinct()

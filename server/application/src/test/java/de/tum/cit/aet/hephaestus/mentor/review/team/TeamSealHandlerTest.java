@@ -479,11 +479,12 @@ class TeamSealHandlerTest {
     }
 
     /** With no reply to post, a passing refusal neither commits nor renews, so a later claim calls again. */
-    @Test
-    void shouldLeaveAPassingRefusalToALaterClaim() {
+    @ParameterizedTest
+    @ValueSource(strings = {"CAPACITY", "RESPONSE_UNREADABLE"})
+    void shouldLeaveAPassingRefusalToALaterClaim(String reason) {
         prepared();
         packet();
-        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused("CAPACITY", false));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, false));
 
         assertThat(handler.run(lease)).isEqualTo(new CommitResult.Lost());
 

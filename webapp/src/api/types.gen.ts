@@ -10965,6 +10965,10 @@ export type Workspace = {
 	 */
 	accountLogin: string;
 	/**
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed
+	 */
+	closingAt?: Date;
+	/**
 	 * Timestamp when the workspace was created
 	 */
 	createdAt: Date;
@@ -11089,6 +11093,10 @@ export type WorkspaceListItem = {
 	 * Git provider account login associated with this workspace
 	 */
 	accountLogin: string;
+	/**
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed
+	 */
+	closingAt?: Date;
 	/**
 	 * Timestamp when the workspace was created
 	 */

@@ -174,14 +174,18 @@ describe("the palette and the sidebar", () => {
 	);
 });
 
-/** Every kind of record that the palette can name, as the reads return them. */
+/** Every kind of record that the palette can name, with the destinations the route supplies. */
 const DATA = {
-	practices: [{ slug: "clear-descriptions", name: "Clear pull request descriptions" }],
+	practices: [
+		{
+			name: "Clear pull request descriptions",
+			level: { kind: "practice", id: "clear-descriptions" },
+		},
+	],
 	practiceSettings: [
 		{
-			slug: "clear-descriptions",
-			editedIn: "HEPHAESTUS",
-			currentVersion: { name: "Clear descriptions" },
+			name: "Clear descriptions",
+			level: { kind: "practice-edit", id: "clear-descriptions" },
 		},
 	],
 	repositories: ["acme/api"],

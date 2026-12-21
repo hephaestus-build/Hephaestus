@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797704628726-1" author="hephaestus">
+        <comment>The comment that a copy's write edits, stored when the write starts (#6504). The previous release leaves both columns empty, which means that the place of a started write is unknown, as before.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy ADD COLUMN edited_ref text, ADD COLUMN edited_url text;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy DROP COLUMN edited_ref, DROP COLUMN edited_url;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797704628726-2" author="hephaestus">
+        <comment>Name the comment of each edit that started and never confirmed. The edit's composition names it after a restore; otherwise the copy of the edited feedback at the same position does. An edit whose edited feedback is gone keeps no place and still waits for proof.</comment>
+        <sql><![CDATA[
+            UPDATE feedback_copy c
+               SET edited_ref = place.ref, edited_url = place.url
+              FROM (
+                SELECT edit.id,
+                       CASE WHEN jsonb_typeof(f.composition -> 'restoreProvisional') = 'object'
+                            THEN NULLIF(f.composition -> 'restoreProvisional' -> (edit.id::text) ->> 'nativeRef', '')
+                            ELSE prior.external_ref END AS ref,
+                       CASE WHEN jsonb_typeof(f.composition -> 'restoreProvisional') = 'object'
+                            THEN f.composition -> 'restoreProvisional' -> (edit.id::text) ->> 'url'
+                            ELSE prior.external_url END AS url
+                  FROM feedback_copy edit
+                  JOIN feedback f ON f.id = edit.feedback_id AND f.workspace_id = edit.workspace_id
+                  LEFT JOIN feedback_copy prior
+                    ON prior.workspace_id = f.workspace_id AND prior.feedback_id::text = f.composition ->> 'editOf'
+                   AND prior.position = edit.position AND prior.kind = edit.kind
+                 WHERE edit.write_started_at IS NOT NULL AND edit.posted_at IS NULL AND edit.external_ref IS NULL
+                   AND edit.kind <> 'CHAT_TURN' AND edit.readback IS DISTINCT FROM 'ABSENT') place
+             WHERE c.id = place.id AND place.ref IS NOT NULL;
+        ]]></sql>
+        <rollback>
+            <!-- The names stay: rolling back change set 1 drops both columns, and the previous release ignores them. -->
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797704628726-3" author="hephaestus">
+        <comment>Allow an uncertain write to record that its feedback was deleted (#6460). NOT VALID adds the check without a table scan. The previous release writes only values from the old list, so it runs beside the new check.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_uncertainty_resolution,
+              ADD CONSTRAINT ck_agent_action_uncertainty_resolution CHECK (uncertainty_resolution IS NULL OR uncertainty_resolution IN ('FOUND','ABSENT','REFUSED','RECONCILED','ERASED')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_uncertainty_resolution,
+              ADD CONSTRAINT ck_agent_action_uncertainty_resolution CHECK (uncertainty_resolution IS NULL OR uncertainty_resolution IN ('FOUND','ABSENT','REFUSED','RECONCILED')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797704628726-4" author="hephaestus">
+        <comment>The rows that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_uncertainty_resolution;
+        </sql>
+        <rollback>
+            <!-- Nothing to undo: rolling back change set 3 replaces the constraint with the old list, which is again not validated. -->
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797704628726-5" author="hephaestus">
+        <comment>End the holds whose feedback an erasure or retention already deleted: nothing can prove those writes any more.</comment>
+        <sql><![CDATA[
+            UPDATE agent_action a SET uncertainty_resolution = 'ERASED'
+             WHERE a.state = 'UNCERTAIN' AND a.write_started_at IS NOT NULL AND a.uncertainty_resolution IS NULL
+               AND a.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK') AND starts_with(a.lane_key, 'work-target:')
+               AND starts_with(a.idempotency_key, 'feedback:')
+               AND NOT EXISTS (SELECT 1 FROM feedback f
+                                WHERE f.workspace_id = a.workspace_id
+                                  AND f.id::text = split_part(a.idempotency_key, ':', 2));
+        ]]></sql>
+        <rollback>
+            <!-- The ended holds stay ended: the previous release treats any resolution as resolved, and its old check is not validated, so it admits these rows. -->
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

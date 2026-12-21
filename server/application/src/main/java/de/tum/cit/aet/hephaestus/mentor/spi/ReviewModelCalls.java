@@ -27,10 +27,18 @@ public interface ReviewModelCalls {
             FrozenRoute route,
             SealedReviewRef review,
             Prompt prompt,
-            boolean lean) {}
+            boolean lean) {
+        /** The same call with the model's least reasoning, after the output limit cut the first answer. */
+        public Call asLean() {
+            return new Call(attemptId, leaseEpoch, deadline, scope, route, review, prompt, true);
+        }
+    }
 
     /** What the gateway sends: the system and input text and the one tool that the model may call. */
     interface Prompt {
+        /** Which session of the review this is: the dispatch fence rechecks what that session read. */
+        Session session();
+
         String system();
 
         String input();
@@ -41,6 +49,16 @@ public interface ReviewModelCalls {
 
         /** The tool's JSON schema. */
         String toolParameters();
+    }
+
+    /** The sessions of a sealed review, each a call of its own. */
+    enum Session {
+        /** The feedback on the work, over the review's work-place handoff ({@link WorkPlaceCompositions}). */
+        WORK_PLACE,
+        /** The person's practice page, over their own results ({@link PracticePageCompositions}). */
+        PRACTICE_PAGE,
+        /** A project team's call, over the team's packet ({@link TeamReviewPrompt}). */
+        TEAM
     }
 
     /** What the model answered. */

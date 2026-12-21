@@ -35,6 +35,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -46,6 +49,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -110,11 +114,13 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -126,6 +132,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -150,6 +159,14 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
     private static final String MODEL = "scripted-model";
+    // Feedback on the work that differs from the finding's own summary, so a prompt that carries it can be told apart.
+    private static final String WORK_NOTE = "The export error loses its cause; return the error with its cause.";
+    // The time a prompt read the public history, and its answer cutoff: both differ from one read to the next.
+    private static final Pattern READ_TIME =
+            Pattern.compile("(readAt\\W{1,6}|as read at |answerCutoff=)\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z");
+
+    @Autowired
+    private PracticePageFeedbackService practicePage;
 
     @Autowired
     private PersonDataService personData;
@@ -281,6 +298,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private WorkPlaceCompositions workPlaces;
 
     @Autowired
+    private PracticePageCompositions pages;
+
+    @Autowired
     private PersonDataCopyFence copies;
 
     @Autowired
@@ -315,6 +335,13 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         throw new AssertionError("The model was not expected to be called");
     };
 
+    /** The model's next answer to the practice page's prompt: by default it calls no tool, so the page gets nothing. */
+    private Function<PracticePageCompositions.Prompt, ReviewModelCalls.Answer> pageModel =
+            prompt -> new ReviewModelCalls.Answer.NoCall();
+
+    /** What happens between the check of the page's answer and the commit. */
+    private Runnable afterPageCheck = () -> {};
+
     private MentorReviewRunner runner;
     private boolean silencedBefore;
 
@@ -337,7 +364,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             }
         };
         var rules = new ReviewKindRules(
-                reviewRows, placeRows, authority, routes, onWork, teamAi, mock(TeamSealCommit.class));
+                reviewRows, placeRows, authority, routes, onWork, teamAi, mock(TeamSealCommit.class), pages);
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -356,7 +383,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         ReviewModelCalls calls = call -> {
             asked.add(call);
-            return model.apply((WorkPlaceCompositions.Prompt) call.prompt());
+            return switch (call.prompt()) {
+                case WorkPlaceCompositions.Prompt work -> model.apply(work);
+                case PracticePageCompositions.Prompt page -> pageModel.apply(page);
+                default -> throw new AssertionError("An unknown prompt " + call.prompt());
+            };
         };
         runner = new MentorReviewRunner(
                 (MentorAttempts) proxy.getProxy(),
@@ -364,13 +395,36 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 intake,
                 transactions,
                 workPlaces,
-                calls,
+                new ReviewSessions(calls, checkedPages()),
                 onWork,
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
                 mock(TeamReviewWork.class),
                 mock(TeamQuestionWork.class));
+    }
+
+    /** The server's own page sessions, with {@link #afterPageCheck} after each check. */
+    private PracticePageCompositions checkedPages() {
+        return new PracticePageCompositions() {
+            @Override
+            public Optional<Session> prompt(SealedReviewRef review, long accountId) {
+                return pages.prompt(review, accountId);
+            }
+
+            @Override
+            public WorkPlaceCompositions.Check call(
+                    SealedReviewRef review, long accountId, Prompt prompt, String tool, String arguments) {
+                var checked = pages.call(review, accountId, prompt, tool, arguments);
+                afterPageCheck.run();
+                return checked;
+            }
+
+            @Override
+            public boolean vouches(SealedReviewRef review) {
+                return pages.vouches(review);
+            }
+        };
     }
 
     @AfterEach
@@ -468,11 +522,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             lapse(review);
             model = this::raise;
             assertThat(runner.run(review.developerId())).isOne();
-            assertThat(asked).hasSize(2).allSatisfy(call -> {
+            assertThat(asked).allSatisfy(call -> {
                 assertThat(call.scope()).isEqualTo(new ReviewScope.Personal(review.developerId()));
                 assertThat(call.review().reviewId()).isEqualTo(review.reviewId());
                 assertThat(call.review().admissionDigest()).isEqualTo(admitted.admissionDigest());
             });
+            assertThat(workCalls()).hasSize(2);
             assertThat(requests(review)).containsExactly("ANSWERED REVIEWED SUBMITTED");
 
             drain();
@@ -503,7 +558,286 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             drain();
             assertThat(posts(review)).as("a later send").hasSize(1);
             assertThat(feedback(review)).hasSize(1);
+            assertThat(workCalls()).hasSize(2);
+        }
+    }
+
+    /**
+     * ADR 0160 item 6: after the work place's call, the Mentor decides the author's practice page in a second call,
+     * from the author's own results. A withholding answer stores the page's decision as withheld feedback with its
+     * result basis, and records the advice outcome. One piece of work makes no pattern, so the page's own reason,
+     * {@code UNCORROBORATED}, stands. The work place's session reads none of it: apart from the time it read the public
+     * history, its prompt is the same before the page has feedback and after, and the feedback on the work is the same
+     * text.
+     */
+    @Test
+    void shouldDecideTheAuthorsPracticePageApartFromTheWorkPlace() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            var admitted = sealedWithAFinding(review);
+            var ref = new SealedReviewRef(
+                    review.workspaceId(), review.reviewId(), review.identity().jobId(), admitted.admissionDigest());
+            var before =
+                    (WorkPlaceCompositions.Session.Open) workPlaces.prompt(ref).orElseThrow();
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+            model = prompt -> raise(prompt, WORK_NOTE);
+            pageModel = this::withholdThePage;
+            assertThat(runner.run(review.developerId())).isOne();
+
             assertThat(asked).hasSize(2);
+            assertThat(readTimeless(asked.getFirst().prompt())).isEqualTo(readTimeless(before.prompt()));
+            var page = (PracticePageCompositions.Prompt) asked.getLast().prompt();
+            assertThat(asked.getLast().scope()).isEqualTo(new ReviewScope.Personal(review.developerId()));
+            assertThat(List.of(page.system(), page.input(), page.toolParameters()))
+                    .noneMatch(part -> part.contains(WORK_NOTE));
+            assertThat(owner.queryForList(
+                            "SELECT work_outcome || ' ' || advice_outcome || ' ' || contact_outcome FROM mentor_request"
+                                    + " WHERE review_id = ?",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("SUBMITTED NOTHING_TO_SAY NO_CHECK_IN");
+            var stored = feedback(review);
+            assertThat(stored)
+                    .filteredOn(row -> row.destination().equals("PRACTICE_PAGE"))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.state()).isEqualTo("WITHHELD");
+                        assertThat(row.stopReason()).isEqualTo("UNCORROBORATED");
+                        assertThat(row.developer()).isEqualTo(review.developerId());
+                        assertThat(row.body()).isNull();
+                        assertThat(owner.queryForList(
+                                        "SELECT result_id FROM feedback_basis WHERE workspace_id = ? AND feedback_id = ?",
+                                        UUID.class,
+                                        review.workspaceId(),
+                                        row.id()))
+                                .containsExactlyInAnyOrderElementsOf(notMetResults(review));
+                    });
+            assertThat(stored)
+                    .filteredOn(row -> row.destination().equals("ON_WORK"))
+                    .singleElement()
+                    .extracting(Feedback::body)
+                    .isEqualTo(WORK_NOTE);
+
+            assertThat(workPlaces.prompt(ref).map(MentorReviewJourneyIntegrationTest::readTimeless))
+                    .as("the work place's session once the page has feedback")
+                    .contains(readTimeless(before));
+        }
+    }
+
+    /**
+     * A card that the page's support does not admit is refused by the check: the page gets nothing, its outcome says
+     * why, and the feedback on the work is still submitted.
+     */
+    @Test
+    void shouldRefuseACardThatThePagesSupportDoesNotAdmitAndKeepTheWorkFeedback() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+            model = this::raise;
+            pageModel = prompt -> pageAnswer(prompt, "NEW");
+            assertThat(runner.run(review.developerId())).isOne();
+
+            assertThat(owner.queryForList(
+                            "SELECT work_outcome || ' ' || advice_outcome FROM mentor_request WHERE review_id = ?",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("SUBMITTED CHECK_REFUSED");
+            assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("ON_WORK");
+        }
+    }
+
+    /**
+     * An erasure that froze the author's result after the page's prompt read it: the check reads the results again under
+     * the copy fence and refuses the answer, so nothing of the frozen result reaches the page and the attempt still
+     * commits.
+     */
+    @Test
+    void shouldRefuseThePageAnswerWhenAnErasureFrozeItsResultAfterThePrompt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            UUID erasure = UUID.randomUUID();
+            model = this::raise;
+            pageModel = prompt -> {
+                owner.update(
+                        "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                                + " counts_json, completed_json)"
+                                + " SELECT ?, 'ERASING', now(), now() + interval '1 day', 0, jsonb_build_object('result',"
+                                + " jsonb_build_object('rows', jsonb_agg(jsonb_build_object('columns',"
+                                + " jsonb_build_object('id', r.id, 'workspace_id', r.workspace_id)))))::text, '{}', '{}'"
+                                + " FROM result r WHERE r.review_id = ?",
+                        erasure,
+                        review.reviewId());
+                return withholdThePage(prompt);
+            };
+            try {
+                assertThat(runner.run(review.developerId())).isOne();
+            } finally {
+                owner.update("DELETE FROM person_data_request WHERE id = ?", erasure);
+            }
+
+            assertThat(owner.queryForList(
+                            "SELECT advice_outcome FROM mentor_request WHERE review_id = ?",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("CHECK_REFUSED");
+            assertThat(feedback(review)).extracting(Feedback::destination).doesNotContain("PRACTICE_PAGE");
+        }
+    }
+
+    /**
+     * A person whose words the review copied is erased after the page's answer passed its check: the commit finds the
+     * receipt no longer vouches, so it stores no feedback, and the request ends with that reason.
+     */
+    @Test
+    void shouldStoreNoFeedbackWhenAPersonOnTheReceiptIsErasedBeforeTheCommit() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            model = this::raise;
+            pageModel = this::withholdThePage;
+            afterPageCheck = () -> assertThat(owner.update(
+                            "UPDATE person_evidence_copy SET state = 'ERASED', payload = '{}'::jsonb WHERE job_id = ?",
+                            review.identity().jobId()))
+                    .isPositive();
+
+            assertThat(runner.run(review.developerId())).isOne();
+
+            assertThat(requests(review)).containsExactly("FAILED BASIS_CHANGED NOT_RUN");
+            assertThat(feedback(review)).isEmpty();
+            drain();
+            assertThat(posts(review)).isEmpty();
+        }
+    }
+
+    /**
+     * A card whose parts each fit but whose stored text would not is refused by the check, not by the commit, so the
+     * feedback on the work is still submitted.
+     */
+    @Test
+    void shouldRefuseACardThatIsTooLongAsOneTextAndKeepTheWorkFeedback() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work makes the pattern that the page's support admits.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                sealedWithAFinding(review);
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = prompt -> pageAnswer(prompt, "NEW", "b".repeat(7000), "n".repeat(1500));
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(owner.queryForList(
+                                "SELECT work_outcome || ' ' || advice_outcome FROM mentor_request WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("SUBMITTED CHECK_REFUSED");
+                assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("ON_WORK");
+            }
+        }
+    }
+
+    /**
+     * A workspace that keeps the copy on the work off seals no work-place handoff, so the work stays silent. The author's
+     * practice page is still decided from the author's own results, and only the page's call is made. An earlier piece
+     * of work makes the pattern that the page admits, so the Mentor's withholding is the page's reason.
+     */
+    @Test
+    void shouldDecideTheAuthorsPracticePageWhenTheWorkspaceKeepsTheWorkCopyOff() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work: sealed before the mentor took the workspace, so it has no request of its own.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+                sealedWithAFinding(review);
+                assertThat(handoffs(review)).isZero();
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = this::withholdThePage;
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(asked)
+                        .singleElement()
+                        .extracting(ReviewModelCalls.Call::prompt)
+                        .isInstanceOf(PracticePageCompositions.Prompt.class);
+                // The work's outcome names the setting that keeps the work silent. The page's outcome (advice_outcome)
+                // says that the page's one decision was a withholding, which its row records with no body.
+                assertThat(owner.queryForList(
+                                "SELECT 'work=' || work_outcome || ' page=' || advice_outcome FROM mentor_request"
+                                        + " WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("work=NOT_ENABLED page=NOTHING_TO_SAY");
+                assertThat(feedback(review)).singleElement().satisfies(row -> {
+                    assertThat(row.destination()).isEqualTo("PRACTICE_PAGE");
+                    assertThat(row.state()).isEqualTo("WITHHELD");
+                    assertThat(row.stopReason()).isEqualTo("COMPOSER_WITHHELD");
+                    assertThat(row.body()).isNull();
+                    assertThat(row.developer()).isEqualTo(review.developerId());
+                });
+                drain();
+                assertThat(posts(review)).isEmpty();
+            }
+        }
+    }
+
+    /**
+     * The regression this guards: a workspace that keeps the copy on the work off must still give the author written
+     * practice-page feedback. An earlier piece of work by the same author makes the pattern that a card needs; the page
+     * call writes a card, the work stays silent, and the author reads the card on the practice page.
+     */
+    @Test
+    void shouldWriteTheAuthorsPracticePageCardWhenTheWorkspaceKeepsTheWorkCopyOff() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work: sealed before the mentor took the workspace, so it has no request of its own.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+                sealedWithAFinding(review);
+                assertThat(handoffs(review)).isZero();
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = prompt -> pageAnswer(prompt, "NEW");
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(asked)
+                        .singleElement()
+                        .extracting(ReviewModelCalls.Call::prompt)
+                        .isInstanceOf(PracticePageCompositions.Prompt.class);
+                assertThat(owner.queryForList(
+                                "SELECT 'work=' || work_outcome || ' page=' || advice_outcome FROM mentor_request"
+                                        + " WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("work=NOT_ENABLED page=SUBMITTED");
+                var stored = feedback(review);
+                assertThat(stored).singleElement().satisfies(row -> {
+                    assertThat(row.destination()).isEqualTo("PRACTICE_PAGE");
+                    assertThat(row.state()).isIn("READY", "DELIVERED");
+                    assertThat(row.body()).isNotBlank();
+                    assertThat(row.developer()).isEqualTo(review.developerId());
+                });
+                var card = stored.getFirst();
+                assertThat(ownPracticePage(review))
+                        .filteredOn(read -> read.id().equals(card.id()))
+                        .singleElement()
+                        .isInstanceOfSatisfying(PracticePageFeedbackDTO.class, read -> {
+                            assertThat(read.headline()).isEqualTo("A pattern");
+                            assertThat(read.body()).isEqualTo("A pattern across your work.");
+                            assertThat(read.nextStep()).isEqualTo("Try one thing next time.");
+                        });
+                drain();
+                assertThat(posts(review)).isEmpty();
+            }
         }
     }
 
@@ -834,7 +1168,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(runner.run(review.developerId())).isOne();
             drain();
 
-            var prompt = (WorkPlaceCompositions.Prompt) asked.getFirst().prompt();
+            var prompt = workCalls().getFirst();
             for (String text : List.of(withheldText, privateText))
                 assertThat(List.of(prompt.system(), prompt.input(), prompt.toolParameters(), prompt.publicHistory()))
                         .as(text)
@@ -1484,12 +1818,17 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /** The model raises every NOT_MET result in one summary on the work. */
     private ReviewModelCalls.Answer raise(WorkPlaceCompositions.Prompt prompt) {
+        return raise(prompt, SUMMARY);
+    }
+
+    /** The model raises every NOT_MET result in one summary with this body. */
+    private ReviewModelCalls.Answer raise(WorkPlaceCompositions.Prompt prompt, String body) {
         var answer = decided(prompt, "RAISE");
         var resultIds = resultIds(prompt);
         var summary = answer.putObject("summary");
         var basedOn = summary.putArray("basedOn");
         resultIds.forEach(basedOn::add);
-        summary.put("body", SUMMARY);
+        summary.put("body", body);
         return new ReviewModelCalls.Answer.Called(answer.toString(), MODEL);
     }
 
@@ -1622,6 +1961,67 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 review.reviewId());
     }
 
+    /** The prompt without the times it read the public history, which differ from one read to the next. */
+    private static String readTimeless(Object prompt) {
+        return READ_TIME.matcher(prompt.toString()).replaceAll("$1<read time>");
+    }
+
+    /** The model withholds each practice of the page, based on all of that practice's results. */
+    private ReviewModelCalls.Answer withholdThePage(PracticePageCompositions.Prompt prompt) {
+        return pageAnswer(prompt, "WITHHOLD");
+    }
+
+    /** One decision per practice of the page, with the given action, based on that practice's results. */
+    private ReviewModelCalls.Answer pageAnswer(PracticePageCompositions.Prompt prompt, String action) {
+        return pageAnswer(prompt, action, "A pattern across your work.", "Try one thing next time.");
+    }
+
+    private ReviewModelCalls.Answer pageAnswer(
+            PracticePageCompositions.Prompt prompt, String action, String body, String nextStep) {
+        var answer = mapper.createObjectNode();
+        var cards = answer.putArray("cards");
+        var input = mapper.readTree(prompt.input());
+        mapper.readTree(prompt.toolParameters())
+                .path("properties")
+                .path("cards")
+                .path("items")
+                .path("properties")
+                .path("practiceSlug")
+                .path("enum")
+                .forEach(slug -> {
+                    var card = cards.addObject()
+                            .put("practiceSlug", slug.asString())
+                            .put("action", action)
+                            .put("title", "A pattern")
+                            .put("body", body)
+                            .put("nextStep", nextStep);
+                    var basedOn = card.putArray("basedOn");
+                    input.path("results").forEach(result -> {
+                        if (result.path("practiceSlug").asString("").equals(slug.asString()))
+                            basedOn.add(result.path("resultId").asString(""));
+                    });
+                });
+        return new ReviewModelCalls.Answer.Called(answer.toString(), MODEL);
+    }
+
+    /** The review's results that did not meet their practice. */
+    private List<@Nullable UUID> notMetResults(ClaimedReview review) {
+        return owner.queryForList(
+                "SELECT id FROM result WHERE workspace_id = ? AND review_id = ? AND outcome = 'NOT_MET'",
+                UUID.class,
+                review.workspaceId(),
+                review.reviewId());
+    }
+
+    /** The work place's prompts that the runner asked, in order. */
+    private List<WorkPlaceCompositions.Prompt> workCalls() {
+        return asked.stream()
+                .map(ReviewModelCalls.Call::prompt)
+                .filter(WorkPlaceCompositions.Prompt.class::isInstance)
+                .map(WorkPlaceCompositions.Prompt.class::cast)
+                .toList();
+    }
+
     private List<Feedback> feedback(ClaimedReview review) {
         return owner.query(
                 "SELECT id, destination, state, stop_reason, person_account_id, item_id, body FROM feedback"
@@ -1636,6 +2036,20 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                         row.getString("body")),
                 review.workspaceId(),
                 review.reviewId());
+    }
+
+    /** The author's practice page as the author reads it: the endpoint's read, as the signed-in author. */
+    private List<PracticePageCardDTO> ownPracticePage(ClaimedReview review) {
+        var jwt = Jwt.withTokenValue("journey")
+                .header("alg", "none")
+                .subject(Long.toString(review.developerId()))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+        try {
+            return practicePage.getOwnPracticePageFeedback(review.workspaceId());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private List<ScriptedCommentThreads.Comment> posts(ClaimedReview review) {

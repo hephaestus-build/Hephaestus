@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import java.util.Base64;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -20,8 +21,12 @@ public class PinnedInlineAnchorQuery {
     private final ObjectMapper mapper;
 
     public @Nullable PinnedInlineAnchors placement(ReviewJob job) {
-        var retained = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
-                .orElse(null);
+        return placement(job.getWorkspaceId(), job.getId());
+    }
+
+    /** The placement that the change file of the job's retained composition basis pins. */
+    public @Nullable PinnedInlineAnchors placement(long workspaceId, UUID jobId) {
+        var retained = bases.findByWorkspaceIdAndJobId(workspaceId, jobId).orElse(null);
         if (retained == null) return null;
         var change = retained.getPayload().path("files").path(CHANGE_PATH);
         if (!change.isString()) return null;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.CompositionTrace;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,8 +29,8 @@ final class NoteCitations {
     }
 
     /** The composition trace of the piece, or null when its review recorded none that reads. */
-    static @Nullable FeedbackCompositionTrace trace(ObjectMapper mapper, Review review, UUID feedbackId) {
-        var node = review.getChecks().path("feedbackComposition").path(feedbackId.toString());
+    static @Nullable FeedbackCompositionTrace trace(ObjectMapper mapper, CompositionTrace review, UUID feedbackId) {
+        var node = review.composition(feedbackId);
         if (!node.isObject()) return null;
         try {
             return mapper.treeToValue(node, FeedbackCompositionTrace.class);

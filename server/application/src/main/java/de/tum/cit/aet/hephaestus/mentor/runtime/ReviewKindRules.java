@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import java.io.Serial;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +42,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     private final OnWorkFeedback onWork;
     private final TeamAiReviewCheck teamAi;
     private final TeamSealCommit seal;
+    private final PracticePageCompositions pages;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -99,15 +101,21 @@ class ReviewKindRules implements MentorRequestKindRules {
                         .isPresent();
     }
 
-    /** The work call reads the review's work place, not a packet: its handoff digest is checked by the work check. */
+    /**
+     * Neither call reads a packet. The work call reads the review's work place, whose handoff digest the work check
+     * checks. The page call reads the person's own results, which the page check reads again.
+     */
     @Override
     public List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt) {
         return List.of();
     }
 
     /**
-     * The work call's read is checked against the handoff by the work check, and preparation admits its feedback inside
-     * the commit, so the commit itself has nothing more to recheck.
+     * Each call's answer is checked against what its session read, and preparation admits the feedback of both inside
+     * the commit. The commit rechecks only the sealed job's receipt, on which both sessions indexed every copy they
+     * read: feedback composed from the words of a person erased since is not stored. The receipt is the whole job's, so
+     * an erasure of a person whom only the page's read copied also stops the feedback for the work, as it selects the
+     * job's results. The commit holds the copy fence, so an erasure that starts after this check waits for it. A decision that carries no feedback holds no words.
      */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
@@ -116,7 +124,11 @@ class ReviewKindRules implements MentorRequestKindRules {
             // drafts would reach the work, and an answer without a post code would hide why nothing was posted.
             throw new IllegalArgumentException("A team review ends with its post code only, not " + outcome);
         }
-        if (outcome instanceof Outcome.Reviewed) return true;
+        if (outcome instanceof Outcome.Reviewed(var _, var work, var page)) {
+            if (!(request.owner() instanceof ReviewScope.Personal) || (work.isEmpty() && page.isEmpty())) return true;
+            @Nullable SealedReviewRef review = sealed(request);
+            return review != null && pages.vouches(review);
+        }
         if (outcome instanceof Outcome.TeamReviewed reviewed && request.owner() instanceof ReviewScope.Team) {
             return seal.basisCurrent(attempt, reviewed);
         }
@@ -138,9 +150,10 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * Submits the checked feedback for the work when the decision submits it and this commit answered the request.
-     * A refusal throws {@link OnWorkFeedback.Refused}, which rolls the commit back; the runner commits again with the
-     * refusal as the work outcome. Every other decision writes nothing but the request's outcome codes.
+     * Submits the checked feedback for the work, then for the practice page, each when the decision submits it and this
+     * commit answered the request. A refusal of the work's feedback throws {@link OnWorkFeedback.Refused}, and one of
+     * the page's throws {@link PageRefused}; either rolls the commit back, and the runner commits again with the refusal
+     * as that outcome. Every other decision writes nothing but the request's outcome codes.
      */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
@@ -151,22 +164,53 @@ class ReviewKindRules implements MentorRequestKindRules {
             }
             return;
         }
-        if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, List<FeedbackDraft> work))
-                || work.isEmpty()
-                || !Outcome.Reviewed.submits(decision)
+        if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, var work, var page))
+                || (work.isEmpty() && page.isEmpty())
                 || state != MentorRequest.State.ANSWERED
                 // Answered before this commit: another writer settled it, and this attempt was fenced.
                 || request.getState() == MentorRequest.State.ANSWERED) return;
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) throw new IllegalStateException("An answered review request names no sealed review");
-        var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
+        if (!work.isEmpty() && Outcome.Reviewed.submits(decision.work())) {
+            var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
+        }
+        if (!page.isEmpty() && Outcome.Reviewed.submits(decision.advice())) {
+            try {
+                // One draft for each practice that the person did not meet, which can be more than one package holds.
+                for (int from = 0; from < page.size(); from += OnWorkFeedback.MAX_DRAFTS) {
+                    var _ = onWork.submit(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            page.subList(from, Math.min(page.size(), from + OnWorkFeedback.MAX_DRAFTS)));
+                }
+            } catch (OnWorkFeedback.Refused refused) {
+                throw new PageRefused(refused);
+            }
+        }
+    }
+
+    /** Preparation refused the practice page's feedback; the work's feedback was not refused. */
+    static final class PageRefused extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final OnWorkFeedback.Reason reason;
+
+        PageRefused(OnWorkFeedback.Refused refused) {
+            super(refused.getMessage(), refused);
+            this.reason = refused.reason();
+        }
+
+        OnWorkFeedback.Reason reason() {
+            return reason;
+        }
     }
 
     /** A team decision names only what became of the post, and carries no work. */
     static boolean teamShaped(Outcome outcome) {
         @Nullable
         ReviewDecision decision = switch (outcome) {
-            case Outcome.Reviewed(ReviewDecision d, List<FeedbackDraft> work) -> work.isEmpty() ? d : null;
+            case Outcome.Reviewed(ReviewDecision d, var work, var page) -> work.isEmpty() && page.isEmpty() ? d : null;
             case Outcome.TeamReviewed(ReviewDecision d, var _, var _) -> d;
             default -> null;
         };

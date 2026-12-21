@@ -130,6 +130,11 @@ public class AttemptCopyReceipts {
         return receipts.vouchesForLiveAttempt(jobId, workspaceId, attempt);
     }
 
+    /** See {@link EvidenceReceipts#captureAttempt}. */
+    public Optional<Integer> captureAttempt(UUID jobId, long workspaceId, int sealedAttempt) {
+        return receipts.captureAttempt(jobId, workspaceId, sealedAttempt);
+    }
+
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */
     public boolean vouchesForOriginalCopy(UUID copyId, UUID jobId, long workspaceId, int attempt) {
         return receipts.vouchesForOriginalCopy(copyId, jobId, workspaceId, attempt);

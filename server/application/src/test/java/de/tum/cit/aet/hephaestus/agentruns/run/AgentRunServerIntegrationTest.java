@@ -15,6 +15,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -260,6 +261,121 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> runs.deleteWorkspace(workspace));
         assertThat(column(server.id(), "state")).isEqualTo("QUEUED");
         assertThat(column(sandbox.id(), "state")).isNull();
+    }
+
+    @Test
+    void shouldEndAServerLeaseAtItsLimitUnderTheOwnerLockAndLeaveASandboxLeaseAlone() {
+        AgentRunRef server = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:limited",
+                Instant.now().plus(Duration.ofHours(1)));
+        AgentRunLease serverLease = claimServer(server).orElseThrow();
+        Instant serverUntil = leasedUntil(server.id());
+        Instant serverBy = serverUntil.minusSeconds(10).truncatedTo(ChronoUnit.MICROS);
+
+        handler.locked = false;
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> runs.limit(serverLease.fence(), serverBy)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(leasedUntil(server.id())).isEqualTo(serverUntil);
+
+        handler.locked = true;
+        Boolean serverLimited = transactions.execute(status -> runs.limit(serverLease.fence(), serverBy));
+        assertThat(serverLimited).isTrue();
+        assertThat(deadline(server.id())).isEqualTo(serverBy);
+        assertThat(leasedUntil(server.id()))
+                .as("a server lease never passes its deadline")
+                .isEqualTo(serverBy);
+
+        AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:limited", null)));
+        AgentRunLease sandboxLease = Objects.requireNonNull(transactions.execute(
+                        status -> runs.claimSubject(workspace, "review:limited", Set.of(AgentRunKind.REVIEW))))
+                .orElseThrow();
+        assertThat(sandboxLease.runId()).isEqualTo(sandbox.id());
+        Instant sandboxUntil = leasedUntil(sandbox.id());
+        Instant sandboxBy = sandboxUntil.minusSeconds(10).truncatedTo(ChronoUnit.MICROS);
+
+        handler.locked = false;
+        Boolean sandboxLimited = transactions.execute(status -> runs.limit(sandboxLease.fence(), sandboxBy));
+        assertThat(sandboxLimited).isTrue();
+        assertThat(deadline(sandbox.id())).isEqualTo(sandboxBy);
+        assertThat(leasedUntil(sandbox.id()))
+                .as("the reaper ends a sandbox run at its deadline")
+                .isEqualTo(sandboxUntil);
+    }
+
+    @Test
+    void shouldRetireOrForgetAServerRunOnlyUnderItsOwnerLock() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef retired =
+                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:retired", deadline);
+        AgentRunRef forgotten =
+                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:forgotten", deadline);
+        AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:forgotten", null)));
+        transactions.executeWithoutResult(status -> runs.cancel(retired));
+
+        handler.locked = false;
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> runs.retire(retired)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> runs.forget(workspace, List.of(sandbox.id(), forgotten.id()))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(column(retired.id(), "state")).isEqualTo("ENDED");
+        assertThat(column(forgotten.id(), "state")).isEqualTo("QUEUED");
+        assertThat(column(sandbox.id(), "state"))
+                .as("the erasure rolled back whole")
+                .isEqualTo("QUEUED");
+
+        handler.locked = true;
+        transactions.executeWithoutResult(status -> runs.retire(retired));
+        Integer deleted = transactions.execute(status -> runs.forget(workspace, List.of(sandbox.id(), forgotten.id())));
+        assertThat(deleted).isEqualTo(2);
+        for (AgentRunRef run : List.of(retired, forgotten, sandbox))
+            assertThat(column(run.id(), "state")).isNull();
+    }
+
+    @Test
+    void shouldLeaveServerRunsOutOfRetentionSubjectMovesAndHoldReleases() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef endedServer =
+                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:ended", deadline);
+        AgentRunRef endedSandbox = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:ended", null)));
+        transactions.executeWithoutResult(status -> {
+            runs.cancel(endedServer);
+            runs.cancel(endedSandbox);
+        });
+
+        Integer retired = transactions.execute(status -> runs.retireAll(List.of(endedServer.id(), endedSandbox.id())));
+        assertThat(retired).isEqualTo(1);
+        assertThat(column(endedServer.id(), "state")).isEqualTo("ENDED");
+        assertThat(column(endedSandbox.id(), "state")).isNull();
+
+        AgentRunRef server = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "subject:from", deadline);
+        AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "subject:from", null)));
+
+        Integer movedServer = transactions.execute(
+                status -> runs.moveQueued(workspace, AgentRunKind.ANSWER, "subject:from", "subject:to"));
+        Integer movedSandbox = transactions.execute(
+                status -> runs.moveQueued(workspace, AgentRunKind.REVIEW, "subject:from", "subject:to"));
+        assertThat(movedServer).isZero();
+        assertThat(movedSandbox).isEqualTo(1);
+        assertThat(column(server.id(), "concurrency_key")).isEqualTo("subject:from");
+        assertThat(column(sandbox.id(), "concurrency_key")).isEqualTo("subject:to");
+
+        transactions.executeWithoutResult(status -> {
+            runs.hold(server, AgentRunHold.BUDGET, Duration.ofHours(1));
+            runs.hold(sandbox, AgentRunHold.BUDGET, Duration.ofHours(1));
+        });
+        Integer released = transactions.execute(status -> runs.releaseHolds(workspace, AgentRunHold.BUDGET));
+        assertThat(released).isEqualTo(1);
+        assertThat(column(server.id(), "hold_reason"))
+                .as("only its owner offers it")
+                .isEqualTo("BUDGET");
+        assertThat(column(sandbox.id(), "hold_reason")).isNull();
     }
 
     @Test

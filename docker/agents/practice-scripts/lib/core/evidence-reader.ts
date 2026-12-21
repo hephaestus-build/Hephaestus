@@ -53,6 +53,11 @@ export interface EvidenceSources {
 	change: { base: string; head: string; files: ReadonlyMap<string, DiffFile> } | null;
 	/** The source kind of a captured sourceFile, by its workspace path; undefined for one not captured. */
 	sourceKindOf: (sourcePath: string) => string | undefined;
+	/**
+	 * The source kind of a file that the capture derived for scripts, by its workspace path. A script reads it as a
+	 * record, but no citation names it: a citation names the source's own text.
+	 */
+	derivedKindOf?: (sourcePath: string) => string | undefined;
 	permittedPaths?: ReadonlySet<string>;
 	/** How a repository search runs. Its answer is text to look at; a citation still reads the file. */
 	search?: LineRunner;
@@ -497,9 +502,10 @@ export class EvidenceReader {
 				}
 				const text = await readFile(file, { encoding: "utf8", signal });
 				const sourcePath = path.posix.join(this.#sources.contextReference, request.name);
-				const sourceKind = this.#sources.sourceKindOf(sourcePath);
-				if (sourceKind === undefined) {
-					throw new UnratedError("refused", `${request.name} is not a captured source`);
+				const sourceKind = this.#recordKind(request.name, sourcePath);
+				if (sourceKind === null) {
+					// A derived file is no evidence of its own, so its read leaves no receipt to cite.
+					return { status: "FOUND", text };
 				}
 				const contentDigest = createHash("sha256").update(text).digest("hex");
 				if (recordReceipt) {
@@ -517,6 +523,18 @@ export class EvidenceReader {
 				return { status: "FOUND", text };
 			}
 		}
+	}
+
+	/** The source kind of a captured record, or null for a file derived for scripts. Any other file is refused. */
+	#recordKind(name: string, sourcePath: string): string | null {
+		const sourceKind = this.#sources.sourceKindOf(sourcePath);
+		if (sourceKind !== undefined) {
+			return sourceKind;
+		}
+		if (this.#sources.derivedKindOf?.(sourcePath) !== undefined) {
+			return null;
+		}
+		throw new UnratedError("refused", `${name} is not a captured source`);
 	}
 
 	async #cite(

@@ -10,7 +10,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.TrendProperties;
@@ -44,7 +44,7 @@ class DeveloperPracticeStandingsAdapterTest {
     private final Instant now = Instant.parse("2026-08-05T10:00:00Z");
     private final ResultViewQuery views = mock(ResultViewQuery.class);
     private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
-    private final PracticeRepository practices = mock(PracticeRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final List<ResultView> data = new ArrayList<>();
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
@@ -64,8 +64,7 @@ class DeveloperPracticeStandingsAdapterTest {
     void data() {
         when(visibility.asOneRead(anyLong(), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
-        when(practices.findByWorkspaceId(1L))
-                .thenAnswer(i -> List.of(data.getFirst().practice()));
+        when(practices.inUse(1L)).thenAnswer(i -> List.of(data.getFirst().practice()));
         when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean(), anyBoolean()))
                 .thenAnswer(i -> data.stream().map(ResultView::result).toList());
         when(views.viewsOnDemand(eq(1L), anyCollection())).thenAnswer(i -> {

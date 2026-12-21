@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -161,7 +162,14 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
             }
         };
         var rules = new ReviewKindRules(
-                reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
+                reviewRows,
+                mock(MentorWorkPlaceRepository.class),
+                authority,
+                routes,
+                onWork,
+                teamAi,
+                sealCommit,
+                mock(PracticePageCompositions.class));
         attempts = new MentorTeamAttempts(
                 attemptRows,
                 teamOwners,

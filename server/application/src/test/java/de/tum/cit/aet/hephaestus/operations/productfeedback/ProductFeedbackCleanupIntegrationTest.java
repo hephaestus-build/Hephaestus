@@ -463,7 +463,10 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         Account reporter = account(Account.AppRole.USER);
         UUID report = makePrivateSetUp(reporter);
         // Published from a private issue (#5), which stays closed in the private repository with the report's marker.
-        jdbc.update("UPDATE product_feedback_filing SET predecessor_issue_number = 5 WHERE feedback_id = ?", report);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET predecessor_issue_number = 5, predecessor_issue_node_id = 'I_5'"
+                        + " WHERE feedback_id = ?",
+                report);
         when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
         try {
@@ -474,7 +477,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                             5, "I_5", "https://github.com/acme/feedback-private/issues/5")));
             when(issues.findByMarker(
                             eq(PRIVATE_REPOSITORY),
-                            eq(IssueRenderer.promotionMarker(report).toString()),
+                            eq(IssueRenderer.promotionMarker(report, "I_5").toString()),
                             any()))
                     .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                             88, "I_88", "https://github.com/acme/feedback-private/issues/88")));

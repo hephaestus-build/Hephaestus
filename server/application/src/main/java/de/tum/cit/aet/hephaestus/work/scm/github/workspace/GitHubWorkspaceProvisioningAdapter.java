@@ -131,8 +131,8 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
     }
 
     /**
-     * One transaction holds the installation record's lock through the purge, so an adoption either commits its
-     * workspace before the purge looks for it or finds no record afterwards. The inbox handler's write transaction
+     * One transaction holds the installation record's lock through the closing, so an adoption either commits its
+     * workspace before the closing looks for it or finds no record afterwards. The inbox handler's write transaction
      * already holds it; a direct caller gets its own.
      */
     @Override
@@ -143,20 +143,11 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
             return;
         }
 
-        // Delegates to the full purge chain rather than a narrower stop-provider inbox/remove-monitors pair:
-        // purgeWorkspace first stops the inbox consumer, then ScmWorkspacePurgeAdapter (order -200)
-        // drops
-        // the monitors through an orphan-guarded cascade — unlike removeAllRepositoriesFromMonitor,
-        // it
-        // will not delete a repository another workspace still monitors. The chain also tears down
-        // Slack/Outline content, org-tier teams and organization memberships, derived
-        // practice/activity
-        // rows, and the Connection's stored credentials.
-        // Lock the record first: an adoption that is creating this installation's workspace commits before the purge
+        // Lock the record first: an adoption that is creating this installation's workspace commits before the closing
         // looks for it, and one that has not started finds no record afterwards. A workspace deletion takes these two
         // locks in the other order; PostgreSQL then aborts one of the two, and both the inbox and the owner retry.
         installationRequests.lockForUninstall(installationId);
-        installationLifecycle.purgeWorkspaceForInstallation(installationId);
+        installationLifecycle.closeWorkspaceForInstallation(installationId);
         installationRequests.forgetUnadopted(installationId);
 
         log.info("Completed installation cleanup: installationId={}", installationId);

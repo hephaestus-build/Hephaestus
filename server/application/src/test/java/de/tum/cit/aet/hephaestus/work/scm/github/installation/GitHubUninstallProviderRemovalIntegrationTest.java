@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -32,18 +31,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationServic
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -62,9 +55,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * A GitHub App uninstall removes the workspace's Outline subscription at Outline before its purge erases the Outline
- * token. An uninstall of an installation that the workspace does not use erases nothing. The installation events arrive
- * through the real handler; GitHub and Outline are fixtures.
+ * A GitHub App uninstall closes the workspace and keeps its other connections, such as Outline, at their providers. An
+ * uninstall of an installation that the workspace does not use changes nothing. The installation events arrive through
+ * the real handler; GitHub and Outline are fixtures.
  */
 // The same context as OutlineDocumentSyncIntegrationTest: Outline is off by default, and a removal skips a
 // connection whose integration is off.
@@ -74,9 +67,6 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private IdentityProviderLookup providerLookup;
-
-    @Autowired
-    private GitHubInstallationLifecycle installationLifecycle;
 
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -103,10 +93,10 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     private ConnectionService connectionService;
 
     @Autowired
-    private GitHubConnectionStrategy gitHubStrategy;
+    private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private SyncJobRepository syncJobs;
+    private GitHubConnectionStrategy gitHubStrategy;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -143,7 +133,6 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 organizationService,
                 appTokens,
                 providerLookup,
-                installationLifecycle,
                 deserializer,
                 transactionTemplate);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
@@ -166,74 +155,49 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldRemoveTheOutlineSubscriptionBeforeThePurgeWhenGitHubReportsTheUninstall() throws Exception {
-        long installationId = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
-        when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(installationEvent("installation.created", installationId));
-        Workspace workspace =
-                workspaceRepository.findByInstallationId(installationId).orElseThrow();
+    void shouldCloseTheWorkspaceAndKeepItsOutlineSubscriptionWhenGitHubReportsTheUninstall() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
         String subscription = "subscription-" + UUID.randomUUID();
-        Connection connection = outlineConnection(workspace, subscription);
+        Connection outlineConnection = outlineConnection(workspace, subscription);
 
         installations.handleEvent(installationEvent("installation.deleted", installationId));
 
-        // The removal that the disconnect's listener claimed first can still be finishing its call.
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(outline)
-                        .as("the subscription is gone at Outline")
-                        .doesNotContainKey(subscription));
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(openRemovals(connection))
-                        .as("no removal waits for an instance admin")
-                        .isEmpty());
+        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
         assertThat(jdbc.queryForObject(
-                        "SELECT credentials_encrypted IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
-                        Boolean.class,
-                        workspace.getId(),
-                        connection.getId()))
-                .as("the purge releases the Outline token")
-                .isFalse();
-        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
-                .isEqualTo("PURGED");
+                        "SELECT closing_at IS NOT NULL FROM workspace WHERE id = ?", Boolean.class, workspace.getId()))
+                .isTrue();
+        assertThat(githubState(workspace)).isEqualTo("UNINSTALLED");
+        assertThat(stateOf(outlineConnection)).isEqualTo("ACTIVE");
+        assertThat(outline).containsKey(subscription);
     }
 
     @Test
-    void shouldEraseNothingWhileAPurgeGuardRefusesAndFinishWhenGitHubDeliversAgain() throws Exception {
-        long installationId = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
-        when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
-        installations.handleEvent(installationEvent("installation.created", installationId));
-        Workspace workspace =
-                workspaceRepository.findByInstallationId(installationId).orElseThrow();
+    void shouldEraseTheClosedWorkspaceAndRemoveItsOutlineSubscriptionWhenTheOwnerDeletesIt() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
         String subscription = "subscription-" + UUID.randomUUID();
-        Connection connection = outlineConnection(workspace, subscription);
-        SyncJob sync = new SyncJob(
-                workspace,
-                connection,
-                IntegrationKind.OUTLINE,
-                SyncJobType.RECONCILIATION,
-                SyncJobTrigger.MANUAL,
-                null);
-        sync.setStatus(SyncJobStatus.RUNNING);
-        syncJobs.saveAndFlush(sync);
-        var deleted = installationEvent("installation.deleted", installationId);
+        Connection outlineConnection = outlineConnection(workspace, subscription);
+        installations.handleEvent(installationEvent("installation.deleted", installationId));
 
-        assertThatThrownBy(() -> installations.handleEvent(deleted)).isInstanceOf(WorkspacePurgeBlockedException.class);
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
+                workspaceRepository.findById(workspace.getId()).orElseThrow(), Set.of(), null));
 
-        assertThat(githubState(workspace))
-                .as("the uninstall erases nothing while a guard refuses the purge")
-                .isEqualTo("ACTIVE");
-        assertThat(outline).containsKey(subscription);
-        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
-                .isEqualTo("ACTIVE");
-
-        jdbc.update("DELETE FROM sync_job WHERE id = ?", sync.getId());
-        installations.handleEvent(deleted);
-
-        assertThat(githubState(workspace)).isEqualTo("UNINSTALLED");
+        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT closing_at IS NULL AND organization_id IS NULL FROM workspace WHERE id = ?",
+                        Boolean.class,
+                        workspace.getId()))
+                .as("the purge ends the closing and unlinks the mirror")
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT credentials_encrypted IS NULL FROM connection WHERE workspace_id = ? AND id = ?",
+                        Boolean.class,
+                        workspace.getId(),
+                        outlineConnection.getId()))
+                .isTrue();
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(outline).doesNotContainKey(subscription));
-        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
-                .isEqualTo("PURGED");
     }
 
     @Test
@@ -303,30 +267,25 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldFinishThePurgeWhenTheServerStoppedAfterItRecordedTheUninstall() throws Exception {
-        long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
-        installationLifecycle.removeAtProvidersBeforePurge(installationId);
-        assertThat(githubState(workspace)).isEqualTo("UNINSTALLED");
-        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
-
-        installations.handleEvent(installationEvent("installation.deleted", installationId));
-
-        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
-    }
-
-    @Test
-    void shouldNotResumeAnInterruptedPurgeAfterAnotherInstallationWasUsedAndDisconnected() throws Exception {
+    void shouldNotCloseAgainForAnEarlierUninstallAfterAnotherInstallationWasUsedAndDisconnected() throws Exception {
         long originalId = newInstallationId();
         Workspace workspace = installedWorkspace(originalId);
-        installationLifecycle.removeAtProvidersBeforePurge(originalId);
+        var deleted = installationEvent("installation.deleted", originalId);
+        installations.handleEvent(deleted);
         long replacementId = newInstallationId();
-        bindInstallation(workspace, replacementId);
+        when(appTokens.isInstallationSuspended(replacementId)).thenReturn(false);
+        installations.handleEvent(installationEvent("installation.created", replacementId, originalId));
+        assertThat(workspaceRepository.findByInstallationId(replacementId))
+                .hasValueSatisfying(reopened -> assertThat(reopened.getId()).isEqualTo(workspace.getId()));
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         disconnectGitHub(workspace, replacementId);
 
-        installations.handleEvent(installationEvent("installation.deleted", originalId));
+        installations.handleEvent(deleted);
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT closing_at IS NULL FROM workspace WHERE id = ?", Boolean.class, workspace.getId()))
+                .isTrue();
     }
 
     private void bindInstallation(Workspace workspace, long currentId) {
@@ -419,24 +378,18 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         }));
     }
 
-    private List<@Nullable String> openRemovals(Connection connection) {
-        return jdbc.queryForList(
-                "SELECT r.state FROM provider_resource_repair r JOIN connection_provider_repair c ON c.repair_id = r.id"
-                        + " WHERE c.workspace_id = ? AND c.connection_id = ?",
-                String.class,
-                connection.getWorkspace().getId(),
-                connection.getId());
+    private GitHubInstallationEventDTO installationEvent(String name, long installationId) throws Exception {
+        return installationEvent(name, installationId, installationId);
     }
 
-    private GitHubInstallationEventDTO installationEvent(String name, long installationId) throws Exception {
+    private GitHubInstallationEventDTO installationEvent(String name, long installationId, long accountId)
+            throws Exception {
         var event = (ObjectNode) objectMapper.readTree(
                 new ClassPathResource("github/" + name + ".json").getContentAsString(StandardCharsets.UTF_8));
         var installation = (ObjectNode) event.get("installation");
         installation.put("id", installationId);
         // Its own account, so no workspace of an earlier test claims the installation.
-        ((ObjectNode) installation.get("account"))
-                .put("id", installationId)
-                .put("login", "uninstall-" + installationId);
+        ((ObjectNode) installation.get("account")).put("id", accountId).put("login", "uninstall-" + accountId);
         return objectMapper.treeToValue(event, GitHubInstallationEventDTO.class);
     }
 }

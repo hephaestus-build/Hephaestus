@@ -291,7 +291,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldPurgeTheAdoptedWorkspaceWhenItsInstallationIsUninstalled() {
+    void shouldCloseTheAdoptedWorkspaceWhenItsInstallationIsUninstalled() {
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
@@ -300,9 +300,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         installationDeleted();
 
-        assertThat(workspaces.findById(adopted.getId()))
-                .map(Workspace::getStatus)
-                .contains(Workspace.WorkspaceStatus.PURGED);
+        assertThat(workspaces.findById(adopted.getId())).hasValueSatisfying(closed -> {
+            assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+            assertThat(closed.getClosingAt()).isNotNull();
+        });
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationRequestStatus.ADOPTED);
     }
 

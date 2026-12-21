@@ -1,17 +1,23 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -22,6 +28,89 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     PracticeVersionRepository versionRows;
+
+    @Autowired
+    ReviewPracticeQueries queries;
+
+    @Autowired
+    PracticeDrafts drafts;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Test
+    void shouldOmitMissingAndForeignKeysWhenReviewsReadSeveralPractices() {
+        var own = create("batch-own");
+        var foreign = create("batch-foreign");
+        long workspace = own.getWorkspace().getId();
+        long id = own.getId();
+        long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
+        var ids = Set.of(id, foreign.getId(), -1L);
+        long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
+        var pins = Set.of(pin, foreignPin, -1L);
+        assertThat(queries.inUseById(workspace, ids)).containsOnlyKeys(id);
+        assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
+        assertThat(queries.reviewDigestsAt(
+                        workspace, ids, own.getCurrentVersion().getCreatedAt()))
+                .containsOnlyKeys(id)
+                .containsEntry(id, own.getCurrentVersion().getReviewDigest());
+        assertThat(queries.forTrial(workspace, foreign.getId())).isEmpty();
+        assertThat(queries.forTrial(workspace, -1)).isEmpty();
+        versions.create(new PracticeVersionService.NewPractice(
+                foreign.getWorkspace().getId(),
+                own.getSlug(),
+                own.getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+        assertThat(queries.idsInUse(workspace, Set.of(own.getSlug(), foreign.getSlug(), "missing")))
+                .containsOnlyKeys(own.getSlug())
+                .containsEntry(own.getSlug(), id);
+    }
+
+    @Test
+    void shouldHideDraftsAfterATrialAndWhenDraftAccessFails() {
+        var active = create("trial-scope");
+        long workspace = active.getWorkspace().getId();
+        var draft = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "trial-only",
+                active.getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null,
+                PracticeState.DRAFT,
+                null,
+                null));
+        long id = draft.getId();
+        long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
+        transactions.executeWithoutResult(status -> {
+            var trial = queries.forTrial(workspace, id).orElseThrow();
+            assertThat(trial.current().id()).isEqualTo(pin);
+            assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
+            assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id)))
+                    .isEmpty();
+            assertThatThrownBy(() -> drafts.withDrafts(() -> {
+                        assertThat(queries.inUse(workspace))
+                                .extracting(PracticeFacts::id)
+                                .doesNotContain(id);
+                        assertThat(queries.inUseForKind(workspace, draft.getKind()))
+                                .extracting(PracticeFacts::id)
+                                .doesNotContain(id);
+                        assertThat(queries.inUseById(workspace, Set.of(id))).isEmpty();
+                        assertThat(queries.idsInUse(workspace, Set.of(draft.getSlug())))
+                                .isEmpty();
+                        throw new IllegalStateException("draft access failed");
+                    }))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("draft access failed");
+            assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id)))
+                    .isEmpty();
+            status.setRollbackOnly();
+        });
+    }
 
     private Practice create(String suffix) {
         var owner = persistUser("version-owner-" + suffix);
@@ -57,10 +146,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .extracting(PracticeVersion::getId)
                 .containsExactlyInAnyOrder(firstVersionId, latestVersionId);
         assertThat(versionRows.findAt(workspaceId, practiceIds, first.getCreatedAt()))
-                .extracting(PracticeVersion::getId)
+                .extracting(v -> v.id())
                 .containsExactly(firstVersionId);
         assertThat(versionRows.findAt(workspaceId, practiceIds, latest.getCreatedAt()))
-                .extracting(PracticeVersion::getId)
+                .extracting(v -> v.id())
                 .containsExactly(latestVersionId);
         assertThat(versionRows.findAt(
                         workspaceId, practiceIds, first.getCreatedAt().minusMillis(1)))
@@ -72,6 +161,11 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         Practice practice = create("query");
         practice.setFeedbackMode(FeedbackMode.OFF);
         practices.saveAndFlush(practice);
+        long workspace = practice.getWorkspace().getId();
+        assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).contains(practice.getId());
+        assertThat(queries.inUseForKind(workspace, practice.getKind()))
+                .extracting(PracticeFacts::id)
+                .contains(practice.getId());
         assertThat(practices.findByWorkspaceIdAndKind(practice.getWorkspace().getId(), practice.getKind()))
                 .extracting(Practice::getId)
                 .contains(practice.getId());

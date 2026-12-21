@@ -49,7 +49,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class WorkCopyAdoptionTest extends AbstractFeedbackDeliveryIntegrationTest {
+class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     private WorkCopyGenerations generations;
 

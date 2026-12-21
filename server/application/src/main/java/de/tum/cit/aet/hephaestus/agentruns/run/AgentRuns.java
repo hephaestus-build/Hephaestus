@@ -748,18 +748,20 @@ public class AgentRuns {
 
     /**
      * {@link #endBy} for the claim that still holds the run. A claim that lost its run moves no deadline: a requeued
-     * review or turn starts its next claim without one. A composition keeps the deadline of its first claim.
+     * review or turn starts its next claim without one. A composition keeps the deadline of its first claim. A server
+     * run's lease ends at the new deadline too, and its owner lock is required, as for {@link #endBy}.
      *
      * @return whether the claim still holds the run
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean limit(AgentRunFence claim, Instant by) {
+        requireOwnerLock(claim.run());
         return runs.limit(claim.runId(), claim.workspaceId(), claim.epoch(), by) == 1;
     }
 
     /**
-     * Moves the workspace's queued runs of a kind from one subject to another, as when two subjects merge. A leased run
-     * keeps its subject until it ends.
+     * Moves the workspace's queued sandbox runs of a kind from one subject to another, as when two subjects merge. A
+     * leased run keeps its subject until it ends. A server run keeps its subject: its owner names and orders it.
      *
      * @return how many runs moved
      */
@@ -790,8 +792,8 @@ public class AgentRuns {
     }
 
     /**
-     * The owner lock of a server run comes before its run lock, so a write for someone other than its holder requires
-     * it. A sandbox run's writers order their locks themselves.
+     * The owner lock of a server run comes before its run lock, so an end, a cancel, a limit or a deletion of one
+     * requires the lock. A sandbox run's writers order their locks themselves.
      */
     private void requireOwnerLock(AgentRunRef run) {
         runs.findServerKind(run.id(), run.workspaceId())
@@ -838,8 +840,9 @@ public class AgentRuns {
     }
 
     /**
-     * Offers now every queued run of the workspace that {@code reason} held, of every kind: the cause was lifted. A
-     * retry's backoff is no hold, so it keeps its wait.
+     * Offers now every queued sandbox run of the workspace that {@code reason} held, of every kind: the cause was
+     * lifted. A retry's backoff is no hold, so it keeps its wait. Only its owner offers a server run, so it keeps its
+     * wait too.
      *
      * @return how many runs were released
      */
@@ -881,13 +884,20 @@ public class AgentRuns {
         return run.getLeasedUntil().isAfter(now) && (deadline == null || deadline.isAfter(workNow));
     }
 
-    /** Deletes an ended run that no domain row points to any more, as after {@link #continueAfter}. */
+    /**
+     * Deletes an ended run that no domain row points to any more, as after {@link #continueAfter}. A server run is
+     * deleted only under its owner lock.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void retire(AgentRunRef ended) {
+        requireOwnerLock(ended);
         runs.deleteEnded(ended.id(), ended.workspaceId());
     }
 
-    /** Deletes ended runs whose domain rows retention deleted; a run that is not ended stays. */
+    /**
+     * Deletes ended sandbox runs whose domain rows retention deleted; a run that is not ended stays. A server run stays
+     * too: its owner retires it under its owner lock.
+     */
     @WorkspaceAgnostic("Retention deletes the ended runs of the domain rows it deleted, in every workspace")
     @Transactional(propagation = Propagation.MANDATORY)
     public int retireAll(Collection<UUID> runIds) {
@@ -897,11 +907,14 @@ public class AgentRuns {
 
     /**
      * Deletes these runs of the workspace whatever their state, after an erasure deleted the domain rows that pointed
-     * to them: no row is left for a run to drive, and a holder's next fenced write finds its run gone.
+     * to them: no row is left for a run to drive, and a holder's next fenced write finds its run gone. A server run
+     * among them requires its owner lock: an erasure without it fails as a whole rather than keep the run. Only runs of
+     * this workspace match, so a run without a workspace is not deleted here.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int forget(long workspaceId, Collection<UUID> runIds) {
         if (runIds.isEmpty()) return 0;
+        for (UUID runId : runIds) requireOwnerLock(new AgentRunRef(runId, workspaceId));
         return runs.deleteAllInWorkspace(workspaceId, runIds);
     }
 

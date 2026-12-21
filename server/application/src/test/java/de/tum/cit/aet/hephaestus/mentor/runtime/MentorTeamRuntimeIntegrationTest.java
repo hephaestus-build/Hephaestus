@@ -249,7 +249,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 context, owner, workspace, upstream.url("/").toString());
         var routes = mock(RunModelRouteReader.class);
         when(routes.read(any())).thenReturn(Optional.of(routed));
-        MentorDispatchFence fence = (attemptId, epoch, catalog, model, connection, send) -> {
+        MentorDispatchFence fence = (attemptId, epoch, route, session, send) -> {
             send.run();
             return MentorDispatchFence.Admission.SENT;
         };

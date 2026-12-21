@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources.Source;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -37,10 +38,10 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     static final int WORK_MARGIN = 2;
 
     /**
-     * How many model calls a person's mentor attempt makes in one lease epoch: its runner asks once, and once more with a
-     * lean call when the output limit cut the first answer.
+     * How many model calls a person's mentor attempt makes in one lease epoch: its runner asks once for the work and once
+     * for the person's practice page, and each once more with a lean call when the output limit cut the answer.
      */
-    static final int CALLS_PER_EPOCH = 2;
+    static final int CALLS_PER_EPOCH = 4;
 
     /** A team's runner asks once, and once more when a reply fails its check. */
     static final int TEAM_CALLS_PER_EPOCH = 2;
@@ -115,12 +116,14 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
         return Optional.ofNullable(sourceOf(attempt)).map(source -> new Bill(reviewOf(source), null, null));
     }
 
+    /** Sends only a call that names the session of the review that it sends, whose read the fence checks again. */
     @Override
     public Sent send(CallAttempt attempt, ModelTarget model, Runnable send) {
         var route = MentorReviewRoutes.frozen(attempt.workspaceId(), model).orElse(null);
-        if (route == null) return Sent.ENDED;
+        @Nullable String session = attempt.part();
+        if (route == null || session == null) return Sent.ENDED;
         return switch (fence.send(
-                attempt.id(), attempt.number(), route.catalog(), route.modelId(), route.connectionId(), send)) {
+                attempt.id(), attempt.number(), route, ReviewModelCalls.Session.valueOf(session), send)) {
             case SENT -> Sent.SENT;
             case BUSY -> Sent.BUSY;
             case ENDED -> Sent.ENDED;
@@ -129,12 +132,12 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
 
     /**
      * Admits the call only for an item review of its own workspace. The workspace's budget and usage rules hold it as
-     * they hold the review's own calls. This bound holds the runner: the lease epoch's calls take at most
-     * {@link #WORK_MARGIN} times what the runner asks.
+     * they hold the review's own calls. This bound holds the runner: the lease epoch's calls take at most what a
+     * person's runner asks, and {@link #WORK_MARGIN} times what a team's asks.
      */
     @Override
     public Hold hold(CallAttempt attempt, Call call) {
-        int perEpoch;
+        long most;
         @Nullable Long owning;
         Source source = sourceOf(attempt);
         // A lapsed lease: the ownership check refuses it with its own reason.
@@ -142,11 +145,11 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
         switch (source) {
             case Source.Personal personal -> {
                 owning = personal.workspaceId();
-                perEpoch = CALLS_PER_EPOCH;
+                most = CALLS_PER_EPOCH;
             }
             case Source.Team team -> {
                 owning = team.workspaceId();
-                perEpoch = TEAM_CALLS_PER_EPOCH;
+                most = (long) WORK_MARGIN * TEAM_CALLS_PER_EPOCH;
             }
             // A work place's calls are not counted: the refusal and the dispatch fence decide them.
             case Source.WorkPlace _ -> {
@@ -160,7 +163,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
                 || reviews.find(workspace, review)
                         .filter(found -> found.kind() != ReviewKind.SCAN)
                         .isEmpty()) throw new Refused(Reason.BUDGET);
-        if (usage.mentorAttemptCalls(workspace, attempt.id(), attempt.number()) >= (long) WORK_MARGIN * perEpoch)
+        if (usage.mentorAttemptCalls(workspace, attempt.id(), attempt.number()) >= most)
             throw new Refused(Reason.WORK_SPENT);
         return Hold.NONE;
     }

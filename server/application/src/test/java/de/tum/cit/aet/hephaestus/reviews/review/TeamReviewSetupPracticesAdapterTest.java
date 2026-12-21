@@ -5,9 +5,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices.Verdict
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -25,7 +25,7 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
 
     @Mock
-    private PracticeRepository practices;
+    private ReviewPracticeQueries practices;
 
     @Mock
     private ItemDescriptorRegistry descriptors;
@@ -37,13 +37,8 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
     private TeamReviewSetupPracticesAdapter adapter;
 
     @Test
-    void shouldReturnOnlyPracticesInUseWhenSlugsNameOthers(@Mock Practice active, @Mock Practice draft) {
-        when(active.getState()).thenReturn(PracticeState.ACTIVE);
-        when(active.getSlug()).thenReturn("naming");
-        when(active.getId()).thenReturn(2L);
-        when(draft.getState()).thenReturn(PracticeState.DRAFT);
-        when(practices.findByWorkspaceIdAndSlugIn(WORKSPACE, List.of("naming", "drafted")))
-                .thenReturn(List.of(active, draft));
+    void shouldReturnOnlyPracticesInUseWhenSlugsNameOthers() {
+        when(practices.idsInUse(WORKSPACE, Set.of("naming", "drafted"))).thenReturn(Map.of("naming", 2L));
 
         assertThat(adapter.inUse(WORKSPACE, List.of("naming", "drafted"))).isEqualTo(Map.of("naming", 2L));
     }
@@ -70,16 +65,15 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
     @Test
     void shouldNameUnreviewedPracticesInSlugOrderWhenTheGateNeverSelectsThem(
             @Mock ItemDescriptor board,
-            @Mock Practice zeta,
-            @Mock Practice alpha,
-            @Mock Practice reviewed,
+            @Mock PracticeFacts zeta,
+            @Mock PracticeFacts alpha,
+            @Mock PracticeFacts reviewed,
             @Mock PracticeDefinition definition) {
         when(board.reviewable()).thenReturn(true);
         when(descriptors.descriptorFor(new ItemKind("team.board"))).thenReturn(Optional.of(board));
-        when(zeta.getSlug()).thenReturn("zeta");
-        when(alpha.getSlug()).thenReturn("alpha");
-        when(practices.findByWorkspaceIdAndIdIn(WORKSPACE, List.of(2L, 3L, 4L)))
-                .thenReturn(List.of(zeta, reviewed, alpha));
+        when(zeta.slug()).thenReturn("zeta");
+        when(alpha.slug()).thenReturn("alpha");
+        when(practices.inUseById(WORKSPACE, Set.of(2L, 3L, 4L))).thenReturn(Map.of(2L, zeta, 3L, reviewed, 4L, alpha));
         when(gate.selectable(zeta, board)).thenReturn(Optional.empty());
         when(gate.selectable(alpha, board)).thenReturn(Optional.empty());
         when(gate.selectable(reviewed, board)).thenReturn(Optional.of(definition));

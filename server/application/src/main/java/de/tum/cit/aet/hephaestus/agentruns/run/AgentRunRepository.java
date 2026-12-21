@@ -418,10 +418,15 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             """, nativeQuery = true)
     int endBy(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("by") Instant by);
 
-    /** {@link #endBy} for the claim that still holds the run ({@link AgentRuns#limit}). */
+    /**
+     * {@link #endBy} for the claim that still holds the run ({@link AgentRuns#limit}). A server run's lease ends there
+     * too.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
-            UPDATE agent_run SET deadline = LEAST(COALESCE(deadline, :by), :by)
+            UPDATE agent_run r SET deadline = LEAST(COALESCE(deadline, :by), :by),
+                   leased_until =\s""" + SERVER_LEASE_CAP + """
+            leased_until, :by) ELSE leased_until END
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             """, nativeQuery = true)
     int limit(
@@ -430,11 +435,12 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("epoch") int epoch,
             @Param("by") Instant by);
 
-    /** Moves the queued runs of one kind from one subject to another ({@link AgentRuns#moveQueued}). */
+    /** Moves the queued sandbox runs of one kind from one subject to another ({@link AgentRuns#moveQueued}). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET concurrency_key = :to
              WHERE workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND kind = :kind AND concurrency_key = :from AND state = 'QUEUED'
+               AND holder = 'SANDBOX'
             """, nativeQuery = true)
     int moveQueued(
             @Param("workspaceId") long workspaceId,
@@ -539,12 +545,13 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("hold") String hold,
             @Param("delaySeconds") long delaySeconds);
 
-    /** Offers now the workspace's queued runs that {@code hold} held; a retry's backoff is not a hold and stays. */
+    /** Offers now the workspace's queued sandbox runs that {@code hold} held; a retry's backoff stays. */
     // A list result runs as a query, which neither flushes nor clears; Hibernate flushes before a native statement.
     // So a run or job loaded earlier in the caller's transaction keeps its stale hold until it is read again.
     @Query(value = """
             UPDATE agent_run SET available_at = clock_timestamp(), hold_reason = NULL
              WHERE workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND state = 'QUEUED' AND hold_reason = :hold
+               AND holder = 'SANDBOX'
             RETURNING kind
             """, nativeQuery = true)
     List<String> releaseHolds(@Param("workspaceId") long workspaceId, @Param("hold") String hold);
@@ -752,7 +759,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @WorkspaceAgnostic("Retention deletes the ended runs of the domain rows it deleted, in every workspace")
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM AgentRun r WHERE r.id IN :ids"
-            + " AND r.state = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState.ENDED")
+            + " AND r.state = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState.ENDED"
+            + " AND r.holder = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHolder.SANDBOX")
     int deleteAllEndedById(@Param("ids") Collection<UUID> ids);
 
     @Modifying(flushAutomatically = true)

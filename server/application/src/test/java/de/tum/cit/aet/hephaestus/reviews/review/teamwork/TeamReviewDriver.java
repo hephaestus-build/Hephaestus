@@ -18,11 +18,11 @@ interface TeamReviewDriver {
     record Anchor(UUID version, String element, @Nullable String label) {}
 
     /**
-     * Everything that any read of one version gives a person: the snapshot, its normalized form, a preview, elements,
-     * quotes, anchor labels and observation texts, with the state of its evidence.
+     * What a person's reads of one version give: the status of the version read and of the read of its review's
+     * observations, and every text that either serves (title, snapshot, element labels and texts, observation summaries
+     * and anchor labels).
      */
-    record Served(
-            int status, @Nullable String evidence, @Nullable String unavailableBecause, List<String> content) {}
+    record Served(int version, int review, List<String> content) {}
 
     /** Staff create a team project and answer its id. */
     UUID createTeamProject(String name);
@@ -53,6 +53,9 @@ interface TeamReviewDriver {
     /** A member of another workspace. */
     long outsider();
 
+    /** The workspace admin who set the team up, who is not a member of it. */
+    long staff();
+
     int statusFor(long person, UUID review);
 
     /** The captured snapshot of the version, as the member downloads it. */
@@ -61,7 +64,4 @@ interface TeamReviewDriver {
     void withdraw(long member, UUID version);
 
     Served served(long person, UUID version);
-
-    /** The reviews that the staff result list names. */
-    List<UUID> staffList();
 }

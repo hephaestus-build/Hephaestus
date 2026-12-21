@@ -10,11 +10,11 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.ReviewLimit;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -49,7 +49,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private static final long ACCOUNT = 10L;
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
-    private final PracticeRepository practices = mock(PracticeRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
     private final MemberAiReadiness ai = mock(MemberAiReadiness.class);
@@ -69,7 +69,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
             practices,
             items);
     private final Workspace workspace = new Workspace();
-    private final List<Practice> stored = new ArrayList<>();
+    private final List<PracticeFacts> stored = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -79,7 +79,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         workspace.getFeatures().setPracticeReviewEventEnabled(true);
         workspace.getFeatures().setPracticeReviewRequestEnabled(true);
         lenient().when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
-        lenient().when(practices.findByWorkspaceId(WORKSPACE)).thenReturn(stored);
+        lenient().when(practices.inUse(WORKSPACE)).thenReturn(stored);
         lenient().when(coverage.scope(any())).thenReturn(WorkspaceReviewScope.ALL);
         lenient().when(selection.eligibleAccountIds(anyLong(), anyCollection())).thenReturn(Set.of(ACCOUNT));
         lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.empty());
@@ -233,7 +233,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.of(reason));
     }
 
-    private static Practice practice(long id, PracticeDefinition definition) {
+    private static PracticeFacts practice(long id, PracticeDefinition definition) {
         return ReviewTestData.practice(WORKSPACE, id, "practice-" + id, definition);
     }
 

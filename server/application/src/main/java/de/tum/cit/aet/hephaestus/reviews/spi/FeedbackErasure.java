@@ -12,8 +12,9 @@ import java.util.UUID;
  */
 public interface FeedbackErasure {
     /**
-     * Locks the feedback and its copies, and refuses while a copy of one of them may still be written. Call it before
-     * the feedback is deleted.
+     * Locks the feedback and its copies, and refuses while a copy of one of them may still be written. It also ends the
+     * hold that their uncertain writes have on later sends to the same work, so call it before the feedback is deleted,
+     * in the same transaction. It refuses to run without a transaction.
      */
     void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds);
 
@@ -24,9 +25,9 @@ public interface FeedbackErasure {
     List<Long> workspacesWithExpired(Instant cutoff);
 
     /**
-     * Deletes up to {@code limit} pieces of expired feedback that no unresolved copy holds, and returns how many it
-     * found. The caller owns the transaction and calls again, in a new one, while the answer equals the limit. It
-     * refuses to run without a transaction.
+     * Deletes up to {@code limit} pieces of expired feedback that no unresolved copy holds, ends the hold of their
+     * uncertain writes, and returns how many it found. The caller owns the transaction and calls again, in a new one,
+     * while the answer equals the limit. It refuses to run without a transaction.
      */
     int eraseExpired(long workspaceId, Instant cutoff, int limit);
 }

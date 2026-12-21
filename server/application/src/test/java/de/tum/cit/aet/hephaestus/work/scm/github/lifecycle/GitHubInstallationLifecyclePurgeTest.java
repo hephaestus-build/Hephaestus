@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -31,15 +32,14 @@ import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceClosingAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -51,9 +51,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceRepository workspaceRepository;
-
-    @Mock
-    private WorkspaceLifecycleService workspaceLifecycleService;
 
     @Mock
     private GitHubAppTokenService gitHubAppTokenService;
@@ -86,6 +83,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
+        var closing = new WorkspaceClosingAdapter(workspaceRepository);
         listener = new GitHubInstallationLifecycle(
                 roots,
                 roots,
@@ -95,10 +93,9 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 mock(RepositoryObservationStore.class),
                 identityProviders,
                 connectionService,
-                workspaceLifecycleService,
                 mock(),
-                mock(),
-                new GitHubInstallationUsage(mock(), queries));
+                new GitHubInstallationUsage(queries),
+                closing);
         provisioning = new GitHubInstallationProvisioning(
                 roots,
                 roots,
@@ -135,58 +132,96 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName("purgeWorkspaceForInstallation delegates to the canonical purge")
-    void purgeWorkspaceForInstallation_delegatesToWorkspaceLifecycleService() {
+    void shouldCloseTheWorkspaceAndEraseNothingWhenGitHubReportsTheUninstallOfItsInstallation() {
         Workspace workspace = workspace(11L, "acme");
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
         when(queries.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true);
-        when(workspaceLifecycleService.purgeWorkspace("acme")).thenReturn(workspace);
 
-        assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).contains(workspace);
+        assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).contains(workspace);
 
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(workspace.getClosingAt()).isNotNull();
         verify(connectionService)
-                .disconnectForErasure(eq(connection), any(ConnectionService.TransitionRequest.class), any());
+                .disconnectForErasure(eq(connection), any(ConnectionService.TransitionRequest.class), isNull());
     }
 
     @Test
-    void shouldPurgeNothingWhenTheWorkspaceDoesNotUseTheInstallation() {
+    void shouldCloseNothingWhenTheWorkspaceDoesNotUseTheInstallation() {
         Workspace workspace = workspace(11L, "acme");
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
         when(queries.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(false);
 
-        assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
+        assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
-        verify(connectionService)
-                .disconnectForErasure(eq(connection), any(ConnectionService.TransitionRequest.class), isNull());
-        verifyNoInteractions(workspaceLifecycleService);
+        assertThat(workspace.getClosingAt()).isNull();
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     /** An admin's disconnect can commit after the first answer; the answer after the disconnect decides. */
     @Test
-    void shouldPurgeNothingWhenAnAdminDisconnectsGitHubWhileTheUninstallIsHandled() {
+    void shouldCloseNothingWhenAnAdminDisconnectsGitHubWhileTheUninstallIsHandled() {
         Workspace workspace = workspace(11L, "acme");
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
         when(queries.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true, false);
 
-        assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
+        assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
-        verifyNoInteractions(workspaceLifecycleService);
+        assertThat(workspace.getClosingAt()).isNull();
     }
 
     @Test
-    @DisplayName("an installation with no bound workspace purges nothing")
-    void purgeWorkspaceForInstallation_withoutAWorkspace_isASilentNoOp() {
+    void shouldCloseNothingWhenNoWorkspaceUsesTheInstallation() {
         when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.empty());
 
-        assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
+        assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
-        verifyNoInteractions(workspaceLifecycleService);
+        verifyNoInteractions(connectionService);
+    }
+
+    @Test
+    void shouldReopenAClosedOrganizationWorkspaceButKeepAnAdminsPauseWhenTheOrganizationInstallsTheAppAgain() {
+        Workspace workspace = workspace(11L, "acme");
+        workspace.setAccountLogin("acme");
+        workspace.suspend();
+        workspace.close();
+        when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
+                .thenReturn(Optional.of(3L));
+        when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.empty());
+        when(organizationService.findId(99L, 3L)).thenReturn(Optional.of(7L));
+        when(workspaceRepository.findByOrganizationIdForUpdate(7L)).thenReturn(Optional.of(workspace));
+        when(workspaceRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(workspace));
+        var organization = new Organization();
+        organization.setId(7L);
+        when(organizationService.upsertIdentity(99L, "acme", 3L)).thenReturn(organization);
+
+        provisioning.createOrUpdateFromInstallation(
+                INSTALLATION_ID,
+                99L,
+                "acme",
+                GitHubInstallationAccountKind.ORGANIZATION,
+                null,
+                RepositorySelection.ALL);
+
+        assertThat(workspace.getClosingAt()).isNull();
+        assertThat(workspace.getPausedByAdminAt()).isNotNull();
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+    }
+
+    @Test
+    void shouldRefuseAnAdminResumeWhileTheWorkspaceIsClosed() {
+        var workspace = workspace(11L, "acme");
+        workspace.close();
+
+        assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
+        assertThat(workspace.resumeByProvider()).isFalse();
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(workspace.getClosingAt()).isNotNull();
     }
 
     @Test

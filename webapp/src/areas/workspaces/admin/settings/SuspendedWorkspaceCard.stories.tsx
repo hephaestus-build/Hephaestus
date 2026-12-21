@@ -13,6 +13,7 @@ const meta = preview.meta({
 	args: {
 		workspaceName: "Applied Software Engineering",
 		github: true,
+		closed: false,
 		resuming: false,
 		onResume: fn(),
 	},
@@ -46,6 +47,18 @@ export const GitLab = meta.story({
 	args: { github: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/GitHub/u)).toBeNull();
+	},
+});
+
+/** GitHub reported that the app was uninstalled. Only a new installation reopens it, so no resume is offered. */
+export const Closed = meta.story({
+	args: { closed: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Applied Software Engineering is closed", { exact: false }),
+		).toBeVisible();
+		await expect(canvas.getByText(/install the app again/iu)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	},
 });
 

@@ -120,12 +120,6 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads research-labels."
 	},
 	{
-		"id": "base>practices:palette-pages>practice-search",
-		"owner": "base",
-		"reason": "A product module of the shared base uses practice-search from practices.",
-		"removeWhen": "practiceSetupLevelFor moves to the shared base."
-	},
-	{
 		"id": "base>practices:unknown-wire-values.test>review-events",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses review-events from practices.",
@@ -160,12 +154,6 @@
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses trace-verdict from reviews.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads trace-verdict."
-	},
-	{
-		"id": "base>reviews:palette-pages>practice-profile-search",
-		"owner": "base",
-		"reason": "A product module of the shared base uses practice-profile-search from reviews.",
-		"removeWhen": "practiceLevel moves to the shared base."
 	},
 	{
 		"id": "base>reviews:review-status-defs.test>scan-display",

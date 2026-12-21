@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,31 +31,49 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final AgentRuntimeTestSupport runtime;
     private final String workspace;
     private final String staffToken;
+    private final long staff;
     /** The app session of each person, by account id. */
-    private final Map<Long, String> people;
+    private final Map<Long, String> people = new HashMap<>();
+    /** The two people who join the team. */
+    private final List<Long> members;
+
+    private final long outsider;
     /** The editor session of each person whose editor called Hephaestus, by account id. */
     private final Map<Long, String> editors = new HashMap<>();
     /** The item of each submission, by its request key. A team has one item in this journey. */
     private final Map<UUID, Long> items = new HashMap<>();
+    /** The review of each version, by version id. */
+    private final Map<UUID, UUID> reviews = new HashMap<>();
 
     private @Nullable UUID team;
     private @Nullable UUID setup;
 
-    /** {@code people} are the sessions of two current members of the workspace, who join the team. */
+    /**
+     * {@code members} are the sessions of two current members of the workspace, who join the team. {@code outsider} is
+     * the session of a member of another workspace.
+     */
     HttpTeamReviewDriver(
             WebTestClient http,
             HostSessionClient host,
             AgentRuntimeTestSupport runtime,
             String workspaceSlug,
             String staffToken,
-            List<String> people) {
+            List<String> members,
+            String outsider) {
         this.http = http;
         this.host = host;
         this.runtime = runtime;
         this.workspace = "/workspaces/" + workspaceSlug;
         this.staffToken = staffToken;
-        this.people = new LinkedHashMap<>();
-        for (String session : people) this.people.put(McpAuthorizationFlow.accountId(session), session);
+        this.staff = remember(staffToken);
+        this.members = members.stream().map(this::remember).toList();
+        this.outsider = remember(outsider);
+    }
+
+    private long remember(String session) {
+        long account = McpAuthorizationFlow.accountId(session);
+        people.put(account, session);
+        return account;
     }
 
     private record Created(UUID id) {}
@@ -93,7 +111,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public List<Long> twoMembers(UUID team) {
-        for (long person : people.keySet()) {
+        for (long person : members) {
             http.put()
                     .uri(workspace + "/admin/team-projects/{team}/members/{account}", team, person)
                     .headers(h -> h.setBearerAuth(staffToken))
@@ -102,7 +120,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                     .isNoContent()
                     .expectBody(Void.class);
         }
-        return List.copyOf(people.keySet());
+        return members;
     }
 
     @Override
@@ -167,7 +185,9 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .expectBody(Requested.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(requested).reviewId();
+        var review = Objects.requireNonNull(requested).reviewId();
+        reviews.put(version, review);
+        return review;
     }
 
     @Override
@@ -227,17 +247,35 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public void leave(UUID team, long member) {
-        throw unwritten();
+        http.delete()
+                .uri(workspace + "/team-projects/{team}/members/me", team)
+                .headers(h -> h.setBearerAuth(session(member)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
     }
 
     @Override
     public long outsider() {
-        throw unwritten();
+        return outsider;
     }
 
     @Override
+    public long staff() {
+        return staff;
+    }
+
+    /** The status of the person's read of the review's observations in the app. */
+    @Override
     public int statusFor(long person, UUID review) {
-        throw unwritten();
+        return http.get()
+                .uri(workspace + "/reviews/{review}/results", review)
+                .headers(h -> h.setBearerAuth(session(person)))
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus()
+                .value();
     }
 
     @Override
@@ -251,20 +289,53 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public void withdraw(long member, UUID version) {
-        throw unwritten();
+        http.delete()
+                .uri(workspace + "/team-projects/{team}/versions/{version}", Objects.requireNonNull(team), version)
+                .headers(h -> h.setBearerAuth(session(member)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
     }
 
     @Override
     public Served served(long person, UUID version) {
-        throw unwritten();
+        var content = new ArrayList<String>();
+        var versionRead = get(person, "/team-projects/" + Objects.requireNonNull(team) + "/versions/" + version);
+        if (versionRead.status() == 200) {
+            var read = Objects.requireNonNull(versionRead.body());
+            read.path("version").path("title").asStringOpt().ifPresent(content::add);
+            for (var snapshot : read.path("snapshots")) {
+                content.add(snapshot.path("document").asString());
+                for (var element : snapshot.path("elements")) {
+                    content.add(element.path("label").asString());
+                    content.add(element.path("text").asString());
+                }
+            }
+        }
+        var reviewRead = get(person, "/reviews/" + Objects.requireNonNull(reviews.get(version)) + "/results");
+        if (reviewRead.status() == 200) {
+            for (var observation : Objects.requireNonNull(reviewRead.body()).path("content")) {
+                content.add(observation.path("summary").asString());
+                for (var anchor : observation.path("anchors"))
+                    anchor.path("label").asStringOpt().ifPresent(content::add);
+            }
+        }
+        return new Served(versionRead.status(), reviewRead.status(), content);
     }
 
-    @Override
-    public List<UUID> staffList() {
-        throw unwritten();
-    }
+    /** The body only of a read that answered 200. */
+    private record Answer(int status, @Nullable JsonNode body) {}
 
-    private static AssertionError unwritten() {
-        return new AssertionError("This step has no code yet");
+    /** A read as the person, whatever its status. */
+    private Answer get(long person, String path) {
+        var result = http.get()
+                .uri(workspace + path)
+                .headers(h -> h.setBearerAuth(session(person)))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+        int status = result.getStatus().value();
+        return new Answer(status, status == 200 ? Objects.requireNonNull(result.getResponseBody()) : null);
     }
 }

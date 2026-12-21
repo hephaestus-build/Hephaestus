@@ -5,6 +5,8 @@ import { threadRecordSchema } from "@hephaestus/practice-scripts/chat";
 import { documentRecordSchema } from "@hephaestus/practice-scripts/docs";
 // @ts-expect-error Direct model helpers are private.
 import * as models from "@hephaestus/practice-scripts/models";
+// @ts-expect-error The board record schema is private.
+import { boardRecordSchema } from "@hephaestus/practice-scripts/team";
 
 /** What the public API does not offer. `tsc` fails if one of these starts to compile. */
 export default definePracticeScript({
@@ -25,4 +27,4 @@ export default definePracticeScript({
 	},
 });
 
-void [models, threadRecordSchema, documentRecordSchema];
+void [models, threadRecordSchema, documentRecordSchema, boardRecordSchema];

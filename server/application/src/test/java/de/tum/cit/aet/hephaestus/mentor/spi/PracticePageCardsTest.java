@@ -25,6 +25,15 @@ class PracticePageCardsTest {
                 .isFalse();
     }
 
+    /** Each part is within its own bound, but the page stores one text. */
+    @Test
+    void shouldFitOnlyWhenTheRenderedCardIsWithinTheStoredBound() {
+        assertThat(PracticePageCards.fits("A pattern", "b".repeat(6000), "n".repeat(1500)))
+                .isTrue();
+        assertThat(PracticePageCards.fits("A pattern", "b".repeat(7000), "n".repeat(1500)))
+                .isFalse();
+    }
+
     @Test
     void shouldFindACopiedQuoteWhateverItsCaseQuotationMarksOrSpacing() {
         String quote = "Return “early” when the list is empty";

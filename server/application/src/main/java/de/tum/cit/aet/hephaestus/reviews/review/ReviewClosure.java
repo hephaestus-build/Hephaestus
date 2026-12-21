@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
@@ -43,7 +43,7 @@ class ReviewClosure {
     private final ProductItemQuery items;
     private final ItemEventService itemEvents;
     private final ReviewRepository reviews;
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final OffPracticeMilestones offMilestones;
     private final ItemIndexService itemLocks;
     private final Clock clock;
@@ -88,11 +88,13 @@ class ReviewClosure {
             var waiting = offMilestones.waitingForAMilestone(
                     workspace,
                     kind,
-                    practices.findByWorkspaceIdAndIdIn(
-                            workspace,
-                            listed.stream()
-                                    .map(member -> member.getPracticeId())
-                                    .collect(Collectors.toSet())));
+                    practices
+                            .inUseById(
+                                    workspace,
+                                    listed.stream()
+                                            .map(member -> member.getPracticeId())
+                                            .collect(Collectors.toSet()))
+                            .values());
             for (var member : listed)
                 if (waiting.contains(member.getPracticeId()))
                     member.withhold(

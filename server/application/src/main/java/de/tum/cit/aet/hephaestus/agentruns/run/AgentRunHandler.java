@@ -38,7 +38,7 @@ public interface AgentRunHandler {
 
     /**
      * Throws when the caller's transaction does not hold the owner lock of a server run: the lock that {@link #lock}
-     * takes. Agent Runs calls it before it ends, cancels or limits a server run for someone, so a writer that skipped
+     * takes. Agent Runs calls it before it ends, cancels, limits or deletes a server run, so a writer that skipped
      * the owner lock is refused, and Agent Runs never takes an owner lock while it holds a run lock. A kind without
      * server runs keeps the default, which refuses every call.
      *

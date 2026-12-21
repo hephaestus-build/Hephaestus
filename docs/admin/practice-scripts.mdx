@@ -88,6 +88,40 @@ Do not write a parser of your own for a captured text.
 The work can contain the same words as a label, so such a parser can find a structure that the work does not have.
 If no helper reads the structure, let `ctx.review` read the text as evidence.
 
+### Read a board
+
+The `team` kit reads a board that a team submitted as typed records.
+It gives the elements, the tree of the elements, a table by row and column, the connectors, and the limitations of the capture.
+Each relation comes from the ids that the board gave. No relation comes from a text.
+Thus, a note that reads like a cell label does not move into that cell.
+
+```ts
+import { definePracticeScript } from "@hephaestus/practice-scripts";
+import { team } from "@hephaestus/practice-scripts/team";
+
+export default definePracticeScript({
+  meta: {},
+  async run(ctx) {
+    const board = team(ctx);
+    const [first, ...others] = (await board.elements()).filter((element) => element.kind === "table");
+    const table = first && others.length === 0 ? await board.table(first.id) : null;
+    if (table === null) return ctx.review({ directions: ["Find the table of the map in the text."] });
+    const open = table.cells.filter(
+      (cell) => !cell.inHeaderRow && !cell.inHeaderColumn && cell.notes.length === 0,
+    );
+    return ctx.review({ facts: { cellsWithoutNotes: open.length, notesInNoCell: table.unplaced.length } });
+  },
+});
+```
+
+A table lists only the cells that the board holds, in `cells`. `cellAt(row, column)` is null where the board holds no cell.
+A table can declare more rows and columns than the board holds cells for.
+
+An [unplaced note](/contributor/practice-feedback-language#people-and-product-surfaces) is in the `unplaced` list of its table.
+Do not count a cell as empty while that list holds a note.
+Each end of a connector is an element, `free` or `outside`: see [connector end](/contributor/practice-feedback-language#people-and-product-surfaces).
+`board.cite` cites the lines of an element in the text of the board. A script cannot cite the records.
+
 ### Keep the meaning of a course in the practice
 
 A kit holds no meaning that belongs to one course or one template.
@@ -117,8 +151,10 @@ A script can import nothing else, also no Node module and no package.
 | `@hephaestus/practice-scripts/scm` | `scm`, `isTestPath`, `languageOf`, `checkableItems`, `issueReferences`, `branchIssueReferences`, `issueShape`, `subIssueRollup`, `later`, `dated` |
 | `@hephaestus/practice-scripts/chat` | `chat` |
 | `@hephaestus/practice-scripts/docs` | `docs` |
+| `@hephaestus/practice-scripts/team` | `team` |
 
 The `work` object from `scm` has `kind`, `item`, `head`, `change`, `changedFiles`, `sources`, `sites`, `commits`, `linkedIssues`, `inlineComments`, `conversationComments`, `reviewRecord`, and `checks`.
+The `board` object from `team` has `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, and `cite`.
 A read that returns null means that the source was not captured. It never means empty.
 A malformed record stops the script.
 

@@ -4,6 +4,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { EMPTY_REVIEW_FEED } from "@/areas/reviews/profile/reviews";
+import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { parseDetailStack, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
@@ -33,7 +34,6 @@ import { composeOverview } from "./compose-overview";
 import {
 	ALL_PRACTICE_GROUPS_LEVEL,
 	PRACTICE_PROFILE_LEVEL_KINDS,
-	PRACTICE_PROFILE_SEARCH_DEFAULTS,
 	practiceGroupLevel,
 } from "./practice-profile-search";
 import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
@@ -57,7 +57,7 @@ const meta = preview.meta({
 		allPracticeGroups: {
 			practicesByGroup,
 			sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-			sort: PRACTICE_PROFILE_SEARCH_DEFAULTS.dir,
+			sort: DEFAULT_PRACTICE_GROUP_SORT,
 			onSortChange: fn(),
 			onOpenGroup: fn(),
 			onOpenPractice: fn(),

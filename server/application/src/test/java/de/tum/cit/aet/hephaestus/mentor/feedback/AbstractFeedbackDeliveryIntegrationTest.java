@@ -590,6 +590,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return notes.stream()
                     .map(note -> {
                         UUID id = UUID.fromString(note.copy().externalRef());
+                        if (updateFailure == Failure.BEFORE_CREATE)
+                            return CopyUpdateReceipt.transientFailure(
+                                    note.copy().copyId(), "The edit has no answer.");
                         if (!physical.containsKey(id))
                             return CopyUpdateReceipt.gone(note.copy().copyId(), "Deleted");
                         physical.put(id, note.note().body());

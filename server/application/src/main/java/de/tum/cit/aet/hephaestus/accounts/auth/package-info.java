@@ -43,7 +43,7 @@
  *       Login {@code ClientRegistration}s are built from the {@code provider}
  *       store and exposed via the {@code IdentityProviderCatalog}/{@code GitProviderRegistry} SPI
  *       ports implemented in {@code accounts.identity.connect}.
- *   <li>ArchUnit ({@code NoKeycloakImportTest}) forbids any {@code org.keycloak.*} import. {@code
+ *   <li>The server has no Keycloak dependency. {@code
  *       com.auth0:java-jwt} is intentionally retained (the attempt tokens of sandboxes + GitHub App
  *       token JWTs) and is NOT banned.
  * </ul>

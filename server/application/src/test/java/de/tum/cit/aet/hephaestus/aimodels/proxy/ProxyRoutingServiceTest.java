@@ -44,9 +44,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TurnCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -413,15 +415,31 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     }
 
     /**
-     * A mentor call's request leaves only inside the attempt's dispatch fence: a fence that no longer holds the attempt
-     * ends the call, and a held lock asks the call to try again.
+     * A mentor call's request leaves only inside the attempt's dispatch fence, which checks again what the call's session
+     * read: a fence that no longer holds the attempt ends the call, and a held lock asks the call to try again.
      */
     @Test
     void shouldSendAMentorRequestOnlyInsideItsDispatchFence() {
         UUID attempt = UUID.randomUUID();
-        var call = routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L));
+        var call = new ProxyRouting(
+                "test",
+                "openai-completions",
+                "https://model.invalid/v1",
+                UsageFundingSource.WORKSPACE,
+                1L,
+                1L,
+                1L,
+                new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L),
+                Instant.now().plusSeconds(60),
+                null,
+                ReviewModelCalls.Session.PRACTICE_PAGE.name());
         Runnable handoff = () -> {};
-        when(mentorFence.send(attempt, 4, ModelCatalog.WORKSPACE, 1L, 1L, handoff))
+        when(mentorFence.send(
+                        attempt,
+                        4,
+                        FrozenRoute.workspace(1L, ModelCatalog.WORKSPACE, 1L, 1L),
+                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        handoff))
                 .thenReturn(MentorDispatchFence.Admission.SENT)
                 .thenReturn(MentorDispatchFence.Admission.ENDED)
                 .thenReturn(MentorDispatchFence.Admission.BUSY);
@@ -435,5 +453,18 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ProxyRoutingService.ModelRequestRefused.class,
                         refused -> assertThat(refused.busy()).isTrue());
+    }
+
+    /** A mentor call that names no session of its review has no read for the fence to check, so it is never sent. */
+    @Test
+    void shouldEndAMentorRequestThatNamesNoSession() {
+        var call =
+                routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, UUID.randomUUID(), 4, null, 1L));
+
+        assertThatThrownBy(() -> send(routing, call, () -> {}))
+                .isInstanceOfSatisfying(
+                        ProxyRoutingService.ModelRequestRefused.class,
+                        refused -> assertThat(refused.busy()).isFalse());
+        verifyNoInteractions(mentorFence);
     }
 }
