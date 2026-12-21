@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,7 +16,12 @@ import org.jspecify.annotations.Nullable;
  */
 public enum IdentityProviderType {
     GITHUB(IntegrationKind.GITHUB, true, TeamKey.NONE),
-    GITLAB(IntegrationKind.GITLAB, true, TeamKey.NONE),
+    GITLAB(IntegrationKind.GITLAB, true, TeamKey.NONE) {
+        @Override
+        public Optional<String> sourceOrigin(String serverUrl) {
+            return ScmOrigin.serverUrl(serverUrl);
+        }
+    },
     SLACK(IntegrationKind.SLACK, false, TeamKey.REQUIRED),
     OUTLINE(IntegrationKind.OUTLINE, false, TeamKey.OPTIONAL),
     FIGMA(IntegrationKind.FIGMA, false, TeamKey.NONE),
@@ -35,6 +42,11 @@ public enum IdentityProviderType {
         this.kind = kind;
         this.scm = scm;
         this.teamKey = teamKey;
+    }
+
+    /** The origin a source can register. Retained provider rows can still have legacy paths. */
+    public Optional<String> sourceOrigin(String serverUrl) {
+        return ScmOrigin.of(serverUrl);
     }
 
     /** Only a known provider can accept a native workspace key on a retained identity. */

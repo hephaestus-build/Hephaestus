@@ -14,11 +14,6 @@ public final class ProviderNamespace {
 
     private ProviderNamespace() {}
 
-    /** A GitLab server must be at the root of its host. Older provider rows can still have paths. */
-    public static Optional<String> sourceOrigin(String providerType, @Nullable String serverUrl) {
-        return "GITLAB".equals(providerType) ? ScmOrigin.serverUrl(serverUrl) : ScmOrigin.of(serverUrl);
-    }
-
     /** The origin or issuer of a provider row, or empty when its URL has no valid origin. */
     public static Optional<String> of(String providerType, @Nullable String serverUrl) {
         Optional<String> origin = ScmOrigin.of(serverUrl);

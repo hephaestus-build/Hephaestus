@@ -57,7 +57,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
             // The full issuer is the namespace: two realms on one host are two issuers.
             return providers.findId(type, baseUrl).orElseGet(() -> namespaces.registerIdentityProvider(type, baseUrl));
         }
-        String origin = ProviderNamespace.sourceOrigin(providerTypeName, baseUrl)
+        String origin = type.sourceOrigin(baseUrl)
                 .orElseThrow(() -> new IllegalStateException("The login provider requires a valid server origin."));
         return providers
                 .findByOrigin(type, origin)
@@ -70,7 +70,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
     public Optional<Long> findProviderId(String providerTypeName, String baseUrl) {
         var type = IdentityProviderType.valueOf(providerTypeName);
         if (type == IdentityProviderType.OIDC) return providers.findId(type, baseUrl);
-        return ProviderNamespace.sourceOrigin(providerTypeName, baseUrl)
+        return type.sourceOrigin(baseUrl)
                 .flatMap(origin -> providers.findByOrigin(type, origin))
                 .map(IdentityProviderLookup.Provider::id);
     }
@@ -141,7 +141,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         // An OIDC issuer is no workspace source, so no workspace sees it.
         var kind = provider == null ? null : provider.kind();
         if (provider == null || kind == null) return false;
-        var origin = ProviderNamespace.sourceOrigin(provider.type().name(), provider.serverUrl());
+        var origin = provider.type().sourceOrigin(provider.serverUrl());
         if (origin.isEmpty()) return false;
         return connections.hasActiveSourceInstance(workspaceId, kind, origin.get());
     }

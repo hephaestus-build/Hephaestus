@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,8 +56,8 @@ public class IdentityProviderRegistration implements IdentityProviderLookup.Regi
     }
 
     private static void requireValidServer(IdentityProviderType type, String serverUrl) {
-        if (type == IdentityProviderType.GITLAB && ScmOrigin.serverUrl(serverUrl).isEmpty())
-            throw new IllegalArgumentException("Use the GitLab server address without a path.");
+        if (type.sourceOrigin(serverUrl).isEmpty())
+            throw new IllegalArgumentException("The provider requires a valid server address.");
     }
 
     /**
