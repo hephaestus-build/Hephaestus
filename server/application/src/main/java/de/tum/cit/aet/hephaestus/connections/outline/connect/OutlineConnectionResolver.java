@@ -57,8 +57,8 @@ public class OutlineConnectionResolver implements OutlineAccess {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(Grant grant) {
-        // The workspace before the connection, as a purge locks them: a later insert needs the workspace row for its
-        // foreign key. The mirror starts a fresh transaction for each attempt. Lock before the first binding read.
+        // The workspace before the connection, as a purge locks them. The mirror starts a fresh transaction for each
+        // attempt. Lock before the first binding read.
         return workspaces.holdActive(grant.workspaceId())
                 && connections
                         .findAndLockLifecycleConnection(grant.connectionId(), grant.workspaceId())
