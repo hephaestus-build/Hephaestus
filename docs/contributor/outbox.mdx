@@ -295,6 +295,21 @@ An action under a live attempt lease stays pending.
 
 `RestoreBarrierReport` shows the barrier, the count of each outcome and the marked actions, with no payload or recipient.
 
+The raise also marks an action that an attempt holds under a live lease.
+The executor's lease rule cannot tell an attempt that runs now from a lease that the restore brought back.
+
+- No check or suppression starts while the lease is live, because a read could race the attempt's write.
+- When the attempt ends the action, `end()` settles the pending check in the same statement.
+  `DONE` settles `FOUND`.
+  `UNCERTAIN`, `FAILED` and `CANCELLED` settle `UNPROVEN`: such an end proves nothing about a write that the timeline lost to the restore made.
+  A `Retry` or a `Reread` at the last attempt also settles `UNPROVEN`.
+- An attempt that does not end the action leaves the check pending, and the check runs when the lease ends.
+  A `Reread` holds its lease for its wait, which is at most one hour.
+- If no attempt ends the action, as for a restored lease, the check runs when the lease runs out.
+- The guard trigger lets only a write without a check token end an action as `FOUND` under a live lease. A check holds a token.
+
+The cost: the lift waits for each lease that is still live.
+
 For a copy on the work, the check reads all delivery markers on the GitHub or GitLab target.
 It raises each candidate lane's generation floor from the published and draft markers.
 The candidates are the target's author and the accounts with restored feedback on it.

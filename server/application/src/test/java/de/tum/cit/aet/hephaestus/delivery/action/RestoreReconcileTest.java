@@ -889,8 +889,171 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isInstanceOf(DataAccessException.class);
     }
 
+    @Test
+    void shouldLeaveALiveAttemptToSettleItsOwnCheckAndSendItOnce() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        script.put("found", new CheckResult.Found("issue-1"));
+        ActionStore.Claim attempt = claimNow(id);
+        raise(List.of(id));
+
+        assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", "PENDING");
+        assertThat(checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE, admission()))
+                .noneMatch(claim -> claim.id().equals(id));
+        restoreChecks().runDue();
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING").containsEntry("checks", 0);
+        assertThat(barrier.isUp()).isTrue();
+
+        executor().run(attempt);
+
+        assertThat(row(id))
+                .containsEntry("state", "DONE")
+                .containsEntry("restore_outcome", "FOUND")
+                .containsEntry("checks", 0);
+        restoreChecks().runDue();
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(row(id)).containsEntry("checks", 0);
+        assertThat(executed).containsExactly(id);
+        assertThat(ends).filteredOn(ended -> ended.id().equals(id)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "DONE, 3, DONE, FOUND",
+        "FAILED, 3, FAILED, UNPROVEN",
+        "UNCERTAIN, 3, UNCERTAIN, UNPROVEN",
+        "CANCELLED, 3, CANCELLED, UNPROVEN",
+        "RETRY, 1, FAILED, UNPROVEN",
+        "REREAD, 1, UNCERTAIN, UNPROVEN",
+        "RETRY, 3, ADMITTED, PENDING",
+        "REREAD, 3, EXECUTING, PENDING"
+    })
+    void shouldSettleAPendingCheckOnlyWhenTheAttemptEndsItsAction(
+            String result, int maxAttempts, String state, String outcome) {
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.FILE_ISSUE,
+                null,
+                "lane:" + UUID.randomUUID(),
+                "restore:" + UUID.randomUUID() + ":KNOWN",
+                payload("found"),
+                new ActionRequest.Options(null, maxAttempts, null, null, fixtureScope(ActionKind.FILE_ISSUE))));
+        ActionStore.Claim attempt = claimNow(id);
+        raise(List.of(id));
+        ActionResult ending = switch (result) {
+            case "DONE" -> new ActionResult.Done("issue-1");
+            case "FAILED" -> new ActionResult.Failed(ActionStopReason.REJECTED);
+            case "UNCERTAIN" -> new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
+            case "CANCELLED" -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            case "RETRY" -> new ActionResult.Retry(Duration.ofMinutes(1));
+            default -> new ActionResult.Reread(Duration.ofMinutes(1));
+        };
+
+        assertThat(store.settle(id, attempt.epoch(), ending, ended -> {})).isPresent();
+
+        assertThat(row(id)).containsEntry("state", state).containsEntry("restore_outcome", outcome);
+        assertThat(jdbc.queryForObject(
+                        "SELECT check_after IS NULL AND check_token IS NULL FROM agent_action WHERE id = ?",
+                        Boolean.class,
+                        id))
+                .isEqualTo(!"PENDING".equals(outcome));
+    }
+
+    @Test
+    void shouldCheckALeaseThatTheRestoreBroughtBackOnlyOnceItRunsOut() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        script.put("found", new CheckResult.Found("issue-1"));
+        // The restored attempt is gone: nothing ends the action under this lease.
+        claimNow(id);
+        raise(List.of(id));
+
+        restoreChecks().runDue();
+        assertThat(row(id))
+                .containsEntry("state", "EXECUTING")
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 0);
+
+        jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+        restoreChecks().runDue();
+
+        assertThat(row(id))
+                .containsEntry("state", "DONE")
+                .containsEntry("restore_outcome", "FOUND")
+                .containsEntry("readback_ref", "issue-1")
+                .containsEntry("checks", 1);
+        assertThat(executed).isEmpty();
+    }
+
+    @Test
+    void shouldCheckARereadOnlyAfterItsWait() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
+        script.put("absent", new CheckResult.Absent());
+        ActionStore.Claim attempt = claimNow(id);
+        assertThat(store.settle(id, attempt.epoch(), new ActionResult.Reread(Duration.ofMinutes(5)), ended -> {}))
+                .isPresent();
+        raise(List.of(id));
+
+        restoreChecks().runDue();
+        assertThat(row(id))
+                .containsEntry("state", "EXECUTING")
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 0);
+
+        jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+        restoreChecks().runDue();
+
+        assertThat(row(id))
+                .containsEntry("state", "EXECUTING")
+                .containsEntry("restore_outcome", "ABSENT")
+                .containsEntry("checks", 1);
+    }
+
+    @Test
+    void shouldSuppressAnEmailUnderALiveLeaseOnlyOnceTheLeaseRunsOut() {
+        UUID id = enqueue(ActionKind.EMAIL, "lane:" + UUID.randomUUID(), "email");
+        claimNow(id);
+        raise(List.of(id));
+
+        assertThat(checks.findSuppressible(1000)).doesNotContain(id);
+        restoreChecks().runDue();
+        assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", "PENDING");
+
+        jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+        assertThat(checks.findSuppressible(1000)).contains(id);
+        restoreChecks().runDue();
+
+        assertThat(row(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "RESTORE_UNPROVEN")
+                .containsEntry("restore_outcome", "SUPPRESSED");
+    }
+
+    @Test
+    void shouldRefuseACheckThatEndsAnActionUnderALiveLease() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        claimNow(id);
+        raise(List.of(id));
+        // A check claimed by a release without the lease rule holds a token.
+        jdbc.update(
+                "UPDATE agent_action SET check_token = gen_random_uuid(),"
+                        + " check_leased_until = now() + interval '10 minutes' WHERE id = ?",
+                id);
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', restore_outcome = 'FOUND',"
+                                + " check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,"
+                                + " leased_until = NULL, ended_at = now() WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("a restore check cannot end an action under a live lease");
+    }
+
     private UUID enqueue(ActionKind kind, String lane, String n) {
         return actions.enqueue(request(kind, lane, n));
+    }
+
+    /** Takes the action under a fresh lease, as an attempt that runs when the barrier rises. */
+    private ActionStore.Claim claimNow(UUID id) {
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
+        return store.claim(id, LEASE, admission()).orElseThrow();
     }
 
     private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {

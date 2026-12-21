@@ -569,11 +569,20 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int beginWrite(@Param("id") UUID id, @Param("epoch") long epoch, @Param("margin") long marginSeconds);
 
-    /** Ends the attempt's action. The epoch alone fences it: a late but confirmed result is still the truth. */
+    /**
+     * Ends the attempt's action. The epoch alone fences it: a late but confirmed result is still the truth. A restore
+     * check that still waits settles in the same statement, because an ended action has no pending check. Only
+     * {@code DONE} proves the effect ({@code FOUND}).
+     * Any other end proves nothing about a write that the timeline lost to the restore made: {@code UNPROVEN}.
+     */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action SET state = :state, stop_reason = :reason, readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref),
+                     restore_outcome = CASE WHEN restore_outcome = 'PENDING'
+                       THEN CASE WHEN CAST(:state AS text) = 'DONE' THEN 'FOUND' ELSE 'UNPROVEN' END
+                       ELSE restore_outcome END,
+                     check_after = NULL, check_leased_until = NULL, check_token = NULL,
                      ended_at = clock_timestamp(), payload = NULL, leased_until = NULL, updated_at = clock_timestamp()
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
@@ -584,6 +593,18 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("state") String state,
             @Param("reason") String reason,
             @Param("ref") @Nullable String readbackRef);
+
+    /**
+     * The restore check of an attempt that ends its action at its last attempt is unproven, as for {@link #end}. An
+     * attempt that does not end it leaves its check pending: the check runs when no lease holds the action.
+     */
+    String SETTLES_CHECK = """
+            restore_outcome = CASE WHEN attempts >= max_attempts AND restore_outcome = 'PENDING' THEN 'UNPROVEN'
+              ELSE restore_outcome END,
+            check_after = CASE WHEN attempts >= max_attempts THEN NULL ELSE check_after END,
+            check_leased_until = CASE WHEN attempts >= max_attempts THEN NULL ELSE check_leased_until END,
+            check_token = CASE WHEN attempts >= max_attempts THEN NULL ELSE check_token END
+            """;
 
     /**
      * Admits the action again after a proven retry, or ends it at its last attempt. A retry clears the write fence:
@@ -599,7 +620,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      payload = CASE WHEN attempts >= max_attempts THEN NULL ELSE payload END,
                      write_started_at = CASE WHEN attempts >= max_attempts THEN write_started_at END,
                      next_attempt_at = clock_timestamp() + make_interval(secs => :after),
-                     leased_until = NULL, updated_at = clock_timestamp()
+                     leased_until = NULL, updated_at = clock_timestamp(),\s""" + SETTLES_CHECK + """
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
@@ -621,7 +642,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                        ELSE clock_timestamp() + make_interval(secs => :after) END,
                      next_attempt_at = CASE WHEN attempts >= max_attempts THEN next_attempt_at
                        ELSE clock_timestamp() + make_interval(secs => :after) END,
-                     updated_at = clock_timestamp()
+                     updated_at = clock_timestamp(),\s""" + SETTLES_CHECK + """
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
