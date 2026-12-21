@@ -68,3 +68,31 @@ export const LoadFailed = meta.story({
 		await expect(args.guidance.onRetry).toHaveBeenCalledOnce();
 	},
 });
+
+/** While the practice is read again, Retry waits and says so. */
+export const RetryPending = meta.story({
+	args: {
+		guidance: { status: "error", pending: true, error: new Error("Unavailable"), onRetry: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** A practice with no words, picture or guide: the level says only that it is not reviewed. */
+export const NothingToExplain = meta.story({
+	args: {
+		words: { whyItMatters: null, whatGoodLooksLike: null },
+		guidance: { ...ready, visual: null, guide: null },
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("This practice offers guidance without automated review."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Introduction" })).toBeNull();
+		await expect(canvas.queryByRole("heading")).toBeNull();
+	},
+});

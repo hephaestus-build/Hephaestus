@@ -65,6 +65,7 @@ import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
 } from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
@@ -381,6 +382,7 @@ function PracticeProfile() {
 						emptyGroups={emptyGroups}
 					/>
 				}
+				groupLevel={(level) => <PracticeGroupDetailLevel {...level} />}
 				onClose={stackControls.close}
 				groups={groups}
 				emptyGroups={emptyGroups}

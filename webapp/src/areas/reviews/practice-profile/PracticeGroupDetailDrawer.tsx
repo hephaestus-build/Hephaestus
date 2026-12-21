@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
 
-import type { GroupRef, PracticeGroupStanding, ResultList } from "@/api/types.gen";
+import type {
+	GroupRef,
+	PracticeGroupStanding,
+	PracticeStanding,
+	ResultList,
+} from "@/api/types.gen";
 import type { PracticeGroupDetail } from "@/areas/reviews/hooks/use-practice-group-detail";
 import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import type {
 	FeedbackRatingProps,
@@ -25,10 +31,7 @@ import {
 	REVIEWS_OF_YOUR_WORK,
 } from "./practice-profile-search";
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
-import {
-	PracticeGroupDetailLevel,
-	type PracticeGroupDetailLevelProps,
-} from "./PracticeGroupDetailLevel";
+import { PracticePatternLine } from "./PracticePatternLine";
 
 /** The selection inside an open level; each is cleared when its level closes. */
 interface PracticeGroupDetailSelection {
@@ -50,12 +53,35 @@ interface PracticeGroupDetailSelection {
 	observationWork?: string;
 }
 
-export type GroupLevelOverview = Pick<PracticeGroupDetailLevelProps, "practiceSentences">;
+/**
+ * One sentence per practice of a group, keyed by slug; a practice without one shows only its
+ * name.
+ */
+export interface GroupLevelOverview {
+	practiceSentences?: Record<string, FeedbackTextSegment[][] | undefined>;
+}
 
 /** Where a level sits in the drawer, for a level the route draws. */
 export interface DrawerLevel {
 	nested: boolean;
 	path: LevelPath;
+}
+
+/** The open group's level, as the drawer reads it from the stack and the page's state. */
+export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
+	/** Absent for a slug the page does not list. */
+	group?: GroupRef;
+	standing?: PracticeGroupStanding;
+	practices: PracticeStanding[];
+	/** The practice whose level is open over the group's. */
+	openPracticeSlug?: string;
+	onOpenPractice: (practiceSlug: string) => void;
+	/** The label beside a practice's name: the pattern of its open card, if it has one. */
+	practiceLabel: (practiceSlug: string) => ReactNode;
+	loading: boolean;
+	error?: unknown;
+	onRetry?: () => void;
+	pending: boolean;
 }
 
 /** The parts of the practice level that the route draws: the standing, and the guidance. */
@@ -71,6 +97,8 @@ export interface PracticeGroupDetailDrawerProps {
 	detailStack: DetailStackEntry<PracticeProfileDetailLevelKind>[];
 	/** The "All practice groups" level's table, which marks the group open over it. */
 	allPracticeGroups: ReactNode;
+	/** The open group's standing and its practices, as a level at the place the drawer gives it. */
+	groupLevel: (level: GroupLevel) => ReactNode;
 	/** Called with the depth to close down to. */
 	onClose: (depth: number) => void;
 	/** Pushes the practice level over the group. */
@@ -146,6 +174,7 @@ export function PracticeGroupDetailDrawer({
 	detail,
 	detailStack,
 	allPracticeGroups,
+	groupLevel,
 	onClose,
 	onOpenPractice,
 	groups,
@@ -179,14 +208,11 @@ export function PracticeGroupDetailDrawer({
 	const openGroup = findGroup(openGroupSlug);
 	const openStanding = hasText(openGroupSlug) ? groupStandings[openGroupSlug] : undefined;
 	const load = loadProps(state);
-	// Each practice of the group to the pattern of its open card.
-	const patternsOf = (practices: readonly { slug: string }[]) =>
-		Object.fromEntries(
-			practices.map((practice) => [
-				practice.slug,
-				practicePatternOf(feedbackCards ?? [], practice.slug),
-			]),
-		);
+	// The label beside each practice of the group: the pattern of its open card.
+	const practiceLabel = (practiceSlug: string) => {
+		const pattern = practicePatternOf(feedbackCards ?? [], practiceSlug);
+		return pattern && <PracticePatternLine pattern={pattern} />;
+	};
 	// A level behind is named by what it shows. The practice level is the deepest, so it is never
 	// behind another.
 	const labelOf = (entry: DetailStackEntry<PracticeProfileDetailLevelKind>): string => {
@@ -222,20 +248,18 @@ export function PracticeGroupDetailDrawer({
 						);
 					}
 					case "practice-group": {
-						return (
-							<PracticeGroupDetailLevel
-								nested={level.nested}
-								path={pathAt(level.depth)}
-								group={openGroup}
-								standing={openStanding}
-								practices={detail.practices}
-								{...(hasText(openGroupSlug) ? groupOverview?.(openGroupSlug) : undefined)}
-								openPracticeSlug={openPracticeSlug}
-								onOpenPractice={onOpenPractice}
-								patterns={patternsOf(detail.practices)}
-								{...load}
-							/>
-						);
+						return groupLevel({
+							nested: level.nested,
+							path: pathAt(level.depth),
+							group: openGroup,
+							standing: openStanding,
+							practices: detail.practices,
+							...(hasText(openGroupSlug) ? groupOverview?.(openGroupSlug) : undefined),
+							openPracticeSlug,
+							onOpenPractice,
+							practiceLabel,
+							...load,
+						});
 					}
 					case "practice": {
 						return (

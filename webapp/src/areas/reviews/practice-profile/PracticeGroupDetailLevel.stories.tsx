@@ -8,8 +8,8 @@ import { withPageBehind, withProvider } from "@/stories/decorators";
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { detailPractices, focusedChanges } from "@/stories/practice-detail-story-mock-data";
+import { fixtureGroupOverview, patternLabels } from "@/stories/practice-profile-levels";
 import {
-	OVERVIEW_FIXTURE,
 	packagingGroup,
 	packagingStanding,
 	pullRequest as storyPullRequest,
@@ -18,11 +18,7 @@ import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import { SAMPLE_PATTERN_NONE_CLEAN } from "@/stories/practice-profile-samples";
-import { composeGroupOverview } from "./compose-overview";
 import { PracticeGroupDetailLevel } from "./PracticeGroupDetailLevel";
-
-/** What the route composes for the group's level: a sentence per practice in it. */
-const groupOverview = (groupSlug: string) => composeGroupOverview(OVERVIEW_FIXTURE, groupSlug);
 
 /**
  * The level has no page of its own, so every story mounts a real drawer over a real page.
@@ -41,7 +37,7 @@ const meta = preview.meta({
 		group: packagingGroup,
 		standing: packagingStanding,
 		practices: detailPractices,
-		...groupOverview(packagingGroup.slug),
+		...fixtureGroupOverview(packagingGroup.slug),
 		onOpenPractice: fn(),
 		loading: false,
 		onRetry: fn(),
@@ -182,7 +178,7 @@ export const OtherGroup = meta.story({
 	args: {
 		group: otherGroup,
 		standing: { ...packagingStanding, groupSlug: otherGroup.slug, standing: "STRENGTH" },
-		...groupOverview(otherGroup.slug),
+		...fixtureGroupOverview(otherGroup.slug),
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Describe what changed and why"));
@@ -207,7 +203,7 @@ export const NoPractices = meta.story({
 			trendSupport: null,
 		},
 		practices: [],
-		...groupOverview(otherGroup.slug),
+		...fixtureGroupOverview(otherGroup.slug),
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("No reviewed practices"));
@@ -354,7 +350,7 @@ const neverAppliedPractices = detailPractices.map((practice, index) =>
 const pullRequest = (number: number) => work(storyPullRequest(number));
 /** A row's sentence that names the work already, as a fall back does. */
 const patternedSentences = patterned && {
-	...groupOverview(packagingGroup.slug).practiceSentences,
+	...fixtureGroupOverview(packagingGroup.slug).practiceSentences,
 	[patterned.slug]: [
 		[
 			text("Back to none of 3 clean in a row after "),
@@ -367,7 +363,7 @@ const patternedSentences = patterned && {
 const patternArgs = {
 	practices: neverAppliedPractices,
 	practiceSentences: patternedSentences,
-	patterns: patterned ? { [patterned.slug]: SAMPLE_PATTERN_NONE_CLEAN } : {},
+	practiceLabel: patternLabels(patterned ? { [patterned.slug]: SAMPLE_PATTERN_NONE_CLEAN } : {}),
 };
 
 /**

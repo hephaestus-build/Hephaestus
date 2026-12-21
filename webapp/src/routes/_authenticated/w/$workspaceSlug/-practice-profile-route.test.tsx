@@ -1813,6 +1813,50 @@ describe("practice introduction", () => {
 		screen.getByRole("heading", { level: 4, name: "How to do it" });
 	});
 
+	it("says a practice with no standing is loading until its guidance answers", async () => {
+		const answer = deferred();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviewed", () =>
+				HttpResponse.json([
+					...reviewedPractices,
+					{
+						slug: "pair-on-schema-changes",
+						name: "Pair on schema changes",
+						group: null,
+						whyItMatters: null,
+						whatGoodLooksLike: null,
+					} satisfies ReviewedPractice,
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug/guidance", async () => {
+				await answer.promise;
+				return HttpResponse.json({
+					...plainGuidance,
+					practiceSlug: "pair-on-schema-changes",
+				} satisfies PracticeGuidanceDto);
+			}),
+		);
+		renderRouteAtWithRouter(
+			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice:pair-on-schema-changes"]))}`,
+		);
+		const onlyGuidance = "This practice offers guidance without automated review.";
+		try {
+			const level = await screen.findByRole(
+				"dialog",
+				{ name: "Pair on schema changes" },
+				ROUTE_RENDER_WAIT,
+			);
+			await within(level).findByText("Loading this practice…", undefined, SETTLE_WAIT);
+			expect(within(level).queryByText(onlyGuidance)).toBeNull();
+
+			answer.resolve();
+			await within(level).findByText(onlyGuidance, undefined, SETTLE_WAIT);
+			expect(within(level).queryByText("Loading this practice…")).toBeNull();
+		} finally {
+			answer.resolve();
+		}
+	});
+
 	it("shows a practice with no standing from its catalog words and guide, with no result made up", async () => {
 		const sentence = "We pair on every schema change before it reaches review.";
 		server.use(
@@ -2134,6 +2178,24 @@ describe("practice profile pattern label and folds", () => {
 			screen.findAllByRole("button", { name: "No standing yet" }, ROUTE_RENDER_WAIT),
 		).resolves.not.toHaveLength(0);
 		expect(screen.queryByText("Does not apply to your work yet")).toBeNull();
+	});
+
+	it("says on the practice's Guide tab that it never applied to the reader's work", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
+				HttpResponse.json(withNeverApplied),
+			),
+		);
+		renderRouteAtWithRouter(
+			`${PAGE}?detail=${encodeURIComponent(JSON.stringify([group, `practice:${neverApplied.slug}`]))}&practiceTab=guide`,
+		);
+
+		const tab = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
+		expect(tab.getAttribute("aria-selected")).toBe("true");
+		// In the tab, not the badge's own description in the level's header.
+		within(screen.getByRole("tabpanel", { name: "Guide" })).getByText(
+			"This practice has no standing from your work in the last 90 days. The observations that count say that it did not apply to your work. This is not a gap.",
+		);
 	});
 
 	it("names a group whose every practice never applied as having no standing yet", async () => {

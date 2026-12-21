@@ -10,9 +10,9 @@ import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/Pract
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import { LabelledBlock } from "@/areas/reviews/practice-profile/practice-profile-blocks";
 import { DetailRow } from "@/components/common/DetailRow";
 import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
+import { LabelledBlock } from "@/components/layout/LabelledBlock";
 import {
 	Accordion,
 	AccordionContent,

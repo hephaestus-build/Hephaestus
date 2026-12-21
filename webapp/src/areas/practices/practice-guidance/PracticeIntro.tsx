@@ -1,8 +1,9 @@
 import { cn } from "cn";
 
 import type { PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
-import { LabelledBlock, LevelLead } from "@/areas/reviews/practice-profile/practice-profile-blocks";
+import { LevelLead } from "@/areas/reviews/practice-profile/practice-profile-blocks";
 import type { PanelState } from "@/components/common/panel-state";
+import { LabelledBlock } from "@/components/layout/LabelledBlock";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";

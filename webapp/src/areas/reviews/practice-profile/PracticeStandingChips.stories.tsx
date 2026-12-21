@@ -55,3 +55,39 @@ export const EarlierReviewsCriteriaUnknown = meta.story({
 		).toBeVisible();
 	},
 });
+
+/** No review has reviewed the practice yet: no standing yet, its sentence, and nothing to compare. */
+export const NotReviewedYet = meta.story({
+	args: {
+		practice: { ...focusedChanges, standing: "NOT_OBSERVED", direction: null, trendSupport: null },
+	},
+	play: async ({ canvas }) => {
+		const badge = canvas.getByRole("button", { name: "No standing yet" });
+		await expect(badge).toHaveAccessibleDescription(
+			"This practice has no standing from your work in the last 90 days.",
+		);
+		await expect(canvas.getByText("Not enough to compare")).toBeVisible();
+		await expect(canvas.queryByText(/^Based on earlier reviews/u)).toBeNull();
+	},
+});
+
+/**
+ * The observations that count did not settle the question, and not all of them say that the
+ * practice did not apply: the badge gives the standing's own sentence, not "This is not a gap".
+ */
+export const NothingSettled = meta.story({
+	args: {
+		practice: {
+			...focusedChanges,
+			standing: "NO_OPPORTUNITY",
+			doesNotApplyOnly: false,
+			direction: null,
+			trendSupport: null,
+		},
+	},
+	play: async ({ canvas }) => {
+		const badge = canvas.getByRole("button", { name: "No standing yet" });
+		await expect(badge).toHaveAccessibleDescription(/the evidence did not settle the question\.$/u);
+		await expect(badge).not.toHaveAccessibleDescription(/This is not a gap/u);
+	},
+});

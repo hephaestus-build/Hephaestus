@@ -35,6 +35,7 @@ import { statusFacetOptions } from "@/components/common/status-def";
 import { useNow } from "@/components/common/use-now";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
+import { LabelledBlock } from "@/components/layout/LabelledBlock";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
@@ -75,7 +76,6 @@ import {
 	shownObservations,
 } from "./observation-filter";
 import { newestFirst } from "./practice-feedback-cards";
-import { LabelledBlock } from "./practice-profile-blocks";
 import { ALL_TIME, REVIEW_TIMEFRAME_OPTIONS, reviewRangeStart } from "./practice-profile-search";
 import { requestedReviewNote } from "./requested-review-note";
 

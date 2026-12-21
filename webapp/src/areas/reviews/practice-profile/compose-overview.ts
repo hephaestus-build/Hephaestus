@@ -4,8 +4,6 @@ import type {
 	ProfileChange,
 	ProfileReviewRef,
 } from "@/api/types.gen";
-import { PRACTICE_GROUP_STANDING_DEFS } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
-import { PRACTICE_TREND_DEFS } from "@/areas/reviews/vocabulary/practice-trend-defs";
 import {
 	type FeedbackTextSegment,
 	group as groupSegment,
@@ -14,6 +12,7 @@ import {
 	refs,
 	text,
 } from "@/components/practice-vocabulary/feedback-text";
+import { STANDING_LABEL, TREND_LABEL } from "@/components/practice-vocabulary/standing-words";
 import { asDate, formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 
@@ -91,13 +90,11 @@ const SENTENCE_ORDER: readonly ChangeKind[] = [
 	"unrecognized",
 ];
 
-/** The registries' words, keyed by the enum values the wire carries. */
-const STANDING_LABELS = new Map(
-	Object.entries(PRACTICE_GROUP_STANDING_DEFS).map(([value, def]) => [value, def.label]),
-);
-/** Quote the chip's plain words so one registry owns each direction's visible name. */
+/** The badges' words, keyed by the enum values the wire carries. */
+const STANDING_LABELS = new Map<string, string>(Object.entries(STANDING_LABEL));
+/** Quote the chip's plain words so one module owns each direction's visible name. */
 const TREND_LABELS = new Map(
-	Object.entries(PRACTICE_TREND_DEFS).map(([value, def]) => [value, `“${def.label}”`]),
+	Object.entries(TREND_LABEL).map(([value, label]) => [value, `“${label}”`]),
 );
 
 /** The registry's word for a standing or a trend, which the wire types as a bare string. */
