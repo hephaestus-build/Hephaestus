@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.GITLAB_GRAPHQL_PATH;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
@@ -117,20 +117,22 @@ public class GitLabGraphQlClientProvider {
 
     /** Uses the same token and server snapshot that admitted the commit identity read. */
     public HttpGraphQlClient forCredential(long scopeId, ActiveScm credential, ProviderReply.Exchange exchange) {
-        if (!(credential.config() instanceof ConnectionConfig.GitLabConfig config) || credential.bearer() == null) {
+        var serverUrl = credential.connection().serverUrl();
+        if (credential.kind() != IntegrationKind.GITLAB || serverUrl == null || credential.bearer() == null) {
             throw new IllegalStateException("GitLab connection has no token");
         }
-        var client = forScope(scopeId, credential.bearer().token(), tokenService.serverUrlOf(config.serverUrl()));
+        var client = forScope(scopeId, credential.bearer().token(), tokenService.serverUrlOf(serverUrl));
         return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
     }
 
     /** A restore read uses the pinned token and origin without observing credential health. */
     public HttpGraphQlClient forRestoreRead(ActiveScm credential) {
-        if (!(credential.config() instanceof ConnectionConfig.GitLabConfig config) || credential.bearer() == null)
+        var serverUrl = credential.connection().serverUrl();
+        if (credential.kind() != IntegrationKind.GITLAB || serverUrl == null || credential.bearer() == null)
             throw new IllegalStateException("GitLab connection has no token");
         return clientFactory.withBearerToken(
                 baseClient,
-                tokenService.serverUrlOf(config.serverUrl()) + GITLAB_GRAPHQL_PATH,
+                tokenService.serverUrlOf(serverUrl) + GITLAB_GRAPHQL_PATH,
                 credential.bearer().token());
     }
 

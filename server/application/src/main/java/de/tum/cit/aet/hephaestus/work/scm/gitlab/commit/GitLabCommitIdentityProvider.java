@@ -67,7 +67,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     public Batch answer(
             String nameWithOwner, long providerId, long scopeId, ActiveScm initialCredential, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
-        String serverUrl = Objects.requireNonNull(initialCredential.config().configuredUrl());
+        String serverUrl = Objects.requireNonNull(initialCredential.connection().serverUrl());
         for (var question : questions) {
             var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
@@ -170,7 +170,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             return connections
                     .withToken(scopeId)
                     .filter(credential -> credential.kind() == IntegrationKind.GITLAB
-                            && serverUrl.equals(credential.config().configuredUrl()));
+                            && serverUrl.equals(credential.connection().serverUrl()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

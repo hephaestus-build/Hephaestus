@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.util.List;
@@ -38,8 +40,20 @@ public class ActiveScmConnections implements ActiveScmCredentials {
 
     /** The connection's configuration, without its credential. */
     @Transactional(readOnly = true)
-    public Optional<ConnectionConfig> config(long workspaceId) {
-        return active(workspaceId).map(Connection::getConfig);
+    public Optional<ScmConnection> settings(long workspaceId) {
+        return active(workspaceId).map(connection -> settings(connection.getConfig()));
+    }
+
+    private static ScmConnection settings(ConnectionConfig config) {
+        return switch (config) {
+            case ConnectionConfig.GitHubAppConfig app ->
+                new ScmConnection(AuthMode.INSTALLATION_APP, app.installationId(), app.serverUrl());
+            case ConnectionConfig.GitHubPatConfig pat ->
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, pat.serverUrl());
+            case ConnectionConfig.GitLabConfig gitlab ->
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, gitlab.serverUrl());
+            default -> ScmConnection.NONE;
+        };
     }
 
     @Override
@@ -68,9 +82,9 @@ public class ActiveScmConnections implements ActiveScmCredentials {
     private Optional<ActiveScm> withToken(
             long workspaceId, Function<Connection, Optional<CredentialBundle>> readCredential) {
         return activeForRequests(workspaceId).map(connection -> {
-            boolean token = connection.getConfig() instanceof ConnectionConfig.GitHubPatConfig
-                    || connection.getConfig() instanceof ConnectionConfig.GitLabConfig;
-            BearerToken bearer = token
+            connection.assertKindMatchesConfigSubtype();
+            var settings = settings(connection.getConfig());
+            BearerToken bearer = settings.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN
                     ? readCredential
                             .apply(connection)
                             .flatMap(b -> b instanceof BearerToken read ? Optional.of(read) : Optional.empty())
@@ -80,7 +94,7 @@ public class ActiveScmConnections implements ActiveScmCredentials {
                     connection.getId(),
                     connection.getCredentialsGeneration(),
                     connection.getKind(),
-                    connection.getConfig(),
+                    settings,
                     bearer);
         });
     }

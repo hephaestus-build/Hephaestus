@@ -1,17 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
@@ -67,11 +73,39 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseACredentialFromTheOtherProviderBeforeBuildingAClient() {
+        var credential = new ActiveScm(
+                1L,
+                0L,
+                IntegrationKind.GITLAB,
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://other.example.test"),
+                new BearerToken("synthetic-token", null));
+
+        assertThatThrownBy(() -> provider.forRestoreRead(credential)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> provider.forCredential(42L, credential, new ProviderReply.Exchange()))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(clientFactory);
+    }
+
+    @Test
+    void shouldRefuseAnAppWithoutAnInstallationIdBeforeMintingAToken() {
+        var app = new ActiveScm(
+                1L,
+                0L,
+                IntegrationKind.GITHUB,
+                new ScmConnection(AuthMode.INSTALLATION_APP, null, "https://github.com"),
+                null);
+
+        assertThatThrownBy(() -> provider.forRestoreRead(app)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(appTokens, clientFactory);
+    }
+
+    @Test
     void shouldReturnGuardedClientWhenPersonalAccessTokenScopeIsActive() {
         when(tokenProvider.access(42L))
                 .thenReturn(new InstallationTokenProvider.ScmAccess(
                         true,
-                        new InstallationTokenProvider.ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null),
+                        new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null),
                         "github-token"));
         HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);
         when(clientFactory.withBearerTokenAndAttribute(

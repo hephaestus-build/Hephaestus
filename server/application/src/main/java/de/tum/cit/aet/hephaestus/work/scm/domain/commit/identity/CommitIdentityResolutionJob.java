@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -230,11 +230,12 @@ public class CommitIdentityResolutionJob {
         try {
             return connections
                     .withToken(scopeId)
-                    .filter(credential -> credential.bearer() != null || credential.config() instanceof GitHubAppConfig)
+                    .filter(credential -> credential.bearer() != null
+                            || credential.connection().authMode() == AuthMode.INSTALLATION_APP)
                     .filter(credential -> credential.kind().name().equals(repository.getProviderType())
                             && repository
                                     .getServerUrl()
-                                    .equals(credential.config().configuredUrl()))
+                                    .equals(credential.connection().serverUrl()))
                     .map(credential -> {
                         var generation =
                                 new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration());

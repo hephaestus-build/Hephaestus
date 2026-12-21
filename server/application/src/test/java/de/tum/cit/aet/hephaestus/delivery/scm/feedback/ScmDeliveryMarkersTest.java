@@ -11,9 +11,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -23,7 +24,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -107,12 +107,10 @@ class ScmDeliveryMarkersTest {
             names = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(1L, "group", origin, Set.of())
-                : new ConnectionConfig.GitLabConfig(origin, 1L, null, Set.of(), null);
-        var credential = mock(ActiveScm.class);
-        when(credential.kind()).thenReturn(kind);
-        when(credential.config()).thenReturn(config);
+        var settings = kind == IntegrationKind.GITHUB
+                ? new ScmConnection(AuthMode.INSTALLATION_APP, 1L, origin)
+                : new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, origin);
+        var credential = new ActiveScm(1L, 0L, kind, settings, null);
         var connections = mock(ActiveScmCredentials.class);
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
         when(connections.isCurrent(42L, credential)).thenReturn(true);

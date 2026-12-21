@@ -144,8 +144,6 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionSer
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x3
 
 # Connections has no interface with connections.connection.ConnectionConfig$GitHubAppConfig yet.
-de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x1
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x3
 de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x1
 de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubResourceAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x7
 de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x1
@@ -164,8 +162,6 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceProvisioningService -> de.
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x1
 
 # Connections has no interface with connections.connection.ConnectionConfig$GitLabConfig yet.
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabWorkMarkerReader -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x2
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x6
 de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabResourceAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x9
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x7
