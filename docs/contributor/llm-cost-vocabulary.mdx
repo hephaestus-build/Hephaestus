@@ -339,16 +339,19 @@ The `MEASURE` lines include the PostgreSQL version and each query plan with buff
 
 | Build host CPU and memory | PostgreSQL version |
 | --- | --- |
-| TBD | TBD |
+| Intel Core i5-13500 (20 threads), 62 GiB | 19.0 |
 
 | Monthly spend query | p50 (ms) | p95 (ms) | Scan |
 | --- | ---: | ---: | --- |
-| Installation | TBD | TBD | TBD |
-| Large workspace | TBD | TBD | TBD |
-| Personal calls | TBD | TBD | TBD |
+| Installation | 207 | 265 | Parallel sequential scan |
+| Large workspace | 110 | 121 | Parallel sequential scan |
+| Personal calls | 97 | 121 | Bitmap index scans |
 
-If p95 exceeds 10 ms, store the affected monthly total.
-Update it in each transaction that opens or settles a call.
+The large workspace has 200,000 calls in the month.
+Its hold keeps the workspace lock for about 120 ms per call start.
+Call starts of that capped workspace then serialize at about 8 per second.
+The time grows with the calls of the month, so a smaller workspace waits much less.
+A stored monthly total per budget removes this cost ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
 
 ## Where the words are enforced
 
