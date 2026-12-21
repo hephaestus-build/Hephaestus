@@ -164,15 +164,17 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long firstProject = projectId();
         long secondProject = projectId();
         Connection first = gitLabConnection(workspace, Map.of(firstProject, 41L));
-        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L));
+        // A workspace has one active source connection; a suspended one is removed all the same.
+        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.SUSPENDED);
         var asked = new AtomicInteger();
 
         // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
         providerRemoval.removeBeforePurge(workspace.getId(), () -> asked.getAndIncrement() == 0);
 
         assertThat(asked).hasValue(2);
-        assertThat(List.of(stateOf(first), stateOf(second))).containsExactlyInAnyOrder("UNINSTALLED", "ACTIVE");
-        boolean firstKept = "ACTIVE".equals(stateOf(first));
+        boolean firstKept = !"UNINSTALLED".equals(stateOf(first));
+        assertThat(stateOf(firstKept ? second : first)).isEqualTo("UNINSTALLED");
+        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "SUSPENDED");
         Connection kept = firstKept ? first : second;
         long keptProject = firstKept ? firstProject : secondProject;
         assertThat(credentialKept(kept)).isTrue();
@@ -201,6 +203,10 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private Connection gitLabConnection(Workspace workspace, Map<Long, Long> hooks) {
+        return gitLabConnection(workspace, hooks, IntegrationState.ACTIVE);
+    }
+
+    private Connection gitLabConnection(Workspace workspace, Map<Long, Long> hooks, IntegrationState state) {
         long groupId = projectId();
         var config = new ConnectionConfig.GitLabConfig(ORIGIN, groupId, null, Set.of(), null);
         for (var hook : hooks.entrySet()) {
@@ -212,7 +218,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             Connection connection = new Connection(workspace, IntegrationKind.GITLAB, Long.toString(groupId), stored);
             connection.setCredentials(new BearerToken("removal-token", null), converter);
-            ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+            ConnectionFixtures.reachState(connection, state);
             return connections.saveAndFlush(connection);
         }));
     }
