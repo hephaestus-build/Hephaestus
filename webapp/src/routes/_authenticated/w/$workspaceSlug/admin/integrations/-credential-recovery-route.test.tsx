@@ -29,7 +29,7 @@ import type {
 	SyncResourceState,
 	Workspace,
 } from "@/api/types.gen";
-import { zGitLabRepositorySelection } from "@/api/zod.gen";
+import { zGitLabRepositorySelection, zIntegrationCatalogEntry } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -68,7 +68,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		teamMentorEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
-	const entry = {
+	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName: kind === "GITLAB" ? "GitLab" : "GitHub",
 		connected: true,
@@ -78,7 +78,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		connectionId: 7,
 		connectionState: "ACTIVE",
 		credentialsUnreadableSince: installationId == null ? listed.createdAt : undefined,
-	} satisfies IntegrationCatalogEntry;
+	};
 	const detail: Wire<ConnectionDetail> = { id: 7, kind, state: "ACTIVE" };
 	const status: ConnectionSyncStatus = {
 		connectionId: 7,
@@ -270,6 +270,8 @@ describe("source-control credential recovery", () => {
 	it("shows a refused GitLab token and its calendar expiry, then clears the problem after replacement", async () => {
 		const { entry, workspace, detail, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
+		// The catalog can still carry the old refusal when the detail read confirms replacement.
+		entry.attentionProblem = "CREDENTIAL_REVOKED";
 		detail.attentionProblem = "CREDENTIAL_REVOKED";
 		detail.tokenExpiresAt = "2026-12-05";
 		detail.tokenExpiryCheckedAt = "2026-09-30T03:00:00Z";
@@ -294,6 +296,31 @@ describe("source-control credential recovery", () => {
 		);
 		expect(screen.queryByText("The token expires on 5 December 2026.")).toBeNull();
 		await screen.findByText("The token expiry is not available yet.");
+	});
+
+	it("shows a GitHub refusal on first load without a detail read and withdraws it on denial", async () => {
+		const { entry } = mockConnection("GITHUB");
+		const refused = zIntegrationCatalogEntry.parse({
+			...entry,
+			credentialsUnreadableSince: undefined,
+			attentionProblem: "CREDENTIAL_REVOKED",
+		});
+		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+			status: 200,
+			body: [refused],
+		});
+		const detail = serveScmRead("*/workspaces/acme/connections/7", { status: 403 });
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+
+		await screen.findByText("GitHub no longer accepts this token", undefined, ROUTE_RENDER_WAIT);
+		screen.getByRole("button", { name: "Replace token" });
+		expect(detail.reads.count).toBe(0);
+
+		catalog.answer({ status: 403 });
+		await reread(queryClient, getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }));
+		await screen.findByText("You do not have access to the GitHub connection");
+		expect(screen.queryByText("GitHub no longer accepts this token")).toBeNull();
+		expect(screen.queryByLabelText("New personal access token")).toBeNull();
 	});
 
 	it("says a readable GitHub token's expiry is unknown instead of implying it is valid", async () => {

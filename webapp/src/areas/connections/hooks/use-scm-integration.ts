@@ -61,6 +61,48 @@ function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
 	return entry?.kind === "GITLAB" && entry.connectionState === "UNINSTALLED";
 }
 
+function useScmCredentialMetadata(
+	workspaceSlug: string,
+	entry: IntegrationCatalogEntry | undefined,
+) {
+	const connectionQueryOptions = readOptions({
+		path: { workspaceSlug, id: entry?.connectionId ?? -1 },
+	});
+	const readsGitLabDetail =
+		entry?.kind === "GITLAB" && entry.connected && entry.connectionId != null;
+	const connectionQuery = useQuery({
+		...connectionQueryOptions,
+		enabled: readsGitLabDetail,
+		refetchInterval: 60_000,
+	});
+	useQueryReadRefusal(
+		connectionQueryOptions.queryKey,
+		connectionQuery.isError,
+		connectionQuery.error,
+	);
+	// A disabled query can still contain a previous result. GitLab detail also owns a cleared warning.
+	const gitLabDetail =
+		readsGitLabDetail && (!connectionQuery.isError || refreshRetryable(connectionQuery))
+			? connectionQuery.data
+			: undefined;
+	const attentionProblem =
+		entry?.kind === "GITHUB" && entry.connected && !entry.appInstallation
+			? entry.attentionProblem
+			: gitLabDetail?.attentionProblem;
+
+	return {
+		queryKey: connectionQueryOptions.queryKey,
+		webhookFailure: gitLabDetail?.webhookFailure,
+		token: {
+			tokenExpiresAt: gitLabDetail?.tokenExpiresAt,
+			tokenExpiryCheckedAt: gitLabDetail?.tokenExpiryCheckedAt,
+			attentionProblem,
+			isLoadingTokenMetadata: connectionQuery.isLoading,
+			tokenMetadataError: readsGitLabDetail ? connectionQuery.error : null,
+		},
+	};
+}
+
 export function useScmIntegration(
 	workspaceSlug: string,
 	onJobReceived?: ConnectionSyncOptions["onJobReceived"],
@@ -89,14 +131,7 @@ export function useScmIntegration(
 	const repairConnectionId = entry?.connectionId;
 	const connectionId = hasConnection ? entry.connectionId : undefined;
 
-	const connectionQueryOptions = readOptions({
-		path: { workspaceSlug, id: repairConnectionId ?? -1 },
-	});
-	const connectionQuery = useQuery({
-		...connectionQueryOptions,
-		enabled: kind === "GITLAB" && connectionId != null,
-		refetchInterval: 60_000,
-	});
+	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
 
 	const sync = useConnectionSync({
 		workspaceSlug,
@@ -217,7 +252,7 @@ export function useScmIntegration(
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: workspaceQueryOptions.queryKey }),
 			queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey }),
-			queryClient.invalidateQueries({ queryKey: connectionQueryOptions.queryKey }),
+			queryClient.invalidateQueries({ queryKey: metadata.queryKey }),
 			queryClient.invalidateQueries({ queryKey: onboardingQueryKey }),
 			// The list carries the workspace's provider, which names the missing part in Get started.
 			queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
@@ -299,15 +334,11 @@ export function useScmIntegration(
 		syncHeaderRetry: sync.headerRetry,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
-		webhookFailure: connectionQuery.data?.webhookFailure,
+		webhookFailure: metadata.webhookFailure,
 		tokenSettingsProps: {
 			providerLabel: label,
 			reconnect: canReconnectGitLab,
-			tokenExpiresAt: connectionQuery.data?.tokenExpiresAt,
-			tokenExpiryCheckedAt: connectionQuery.data?.tokenExpiryCheckedAt,
-			attentionProblem: connectionQuery.data?.attentionProblem,
-			isLoadingTokenMetadata: connectionQuery.isLoading,
-			tokenMetadataError: connectionQuery.error,
+			...metadata.token,
 			pending: tokenWrite.isPending,
 			error: tokenWrite.error,
 			onSave: handleReplaceToken,
