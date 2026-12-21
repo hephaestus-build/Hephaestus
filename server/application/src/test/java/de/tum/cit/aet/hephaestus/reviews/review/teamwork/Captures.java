@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.review.teamwork;
 import de.tum.cit.aet.hephaestus.work.apollon.adapter.ApollonModelIndexer;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 
 /**
@@ -33,11 +35,37 @@ final class Captures {
 
         /** The label of the element in version 1. */
         String label(Cited place) {
-            return indexer.index(version1.getBytes(StandardCharsets.UTF_8)).elements().stream()
+            return elements(version1).stream()
                     .filter(element -> element.id().equals(place.elementId()))
                     .findFirst()
                     .orElseThrow()
                     .label();
+        }
+
+        /** The cited places whose element version 2 holds unchanged, so a review of version 2 can cite them too. */
+        List<Cited> citedInBoth() {
+            var after = elements(version2);
+            return cited.stream()
+                    .filter(place -> elements(version1).stream()
+                            .filter(element -> element.id().equals(place.elementId()))
+                            .anyMatch(after::contains))
+                    .toList();
+        }
+
+        /** The lines of version 1 that version 2 no longer has: what nothing may serve once version 1 is withdrawn. */
+        List<String> removedByVersion2() {
+            var kept = elements(version2).stream()
+                    .flatMap(element -> element.text().stream())
+                    .collect(Collectors.toSet());
+            return elements(version1).stream()
+                    .flatMap(element -> element.text().stream())
+                    .filter(line -> !kept.contains(line))
+                    .distinct()
+                    .toList();
+        }
+
+        private List<SnapshotIndex.Element> elements(String document) {
+            return indexer.index(document.getBytes(StandardCharsets.UTF_8)).elements();
         }
 
         @Override
