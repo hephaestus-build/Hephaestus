@@ -66,4 +66,4 @@ jobs:
       - uses: ./.github/actions/pinned-images
         if: ${{ !cancelled() }}
         with:
-          images: docker.io/rancher/k3s:v1.35.9-k3s1@sha256:ec9868c6a38d4e8c1869832fb5fd1eb8473c39794a0b44d2b952e7ba911951bc
+          images: docker.io/rancher/k3s:v1.35.12-k3s1@sha256:e3b28e9af06f7e25ca4a056d340ef52ca43d47f85b68455b723d72ef4e96a49a
