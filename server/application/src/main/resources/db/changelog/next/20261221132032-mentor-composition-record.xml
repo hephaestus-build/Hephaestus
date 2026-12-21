@@ -26,10 +26,7 @@
         </createIndex>
     </changeSet>
     <changeSet id="1797840000000-3" author="hephaestus">
-        <createIndex indexName="uk_composition_record_job" tableName="composition_record" unique="true">
-            <column name="job_id"/>
-            <column name="workspace_id"/>
-        </createIndex>
+        <addUniqueConstraint columnNames="job_id, workspace_id" constraintName="uk_composition_record_job" tableName="composition_record"/>
     </changeSet>
     <changeSet id="1797840000000-4" author="hephaestus">
         <comment>Each job owns its digest and private preparation times. A separate row belongs to the review and keeps the first acceptance time after the job is deleted.</comment>
