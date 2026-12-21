@@ -488,6 +488,21 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 	assert.equal(named(running, "Job", "heph-postgresql-backup-restore-1"), false);
 });
 
+const backupJobs = (resources: Resource[]) =>
+	resources
+		.filter(
+			(resource) =>
+				["CronJob", "Job", "Role"].includes(String(kindOf(resource))) &&
+				nameOf(resource).includes("backup"),
+		)
+		.map((resource) => `${String(kindOf(resource))}/${nameOf(resource)}`)
+		.toSorted(byCodePoint);
+
+const archiveSettings = (resources: Resource[]) =>
+	list(get(podSpec(workload(resources, "postgresql")), "containers", 0, "args")).filter((arg) =>
+		String(arg).startsWith("archive_"),
+	);
+
 await test("a restore drill on a clone reads the backups and writes nothing to their bucket", () => {
 	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
 	const source = [
@@ -500,19 +515,6 @@ await test("a restore drill on a clone reads the backups and writes nothing to t
 		},
 	];
 	const drill = [...source, { postgresql: { backup: { readOnly: true } } }];
-	const backupJobs = (resources: Resource[]) =>
-		resources
-			.filter(
-				(resource) =>
-					["CronJob", "Job", "Role"].includes(String(kindOf(resource))) &&
-					String(nameOf(resource)).includes("backup"),
-			)
-			.map((resource) => `${String(kindOf(resource))}/${nameOf(resource)}`)
-			.toSorted(byCodePoint);
-	const archiveSettings = (resources: Resource[]) =>
-		list(get(podSpec(workload(resources, "postgresql")), "containers", 0, "args")).filter((arg) =>
-			String(arg).startsWith("archive_"),
-		);
 
 	// The clone restores from the repository: the restore Job alone, no stanza Job and no scheduled backups.
 	const restoring = rendered([
@@ -595,7 +597,7 @@ await test("the restore guide sets readOnly for a clone and clears it for the li
 	const guide = readFileSync(path.join(chart, "../../../docs/admin/backup-restore.mdx"), "utf8");
 	const section = (heading: string) => {
 		const start = guide.indexOf(`### ${heading}`);
-		assert.ok(start >= 0, heading);
+		assert.ok(start !== -1, heading);
 		const end = guide.indexOf("\n### ", start + 1);
 		return guide.slice(start, end === -1 ? undefined : end);
 	};
