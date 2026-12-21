@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.Out
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
@@ -123,10 +124,8 @@ public class OutlineConnectionAdminService {
         String token = connectionService
                 .findActiveBearerToken(workspaceId, IntegrationKind.OUTLINE)
                 .map(BearerToken::token)
-                .orElse(null);
-        if (token == null) {
-            return new OutlineTokenStatusDTO(false, null, null, null, null);
-        }
+                // A disconnect after the read above removes the key. Outline refused nothing.
+                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
         try {
             apiClient.validateToken(serverUrl, token);
         } catch (OutlineApiException e) {

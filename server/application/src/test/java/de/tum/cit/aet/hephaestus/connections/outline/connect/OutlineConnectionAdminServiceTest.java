@@ -170,12 +170,12 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void tokenStatus_withoutAStoredToken_isNotAccepted() {
+    void shouldNotReportARefusedKeyWhenADisconnectRemovedIt() {
         OutlineConnectionAdminService service = service();
         when(connectionService.findActiveBearerToken(WS, IntegrationKind.OUTLINE))
                 .thenReturn(Optional.empty());
 
-        assertThat(service.tokenStatus(WS).accepted()).isFalse();
+        assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
         verify(apiClient, never()).validateToken(any(), any());
     }
 
