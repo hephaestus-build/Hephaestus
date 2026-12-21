@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -1340,6 +1342,46 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(membership.pending(
                         current.getWorkspaceId() + 1, current.getId(), new UUID[0], PageRequest.of(0, 10)))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldCompareBothPinnedStandardsWhenTheCriteriaChange(@Autowired PracticeVersionService versions) {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, earlier);
+        var practice = scenario.owner().practice();
+        var original = versions.definitionOf(practice.getCurrentVersion());
+        var changed =
+                versions.append(practice, DefinitionTestFixtures.withCriteria(original, "Check the new rule."), null);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        data.result(scenario, later);
+
+        var report = query.report(later.getWorkspaceId(), later.getId());
+        assertThat(report.baselineScanId()).isEqualTo(earlier.getId());
+        assertThat(report.comparison()).isEqualTo(Comparison.STANDARD_CHANGED);
+        assertThat(report.practices().getFirst().practiceVersionId())
+                .isEqualTo(Objects.requireNonNull(changed.getId()).toString());
+    }
+
+    @Test
+    void shouldExportTheOriginalRuleWhenAReusedResultPredatesAnEdit(@Autowired PracticeVersionService versions) {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var result = data.result(scenario, earlier);
+        var later = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
+        var id = new ReviewAssignmentId(later.getId(), result.getPracticeId(), result.getItemId());
+        assertThat(store.reuse(later.getWorkspaceId(), id)).contains(result.getId());
+        data.terminal(later, ReviewStatus.COMPLETE, null);
+        var practice = scenario.owner().practice();
+        var original = versions.definitionOf(practice.getCurrentVersion());
+        versions.append(practice, DefinitionTestFixtures.withCriteria(original, "Check the new rule."), null);
+
+        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                        + later.getId() + "/report/sarif")
+                .path("runs")
+                .path(0);
+        var rule = run.path("tool").path("driver").path("rules").path(0);
+        assertThat(rule.path("id").asString()).isEqualTo(practice.getSlug());
+        assertThat(rule.path("fullDescription").path("text").asString()).isEqualTo(original.criteria());
     }
 
     @Test

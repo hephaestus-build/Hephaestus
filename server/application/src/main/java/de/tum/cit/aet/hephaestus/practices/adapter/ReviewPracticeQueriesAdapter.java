@@ -10,12 +10,12 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -27,11 +27,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
+class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPracticeAssignments {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
     private final PracticeDrafts drafts;
+
+    @Override
+    public Map<Long, AssignedPractice> assignedPractices(long workspaceId, Set<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        return drafts.withDrafts(() -> practices.assignmentLabels(workspaceId, practiceIds).stream()
+                .collect(toUnmodifiableMap(
+                        PracticeRepository.AssignmentLabel::id,
+                        row -> new AssignedPractice(row.slug(), row.editedIn()))));
+    }
 
     @Override
     public List<PracticeFacts> inUse(long workspaceId) {
@@ -67,7 +76,7 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
     public Map<Long, PracticeVersionFacts> versions(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         return drafts.withDrafts(() -> versions.findWithPractices(workspaceId, versionIds).stream()
-                .map(row -> version(row.getPractice(), row))
+                .map(PracticeVersion::reviewFacts)
                 .collect(toUnmodifiableMap(PracticeVersionFacts::id, Function.identity())));
     }
 
@@ -95,7 +104,7 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
 
     private static PracticeFacts practice(Practice row) {
         var group = row.getGroup();
-        var current = version(row, row.getCurrentVersion());
+        var current = row.getCurrentVersion().reviewFacts();
         return new PracticeFacts(
                 current.workspaceId(),
                 row.getId(),
@@ -104,18 +113,6 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
                 row.getPosition(),
                 group == null ? null : group(group),
                 current);
-    }
-
-    private static PracticeVersionFacts version(Practice practice, PracticeVersion row) {
-        return new PracticeVersionFacts(
-                row.getWorkspaceId(),
-                Objects.requireNonNull(row.getId()),
-                practice.getId(),
-                practice.getSlug(),
-                row.getNumber(),
-                row.getName(),
-                row.getReviewDigest(),
-                row.getDefinition());
     }
 
     private static PracticeGroupFacts group(PracticeGroup row) {

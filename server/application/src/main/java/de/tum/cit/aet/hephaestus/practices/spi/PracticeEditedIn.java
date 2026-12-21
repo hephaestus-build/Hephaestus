@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.practices.model;
+package de.tum.cit.aet.hephaestus.practices.spi;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 

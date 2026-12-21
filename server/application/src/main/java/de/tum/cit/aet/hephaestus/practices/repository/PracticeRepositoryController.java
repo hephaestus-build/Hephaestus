@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.ChangePracticeEditedInRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositoryDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositorySyncDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.SetPracticeRepositoryRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeEditedIn;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;

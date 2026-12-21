@@ -5,8 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -16,18 +17,18 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -43,13 +44,13 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewPracticeRepository assignments = mock(ReviewPracticeRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
-    private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ProductItemQuery itemQuery = mock(ProductItemQuery.class);
     private final ReviewAssignmentQueryService service = new ReviewAssignmentQueryService(
             reviews,
             assignments,
             items,
-            versions,
+            practices,
             itemQuery,
             json,
             mock(FeedbackModeQuery.class),
@@ -82,8 +83,8 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                         .itemVersion(kind == ReviewKind.SCAN ? "scanned-commit" : "head-version")
                         .baseVersion(reviewBase)
                         .build()));
-        when(assignments.findByWorkspaceIdAndReviewIdAndPracticeId(WORKSPACE, REVIEW, PRACTICE))
-                .thenReturn(Optional.of(ReviewPractice.builder()
+        when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdIn(WORKSPACE, REVIEW, List.of(PRACTICE)))
+                .thenReturn(List.of(ReviewPractice.builder()
                         .reviewId(REVIEW)
                         .workspaceId(WORKSPACE)
                         .practiceId(PRACTICE)
@@ -93,8 +94,8 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                         .build()));
         var detail = json.createObjectNode();
         detail.putNull("developerId");
-        when(items.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(WORKSPACE, REVIEW, PRACTICE, ITEM))
-                .thenReturn(Optional.of(ReviewItem.builder()
+        when(items.findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(WORKSPACE, REVIEW, ITEM, List.of(PRACTICE)))
+                .thenReturn(List.of(ReviewItem.builder()
                         .workspaceId(WORKSPACE)
                         .reviewId(REVIEW)
                         .practiceId(PRACTICE)
@@ -105,10 +106,9 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
         var definition = (ObjectNode) json.valueToTree(
                 RuntimeReviewTestData.assignment(null, null).practice().definition());
         definition.putNull("about");
-        var version = TestEntities.practiceVersion(VERSION, 1, definition, "v6:" + "c".repeat(64));
-        ReflectionTestUtils.setField(version.getPractice(), "id", PRACTICE);
-        ReflectionTestUtils.setField(version.getPractice(), "slug", "merge-rule");
-        when(versions.findByIdAndWorkspaceId(VERSION, WORKSPACE)).thenReturn(Optional.of(version));
+        var version = new PracticeVersionFacts(
+                WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), definition);
+        when(practices.versions(WORKSPACE, Set.of(VERSION))).thenReturn(Map.of(VERSION, version));
         when(itemQuery.find(WORKSPACE, ITEM))
                 .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind(itemKind), 70L, null, null)));
 

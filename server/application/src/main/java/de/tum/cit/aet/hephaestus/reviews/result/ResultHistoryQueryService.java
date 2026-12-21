@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -44,7 +45,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private final ResultRepository results;
     private final ProblemRepository problems;
     private final ResultMarkRepository marks;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeQueries practices;
     private final ReviewRepository reviews;
     private final ProductItemQuery items;
     private final ResultSourceAuthorization authorization;
@@ -198,7 +199,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private final class Read {
         private final long workspaceId;
         private final List<Result> rows;
-        private final Map<Long, PracticeVersion> versionsById = new HashMap<>();
+        private final Map<Long, PracticeVersionFacts> versionsById;
         private final Map<Long, ItemRef> itemsById;
         private final Map<UUID, Review> reviewsById = new HashMap<>();
         private final Map<UUID, ResultSourceAuthorization.Check> checks;
@@ -216,11 +217,8 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             var versionIds = listed.stream()
                     .map(Result::getPracticeVersionId)
                     .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-            if (!versionIds.isEmpty())
-                versions.findByWorkspaceIdAndIdIn(workspaceId, versionIds)
-                        .forEach(version -> versionsById.put(version.getId(), version));
+                    .collect(Collectors.toSet());
+            versionsById = practices.versions(workspaceId, versionIds);
             itemsById = items.findAll(
                     workspaceId,
                     listed.stream().map(Result::getItemId).distinct().toList());
@@ -230,7 +228,8 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                         .forEach(review -> reviewsById.put(review.getId(), review));
             // A row without its version, work item or review is not listed, and nothing else is read for it.
             var shown = listed.stream()
-                    .filter(r -> versionsById.containsKey(r.getPracticeVersionId())
+                    .filter(r -> PracticeVersionFacts.pinned(versionsById, r.getPracticeId(), r.getPracticeVersionId())
+                                    != null
                             && itemsById.containsKey(r.getItemId())
                             && reviewsById.containsKey(r.getReviewId()))
                     .toList();
@@ -259,8 +258,9 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
         }
 
         Optional<ResultHistoryEntry> entry(Result result) {
-            if (result.getPracticeVersionId() == null || result.getItemVersion() == null) return Optional.empty();
-            var version = versionsById.get(result.getPracticeVersionId());
+            if (result.getItemVersion() == null) return Optional.empty();
+            var version =
+                    PracticeVersionFacts.pinned(versionsById, result.getPracticeId(), result.getPracticeVersionId());
             var item = itemsById.get(result.getItemId());
             var review = reviewsById.get(result.getReviewId());
             var check = checks.get(result.getId());
@@ -274,14 +274,15 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                 for (var question : result.getEvidence().path("openQuestions"))
                     if (question.path("question").isString())
                         questions.add(question.path("question").asString());
-            var criteria = version.getDefinition().get("criteria");
+            var definition = version.definition();
+            var criteria = definition.get("criteria");
             return Optional.of(new ResultHistoryEntry(
                     result.getId(),
                     result.getReviewId(),
                     result.getPracticeId(),
-                    version.getPractice().getSlug(),
-                    version.getDefinition().path("name").stringValue(null),
-                    version.getNumber(),
+                    version.practiceSlug(),
+                    definition.path("name").stringValue(null),
+                    version.number(),
                     result.getItemId(),
                     item.kind().value(),
                     result.getItemVersion(),

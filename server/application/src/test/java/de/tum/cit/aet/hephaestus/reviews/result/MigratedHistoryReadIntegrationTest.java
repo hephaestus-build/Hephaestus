@@ -47,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -576,6 +577,29 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.account().getId());
         assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(row))))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldSkipUnpinnedMigratedResultsBeforePagingHistory(@Autowired ResultHistoryRepository history) {
+        var pinned = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
+        var legacy = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        long workspace = legacy.getWorkspaceId();
+        migrated(legacy, Objects.requireNonNull(legacy.getEvidence()).toString());
+        historical(
+                "UPDATE result SET practice_version_id=NULL WHERE workspace_id=? AND id=?", workspace, legacy.getId());
+
+        var page = PageRequest.ofSize(1);
+        long account = Objects.requireNonNull(scenario.account().getId());
+        assertThat(history.forDeveloper(workspace, account, Instant.EPOCH, page))
+                .extracting(Result::getId)
+                .containsExactly(pinned.getId());
+        assertThat(history.forItem(workspace, legacy.getItemId(), legacy.getPracticeId(), page))
+                .extracting(Result::getId)
+                .containsExactly(pinned.getId());
+        assertThat(history.forAssignment(
+                        workspace, legacy.getReviewId(), legacy.getItemId(), legacy.getPracticeId(), account, page))
+                .extracting(Result::getId)
+                .containsExactly(pinned.getId());
     }
 
     @Test

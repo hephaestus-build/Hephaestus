@@ -532,7 +532,6 @@ de.tum.cit.aet.hephaestus.reviews.mcp.ListReviewsTool$Review -> de.tum.cit.aet.h
 # Practices has no interface with practices.review.feedbackmode.FeedbackModeResolver yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
 de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
 
 # Practices has no interface with practices.web.QueryFilterSupport yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryFilter -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1

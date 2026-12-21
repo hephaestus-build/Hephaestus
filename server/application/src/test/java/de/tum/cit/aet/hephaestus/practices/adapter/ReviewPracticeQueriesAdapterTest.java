@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -43,7 +44,18 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldOmitAnotherPracticesPinAndAnAbsentVersionWhenReadingABatch() {
+        var pin = new PracticeVersionFacts(1, 2, 3, "tests", 1, null, "digest", new JsonMapper().createObjectNode());
+        var batch = Map.of(pin.id(), pin);
+        assertThat(PracticeVersionFacts.pinned(batch, 3, 2L)).isSameAs(pin);
+        assertThat(PracticeVersionFacts.pinned(batch, 4, 2L)).isNull();
+        assertThat(PracticeVersionFacts.pinned(batch, 3, null)).isNull();
+        assertThat(PracticeVersionFacts.pinned(batch, 3, 9L)).isNull();
+    }
+
+    @Test
     void shouldSkipStorageWhenNoKeysAreRequested() {
+        assertThat(queries.assignedPractices(1, Set.of())).isEmpty();
         assertThat(queries.inUseById(1, Set.of())).isEmpty();
         assertThat(queries.idsInUse(1, Set.of())).isEmpty();
         assertThat(queries.versions(1, Set.of())).isEmpty();
