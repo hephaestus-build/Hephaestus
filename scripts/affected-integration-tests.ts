@@ -59,15 +59,17 @@ export function estimate(classes: readonly string[], durations: Durations): numb
 /**
  * @param changed the paths that the pull request adds, changes or deletes
  * @param testFiles every path under the test source root at the head
- * @param repositorySources the source of each `*Repository.java` under the main root at the head
- * @param databaseTests the test files tagged `database`, which the integration task does not run
+ * @param repositorySources the Spring Data repositories, including those removed by the change
+ * @param excludedTests the files that the integration task does not run
+ * @param integrationTests files with an explicit or inherited integration tag
  */
 export function affected(
 	changed: readonly string[],
 	testFiles: readonly string[],
 	repositorySources: ReadonlyMap<string, string>,
 	durations: Durations,
-	databaseTests: ReadonlySet<string> = new Set(),
+	excludedTests: ReadonlySet<string> = new Set(),
+	integrationTests: ReadonlySet<string> = new Set(),
 ): Affected {
 	const packages = new Set(
 		changed
@@ -77,8 +79,9 @@ export function affected(
 			),
 	);
 	const classes = testFiles
-		.filter((file) => file.startsWith(TEST) && file.endsWith("IntegrationTest.java"))
-		.filter((file) => !databaseTests.has(file))
+		.filter((file) => file.startsWith(TEST) && file.endsWith(".java"))
+		.filter((file) => file.endsWith("IntegrationTest.java") || integrationTests.has(file))
+		.filter((file) => !excludedTests.has(file))
 		.filter((file) => packages.has(path.posix.dirname(file.slice(TEST.length))))
 		.map((file) => file.slice(TEST.length, -".java".length).replaceAll("/", "."))
 		.toSorted();
@@ -87,7 +90,7 @@ export function affected(
 			return false;
 		}
 		const name = path.posix.basename(file, ".java");
-		if (name.endsWith("Repository")) {
+		if (name.endsWith("Repository") || repositorySources.has(file)) {
 			return true;
 		}
 		// Spring Data finds a fragment's implementation by the `Impl` suffix on its interface's name,
@@ -113,11 +116,18 @@ function git(...args: string[]): string[] {
 		.filter((line) => line !== "");
 }
 
-/** The files that hold the text; `git grep` exits 1 when none does. */
-function gitGrep(text: string, directory: string): string[] {
+/** Git grep exits 1 when no file matches. */
+function gitGrep(directory: string, patterns: string[], revisions: string[] = []): string[] {
 	const found = spawnSync(
 		"git",
-		["grep", "--files-with-matches", "--fixed-strings", text, "--", directory],
+		[
+			"grep",
+			"-lE",
+			...patterns.flatMap((pattern) => ["-e", pattern]),
+			...revisions,
+			"--",
+			directory,
+		],
 		{
 			encoding: "utf8",
 			maxBuffer: 64 * 1024 * 1024,
@@ -127,6 +137,26 @@ function gitGrep(text: string, directory: string): string[] {
 		throw new Error(`git grep failed: ${found.stderr}`);
 	}
 	return found.stdout.split("\n").filter((line) => line !== "");
+}
+
+function repositories(base: string): Map<string, string> {
+	const sources = new Map<string, string>();
+	for (const file of git("ls-files", "--", `${MAIN}*Repository.java`)) {
+		sources.set(file, readFileSync(file, "utf8"));
+	}
+	// Query interfaces can import Spring Data's Repository or extend its fully qualified name.
+	// Check both trees so that deleting one selects the database tests too.
+	for (const match of gitGrep(
+		MAIN,
+		["org[.]springframework[.]data[.].*Repository[;<]"],
+		["HEAD", base],
+	)) {
+		const file = match.slice(match.indexOf(":") + 1);
+		if (!sources.has(file)) {
+			sources.set(file, git("show", match).join("\n"));
+		}
+	}
+	return sources;
 }
 
 function main(): void {
@@ -144,14 +174,23 @@ function main(): void {
 		"--",
 		"server/application/src",
 	);
-	// Without `:(glob)`, a pathspec `*` also matches `/`.
-	const repositories = git("ls-files", "--", `${MAIN}*Repository.java`);
+	const excluded = gitGrep(TEST, [
+		'@Tag[(]"(database|live)"[)]',
+		"^@Live.*Test",
+		"extends [[:alnum:]_]*Live[[:alnum:]_]*IntegrationTest",
+		"abstract class [[:alnum:]_]*IntegrationTest",
+	]);
+	const integration = gitGrep(TEST, [
+		'@Tag[(]"integration"[)]',
+		"extends [[:alnum:]_]*IntegrationTest",
+	]);
 	const result = affected(
 		changed,
 		git("ls-files", "--", TEST),
-		new Map(repositories.map((file) => [file, readFileSync(file, "utf8")])),
+		repositories(values.from),
 		parseDurations(parseJson(readFileSync(COMMITTED, "utf8")), COMMITTED),
-		new Set(gitGrep('@Tag("database")', TEST)),
+		new Set(excluded),
+		new Set(integration),
 	);
 	const minutes = (result.seconds / 60).toFixed(1);
 	if (result.classes.length === 0 && result.seconds > 0) {

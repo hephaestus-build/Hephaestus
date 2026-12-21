@@ -1206,16 +1206,18 @@ Most of its own defects then fail before the queue.
 
 **Integration (affected)** runs the integration classes beside the change.
 These are the classes in the package of each changed Java file, in main or test code.
-A class tagged `database` stays with the database tests.
+The selector includes classes named `*IntegrationTest`, classes that extend them and classes tagged `integration`.
+It leaves out abstract base classes, live tests and classes tagged `database`.
 The job does not run when these classes take more than 15 minutes of recorded time.
 Such a wide change is usually a move, and its merge group runs every class.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
+This includes query interfaces that use Spring Data's `Repository` type under a different name.
 It also runs for a changed fragment implementation (`*Impl`) whose interface a repository extends.
 A database test slice builds every repository with its fragments.
 A fragment that needs a bean outside the slice stops the slice from starting.
 
-A draft, a layer of a stack and a run with the numbered shards do not run this selection.
+A draft, a layer of a stack and a run with the numbered shards do not run the affected job.
 
 These pull requests run the shards and the database tests before the queue:
 

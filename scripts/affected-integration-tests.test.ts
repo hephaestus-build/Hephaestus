@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { BUDGET_SECONDS, affected, estimate } from "./affected-integration-tests.ts";
+import { environmentForGitFixture } from "./lib/git-environment.ts";
 import type { Durations } from "./lib/integration-durations.ts";
 
 const main = (file: string): string => `server/application/src/main/java/de/tum/${file}`;
@@ -124,6 +129,68 @@ void test("a changed fragment selects the database tests only when a repository 
 		false,
 		"the name must match a whole word",
 	);
+});
+
+void test("the checkout selects tagged tests and Spring Data interfaces regardless of their filenames", (t) => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "affected-tests-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	const env = environmentForGitFixture({ GITHUB_OUTPUT: undefined });
+	const git = (...args: string[]) => execFileSync("git", args, { cwd, env });
+	const commit = () =>
+		git(
+			"-c",
+			"user.name=Test",
+			"-c",
+			"user.email=test@example.org",
+			"commit",
+			"-qm",
+			"change",
+			"--allow-empty",
+		);
+	const write = (file: string, source: string) => {
+		mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+		writeFileSync(path.join(cwd, file), source);
+		git("add", file);
+	};
+	const select = () => {
+		commit();
+		return execFileSync(
+			process.execPath,
+			[path.join(import.meta.dirname, "affected-integration-tests.ts"), "--from", "HEAD^"],
+			{ cwd, env, encoding: "utf8" },
+		);
+	};
+	git("init", "--quiet");
+	commit();
+	write(tests("email/TransportTest.java"), '@Tag("integration")\nclass TransportTest {}');
+	write(tests("email/DeliveryTest.java"), "class DeliveryTest extends BaseIntegrationTest {}");
+	write(
+		tests("email/ExternalTest.java"),
+		"@LiveGitLabTest\nclass ExternalTest extends BaseIntegrationTest {}",
+	);
+	write(
+		tests("email/SchemaIntegrationTest.java"),
+		'@Tag("database")\nclass SchemaIntegrationTest {}',
+	);
+	write(
+		tests("email/BaseIntegrationTest.java"),
+		'@Tag("integration")\nabstract class BaseIntegrationTest {}',
+	);
+	assert.match(select(), /^classes=de\.tum\.email\.DeliveryTest,de\.tum\.email\.TransportTest$/mu);
+	write(
+		main("scm/SourceQuery.java"),
+		"import org.springframework.data.repository.Repository;\ninterface SourceQuery extends Repository<Item, Long> {}",
+	);
+	assert.match(select(), /^repository=true$/mu);
+	write(
+		main("scm/ObservationQueries.java"),
+		"interface ObservationQueries extends org.springframework.data.repository.Repository<Item, Long>, Observations {}",
+	);
+	assert.match(select(), /^repository=true$/mu);
+	write(main("scm/ObservationsImpl.java"), "class ObservationsImpl {}");
+	assert.match(select(), /^repository=true$/mu);
+	git("rm", "--quiet", main("scm/SourceQuery.java"));
+	assert.match(select(), /^repository=true$/mu);
 });
 
 void test("classes above the time budget are left to the merge group", () => {
