@@ -77,8 +77,9 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
         }
 
         @Bean
-        ApplicationListener<ApplicationReadyEvent> beforeConsumers(PersonDataRecovery recovery, Observed observed) {
-            return event -> observed.beforeConsumers().set(recovery.isRunning());
+        ApplicationListener<ApplicationReadyEvent> beforeConsumers(
+                PersonDataRecovery recovery, RestoreBarrierEngagement engagement, Observed observed) {
+            return event -> observed.beforeConsumers().set(recovery.isRunning() && engagement.isRunning());
         }
     }
 }

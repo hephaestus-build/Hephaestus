@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -41,6 +43,7 @@ import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -271,6 +274,51 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
+    @Test
+    void shouldStopAnUnreadableSlackCheckAfterTheLiftOnlyUnderANewHold() {
+        var checks = raiseBarrier();
+        checks.runDue();
+        var lifted = context.getBean(RestoreBarrierReport.class).read(null, 1);
+        assertThat(lifted.state()).isEqualTo(RestoreBarrierReport.State.LIFTED);
+        var previous = Objects.requireNonNull(lifted.heldSince());
+
+        var asked = answered();
+        UUID id = action(asked);
+        history().thenThrow(new SlackSendException(workspace, DM, "ratelimited"));
+        checks.runDue();
+
+        assertThat(rows.action(id))
+                .containsEntry("restore_barrier_at", Timestamp.from(previous))
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 1);
+        assertThat(executor.runNow(id)).isEmpty();
+        assertThat(checks.planStop(previous)).isEmpty();
+
+        var held = checks.hold(previous, lifted.liftedAt(), raised -> {}).orElseThrow();
+        assertThat(held.heldSince()).isAfter(previous);
+        assertThat(rows.action(id))
+                .containsEntry("restore_barrier_at", Timestamp.from(held.heldSince()))
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 0);
+        checks.runDue();
+        assertThat(rows.action(id)).containsEntry("checks", 1).containsEntry("restore_outcome", "PENDING");
+        verify(slack, times(2)).readRestoreMessages(eq(workspace), eq(TEAM), eq(DM), isNull(), eq(SOURCE_TS), any());
+        assertThat(checks.planStop(previous)).isEmpty();
+        var plan = checks.planStop(held.heldSince()).orElseThrow();
+        assertThat(plan.checks()).contains(id);
+        assertThat(checks.stop(plan)).isEqualTo(new RestoreChecks.Stopped(1, 0));
+
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(rows.action(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", "checks-stopped")
+                .containsEntry("attempts", 0);
+        assertThat(replies.delivery(workspace, key(asked))).isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+        assertThat(executor.runNow(id)).isEmpty();
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
     /** Case 23: an unreadable history spends no send attempt. */
     @Test
     void shouldKeepTheReplyPendingAndTheBarrierUpWhenSlackCannotBeRead() {
@@ -352,9 +400,10 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** Gives the drill access to restore state that the outbox hides from action owners. */
     private record RestoreDrillRepository(JdbcTemplate jdbc) {
         Map<String, @Nullable Object> action(UUID id) {
-            return jdbc.queryForMap(
-                    "SELECT state, restore_outcome, readback_ref, attempts, checks FROM agent_action WHERE" + " id = ?",
-                    id);
+            return jdbc.queryForMap("""
+                    SELECT state, restore_barrier_at, restore_outcome, restore_reason, readback_ref, attempts, checks
+                    FROM agent_action WHERE id = ?
+                    """, id);
         }
 
         Map<String, @Nullable Object> replyDestination(@Nullable UUID question) {

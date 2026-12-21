@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.adapter.PersonalGoalRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
@@ -13,6 +16,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +32,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -57,7 +64,11 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     private final UUID second = UUID.randomUUID();
 
     @BeforeEach
-    void restoredDatabase() {
+    void setUp() {
+        restoreOriginalBackup();
+    }
+
+    private void restoreOriginalBackup() {
         databaseTestUtils.cleanDatabase();
         jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, false)");
         admit(first);
@@ -77,9 +88,16 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheSameBarrierAndCheckProgressWhenRecoveryRestarts() throws IOException {
         recover();
         var held = heldSince();
+        assertPending(first, held);
         var instance = settings.get();
         assertThat(instance.isSilentModeEngaged()).isTrue();
         assertThat(instance.getSilentModeReason()).isEqualTo("Database restore");
+
+        assertRestartPreservesProgress(held);
+        assertThat(settings.get().getVersion()).isEqualTo(instance.getVersion());
+    }
+
+    private void assertRestartPreservesProgress(Instant held) throws IOException {
         jdbc.update("UPDATE agent_action SET checks = 2 WHERE id = ?", first);
         var progress = action(first);
 
@@ -87,22 +105,68 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
 
         assertThat(heldSince()).isEqualTo(held);
         assertThat(action(first)).isEqualTo(progress);
-        assertThat(settings.get().getVersion()).isEqualTo(instance.getVersion());
     }
 
     @Test
-    void shouldKeepALiftedBarrierWhenTheSameRecoveryStartsAgain() throws IOException {
+    void shouldRaiseANewBarrierWhenTheSameRecoveryRestartsAfterTheLift() throws IOException {
         recover();
         var held = heldSince();
-        jdbc.update("UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL WHERE id = ?", first);
-        server.getBean(RestoreChecks.class).runDue();
-        assertThat(barrier.isUp()).isFalse();
+        var restoredAt = settings.get().getRestoredAt();
+        liftAfterAbsentCheck();
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = false WHERE id = 1");
 
         recover();
 
-        assertThat(heldSince()).isEqualTo(held);
-        assertThat(barrier.isUp()).isFalse();
-        assertThat(action(first)).containsEntry("restore_outcome", "ABSENT");
+        assertThat(settings.get().getRestoredAt()).isEqualTo(restoredAt);
+        assertThat(settings.isSilentModeEngaged()).isTrue();
+        assertThat(barrier.isUp()).isTrue();
+        assertThat(heldSince()).isAfter(held);
+        assertPending(first, heldSince());
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 3600})
+    void shouldReplaceALiftedBackupBarrierEvenWhenItsClockWasEqualOrAhead(long secondsAhead) throws IOException {
+        // The journal committed this recovery point before a restart. Its recorded time stays fixed.
+        var restoredAt = Instant.parse("2026-01-02T00:00:00Z");
+        var old = restoredAt.plusSeconds(secondsAhead);
+        jdbc.update("""
+                UPDATE instance_settings SET restore_point = '2026-01-01T00:00:00Z', restored_at = ? WHERE id = 1
+                """, Timestamp.from(restoredAt));
+        jdbc.update("""
+                INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts) VALUES (1, ?, ?, '{}')
+                """, Timestamp.from(old), Timestamp.from(old.plusSeconds(1)));
+        jdbc.update("""
+                UPDATE agent_action SET restore_barrier_at = ?, restore_outcome = 'ABSENT', checks = 1 WHERE id = ?
+                """, Timestamp.from(old), first);
+        admit(second);
+
+        recover();
+
+        assertThat(settings.get().getRestoredAt()).isEqualTo(restoredAt);
+        assertThat(barrier.isUp()).isTrue();
+        var held = heldSince();
+        assertThat(held).isNotEqualTo(old);
+        assertPending(first, held);
+        assertPending(second, held);
+        assertRestartPreservesProgress(held);
+        assertPending(second, held);
+    }
+
+    @Test
+    void shouldMarkTheSameActionAgainWhenTheOriginalBackupIsRestoredTwice() throws IOException {
+        recover();
+        var firstHold = heldSince();
+        assertPending(first, firstHold);
+
+        restoreOriginalBackup();
+        assertThat(settings.get().getRestoredAt()).isNull();
+        assertThat(action(first)).containsEntry("restore_barrier_at", null);
+        recover();
+
+        var secondHold = heldSince();
+        assertThat(secondHold).isAfter(firstHold);
+        assertPending(first, secondHold);
     }
 
     @Test
@@ -123,16 +187,81 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
                 .isAfter(older)
                 .isAfterOrEqualTo(Objects.requireNonNull(settings.get().getRestoredAt()));
         assertThat(settings.get().getSilentModeReason()).isEqualTo("Maintenance");
-        for (var id : new UUID[] {first, second}) {
-            assertThat(action(id))
-                    .containsEntry("restore_barrier_at", Timestamp.from(held))
-                    .containsEntry("restore_outcome", "PENDING")
-                    .containsEntry("checks", 0);
-        }
+        assertPending(first, held);
+        assertPending(second, held);
     }
 
     @Test
-    void shouldEngageNeitherHoldWhenReplayFails() throws IOException {
+    void shouldRollBackAllMarksAndRetryTheCommittedReplayWhenSilentModeFails() throws IOException {
+        jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, now() - interval '1 day')");
+        admit(second);
+        var original = heldSince();
+        var firstBefore = action(first);
+        var secondBefore = action(second);
+        InstanceSettingsService failing = mock();
+        when(failing.get()).thenAnswer(invocation -> settings.get());
+        when(failing.updateSilentMode(true, "Database restore", null, null)).thenAnswer(invocation -> {
+            var held = heldSince();
+            assertThat(held).isAfter(original);
+            assertPending(first, held);
+            assertPending(second, held);
+            throw new IllegalStateException("Silent mode update failed");
+        });
+        try (var context = recovery(true)) {
+            context.registerBean(
+                    InstanceSettingsService.class, () -> failing, definition -> definition.setPrimary(true));
+            assertThatThrownBy(context::refresh).hasRootCauseMessage("Silent mode update failed");
+        }
+
+        var replay = Objects.requireNonNull(settings.get().getRestoredAt());
+        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(heldSince()).isEqualTo(original);
+        assertThat(action(first)).isEqualTo(firstBefore);
+        assertThat(action(second)).isEqualTo(secondBefore);
+
+        recover();
+
+        assertThat(settings.get().getRestoredAt()).isEqualTo(replay);
+        assertThat(settings.isSilentModeEngaged()).isTrue();
+        var held = heldSince();
+        assertThat(held).isAfter(original);
+        assertPending(first, held);
+        assertPending(second, held);
+    }
+
+    @Test
+    void shouldFailStartupWhenEngagementCannotReadTheRestoreTime() throws IOException {
+        InstanceSettingsService missingTime = mock();
+        when(missingTime.get()).thenReturn(settings.get());
+        try (var context = recovery(true)) {
+            context.registerBean(
+                    InstanceSettingsService.class, () -> missingTime, definition -> definition.setPrimary(true));
+            assertThatThrownBy(context::refresh).hasRootCauseMessage("Recovery did not record the restore");
+        }
+
+        assertThat(settings.get().getRestoredAt()).isNotNull();
+        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(action(first)).containsEntry("restore_barrier_at", null);
+    }
+
+    @Test
+    void shouldStopBeforeEngagementWhenAReplayRepairFails() throws IOException {
+        try (var context = recovery(true)) {
+            context.registerBean(RestrictedRowRepair.class, () -> () -> {
+                throw new IllegalStateException("Repair failed");
+            });
+            assertThatThrownBy(context::refresh)
+                    .hasStackTraceContaining("Erasure recovery is incomplete (ERASURE_INCOMPLETE)");
+        }
+        assertThat(settings.get().getRestoredAt()).isNull();
+        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(action(first)).containsEntry("restore_barrier_at", null);
+    }
+
+    @Test
+    void shouldEngageNeitherHoldWhenManifestValidationFails() throws IOException {
         try (var context = recovery(false)) {
             assertThatThrownBy(context::refresh).hasStackTraceContaining("Erasure recovery is incomplete");
         }
@@ -147,6 +276,22 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldTheFirstClaimWhenTheContextRefreshes() throws IOException {
+        // This delete repeats safely, so only the instance hold can prevent its claim.
+        var workspace =
+                server.getBean(WorkspaceRepository.class).save(WorkspaceTestFixtures.activeWorkspace("claim-order"));
+        jdbc.update(
+                """
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                    max_attempts, next_attempt_at, created_at, updated_at)
+                VALUES (?, ?, 'SLACK_REPLY_DELETE', ?, ?, ?, 'ADMITTED', jsonb_build_object('reply', CAST(? AS uuid)),
+                    3, now(), now(), now())
+                """,
+                second,
+                workspace.getId(),
+                "lane:" + second,
+                "erasure-reply:" + second,
+                "delivery:" + second,
+                second);
         var tried = new AtomicBoolean();
         try (var context = recovery(true)) {
             // Spring activates scheduled methods on refresh. Try a claim at that boundary, without the initial delay.
@@ -155,6 +300,7 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
                     assertThat(barrier.isUp()).isTrue();
                     executor.runDue();
                     assertThat(executor.runNow(first)).isEmpty();
+                    assertThat(executor.runNow(second)).isEmpty();
                     tried.set(true);
                 }
             });
@@ -168,6 +314,28 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "ADMITTED")
                 .containsEntry("restore_outcome", "PENDING")
                 .containsEntry("attempts", 0);
+        assertThat(action(second))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("restore_outcome", "REPEATS")
+                .containsEntry("attempts", 0);
+
+        liftAfterAbsentCheck();
+
+        assertThat(executor.runNow(second)).isPresent();
+        assertThat(action(second)).containsEntry("attempts", 1);
+    }
+
+    private void liftAfterAbsentCheck() {
+        jdbc.update("UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL WHERE id = ?", first);
+        server.getBean(RestoreChecks.class).runDue();
+        assertThat(barrier.isUp()).isFalse();
+    }
+
+    private void assertPending(UUID id, Instant held) {
+        assertThat(action(id))
+                .containsEntry("restore_barrier_at", Timestamp.from(held))
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 0);
     }
 
     private void recover() throws IOException {
@@ -210,7 +378,8 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                     max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}'::jsonb, 3, now(), now(), now())
+                VALUES (?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}'::jsonb, 3,
+                    '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z')
                 """, id, "lane:" + id, "key:" + id, "delivery:" + id);
     }
 

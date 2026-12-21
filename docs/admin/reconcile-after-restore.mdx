@@ -20,17 +20,45 @@ Use this procedure after each restore of a live instance.
 The restore barrier holds sends across all workspaces.
 Silent mode lets Hephaestus read the providers while it blocks delivery.
 The barrier lifts when no check remains pending.
-A send that Hephaestus creates later from an earlier Slack question still waits for its own check.
+A later send can still need a check, for example a reply to a Slack question from before the restore.
 
 1. As an instance admin, open **Instance settings**.
-2. On **Sends held after a restore**, read the result of each check.
-3. Select **Refresh** to see which checks still wait.
-   If a provider is unavailable, follow `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
+2. On **Sends held after a restore**, select **Refresh**.
+   After the hold ends, the counts show the results at the end of the hold.
+   Read the **Check** column under **Held sends** for the latest result of each send.
+   If the list has more rows, select **Show more sends**.
+3. For **Waiting for its check**, verify provider access and rate limits.
+   See `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
+   If the provider can recover, wait for the next check.
+   If the provider cannot answer, [stop the checks](#stop-the-checks).
 4. Wait for the hold to end.
    Silent mode stays on.
-5. In your incident record, list the sends that Hephaestus suppressed or could not verify.
+5. In your incident record, list each send that shows **Not sent**, **Not proven** or **Unreadable**.
    Check the destination before you request a replacement.
    A missing receipt does not prove that the send failed.
+
+### Stop the checks
+
+Only an instance admin who signed in recently can change the hold.
+A stop affects all pending checks of the active hold across all workspaces.
+Hephaestus does not send a stopped item, even if you hold sends again.
+
+1. On **Sends held after a restore**, select **Refresh**.
+2. If the hold ended and a check still waits, select **Hold sends again…**.
+   Select **Hold sends again** to confirm.
+   The new hold covers every live send.
+3. Review the checks that still wait under the active hold.
+4. To end those checks, select **Stop the checks…**.
+   Select **Stop the checks** to confirm.
+   Each stopped send shows **Not proven**.
+5. If a send was in progress, wait for its attempt to end.
+   Select **Refresh** to check the result.
+   If the provider still cannot answer, repeat this procedure.
+
+A stop request that names an older hold returns `409`.
+If the card shows **The held sends changed**, read the card again.
+Use the hold it shows.
+If a hold is active, you can stop its checks directly.
 
 ## Reconcile
 
@@ -41,7 +69,8 @@ A send that Hephaestus creates later from an earlier Slack question still waits 
    GitHub keeps deliveries for three days.
 4. For GitLab, Slack and Outline, let the reconciliation sync recover the interval ([Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again)).
 5. In your incident record, write down each interval and each provider that you cannot recover.
-6. Continue with step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+6. [Check the restore barrier](#check-the-restore-barrier) again for sends that the provider deliveries added.
+7. Continue with step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation).
 
 The reconciliation sync restores the current state of the provider.
 It does not restore every past event, and it does not restore a source that was deleted.

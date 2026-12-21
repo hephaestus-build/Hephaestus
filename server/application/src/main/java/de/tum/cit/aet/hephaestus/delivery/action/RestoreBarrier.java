@@ -44,14 +44,17 @@ public class RestoreBarrier implements RestoreBarrierQuery {
     public record Raised(Instant heldSince, int marked) {}
 
     /**
-     * Recovery runs with the other servers stopped. A restart of the same restore keeps the checks already made,
-     * even if the barrier has since lifted. A barrier from the backup predates the replay and must be replaced.
+     * Only an active hold can preserve progress across recovery starts. A lifted hold can come from a backup
+     * whose database clock was ahead of the restored database.
      */
     @Transactional
     public void raiseForRestore(Instant restoredAt, List<ActionAdapter> adapters) {
         var row = barrier.findBarrier().orElse(null);
-        var heldSince = row == null ? null : row.getHeldSince();
-        if (heldSince == null || heldSince.isBefore(restoredAt)) raiseAndMark(ActionAdmission.of(adapters));
+        if (row != null && row.getLiftedAt() == null) {
+            var heldSince = row.getHeldSince();
+            if (heldSince != null && !heldSince.isBefore(restoredAt)) return;
+        }
+        raiseAndMark(ActionAdmission.of(adapters));
     }
 
     /**
