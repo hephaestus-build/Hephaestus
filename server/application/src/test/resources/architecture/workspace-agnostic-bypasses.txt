@@ -305,6 +305,7 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.fi
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.findSuspendedGitLabWebhookCandidates()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findActiveOutlineRoutes()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.spi.IntegrationState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.countAttentionByKindAndProblem()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.util.Collection)

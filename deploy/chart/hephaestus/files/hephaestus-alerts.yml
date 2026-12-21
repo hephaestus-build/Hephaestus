@@ -39,6 +39,14 @@ groups:
         annotations:
           summary: A provider removal or authorization has remained unresolved for an hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusConnectionCredentialRefused
+        expr: max by (namespace, kind) (integration_connection_attention{job="hephaestus",problem="credential_revoked"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.kind }} credential of at least one workspace is refused, so its sync is stopped
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewModelsUntested
         expr: max by (scope) (llm_review_models_unforced_tool_choice{job="hephaestus",state="unknown"}) > 0
         for: 1h

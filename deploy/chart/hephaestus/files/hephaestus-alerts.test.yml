@@ -43,6 +43,35 @@ tests:
               summary: "Practice profile route /api/workspaces/{workspaceSlug}/practice-profile/reviews takes more than 2 seconds at p95"
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a refused credential fires after an hour and clears when it is replaced, an expiring one does not
+    interval: 1m
+    input_series:
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_revoked",instance="server-a:9090"}'
+        values: "0x4 2x70 0x20"
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_revoked",instance="server-b:9090"}'
+        values: "0x4 2x70 0x20"
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_expiring",instance="server-a:9090"}'
+        values: "1x95"
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="github",problem="credential_revoked",instance="server-a:9090"}'
+        values: "1x40 0x55"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              kind: gitlab
+            exp_annotations:
+              summary: The gitlab credential of at least one workspace is refused, so its sync is stopped
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 90m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts: []
+
   - name: unresolved removal stays overdue through a retry and clears after resolution
     interval: 1m
     input_series:

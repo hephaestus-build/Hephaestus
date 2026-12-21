@@ -663,6 +663,25 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 `taker` is `workspace_purge`, `practice_delete`, `team_guidance_erasure`, `team_message_erasure`, `team_question_withdrawal`, `team_message_writer` or `team_guidance_writer`. A `team_message_writer` or `team_guidance_writer` shares the lock with other writers. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
 
+## Connection metrics
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. The server reads the stored state at most every ten seconds |
+
+`kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
+`problem` is `credential_revoked`, `credential_expiring`, `provider_suspended` or `webhook_unavailable`.
+A connection has at most one problem.
+The labels name no workspace.
+Each server reports the same count, so take the maximum, not the sum.
+
+The server records a refused credential only for the stored tokens of GitHub and GitLab.
+It does not record one for a GitHub App, whose tokens renew automatically, or for an Outline API key.
+Slack disconnects the connection when it revokes the token, so that connection does not count.
+
+`HephaestusConnectionCredentialRefused` reads `credential_revoked`.
+The [alert response](./production-operations-runbook#alert-response) states the action.
+
 ## Provider removal repair metrics
 
 Removal records and credential expiry are independent.

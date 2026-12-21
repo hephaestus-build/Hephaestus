@@ -165,6 +165,21 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findActiveForRequests(
             @Param("workspaceId") long workspaceId, @Param("kinds") Collection<IntegrationKind> kinds);
 
+    /** A suspended workspace does not sync, and a disconnected connection needs nothing, so neither counts. */
+    @WorkspaceAgnostic("Aggregate count per tool and problem; no workspace, row or credential leaves the query")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AttentionCount(
+            c.kind, c.attentionProblem, count(c))
+          FROM Connection c
+         WHERE c.attentionProblem IS NOT NULL
+           AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
+           AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
+         GROUP BY c.kind, c.attentionProblem
+        """)
+    List<AttentionCount> countAttentionByKindAndProblem();
+
+    record AttentionCount(IntegrationKind kind, Problem problem, long amount) {}
+
     @NativeQuery("""
             SELECT id FROM connection
              WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE'

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -93,12 +94,17 @@ public class IntegrationAttentionService implements IntegrationAttention {
                             connectionId,
                             connection.getKind());
                 } else {
-                    log.warn(
-                            "Integration credential refused, its sync waits for a reconnect: workspaceId={},"
-                                    + " connectionId={}, kind={}",
-                            workspaceId,
-                            connectionId,
-                            connection.getKind());
+                    log.atWarn()
+                            .addKeyValue("event.name", "integration.credential.refused")
+                            .addKeyValue(
+                                    "integration.kind", connection.getKind().name().toLowerCase(Locale.ROOT))
+                            .addKeyValue("workspace.id", workspaceId)
+                            .log(
+                                    "Integration credential refused, its sync waits for a reconnect: workspaceId={},"
+                                            + " connectionId={}, kind={}",
+                                    workspaceId,
+                                    connectionId,
+                                    connection.getKind());
                 }
             }
             events.publishEvent(new IntegrationAttentionChangedEvent(
