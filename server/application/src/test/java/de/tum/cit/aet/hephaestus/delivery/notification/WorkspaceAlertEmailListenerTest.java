@@ -39,6 +39,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
+    private static final String WORKSPACE = "https://hephaestus.example/w/owned";
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
     private final IntegrationAttentionService attention = mock(IntegrationAttentionService.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
@@ -119,29 +120,34 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
         assertThat(message.subject()).containsIgnoringCase(kind.name()).contains("Owned");
         // Hephaestus sees a refused token. It does not see who ended it, or why.
-        assertThat(message.text()).doesNotContainIgnoringCase("revoked");
-        String path = path(message);
-        assertThat(message.html()).contains("href=\"https://hephaestus.example/w/owned" + path + "\"");
+        assertThat(message.text()).doesNotContainIgnoringCase("revoked").doesNotContain("%s");
         assertThat(Files.readString(Path.of("../../webapp/src/routeTree.gen.ts")))
-                .contains("'/w/$workspaceSlug" + path + "'");
+                .contains("'/w/$workspaceSlug" + link(message).substring(WORKSPACE.length()) + "'");
     }
 
+    /** Every alert that the server reports today. */
     @ParameterizedTest
     @CsvSource({
         "GITHUB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
+        "GITHUB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,GitHub accepts the connection to Owned again",
         "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
-        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,The GitHub connection to Owned works again",
+        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,The Hephaestus app for Owned is active again in GitHub",
         "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned expires soon",
+        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,The GitLab token for Owned no longer expires soon",
         "GITLAB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
+        "GITLAB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,GitLab accepts the connection to Owned again",
         "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,GitLab sends no live changes to Owned",
-        "SLACK,CREDENTIAL_REVOKED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned"
+        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,GitLab sends live changes to Owned again",
+        "SLACK,CREDENTIAL_REVOKED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned",
+        "SLACK,CREDENTIAL_REVOKED,true,/admin/integrations/slack,Slack accepts the connection to Owned again"
     })
     void shouldNameTheProblemAndOpenThePageThatFixesIt(
             IntegrationKind kind, Problem problem, boolean recovered, String path, String subject) {
         EmailMessage message = alert(kind, problem, recovered);
 
         assertThat(message.subject()).isEqualTo(subject);
-        assertThat(path(message)).isEqualTo(path);
+        assertThat(link(message)).isEqualTo(WORKSPACE + path);
+        assertThat(message.html()).contains("href=\"" + WORKSPACE + path + "\"");
     }
 
     private EmailMessage alert(IntegrationKind kind, Problem problem, boolean recovered) {
@@ -158,11 +164,12 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         return sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)));
     }
 
-    private static String path(EmailMessage message) {
+    private static String link(EmailMessage message) {
+        String label = "Open in Hephaestus: ";
         return message.text()
                 .lines()
-                .filter(line -> line.startsWith("Open in Hephaestus: "))
-                .map(line -> line.substring("Open in Hephaestus: https://hephaestus.example/w/owned".length()))
+                .filter(line -> line.startsWith(label))
+                .map(line -> line.substring(label.length()))
                 .findFirst()
                 .orElseThrow();
     }

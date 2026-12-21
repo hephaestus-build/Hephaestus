@@ -93,7 +93,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
                         "alert",
-                        change.recovered() ? "RECOVERED" : change.problem().name(),
+                        change.problem().name() + (change.recovered() ? ".RECOVERED" : ""),
                         "integration",
                         tool.name(),
                         "description",
@@ -116,18 +116,31 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     private static String description(IntegrationAttentionChangedEvent change, Tool tool) {
-        if (change.recovered()) {
-            return "Hephaestus told you about a problem with this connection. It is fixed.";
-        }
-        return switch (change.problem()) {
-            case CREDENTIAL_EXPIRING -> "Hephaestus could not rotate the token. Replace it before it expires.";
-            case CREDENTIAL_REVOKED -> "Hephaestus cannot use %s until you %s.".formatted(tool.name(), tool.repair());
+        String text = change.recovered() ? recovery(change.problem()) : problem(change.problem(), tool);
+        return text.formatted(tool.name());
+    }
+
+    private static String problem(Problem problem, Tool tool) {
+        return switch (problem) {
+            case CREDENTIAL_EXPIRING ->
+                "Hephaestus did not get a new token from %s. Replace the token before it expires.";
+            case CREDENTIAL_REVOKED -> tool.refused();
             case PROVIDER_SUSPENDED ->
-                "The workspace is suspended too, so nothing syncs and members cannot open it. Unsuspend the app in %s to start it again."
-                        .formatted(tool.name());
+                "The workspace is suspended too, so nothing syncs and members cannot open it. Unsuspend the app in %s at https://github.com/settings/installations. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case WEBHOOK_UNAVAILABLE ->
-                "%s accepted no webhook from Hephaestus, so changes show only after each scheduled sync. Give the token the Owner role on the group, or the Maintainer role on its projects."
-                        .formatted(tool.name());
+                "%s accepted no webhook from Hephaestus, so changes show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
+        };
+    }
+
+    // A recovery can be the first email that someone gets, so no text refers to an earlier one.
+    private static String recovery(Problem problem) {
+        return switch (problem) {
+            case CREDENTIAL_EXPIRING -> "The token of this %s connection does not expire soon.";
+            case CREDENTIAL_REVOKED -> "Hephaestus can use %s again.";
+            case PROVIDER_SUSPENDED ->
+                "The app is active in %s. If an admin also suspended the workspace, select Resume workspace in its settings.";
+            case WEBHOOK_UNAVAILABLE ->
+                "%s accepts a webhook from Hephaestus. If it still refuses one for a project, changes in that project show after a sync.";
         };
     }
 
@@ -139,14 +152,22 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 : "/admin/integrations" + tool.page();
     }
 
-    private record Tool(String name, String page, String repair) {
+    /** {@code refused} says what a refused credential stops, and what the admin does about it. */
+    private record Tool(String name, String page, String refused) {
+        private static final String REPLACE_TOKEN = "Nothing syncs while %s refuses the token. Replace the token.";
+        private static final String CONNECT_AGAIN = "Hephaestus cannot use %s until you connect it again.";
+
         static Tool of(IntegrationKind kind) {
             return switch (kind) {
-                case GITHUB -> new Tool("GitHub", "/scm", "replace the token");
-                case GITLAB -> new Tool("GitLab", "/scm", "replace the token");
-                case SLACK -> new Tool("Slack", "/slack", "connect it again");
-                case OUTLINE -> new Tool("Outline", "/outline", "connect it again");
-                case FIGMA -> new Tool("Figma", "", "connect it again");
+                case GITHUB -> new Tool("GitHub", "/scm", REPLACE_TOKEN);
+                case GITLAB -> new Tool("GitLab", "/scm", REPLACE_TOKEN);
+                case SLACK ->
+                    new Tool(
+                            "Slack",
+                            "/slack",
+                            "Hephaestus cannot use %s until you connect it again. Then add its channels again.");
+                case OUTLINE -> new Tool("Outline", "/outline", CONNECT_AGAIN);
+                case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN);
             };
         }
     }
