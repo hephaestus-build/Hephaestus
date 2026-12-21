@@ -83,6 +83,29 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldStartANewWorkspaceWithABudgetOfZeroWhenTheDefaultIsZero() {
+        NewWorkspaceBudgetDTO set = put(Map.of("monthlyBudgetUsd", "0"));
+        assertThat(set.choice()).isEqualTo(LlmBudgetChoice.LIMIT);
+        assertThat(set.monthlyBudgetUsd()).isEqualByComparingTo("0");
+
+        assertThat(purses(createdByTheService("nwb-zero"))).isEqualTo("0.00/-:-/-");
+        assertThat(purses(createdByTheInstallation("nwb-zero-gh"))).isEqualTo("0.00/-:-/-");
+    }
+
+    /** The database does not check the pair, so a row can hold both; the amount wins, as it does on a workspace. */
+    @Test
+    void shouldLetAStoredAmountWinOverTheNoLimitFlag() {
+        jdbc.update("UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = 25.00,"
+                + " new_workspace_llm_budget_unlimited = TRUE");
+
+        NewWorkspaceBudgetDTO read = get();
+        assertThat(read.choice()).isEqualTo(LlmBudgetChoice.LIMIT);
+        assertThat(read.monthlyBudgetUsd()).isEqualByComparingTo("25.00");
+        assertThat(purses(createdByTheService("nwb-both"))).isEqualTo("25.00/-:-/-");
+        assertThat(purses(createdByTheInstallation("nwb-both-gh"))).isEqualTo("25.00/-:-/-");
+    }
+
+    @Test
     void shouldLeaveANewWorkspaceUnchosenAfterTheDefaultIsCleared() {
         put(Map.of("monthlyBudgetUsd", "40.00"));
 
