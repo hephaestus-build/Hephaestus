@@ -26,16 +26,20 @@ import org.springframework.web.bind.annotation.DeleteMapping;
  *
  * <p>Other workspace-admin mutations are a tenant's own configuration and stay outside this gate. A workspace
  * role mutation is in scope because it can grant or take away a workspace's top tier: a change that grants,
- * demotes or removes an owner asks for a recent sign-in. A workspace credential mutation is in scope because it
- * stores a secret and decides where the workspace's data goes.
+ * demotes or removes an owner asks for a recent sign-in. A mutation of a listed workspace credential type is in scope
+ * because it stores a secret and decides where the workspace's data goes. Today the list holds only a workspace's
+ * own AI provider connection; issue #7163 tracks the other workspace credential endpoints.
  */
 class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
 
     private static final String INSTANCE_ADMIN_AUTHORITY = "app_admin";
     private static final String WORKSPACE_ROLE = "WORKSPACE_ROLE";
 
-    /** The workspace config audit types whose mutations store a credential, such as a provider key. */
-    private static final Set<String> WORKSPACE_CREDENTIALS = Set.of("WORKSPACE_LLM_CONNECTION");
+    /**
+     * Workspace config audit types whose mutations store a credential and must declare their recent-sign-in status.
+     * Today only a workspace's own AI provider connection; issue #7163 tracks the other workspace credential endpoints.
+     */
+    private static final Set<String> LISTED_WORKSPACE_CREDENTIAL_TYPES = Set.of("WORKSPACE_LLM_CONNECTION");
 
     @Test
     void everyInstanceAdminMutationDeclaresItsRecentSignInStatus() {
@@ -73,11 +77,11 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void everyWorkspaceCredentialMutationDeclaresItsRecentSignInStatus() {
+    void everyMutationOfAListedWorkspaceCredentialTypeDeclaresItsRecentSignInStatus() {
         List<String> undeclared = classes.stream()
                 .filter(AuditByDefaultArchTest::isController)
                 .flatMap(c -> c.getMethods().stream())
-                .filter(m -> isWorkspaceMutationOn(m, WORKSPACE_CREDENTIALS))
+                .filter(m -> isWorkspaceMutationOn(m, LISTED_WORKSPACE_CREDENTIAL_TYPES))
                 .filter(m -> !m.isAnnotatedWith(RequiresRecentSignIn.class)
                         && !m.isAnnotatedWith(RecentSignInExempt.class)
                         && !m.getOwner().isAnnotatedWith(RecentSignInExempt.class))
@@ -86,8 +90,9 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
                 .toList();
 
         assertThat(undeclared).as("""
-                These workspace credential mutation endpoints declare neither @RequiresRecentSignIn nor \
-                @RecentSignInExempt. One that stores or replaces a credential declares \
+                These mutations of a listed workspace credential type, such as a workspace's own AI provider \
+                connection, declare neither @RequiresRecentSignIn nor @RecentSignInExempt. One that stores or \
+                replaces a credential declares \
                 @RequiresRecentSignIn(refusal = "…"); one that only removes it may declare \
                 @RecentSignInExempt(reason="…").""").isEmpty();
     }

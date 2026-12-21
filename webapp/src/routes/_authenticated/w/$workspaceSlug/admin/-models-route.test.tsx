@@ -1485,3 +1485,29 @@ it.each([
 		}
 	},
 );
+
+it("shows that registration is off when the server refuses a new provider for any other reason", async () => {
+	mockOwnProviders(() => []);
+	server.use(
+		http.post("*/workspaces/acme/llm/connections", () =>
+			HttpResponse.json({ status: 403 }, { status: 403 }),
+		),
+	);
+	renderRouteAt("/w/acme/admin/models");
+	try {
+		fireEvent.click(await screen.findByRole("button", { name: "Add provider" }, ROUTE_RENDER_WAIT));
+		const form = await screen.findByRole("dialog", { name: "Add provider" });
+		fireEvent.change(within(form).getByLabelText("Display name"), {
+			target: { value: "Second provider" },
+		});
+		fireEvent.change(within(form).getByLabelText("Base URL"), {
+			target: { value: "https://second.example.test/v1" },
+		});
+		fireEvent.click(within(form).getByRole("button", { name: "Add provider" }));
+
+		await screen.findByText("New workspace providers and models are disabled");
+		expect(screen.queryByRole("dialog", { name: "Confirm access" })).toBeNull();
+	} finally {
+		toast.dismiss();
+	}
+});
