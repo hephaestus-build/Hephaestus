@@ -17,6 +17,7 @@ class ActionRestoreWrites {
     public Optional<AgentActions.RestoreCopy> lockCopyForRestore(long workspaceId, UUID id, long accountId) {
         return actions.lockCopyForRestore(workspaceId, id, accountId)
                 .map(action -> new AgentActions.RestoreCopy(
+                        action.getLaneKey(),
                         action.getIdempotencyKey(),
                         action.getState(),
                         action.getWriteStartedAt() != null,

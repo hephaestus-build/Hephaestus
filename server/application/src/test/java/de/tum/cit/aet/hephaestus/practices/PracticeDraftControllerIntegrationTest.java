@@ -339,7 +339,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     void shouldListATrialOfADraftAmongTheReviews() {
         var draft = save("explain-the-change", folder("Explain why the change is needed."));
         var practice = draft(draft.slug());
-        admissions.pending(
+        var trial = admissions.pending(
                 new Scenario(scenario.workspace(), scenario.account(), practice, scenario.item()),
                 Instant.now(),
                 null,
@@ -352,7 +352,17 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(trial.review().getId().toString())
+                .jsonPath("$.content[0].practices[0].practiceSlug")
+                .isEqualTo(draft.slug())
+                .jsonPath("$.content[0].practices[0].practiceName")
+                .isEqualTo(draft.name())
+                .jsonPath("$.content[0].practices[0].practiceVersionId")
+                .isEqualTo(draft.versionId())
+                .jsonPath("$.content[0].practices[0].editedIn")
+                .isEqualTo(practice.getEditedIn().name());
     }
 
     @Test

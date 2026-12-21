@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository.CoveragePair;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageFileDTO;
@@ -60,9 +59,8 @@ public class ReviewFileCoverageService {
 
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
-    private final PracticeRepository practices;
-    private final PracticeDrafts drafts;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeAssignments labels;
+    private final ReviewPracticeQueries practices;
     private final ReviewItemRepository members;
     private final ReviewContentStates contentStates;
     private final ContentAudienceGuard audience;
@@ -96,19 +94,18 @@ public class ReviewFileCoverageService {
                                 .toList(),
                         readerAccountId)
                 : null;
-        var practicesById = practices(
+        var practicesById = labels.assignedPractices(
                 workspaceId,
                 Stream.concat(
                                 rows.stream().map(ReviewPractice::getPracticeId),
                                 pairs.stream().map(CoveragePair::getPracticeId))
-                        .distinct()
-                        .toList());
+                        .collect(Collectors.toSet()));
         Map<Long, ReviewPairDTO> itemPairs = new HashMap<>();
         // Path order, the same on every read, so the cap always keeps the same files.
         Map<String, List<ReviewPairDTO>> files = new TreeMap<>();
         for (var row : pairs) {
             var slug = Objects.requireNonNull(practicesById.get(row.getPracticeId()))
-                    .getSlug();
+                    .slug();
             var pair = pair(review, row, slug, readable);
             if (row.getOnReviewedItem()) itemPairs.put(row.getPracticeId(), pair);
             else
@@ -187,35 +184,25 @@ public class ReviewFileCoverageService {
         return new ReviewPairDTO(slug, status, reason, shownResult ? result : null);
     }
 
-    /** The review's practices by id. A trial's draft practice is hidden from every query; its review keeps it here. */
-    private Map<Long, Practice> practices(long workspaceId, List<Long> practiceIds) {
-        if (practiceIds.isEmpty()) return Map.of();
-        return drafts.withDrafts(() -> practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds)).stream()
-                .collect(Collectors.toMap(Practice::getId, Function.identity()));
-    }
-
     private List<ReviewCoveragePracticeDTO> practices(
             Review review,
             List<ReviewPractice> rows,
-            Map<Long, Practice> practicesById,
+            Map<Long, AssignedPractice> practicesById,
             Map<Long, ReviewItemRepository.ReviewPracticeCounts> counts,
             Map<Long, ReviewPairDTO> itemPairs) {
         var versionIds = rows.stream()
                 .map(ReviewPractice::getPracticeVersionId)
                 .filter(Objects::nonNull)
-                .toList();
-        Map<Long, PracticeVersion> versionsById = versionIds.isEmpty()
-                ? Map.of()
-                : versions.findByWorkspaceIdAndIdIn(review.getWorkspaceId(), versionIds).stream()
-                        .collect(Collectors.toMap(PracticeVersion::getId, Function.identity()));
+                .collect(Collectors.toSet());
+        var versionsById = practices.versions(review.getWorkspaceId(), versionIds);
         return rows.stream()
                 .map(row -> {
                     var practice = Objects.requireNonNull(practicesById.get(row.getPracticeId()));
-                    var versionId = row.getPracticeVersionId();
-                    var version = versionId == null ? null : versionsById.get(versionId);
+                    var version =
+                            PracticeVersionFacts.pinned(versionsById, row.getPracticeId(), row.getPracticeVersionId());
                     var level = row.getLevel();
                     return new ReviewCoveragePracticeDTO(
-                            practice.getSlug(),
+                            practice.slug(),
                             ReviewSummaryQueryService.practiceName(version),
                             level,
                             ReviewSummaryQueryService.itemCounts(review, counts.get(row.getPracticeId())),

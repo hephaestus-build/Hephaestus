@@ -3,21 +3,14 @@ import type { ComponentProps } from "react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { EMPTY_REVIEW_FEED } from "@/areas/reviews/profile/reviews";
-import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { parseDetailStack, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
-import {
-	groups,
-	groupStandings,
-	OVERVIEW_FIXTURE,
-	packagingGroup,
-	practicesByGroup,
-} from "@/stories/practice-profile-story-mock-data";
+import { groupLevelExample, PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
+import { groups, groupStandings, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 
 import {
 	expectControlOnScreen,
@@ -30,9 +23,9 @@ import {
 } from "@/stories/reflow";
 import { expectTouchTarget } from "@/test/controls";
 
-import { composeOverview } from "./compose-overview";
 import {
 	ALL_PRACTICE_GROUPS_LEVEL,
+	openLevelId,
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	practiceGroupLevel,
 } from "./practice-profile-search";
@@ -40,7 +33,9 @@ import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
 
 /**
  * The drawer the Practice profile opens from its `detail` stack. The page's load state reaches
- * every level it draws, so a level never shows a standing the page has not got.
+ * every level it draws, so a level never shows a standing the page has not got. The route draws
+ * the "All practice groups" table, the group's level and the two review levels; these stories open
+ * neither review level, whose own stories show them.
  */
 const meta = preview.meta({
 	component: PracticeGroupDetailDrawer,
@@ -54,14 +49,8 @@ const meta = preview.meta({
 			guidance: { status: "loading" },
 		},
 		detailStack: [{ kind: "practice-group", id: packagingGroup.slug }],
-		allPracticeGroups: {
-			practicesByGroup,
-			sentences: composeOverview(OVERVIEW_FIXTURE).groupSentences,
-			sort: DEFAULT_PRACTICE_GROUP_SORT,
-			onSortChange: fn(),
-			onOpenGroup: fn(),
-			onOpenPractice: fn(),
-		},
+		allPracticeGroups: <PracticeGroupsTableExample />,
+		groupLevel: groupLevelExample,
 		onClose: fn(),
 		onOpenPractice: fn(),
 		groups,
@@ -69,28 +58,16 @@ const meta = preview.meta({
 		state: { status: "ready" },
 		practiceTab: "feedback",
 		skeletonRows: 4,
-		reviews: {
-			list: {
-				feed: EMPTY_REVIEW_FEED,
-				onOpenReview: fn(),
-				onKindChange: fn(),
-				onSinceChange: fn(),
-			},
-			open: {
-				state: { status: "loading" },
-				groupOf: () => groups[0],
-				onOpenPractice: fn(),
-				filters: {},
-				onFiltersChange: fn(),
-			},
-		},
+		practiceParts: {},
+		reviewsLevel: () => null,
+		reviewLevel: () => null,
 		onSelectionChange: fn(),
 	},
 	argTypes: {
 		detail: { control: false },
 		detailStack: { control: false },
 		allPracticeGroups: { control: false },
-		reviews: { control: false },
+		practiceParts: { control: false },
 	},
 });
 
@@ -131,23 +108,24 @@ export const LoadFailed = meta.story({
 function PracticeGroupDrawerStory(args: ComponentProps<typeof PracticeGroupDetailDrawer>) {
 	const detail = useSearch({ strict: false, select: (search) => stackInSearch(search.detail) });
 	const stack = useDetailStack();
+	const detailStack = parseDetailStack(detail, PRACTICE_PROFILE_LEVEL_KINDS);
 	return (
 		<>
 			<DetailStackLink entry={ALL_PRACTICE_GROUPS_LEVEL}>All practice groups</DetailStackLink>
 			<PracticeGroupDetailDrawer
 				{...args}
-				detailStack={parseDetailStack(detail, PRACTICE_PROFILE_LEVEL_KINDS)}
+				detailStack={detailStack}
 				onClose={(depth) => {
 					args.onClose(depth);
 					stack.close(depth);
 				}}
-				allPracticeGroups={{
-					...args.allPracticeGroups,
-					onOpenGroup: (group) => {
-						args.allPracticeGroups.onOpenGroup?.(group);
-						stack.open(practiceGroupLevel(group.slug));
-					},
-				}}
+				allPracticeGroups={
+					<PracticeGroupsTableExample
+						state={args.state}
+						openGroupSlug={openLevelId(detailStack, "practice-group")}
+						onOpenGroup={(group) => stack.open(practiceGroupLevel(group.slug))}
+					/>
+				}
 			/>
 		</>
 	);

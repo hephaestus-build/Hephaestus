@@ -141,3 +141,31 @@ Each line links the section that priced the option.
 - [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): a price lookup at completion, and a dollar cost from the provider.
 - [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): Azure-specific protocol and `api-version` columns.
 - [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): an accounting outbox, a hard reservation, and accounting in an external gateway.
+
+## Update — 2026-12-21: the proxy reserves each call's bound against the purse that pays for it
+
+This changes decision 14 for proxied calls, and the sentence "No call reserves money ahead" in decision 16.
+It reverses the hard reservation from ADR 0006 that § Already priced and declined lists.
+It also reverses the reservation per call that ADR 0026 rejected in its update of 2026-11-06.
+Calls of one workspace that started together all read the same headroom, so together they could pass a cap.
+
+A call has an upper bound before it is sent when its model has the rates that the bound needs.
+A capped purse refuses a call without a bound.
+The open usage row of the call is the reservation, and the settlement of open rows already recovers a crashed holder.
+We accept the costs that the rejections named: a lock for each workspace with a capped purse, and refusals near a cap.
+
+Since #7126, the proxy holds the upper bound of a call immediately before it opens the call's row.
+This applies to each call of a workspace's run, Mentor attempt or capability probe.
+A capped purse takes a lock for each workspace.
+The hold judges only the purse that the row counts under: the funding source of the call's price.
+A person's own call is held by its dispatch grant, not by this hold.
+
+The proxy's cached check before the hold still judges a route without a known purse against both purses.
+It runs before the call has a price.
+Thus, calls in flight can still pass a cap in two cases only.
+In the first case, a call costs more than its upper bound: a provider ignores the output limit, or adds tokens on its own side.
+A hidden system prompt is an example of such tokens.
+In the second case, an administrator lowers the cap while calls are open.
+
+Enforced by: `WorkspacePurseHoldIntegrationTest`, `ProxyBudgetGateTest#shouldHoldTheRowsPurseNotTheRoutes` and `TurnCallLedgerTest#shouldHoldATurnAtUnknownRatesAgainstTheInstancePurseOnAnOwnProviderRoute`.
+[LLM cost vocabulary](../contributor/llm-cost-vocabulary.mdx) owns the rules of the hold.

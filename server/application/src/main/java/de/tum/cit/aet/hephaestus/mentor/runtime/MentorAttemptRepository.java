@@ -31,11 +31,16 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             nativeQuery = true)
     Optional<Long> lockOwnerOrSkip(@Param("account") long account);
 
-    /** The account's leases that still run; the owner row is held, so no other claim of the account changes them. */
+    /**
+     * The account's leases on its own questions that still run; the owner row is held, so no other claim of the account
+     * changes them. A review's lease is not among them: its feedback for the work takes no room from the person.
+     */
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE work_class = 'BACKGROUND') AS background
-            FROM mentor_attempt
-            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND state = 'LEASED' AND leased_until > clock_timestamp()
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
+                AND r.kind <> 'REVIEW' AND a.state = 'LEASED' AND a.leased_until > clock_timestamp()
             """, nativeQuery = true)
     LiveLeases liveLeases(@Param("account") long account);
 
@@ -401,6 +406,20 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("state") String state,
             @Param("reason") @Nullable String reason,
             @Param("d") @Nullable ReviewDecision decision);
+
+    /**
+     * Stores the work's outcome on a live review request that has none, before the request settles. The caller holds the
+     * request and its attempt.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_request
+            SET work_outcome = :#{#d.work().name()},
+                work_refusal = CAST(:#{#d.workRefusal()?.name()} AS varchar)
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND kind = 'REVIEW'
+                AND state IN ('OPEN', 'RUNNING') AND work_outcome IS NULL
+            """, nativeQuery = true)
+    int keepWork(@Param("account") long account, @Param("request") UUID request, @Param("d") ReviewDecision decision);
 
     /** The account's serialization row, waited for: a commit serializes with the account's claims. */
     @Query(value = "SELECT account_id FROM mentor_owner WHERE account_id = :account FOR UPDATE", nativeQuery = true)

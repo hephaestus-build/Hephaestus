@@ -467,7 +467,7 @@ public class MentorTeamAttempts {
         var held = attempts.held(workspace, id, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
         boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
         if (!held.getHeld() || stale) return new CommitResult.Lost();
-        MentorAttempts.@Nullable End first = MentorAttempts.precedence(held);
+        MentorAttempts.@Nullable End first = MentorAttempts.End.precedence(held);
         MentorAttempts.End end = first != null ? first : guarded != null ? guarded : MentorAttempts.End.of(outcome);
         if (attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");

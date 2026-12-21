@@ -11,10 +11,16 @@ import { z } from "zod";
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import {
+	offersGuide,
+	PracticeGuidance,
+} from "@/areas/practices/practice-guidance/PracticeGuidance";
+import { PracticeGuidanceOnly } from "@/areas/practices/practice-guidance/PracticeGuidanceOnly";
+import {
 	useFollowClosedCopy,
 	useOwnCopyOnTheWork,
 } from "@/areas/reviews/hooks/use-own-copy-on-the-work";
 import {
+	type PracticeGroupDetail,
 	REVIEW_PAGE_SIZE,
 	usePracticeGroupDetail,
 } from "@/areas/reviews/hooks/use-practice-group-detail";
@@ -25,6 +31,7 @@ import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standin
 import { isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
 import { ProfileFocusFooter } from "@/areas/reviews/practice-focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
+import { AllPracticeGroupsTable } from "@/areas/reviews/practice-profile/AllPracticeGroupsTable";
 import {
 	composeGroupOverview,
 	composeOverview,
@@ -40,6 +47,7 @@ import {
 	listedResultOf,
 	type SelectedObservationState,
 } from "@/areas/reviews/practice-profile/observation-filter";
+import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/practice-profile/practice-folds";
 import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	openLevelId,
@@ -53,18 +61,33 @@ import {
 	reviewLevel,
 	reviewRangeStart,
 } from "@/areas/reviews/practice-profile/practice-profile-search";
-import { PracticeGroupDetailDrawer } from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
+import {
+	PracticeGroupDetailDrawer,
+	type PracticeLevelParts,
+} from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
 } from "@/areas/reviews/practice-profile/PracticeProfilePage";
+import {
+	PRACTICE_PROFILE_INTRO,
+	PRACTICE_PROFILE_TITLE,
+	PracticeProfilePageHeader,
+} from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
+import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
+import { firstRunApplies, ProfileFirstRun } from "@/areas/reviews/practice-profile/ProfileFirstRun";
+import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
+import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
 } from "@/areas/reviews/profile/ReviewResultRow";
 import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/reviews/vocabulary/CopyOnTheWork";
+import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
+import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { InlineLink } from "@/components/common/InlineLink";
 import {
 	combinePanelStates,
@@ -81,6 +104,7 @@ import {
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { PageBack } from "@/components/layout/PageBack";
+import { PageHeader } from "@/components/layout/PageHeader";
 import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -276,15 +300,48 @@ function PracticeProfile() {
 		<ClosedCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
 	);
 
+	const back =
+		detailStack.length === 0 ? (
+			<PageBack
+				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/activity`, name: "Activity" }}
+			/>
+		) : undefined;
+	const firstRun =
+		overview.reviewReadiness === null
+			? undefined
+			: {
+					workspaceName,
+					readiness: overview.reviewReadiness,
+					activeReview: overview.activeReview ?? undefined,
+					finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
+					...firstRunLinks({
+						workspaceSlug,
+						isAdmin,
+						returnTo: `/w/${workspaceSlug}/practice-profile`,
+					}),
+				};
+	const reviewed = composed.latestReview !== undefined;
+	// The open review's row in the list under it, which knows its place among the work's reviews.
+	const openListed =
+		reviews.list.status === "ready"
+			? reviews.list.reviews.find((entry) => entry.review.id === openReviewId)
+			: undefined;
+
 	const pageProps = {
-		back:
-			detailStack.length === 0 ? (
-				<PageBack
-					parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/activity`, name: "Activity" }}
-				/>
-			) : undefined,
-		latestReview: composed.latestReview,
-		practices: practiceStandings,
+		back,
+		header: (
+			<PracticeProfilePageHeader
+				latestReview={composed.latestReview}
+				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
+				counts={countPracticeStandings(practiceStandings)}
+				practiceCount={practiceStandings.length}
+				groupCount={groups.length}
+				loading={page.status === "loading"}
+			/>
+		),
+		failedHeader: (
+			<PageHeader back={back} title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+		),
 		groups,
 		feedbackCards: feedback.cards,
 		copyOnlyCards: feedback.copyOnlyCards,
@@ -297,19 +354,10 @@ function PracticeProfile() {
 		feedbackTab: search.feedback,
 		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
 		firstRun:
-			overview.reviewReadiness === null
-				? undefined
-				: {
-						workspaceName,
-						readiness: overview.reviewReadiness,
-						activeReview: overview.activeReview ?? undefined,
-						finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
-						...firstRunLinks({
-							workspaceSlug,
-							isAdmin,
-							returnTo: `/w/${workspaceSlug}/practice-profile`,
-						}),
-					},
+			firstRun !== undefined &&
+			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (
+				<ProfileFirstRun {...firstRun} reviewed={reviewed} />
+			) : undefined,
 		state: page,
 	} satisfies PracticeProfilePageProps;
 
@@ -319,20 +367,29 @@ function PracticeProfile() {
 			<PracticeGroupDetailDrawer
 				detail={detail}
 				detailStack={detailStack}
-				allPracticeGroups={{
-					practicesByGroup,
-					sentences: composed.groupSentences,
-					sort: search.dir,
-					onSortChange: (dir) => setView({ dir }),
-					onOpenGroup: openGroup,
-					onOpenPractice: (slug) => openPractice(slug),
-				}}
+				allPracticeGroups={
+					<AllPracticeGroupsTable
+						groups={sortPracticeGroups(groups, groupStandings, search.dir)}
+						standings={groupStandings}
+						practicesByGroup={practicesByGroup}
+						sentences={composed.groupSentences}
+						sort={search.dir}
+						onSortChange={(dir) => setView({ dir })}
+						onOpenGroup={openGroup}
+						openGroupSlug={openLevelId(detailStack, "practice-group")}
+						onOpenPractice={(slug) => openPractice(slug)}
+						state={page}
+						emptyGroups={emptyGroups}
+					/>
+				}
+				groupLevel={(level) => <PracticeGroupDetailLevel {...level} />}
 				onClose={stackControls.close}
 				groups={groups}
 				emptyGroups={emptyGroups}
 				groupStandings={groupStandings}
 				state={page}
 				feedbackCards={feedback.cards}
+				practiceParts={practiceLevelParts(detail)}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
 				renderCopy={renderCopy}
@@ -355,40 +412,46 @@ function PracticeProfile() {
 					openPracticeSlug,
 				)}
 				skeletonRows={REVIEW_PAGE_SIZE}
-				reviews={{
-					list: {
-						feed: reviews.list,
-						onOpenReview: (reviewId) => stackControls.open(reviewLevel(reviewId)),
-						kind: search.reviewKind,
-						onKindChange: (reviewKind) => setView({ reviewKind }),
-						since: search.reviewSince,
-						onSinceChange: (reviewSince) => setView({ reviewSince }),
-						status: search.reviewStatus,
-						onStatusChange: (reviewStatus) => setView({ reviewStatus }),
-						order: search.reviewOrder,
-						onOrderChange: (reviewOrder) => setView({ reviewOrder }),
-						total: reviews.total,
-						trackedItemId: search.reviewItem,
-						onTrack: (item) => setView({ reviewItem: item?.id }),
-						onReviewNow,
-						requesting: reviews.requesting,
+				reviewsLevel={(level) => (
+					<ProfileReviewsLevel
+						{...level}
+						feed={reviews.list}
+						onOpenReview={(reviewId) => stackControls.open(reviewLevel(reviewId))}
+						kind={search.reviewKind}
+						onKindChange={(reviewKind) => setView({ reviewKind })}
+						since={search.reviewSince}
+						onSinceChange={(reviewSince) => setView({ reviewSince })}
+						status={search.reviewStatus}
+						onStatusChange={(reviewStatus) => setView({ reviewStatus })}
+						order={search.reviewOrder}
+						onOrderChange={(reviewOrder) => setView({ reviewOrder })}
+						total={reviews.total}
+						trackedItemId={search.reviewItem}
+						onTrack={(item) => setView({ reviewItem: item?.id })}
+						onReviewNow={onReviewNow}
+						requesting={reviews.requesting}
 						// Only while no review is open over the list: that review says its own answer.
-						requestOutcome: openReviewId === undefined && requestedReview,
-					},
-					open: {
-						state: reviews.open,
-						filters: {
+						requestOutcome={openReviewId === undefined && requestedReview}
+						openReviewId={openReviewId}
+					/>
+				)}
+				reviewLevel={(level) => (
+					<ProfileReviewLevel
+						{...level}
+						state={reviews.open}
+						filters={{
 							group: search.reviewGroup,
 							practice: search.reviewPractice,
 							outcome: search.reviewOutcome,
-						},
-						onFiltersChange: (next) =>
+						}}
+						onFiltersChange={(next) =>
 							setView({
 								reviewGroup: next.group,
 								reviewPractice: next.practice,
 								reviewOutcome: next.outcome,
-							}),
-						observationLink: (result) => (
+							})
+						}
+						observationLink={(result) => (
 							<InlineLink
 								className={ROW_LINK_CLASS}
 								aria-label={`Open observation for ${result.practiceName}`}
@@ -406,11 +469,18 @@ function PracticeProfile() {
 								Open observation
 								<RowLinkArrow />
 							</InlineLink>
-						),
-						groupOf,
-						onOpenPractice: openPractice,
-					},
-				}}
+						)}
+						groupOf={groupOf}
+						onOpenPractice={openPractice}
+						positionOnWork={openListed?.positionOnWork}
+						totalOnWork={openListed?.totalOnWork}
+						// The observation open over this review, from the address: after a reload the row
+						// the reader came from is still marked once they go back.
+						openedObservationId={
+							openPracticeSlug === undefined ? undefined : observationFilter.observationId
+						}
+					/>
+				)}
 				onSelectionChange={setView}
 				// The way to the same group or practice across the workspace.
 				levelFooter={(entry) => (
@@ -429,6 +499,29 @@ function PracticeProfile() {
 			/>
 		</>
 	);
+}
+
+const NO_WORDS = { whyItMatters: null, whatGoodLooksLike: null };
+
+/**
+ * The practice level's standing and guidance. A practice with no standing shows its words and
+ * guidance alone; one whose counting observations all say it did not apply says so over its guide.
+ */
+function practiceLevelParts({
+	practice,
+	described,
+	guidance,
+}: PracticeGroupDetail): PracticeLevelParts {
+	const words = practice ?? described ?? NO_WORDS;
+	const note =
+		practice !== undefined && isNeverApplied(practice) ? NEVER_APPLIED.description : undefined;
+	return {
+		chips: practice && <PracticeStandingChips practice={practice} />,
+		guide: offersGuide(words, guidance, note !== undefined) ? (
+			<PracticeGuidance words={words} guidance={guidance} note={note} />
+		) : undefined,
+		guidanceOnly: <PracticeGuidanceOnly words={words} guidance={guidance} />,
+	};
 }
 
 /** A closed card's copy, which draws nothing and only follows a command until the line can change. */

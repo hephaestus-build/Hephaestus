@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +42,7 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, PendingReview> reviews = new ConcurrentHashMap<>();
     private final Map<String, String> heads = new ConcurrentHashMap<>();
     private final Map<String, Long> restoreRepositories = new ConcurrentHashMap<>();
+    private final Map<String, Long> personComments = new ConcurrentHashMap<>();
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         Map<String, Object> fields() {
@@ -75,6 +77,13 @@ public final class ScriptedGitHub implements ExchangeFunction {
     public void head(String nameWithOwner, int number, @Nullable String sha) {
         if (sha == null) heads.remove(pullRequest(nameWithOwner, number));
         else heads.put(pullRequest(nameWithOwner, number), sha);
+    }
+
+    /** A person's comment on a pull request, with the database id that a review command names it by. */
+    public void personComment(String nameWithOwner, int number, long databaseId, String body) {
+        String id = "IC_person_" + databaseId;
+        personComments.put(id, databaseId);
+        threads.publish(pullRequest(nameWithOwner, number), id, body);
     }
 
     public void restoreRepository(String nameWithOwner, long repositoryId) {
@@ -122,6 +131,22 @@ public final class ScriptedGitHub implements ExchangeFunction {
                 data(Map.of(
                         "repository",
                         Map.of("pullRequest", Map.of("id", pullRequest(path(variables), number(variables))))));
+            case "CommandReplies" -> {
+                var comments = threads.on(variables.path("id").asString()).stream()
+                        .map(comment -> {
+                            Long person = personComments.get(comment.id());
+                            var node = new LinkedHashMap<String, Object>();
+                            node.put("id", comment.id());
+                            if (person != null) node.put("fullDatabaseId", Long.toString(person));
+                            node.put("body", comment.body());
+                            node.put("viewerDidAuthor", person == null);
+                            return node;
+                        })
+                        .toList();
+                yield data(Map.of(
+                        "node",
+                        Map.of("comments", Map.of("nodes", comments, "pageInfo", Map.of("hasNextPage", false)))));
+            }
             case "AddPullRequestComment" -> {
                 String id = threads.append(
                         variables.path("subjectId").asString(),

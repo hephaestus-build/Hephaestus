@@ -34,6 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -66,6 +68,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private ActionExecutor executor() {
         return new ActionExecutor(
@@ -861,7 +866,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         for (ActionState from : ActionState.values()) {
             for (ActionState to : ActionState.values()) {
                 if (from == to) continue;
-                UUID id = inState(from);
+                UUID id = inState(from, null);
                 boolean accepted;
                 try {
                     accepted = jdbc.update(transition(to), "ref", id) == 1;
@@ -891,20 +896,139 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("identity is immutable");
     }
 
+    @ParameterizedTest
+    @EnumSource(ActionState.class)
+    void shouldMoveAnActionInAnyStateOnlyFromAnUnclaimedAccountToTheAccountThatClaimsIt(ActionState state) {
+        long unclaimed = account("UNCLAIMED");
+        long claimed = account("ACTIVE");
+        UUID id = inState(state, unclaimed);
+        var before = jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", id);
+        String move = "UPDATE agent_action SET subject_account_id = ? WHERE id = ?";
+
+        assertThatThrownBy(() -> jdbc.update(move, account("UNCLAIMED"), id)).hasMessageContaining("immutable");
+        assertThatThrownBy(() -> jdbc.update(move, account("DELETING"), id)).hasMessageContaining("immutable");
+        assertThatThrownBy(() -> jdbc.update(move, null, id)).hasMessageContaining("immutable");
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET subject_account_id = ?, lane_key = 'other' WHERE id = ?", claimed, id))
+                .hasMessageContaining("immutable");
+
+        assertThat(jdbc.update(move, claimed, id)).isOne();
+
+        before.put("subject_account_id", claimed);
+        assertThat(jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", id))
+                .isEqualTo(before);
+        assertThatThrownBy(() -> jdbc.update(move, unclaimed, id)).hasMessageContaining("immutable");
+        assertThatThrownBy(() -> jdbc.update(move, account("ACTIVE"), id)).hasMessageContaining("immutable");
+    }
+
+    @Test
+    void shouldKeepTheKeysOfEveryActionThroughTwoJoinsAndStillFindItByItsKeyAfterBothAccountsAreGone() {
+        long claimed = account("ACTIVE");
+        long first = account("UNCLAIMED");
+        long second = account("UNCLAIMED");
+        UUID started = inState(ActionState.UNCERTAIN, first);
+        UUID waiting = inState(ActionState.ADMITTED, second);
+        var startedBefore = jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", started);
+        var waitingBefore = jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", waiting);
+
+        join(claimed, first);
+        join(claimed, second);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account WHERE id IN (?, ?)", Long.class, first, second))
+                .isZero();
+        startedBefore.put("subject_account_id", claimed);
+        waitingBefore.put("subject_account_id", claimed);
+        assertThat(jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", started))
+                .isEqualTo(startedBefore);
+        assertThat(jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", waiting))
+                .isEqualTo(waitingBefore);
+        // A send of the same effect finds the action by its original key, and queues no second one.
+        assertThat(actions.enqueue(
+                        request(text(startedBefore, "lane_key"), text(startedBefore, "idempotency_key"), null, 3)))
+                .isEqualTo(started);
+        assertThat(actions.enqueue(
+                        request(text(waitingBefore, "lane_key"), text(waitingBefore, "idempotency_key"), null, 3)))
+                .isEqualTo(waiting);
+        // A claimed account is never the source of a join, so no later change moves the action again.
+        long other = account("ACTIVE");
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE agent_action SET subject_account_id = ? WHERE id = ?", other, started))
+                .hasMessageContaining("immutable");
+    }
+
+    @Test
+    void shouldLetASendThatRunsDuringAJoinSettleOnTheMovedAction() {
+        long claimed = account("ACTIVE");
+        long unclaimed = account("UNCLAIMED");
+        UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), unclaimed, 3));
+        var claim = claimOwn(List.of(id)).getFirst();
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
+
+        join(claimed, unclaimed);
+
+        assertThat(store.settle(id, claim.epoch(), new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore))
+                .isPresent();
+        assertThat(jdbc.queryForMap("SELECT state, subject_account_id FROM agent_action WHERE id = ?", id))
+                .containsEntry("state", "DONE")
+                .containsEntry("subject_account_id", claimed);
+    }
+
+    @Test
+    void shouldKeepTheRestoreOutcomeOfAPendingActionThroughAJoin() {
+        long claimed = account("ACTIVE");
+        long unclaimed = account("UNCLAIMED");
+        UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), unclaimed, 3));
+        try {
+            jdbc.update("""
+                    UPDATE agent_action SET restore_outcome = 'PENDING', restore_barrier_at = now(),
+                      check_after = now() + interval '1 hour' WHERE id = ?
+                    """, id);
+            var before = jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", id);
+
+            join(claimed, unclaimed);
+
+            before.put("subject_account_id", claimed);
+            assertThat(jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", id))
+                    .isEqualTo(before)
+                    .containsEntry("restore_outcome", "PENDING");
+        } finally {
+            // The barrier lift counts every pending row, so no test leaves one.
+            jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
+        }
+    }
+
+    private static String text(Map<String, @Nullable Object> row, String column) {
+        return (String) Objects.requireNonNull(row.get(column));
+    }
+
+    private void join(long claimed, long unclaimed) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            actions.absorbAccount(claimed, unclaimed);
+            jdbc.update("DELETE FROM account WHERE id = ?", unclaimed);
+        });
+    }
+
+    private long account(String status) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO account(display_name, status) VALUES ('Outbox subject', ?) RETURNING id",
+                Long.class,
+                status));
+    }
+
     /** An action in the given state, reached the way the server reaches it. */
-    private UUID inState(ActionState state) {
+    private UUID inState(ActionState state, @Nullable Long subject) {
         String key = "walk:" + UUID.randomUUID();
         if (state == ActionState.PROPOSED) {
             // No server path proposes yet, so the walk inserts its own proposal.
             UUID id = UUID.randomUUID();
             jdbc.update("""
                     INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                      next_attempt_at, created_at, updated_at)
-                    VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'PROPOSED', '{}', 3, now(), now(), now())
-                    """, id, key, key);
+                      subject_account_id, next_attempt_at, created_at, updated_at)
+                    VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'PROPOSED', '{}', 3, ?, now(), now(), now())
+                    """, id, key, key, subject);
             return id;
         }
-        UUID id = actions.enqueue(request(key, key, null, 3));
+        UUID id = actions.enqueue(request(key, key, subject, 3));
         if (state == ActionState.ADMITTED) return id;
         var claim = claimOwn(List.of(id)).getFirst();
         @Nullable

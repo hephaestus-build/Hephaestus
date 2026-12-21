@@ -792,8 +792,8 @@ public class AgentRuns {
     }
 
     /**
-     * The owner lock of a server run comes before its run lock, so an end, a cancel, a limit or a deletion of one
-     * requires the lock. A sandbox run's writers order their locks themselves.
+     * The owner lock of a server run comes before its run lock, so an end, a cancel, a limit, a hold or a deletion of
+     * one requires the lock. A sandbox run's writers order their locks themselves.
      */
     private void requireOwnerLock(AgentRunRef run) {
         runs.findServerKind(run.id(), run.workspaceId())
@@ -833,9 +833,13 @@ public class AgentRuns {
         if (calls > 0) meters.counter(AgentMetrics.LLM_USAGE_UNVERIFIABLE).increment(calls);
     }
 
-    /** Holds a queued run for {@code reason}, and offers it again no earlier than {@code delay} from now. */
+    /**
+     * Holds a queued run for {@code reason}, and offers it again no earlier than {@code delay} from now. A server run is
+     * held only under its owner lock.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(AgentRunRef run, AgentRunHold reason, Duration delay) {
+        requireOwnerLock(run);
         return runs.hold(run.id(), run.workspaceId(), reason.name(), seconds(delay)) == 1;
     }
 

@@ -5,8 +5,7 @@ import {
 	getPracticeGuidanceOptions,
 	listOwnGroupReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { PracticeStanding, ReviewedPractice } from "@/api/types.gen";
-import type { PracticeGuidanceState } from "@/areas/practices/practice-guidance/PracticeIntro";
+import type { PracticeGuidanceDto, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
 import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
 import {
 	EMPTY_REVIEW_FEED,
@@ -14,7 +13,7 @@ import {
 	type ReviewFeedState,
 	reviewFeedState,
 } from "@/areas/reviews/profile/reviews";
-import { panelState } from "@/components/common/panel-state";
+import { type PanelState, panelState } from "@/components/common/panel-state";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 
@@ -50,7 +49,7 @@ export interface PracticeGroupDetail {
 	described?: ReviewedPractice;
 	feed: ReviewFeedState;
 	/** The open practice's guidance; loading while no practice is open. */
-	guidance: PracticeGuidanceState;
+	guidance: PanelState<PracticeGuidanceDto>;
 	/** Absent when this reader may not respond, which leaves no response controls. */
 	responses?: FeedbackResponseControls;
 }

@@ -1305,7 +1305,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 throws Exception {
             var permit = mock(LlmCallPermits.Permit.class);
             when(permit.revoked()).thenReturn(Mono.never());
-            when(callLedger.open(any(), any(), any(), any())).thenThrow(new ProxyCallLedger.BudgetHeld(refusal));
+            when(callLedger.open(any(), any(), any(), any()))
+                    .thenThrow(new ProxyCallLedger.BudgetHeld(refusal, UsageFundingSource.INSTANCE));
 
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
@@ -1314,6 +1315,29 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.body()).contains("Shared-model budget reached");
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).complete(any(), any(), any(), any());
+        }
+
+        /** The hold judges the purse of the call's row, so the answer and the counter name that purse, not the route's. */
+        @Test
+        void shouldNameThePurseThatHeldTheCallNotTheRoutes() throws Exception {
+            var permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            assertThat(streamingRouting().connectionScope()).isEqualTo(UsageFundingSource.INSTANCE);
+            when(callLedger.open(any(), any(), any(), any()))
+                    .thenThrow(new ProxyCallLedger.BudgetHeld(ProxyRefusal.BUDGET, UsageFundingSource.WORKSPACE));
+
+            var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(429);
+            assertThat(answer.body()).contains("Own-provider budget reached");
+            assertThat(streamingMeterRegistry
+                            .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", "byo")
+                            .count())
+                    .isEqualTo(1.0);
+            assertThat(streamingMeterRegistry
+                            .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", "instance")
+                            .count())
+                    .isZero();
         }
 
         @Test

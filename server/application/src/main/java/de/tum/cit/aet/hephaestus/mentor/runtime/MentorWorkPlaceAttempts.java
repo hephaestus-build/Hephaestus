@@ -260,7 +260,7 @@ public class MentorWorkPlaceAttempts {
         var attempt = found.attempt();
         @Nullable
         End guarded = rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
-        @Nullable End first = MentorAttempts.precedence(found.state());
+        @Nullable End first = End.precedence(found.state());
         End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
         if (rows.endHeld(lease, end.attempt().name(), found.now()) != 1)
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");

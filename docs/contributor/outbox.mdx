@@ -25,6 +25,14 @@ Product-feedback issues use `FILE_ISSUE`, `PUBLISH_REPORT`, `CLEANUP_ISSUE` and 
 Model drafts use `DRAFT_REPORT`.
 Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETRACT_FEEDBACK`.
 
+A review command that produces no feedback uses `REVIEW_COMMAND_REPLY`.
+Each action identifies the workspace, provider and native comment.
+Before each write, the adapter reads the comments on the pull request or the notes on the merge request.
+It looks for the command and a reply that the connected account wrote with the same delivery key.
+If it finds a reply, the provider's comment ID becomes the receipt.
+An incomplete read prevents the write. A complete read without the command cancels the reply.
+GitLab replies stay in the original discussion.
+
 Slack answers use `SLACK_POST`.
 Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
@@ -48,7 +56,7 @@ Then the action exists exactly when the change commits.
 | `laneKey` | Actions with the same key never run at the same time, and run in id order. Use one key for every write to one target, and enqueue them under the target's lock when their order matters. |
 | `idempotencyKey` | The natural key of the effect. A second enqueue with the same key returns the first action and changes nothing. |
 | `payload` | What the adapter needs, as JSON. Keep it to identifiers where the adapter can read the rest. |
-| `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. |
+| `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. A claim of an unclaimed account moves it to the claiming account. |
 | `nativeRecipient` | The verified `PersonIdentity` that the effect addresses. Set it for a provider recipient who can have no Hephaestus account. Erasure matches its exact provider, team and subject, including after the payload is cleared. |
 | `maxAttempts` | The attempts before the action ends `FAILED` with `ATTEMPTS_EXHAUSTED`. |
 | `expiresAt` | When an action is no longer worth carrying out, if it has not started or if a lost lease wrote nothing. |
@@ -230,6 +238,15 @@ Account purge and the instance-admin person job both reach it.
 A pending action is then never carried out.
 A write that already passed its fence still reaches the provider, as it would have a moment earlier.
 
+When a person claims an unclaimed account, `ActionAccountAbsorptionContributor` moves its actions in the transaction of the claim.
+It locks them in id order first, as the restore barrier does, so those two never wait for each other in a cycle.
+A send that ends or settles locks its action and then its owner, and the claim locks the owner first, so the database can end a rare cycle on one owner. It aborts one transaction, the send or the claim, and nothing is half moved. If the claim aborts, that sign-in fails and the claim runs again at the next sign-in.
+A pending action still runs, and a started write keeps the proof that it may have reached the provider.
+The database refuses any other change of `subjectAccountId`.
+The keys and the lane of a moved action still name the unclaimed account, because the markers at the provider carry them.
+They stay so when another unclaimed account of the same person joins the same account later: only an unclaimed account is the source of a join.
+So read the lane of an existing copy from the payload of its action or from its stored marker, and never compute it from the current account.
+
 ## The restore barrier
 
 A restore brings back the outbox as it was at the recovery point.
@@ -241,7 +258,6 @@ While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
 - `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
-  A write outside the outbox, such as a direct reply to a review command, is dropped, not held.
 - The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 
 Each action kind declares a restore scope rule, and every request carries the scope that rule requires.
@@ -326,7 +342,7 @@ A read that fails, or a repository that the app cannot reach, proves nothing: th
 | `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
 | `TRANSFER_ISSUE` | The marker of the moved issue in the target repository. | `FOUND`, or `ABSENT`. A move asked before this release ends `UNPROVEN` with `WRITE_UNCONFIRMED`. |
 | `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. In the public repository, also the earlier promotion marker. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
-| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. A public repository is also read for the earlier promotion marker. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
+| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. A public repository is also read for the earlier promotion marker. A record kept by name first resolves its repository. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
 
 The `FILE_ISSUE` check does not read the promotion marker.
 A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
@@ -336,12 +352,36 @@ The follow-up reads the `/publish` comment on it again and queues a new `PUBLISH
 Each `PUBLISH_REPORT` attempt reads the promotion marker before it writes, from the filing's first attempt on.
 It reads the current public destination, then the private destination.
 So the new command finds the public issue and records it, and it creates no second public issue.
-That repair needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
 
-- The report is erased before the follow-up reads the comment again. A replayed erasure always runs first.
-  Erasure keeps a promotion record only for a frozen recipient: the ids of an unfrozen public destination are not stored.
-  So the public issue keeps the erased text, and no cleanup record or maintainer step names it.
-- The `/publish` comment is deleted in the lost interval. Nothing reads it again, the filing does not link the public issue, and a later erasure does not scrub it.
+A replayed erasure always runs first, so the report can be erased before the follow-up reads the comment again.
+Erasure does not read GitHub, so it cannot know whether a private issue was published.
+So for a private issue without a recorded promotion, erasure keeps the two promotion records in the public destination, by its name only (`CleanupRecords.keepPromotion`).
+The backup can also hold the filing before its private issue existed, and then erasure cannot derive a promotion marker.
+When the scrub of the report's own record finds that issue, it keeps the two records, unless a record already names the marker (`CleanupRecords.keepPromotionsOfFound`).
+
+Before the scrub reads such a record, it resolves the ids from the name and keeps them.
+Then it finds the issue by its promotion marker and scrubs it, as for a frozen recipient.
+If the name does not resolve, the record stays: no read can prove that the issue is absent.
+After 30 days, a maintainer takes the step, with the repository name and the marker as its locator.
+
+A move to private keeps the marker.
+So before a promotion record ends, its scrub also reads the private destination for a moved copy, as the restore check does.
+If that read cannot complete, the scrub tries again.
+A record that neither repository shows ends with no maintainer step.
+
+Each record names the public destination that is set when the record is kept.
+If the destination changed after the backup, a publication in the earlier destination is not covered: the record reads only the current one.
+A filing also keeps only one predecessor, and each publication replaces it.
+So after publish, make private, allow public and publish again, the filing no longer names the original private issue.
+Erasure keeps no record for that issue, nor for an earlier issue that the report passed through.
+Erasure keeps records only for a filing that started.
+So if a report still waited to be filed at the backup, an issue filed or published in the lost interval is not covered.
+Issue #7114 tracks these limits.
+
+The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
+
+- The `/publish` comment is deleted in the lost interval. Nothing reads it again, so the filing does not link the public issue.
+  A later erasure still scrubs the issue while the public destination stays the same.
 - The public destination is unreachable. The command is refused, and only a new `/publish` links the issue.
 - The public destination changed in the lost interval. The command reads the restored destination and creates a second public issue there.
 
@@ -384,7 +424,7 @@ If it ends before a retry of the earlier record, the retry can take the closed p
 The public issue then gets no maintainer step.
 Issue #7114 tracks the cover of every issue of a report.
 
-The private destination is never read for the earlier marker.
+A restore check of a record kept before this release does not read the private destination for the earlier marker.
 So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.
 The check ends `UNPROVEN`, and a maintainer takes the step.
 A record that erasure keeps after the upgrade for such an issue gets the marker that the filing derives, which the issue does not carry.

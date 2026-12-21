@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.review.report;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -44,6 +45,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -61,7 +63,7 @@ public class ScanReportService implements ScanReferenceErasure {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ResultRepository results;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeQueries practices;
     private final ProblemComparison comparison;
     private final ScanEvidencePolicy eligibility;
     private final ScanComparisonService pairComparison;
@@ -286,18 +288,22 @@ public class ScanReportService implements ScanReferenceErasure {
                         .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.getWorkspaceId(), baseline.getId())
                         .stream()
                         .collect(Collectors.toMap(ReviewPractice::getPracticeId, Function.identity()));
+        var versionIds = Stream.concat(assigned.stream(), previous.values().stream())
+                .map(ReviewPractice::getPracticeVersionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        var pins = practices.versions(review.getWorkspaceId(), versionIds);
         var practiceReports = new ArrayList<ScanPracticeReportDTO>();
         var comparisons = new HashMap<Long, Comparison>();
         for (var assignment : assigned) {
-            var version = versions.findByIdAndWorkspaceId(
-                            Objects.requireNonNull(assignment.getPracticeVersionId()), review.getWorkspaceId())
-                    .filter(v -> v.getWorkspaceId() == review.getWorkspaceId())
-                    .orElseThrow();
-            var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
+            var version = Objects.requireNonNull(
+                    PracticeVersionFacts.pinned(pins, assignment.getPracticeId(), assignment.getPracticeVersionId()),
+                    "A scan assignment names a pinned version of its practice in this workspace");
+            var definition = json.convertValue(version.definition(), PracticeDefinition.class);
             var prior = previous.get(assignment.getPracticeId());
             var comparable = ProblemComparison.comparability(
-                    standard(prior),
-                    Objects.requireNonNull(standard(assignment)),
+                    standard(prior, pins),
+                    Objects.requireNonNull(standard(assignment, pins)),
                     prior != null
                             && Boolean.TRUE.equals(prior.getListingComplete())
                             && baseline != null
@@ -305,11 +311,11 @@ public class ScanReportService implements ScanReferenceErasure {
             comparisons.put(assignment.getPracticeId(), comparable);
             practiceReports.add(new ScanPracticeReportDTO(
                     Long.toString(assignment.getPracticeId()),
-                    Long.toString(Objects.requireNonNull(version.getId())),
-                    version.getNumber(),
-                    version.getPractice().getSlug(),
+                    Long.toString(version.id()),
+                    version.number(),
+                    version.practiceSlug(),
                     definition.name(),
-                    version.getReviewDigest(),
+                    version.reviewDigest(),
                     counts(review, assignment.getPracticeId(), Boolean.TRUE.equals(assignment.getListingComplete())),
                     Boolean.TRUE.equals(assignment.getListingComplete()),
                     method(Objects.requireNonNull(assignment.getMethod())),
@@ -355,21 +361,24 @@ public class ScanReportService implements ScanReferenceErasure {
                 0);
     }
 
-    private ProblemComparison.@Nullable Standard standard(@Nullable ReviewPractice assignment) {
+    private ProblemComparison.@Nullable Standard standard(
+            @Nullable ReviewPractice assignment, Map<Long, PracticeVersionFacts> pins) {
         if (assignment == null || assignment.getPracticeVersionId() == null || assignment.getMethod() == null)
             return null;
-        var version = versions.findByIdAndWorkspaceId(assignment.getPracticeVersionId(), assignment.getWorkspaceId())
-                .orElseThrow();
-        var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
+        var method = Objects.requireNonNull(assignment.getMethod());
+        var version = Objects.requireNonNull(
+                PracticeVersionFacts.pinned(pins, assignment.getPracticeId(), assignment.getPracticeVersionId()),
+                "A scan assignment names a pinned version of its practice in this workspace");
+        var definition = json.convertValue(version.definition(), PracticeDefinition.class);
         // What a practice selects: the files it scans, or for a practice of the repository itself what it reads.
         Object selector = assignment.getLevel() == PracticeLevel.MEMBER
                 ? Objects.requireNonNull(definition.scan())
                 : definition.reads();
         return new ProblemComparison.Standard(
                 ProblemComparison.sha256(json.writeValueAsString(comparison.canonical(json.valueToTree(selector)))),
-                version.getReviewDigest(),
-                assignment.getMethod().modelDigest(),
-                assignment.getMethod().epoch());
+                version.reviewDigest(),
+                method.modelDigest(),
+                method.epoch());
     }
 
     /**

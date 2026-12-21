@@ -1,0 +1,52 @@
+import type { GroupRef, PracticeStanding, ProfileReviewRef } from "@/api/types.gen";
+import {
+	PRACTICE_PROFILE_INTRO,
+	PRACTICE_PROFILE_TITLE,
+	PracticeProfilePageHeader,
+} from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
+import {
+	firstRunApplies,
+	ProfileFirstRun,
+	type ProfileFirstRunProps,
+} from "@/areas/reviews/practice-profile/ProfileFirstRun";
+import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
+import { PageHeader } from "@/components/layout/PageHeader";
+
+interface PracticeProfilePagePartsInput {
+	latestReview?: ProfileReviewRef;
+	practices: PracticeStanding[];
+	groups: GroupRef[];
+	loading?: boolean;
+	firstRun?: Omit<ProfileFirstRunProps, "reviewed">;
+}
+
+/** The practice profile page's header and first-run note, as its route draws them. */
+export function practiceProfilePageParts({
+	latestReview,
+	practices,
+	groups,
+	loading = false,
+	firstRun,
+}: PracticeProfilePagePartsInput) {
+	const reviewed = latestReview !== undefined;
+	return {
+		header: (
+			<PracticeProfilePageHeader
+				latestReview={latestReview}
+				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
+				counts={countPracticeStandings(practices)}
+				practiceCount={practices.length}
+				groupCount={groups.length}
+				loading={loading}
+			/>
+		),
+		failedHeader: (
+			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+		),
+		firstRun:
+			firstRun !== undefined &&
+			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (
+				<ProfileFirstRun {...firstRun} reviewed={reviewed} />
+			) : undefined,
+	};
+}

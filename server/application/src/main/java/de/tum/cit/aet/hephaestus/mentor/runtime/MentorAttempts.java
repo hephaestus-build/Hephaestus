@@ -39,18 +39,23 @@ import org.springframework.transaction.annotation.Transactional;
  * Leases the mentor's attempts and proves a lease before each model call. Every method binds one account and takes the
  * account's request before its attempt, in separate statements. Nothing here calls a model or a provider.
  *
- * <p>The limits that matter hold across replicas: a claim holds the account's owner row while it counts the account's
- * running leases. One lease is always left for a question, because background work holds at most one.
+ * <p>The limits that matter hold across replicas: a claim holds the account's owner row while it counts the running
+ * leases of the account's own questions. One lease is always left for a question, because background work holds at most
+ * one. A review is limited by itself: one lease for each review, whatever the person's own questions do, because its
+ * feedback for the work belongs to everyone who can read the work (ADR 0160, amendment of 2026-12-14, item 1).
  */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class MentorAttempts implements PersonalAttemptLeases {
-    /** Running leases per account, across replicas. */
+    /** Running leases per account for the person's own questions, across replicas. */
     static final int OWNER_LEASES = 2;
 
-    /** Running background leases per account, so background work never takes the last lease. */
+    /**
+     * Running background leases per account for the person's own questions, so background work never takes the last
+     * lease.
+     */
     static final int OWNER_BACKGROUND = 1;
 
     private final MentorAttemptRepository attempts;
@@ -89,9 +94,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (limit <= 0 || !fence.holdForAccountWrite(account)) return List.of();
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return List.of();
-        var live = attempts.liveLeases(account);
-        long room = Math.min(limit, OWNER_LEASES - live.getTotal());
-        if (workClass == WorkClass.BACKGROUND) room = Math.min(room, OWNER_BACKGROUND - live.getBackground());
+        long room = limit;
+        // The unique attempt of a request version already allows one lease for each review. The person's own questions
+        // neither hold a review back nor lose room to it.
+        if (kind != MentorRequest.Kind.REVIEW) {
+            var live = attempts.liveLeases(account);
+            room = Math.min(room, OWNER_LEASES - live.getTotal());
+            if (workClass == WorkClass.BACKGROUND) room = Math.min(room, OWNER_BACKGROUND - live.getBackground());
+        }
         var leases = new ArrayList<AttemptLease>();
         // A few more candidates than room, so a skipped row does not leave a lease unclaimed this pass.
         var candidates = room <= 0
@@ -223,15 +233,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            int ended = attempts.settle(account, request, state.name(), reason.name(), null);
-            settled += ended;
-            if (ended == 1) exhausted.ended(new ReviewScope.Personal(account), reason);
-            if (ended == 1 && kind == MentorRequest.Kind.REVIEW)
-                signals.requestEnded(account, request, state, reason, null);
-            if (ended == 1 && writable && rules != null) {
-                rules.settled(
-                        attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
-            }
+            var row = attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
+            var settlement = Settlement.of(row, state, reason, null);
+            if (!settle(account, row, settlement)) continue;
+            settled++;
+            // A review whose work was stored ends answered: the outage ended only its page.
+            exhausted.ended(new ReviewScope.Personal(account), Objects.requireNonNull(settlement.reason()));
+            if (writable && rules != null) rules.settled(row, state);
         }
         return settled;
     }
@@ -299,6 +307,22 @@ public class MentorAttempts implements PersonalAttemptLeases {
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
+        return write(lease, outcome, false);
+    }
+
+    /**
+     * Stores the work's part of a held review and submits its feedback, as {@link #commit} would, and leaves the attempt
+     * leased for the person's practice page. What follows for the page cannot undo it, and no later claim asks for it
+     * again ({@link MentorReviewIntakePass#workKept}). A rule that ends the attempt before its outcome ends it here too,
+     * with nothing stored.
+     */
+    @Transactional
+    public CommitResult keepWork(AttemptLease lease, Outcome.Reviewed work) {
+        return write(lease, work, true);
+    }
+
+    // Self-invocation bypasses Spring's transactional proxy, so both writes share this one body.
+    private CommitResult write(AttemptLease lease, Outcome outcome, boolean keepsLease) {
         long account = lease.accountId();
         copies.holdForCapture();
         owners.ofJob(account);
@@ -324,31 +348,81 @@ public class MentorAttempts implements PersonalAttemptLeases {
         End guarded = rules == null
                 ? End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
                 : guards(rules, request, attempt, outcome);
-        @Nullable End first = precedence(held);
+        @Nullable End first = End.precedence(held);
+        if (keepsLease && first == null && guarded == null && outcome instanceof Outcome.Reviewed work) {
+            if (attempts.keepWork(account, lease.requestId(), work.decision()) != 1) {
+                throw new IllegalStateException("The held request " + lease.requestId() + " kept no work");
+            }
+            Objects.requireNonNull(rules).workKept(request, work);
+            return new CommitResult.WorkKept();
+        }
         End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
         if (attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
         var state = MentorRequest.State.valueOf(held.getRequestState());
+        var stored = state;
         MentorRequest.@Nullable State settled = end.request();
         if (settled != null) {
-            MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
             ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d, var _, var _)
                             && end.attempt() == MentorAttempt.EndReason.ANSWERED
                     ? d
                     : null;
-            if (attempts.settle(
-                            account, lease.requestId(), settled.name(), reason == null ? null : reason.name(), decision)
-                    != 1) {
+            var settlement = Settlement.of(request, settled, end.reason(), decision);
+            if (!settle(account, request, settlement)) {
                 throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             }
             state = settled;
-            if (request.getKind() == MentorRequest.Kind.REVIEW)
-                signals.requestEnded(account, lease.requestId(), settled, reason, decision);
+            stored = settlement.state();
         }
+        // The kind writes by this attempt's own end: a request that is answered by its kept work takes no page that
+        // this attempt was refused.
         if (rules != null) rules.committed(request, attempt, outcome, state);
-        return new CommitResult.Settled(end.attempt(), state);
+        return new CommitResult.Settled(end.attempt(), stored);
+    }
+
+    /** Settles the live request, and reports a review's end; false when it had already settled. */
+    private boolean settle(long account, MentorRequest request, Settlement to) {
+        MentorRequest.@Nullable EndReason reason = to.reason();
+        if (attempts.settle(
+                        account,
+                        request.getId(),
+                        to.state().name(),
+                        reason == null ? null : reason.name(),
+                        to.decision())
+                != 1) return false;
+        if (request.getKind() == MentorRequest.Kind.REVIEW)
+            signals.requestEnded(account, request.getId(), to.state(), reason, to.decision());
+        return true;
+    }
+
+    /**
+     * How a request settles. A review whose work's part is stored has its answer, so whatever ended the attempt later
+     * ended only the person's page: the request is answered, the stored work outcome stands, and an undecided page is
+     * {@code NOT_RUN}. The attempt keeps its own end reason, which says why.
+     */
+    private record Settlement(
+            MentorRequest.State state,
+            MentorRequest.@Nullable EndReason reason,
+            @Nullable ReviewDecision decision) {
+        static Settlement of(
+                MentorRequest request,
+                MentorRequest.State state,
+                MentorRequest.@Nullable EndReason reason,
+                @Nullable ReviewDecision decision) {
+            @Nullable ReviewOutcome work = request.getWorkOutcome();
+            if (work == null) return new Settlement(state, reason, decision);
+            return new Settlement(
+                    MentorRequest.State.ANSWERED,
+                    MentorRequest.EndReason.REVIEWED,
+                    new ReviewDecision(
+                            work,
+                            decision == null ? null : decision.advice(),
+                            ReviewOutcome.NO_CHECK_IN,
+                            null,
+                            request.getWorkRefusal()));
+        }
     }
 
     /**
@@ -391,14 +465,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
             AttemptLease lease, End end, MentorRequest request, @Nullable MentorRequestKindRules rules) {
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
-        if (attempts.settle(lease.accountId(), lease.requestId(), state.name(), reason.name(), null) != 1
+        var settlement = Settlement.of(request, state, reason, null);
+        if (!settle(lease.accountId(), request, settlement)
                 || attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
-        if (request.getKind() == MentorRequest.Kind.REVIEW)
-            signals.requestEnded(lease.accountId(), lease.requestId(), state, reason, null);
         if (rules != null) rules.settled(request, state);
-        return new PrepareResult.Refused(end.attempt(), state);
+        return new PrepareResult.Refused(end.attempt(), settlement.state());
     }
 
     /**
@@ -421,17 +494,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
     static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
         return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
-    }
-
-    /**
-     * § 2.2's rules that come before any outcome: the request settled or moved on. Its deadline is not among them: every
-     * attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still ahead, so
-     * a held attempt's request has not expired. The control pass expires it once the lease is gone.
-     */
-    static @Nullable End precedence(MentorAttemptRepository.Held held) {
-        if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
-        if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
-        return null;
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
@@ -496,6 +558,17 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     code.equals(PersonalReadiness.PERSON_UNAVAILABLE.name())
                             ? MentorRequest.EndReason.OWNER_UNAVAILABLE
                             : MentorRequest.EndReason.NOT_ADMITTED);
+        }
+
+        /**
+         * § 2.2's rules that come before any outcome: the request settled or moved on. Its deadline is not among them:
+         * every attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still
+         * ahead, so a held attempt's request has not expired. The control pass expires it once the lease is gone.
+         */
+        static @Nullable End precedence(MentorAttemptRepository.Held held) {
+            if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
+            if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
+            return null;
         }
 
         /** Another post already answers the source, so the request is answered and this attempt posts nothing. */

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
@@ -37,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeQueries practices;
     private final ProductItemQuery items;
     private final ProductItemRepository itemRows;
     private final JsonMapper json;
@@ -92,7 +91,7 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
             var ref = items.find(workspaceId, review.getItemId());
             if (ref.isEmpty()) return Optional.empty();
             var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId);
-            var pinned = pinned(workspaceId, rows, versionsOf(workspaceId, rows));
+            var pinned = pinned(rows, versionsOf(workspaceId, rows));
             var eventId = review.getOrigin() == ReviewOrigin.EVENT ? review.getEventId() : null;
             return Optional.of(new ReviewSnapshot(
                     reviewId,
@@ -139,37 +138,30 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         var versionById = versionsOf(workspaceId, rows);
         var byReview = rows.stream().collect(Collectors.groupingBy(ReviewPractice::getReviewId));
         Map<UUID, List<PinnedPractice>> pinned = new HashMap<>();
-        shown.forEach(id -> pinned.put(id, pinned(workspaceId, byReview.getOrDefault(id, List.of()), versionById)));
+        shown.forEach(id -> pinned.put(id, pinned(byReview.getOrDefault(id, List.of()), versionById)));
         return pinned;
     }
 
-    private Map<Long, PracticeVersion> versionsOf(long workspaceId, List<ReviewPractice> rows) {
+    private Map<Long, PracticeVersionFacts> versionsOf(long workspaceId, List<ReviewPractice> rows) {
         var ids = rows.stream()
                 .map(ReviewPractice::getPracticeVersionId)
                 .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (ids.isEmpty()) return Map.of();
-        return versions.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
-                .collect(Collectors.toMap(version -> Objects.requireNonNull(version.getId()), Function.identity()));
+                .collect(Collectors.toSet());
+        return practices.versions(workspaceId, ids);
     }
 
     /** A review's executable assignments: a pinned version of the same practice and a recorded method. */
-    private List<PinnedPractice> pinned(
-            long workspaceId, List<ReviewPractice> rows, Map<Long, PracticeVersion> versionById) {
+    private List<PinnedPractice> pinned(List<ReviewPractice> rows, Map<Long, PracticeVersionFacts> versionById) {
         var pinned = new ArrayList<PinnedPractice>();
         for (var assignment : rows) {
-            if (assignment.getPracticeVersionId() == null || assignment.getMethod() == null) continue;
-            var version = Optional.ofNullable(versionById.get(assignment.getPracticeVersionId()))
-                    .filter(v -> v.getWorkspaceId() == workspaceId
-                            && v.getPractice().getId().equals(assignment.getPracticeId()));
-            if (version.isPresent()) {
-                var v = version.orElseThrow();
+            var v = PracticeVersionFacts.pinned(
+                    versionById, assignment.getPracticeId(), assignment.getPracticeVersionId());
+            if (v != null && assignment.getMethod() != null) {
                 pinned.add(new PinnedPractice(
                         assignment.getPracticeId(),
-                        assignment.getPracticeVersionId(),
-                        json.convertValue(v.getDefinition(), PracticeDefinition.class),
-                        v.getReviewDigest(),
+                        v.id(),
+                        json.convertValue(v.definition(), PracticeDefinition.class),
+                        v.reviewDigest(),
                         assignment.getMethod(),
                         assignment.getLevel()));
             }

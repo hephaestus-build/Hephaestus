@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -27,7 +28,21 @@ final class MentoringModules {
      */
     private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentor-packages");
 
-    /** The Mentor's own code: every package of the modules that did not arrive with the move, so also a new one. */
+    /**
+     * The package of the Mentor's adapters of the privacy SPI of Accounts. They export and erase a person's rows with
+     * the JDBC stores and the names of that SPI, as they did before the moves. So the rules for the Mentor's own code
+     * pass over the package by this role, except the rules for its telemetry. {@link MentorPrivacyArchitectureTest}
+     * admits only these adapters and their helpers to the package, and lets no other class call into it.
+     */
+    static final String PRIVACY = "mentor.adapter.privacy";
+
+    static final DescribedPredicate<JavaClass> PERSON_DATA_ADAPTER =
+            resideInAPackage(BASE_PACKAGE + "." + PRIVACY + "..");
+
+    /**
+     * The Mentor's own code: every package of the modules that did not arrive with the move, so also a new one, without
+     * the adapters of the privacy SPI.
+     */
     static final DescribedPredicate<JavaClass> CODE =
             DescribedPredicate.describe("mentoring classes", type -> holds(type.getName()));
 
@@ -41,7 +56,7 @@ final class MentoringModules {
 
     /** Whether a package holds the Mentor's own code, or a class belongs to it. */
     static boolean holds(String name) {
-        return within(name, LAYERS) && !within(name, ARRIVED);
+        return within(name, LAYERS) && !within(name, ARRIVED) && !within(name, Set.of(PRIVACY));
     }
 
     private static boolean within(String name, Collection<String> roots) {

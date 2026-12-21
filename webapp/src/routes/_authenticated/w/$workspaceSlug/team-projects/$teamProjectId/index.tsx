@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 
-import { getTeamProjectOptions, leaveTeamProjectMutation } from "@/api/@tanstack/react-query.gen";
+import {
+	getTeamProjectOptions,
+	leaveTeamProjectMutation,
+	requestTeamReviewMutation,
+} from "@/api/@tanstack/react-query.gen";
+import { RequestVersionReview } from "@/areas/workspaces/team-place/RequestVersionReview";
 import {
 	type SubmittedVersionData,
 	SubmittedVersions,
@@ -16,7 +21,10 @@ import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import {
+	invalidateWorkspaceReads,
+	resetWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 import { isNotFound, isUuid } from "./reviews/-team-review-reads";
 import { useWithdrawListedVersion } from "./reviews/-withdraw-version";
@@ -37,6 +45,9 @@ const TEAM_READS: ReadonlySet<string> = new Set([
 	"getTeamDiscussion",
 	"listTeamDecisions",
 ]);
+
+/** Where a version's review shows up. */
+const REVIEW_LISTS: ReadonlySet<string> = new Set(["listTeamReviews"]);
 
 /** The page of one team project. Only a current member opens it: everyone else gets the not-found page. */
 export const Route = createFileRoute(
@@ -129,6 +140,9 @@ function TeamProjectRoute() {
 								params={{ ...params, reviewId }}
 							/>
 						)}
+						requestReview={(version, headingId) => (
+							<RequestListedVersionReview {...params} version={version} headingId={headingId} />
+						)}
 						withdraw={(version, headingId) => (
 							<WithdrawListedVersion {...params} version={version} headingId={headingId} />
 						)}
@@ -149,17 +163,47 @@ function TeamProjectRoute() {
 	);
 }
 
+interface ListedVersionProps {
+	workspaceSlug: string;
+	teamProjectId: string;
+	version: SubmittedVersionData;
+	headingId: string;
+}
+
+/** The team's current review setup applies: a member does not choose one. */
+function RequestListedVersionReview({
+	workspaceSlug,
+	teamProjectId,
+	version,
+	headingId,
+}: ListedVersionProps) {
+	const queryClient = useQueryClient();
+	const request = useMutation({
+		...requestTeamReviewMutation(),
+		onSuccess: async () => invalidateWorkspaceReads(queryClient, workspaceSlug, REVIEW_LISTS),
+	});
+	return (
+		<RequestVersionReview
+			versionTitle={listedVersionTitle(version)}
+			pending={request.isPending}
+			error={request.isError ? problemDetailOf(request.error) : undefined}
+			onRequest={() =>
+				request.mutate({
+					path: { workspaceSlug, teamProjectId },
+					body: { versionId: version.versionId },
+				})
+			}
+			headingId={headingId}
+		/>
+	);
+}
+
 function WithdrawListedVersion({
 	workspaceSlug,
 	teamProjectId,
 	version,
 	headingId,
-}: {
-	workspaceSlug: string;
-	teamProjectId: string;
-	version: SubmittedVersionData;
-	headingId: string;
-}) {
+}: ListedVersionProps) {
 	const { send, pending, error } = useWithdrawListedVersion(
 		workspaceSlug,
 		teamProjectId,

@@ -33,6 +33,13 @@ public interface ReviewPracticeQueries {
             definition = definition.deepCopy();
         }
 
+        /** A workspace batch can contain pins for several practices. Only the owner's pin applies. */
+        public static @Nullable PracticeVersionFacts pinned(
+                Map<Long, PracticeVersionFacts> versions, long practiceId, @Nullable Long versionId) {
+            var pin = versionId == null ? null : versions.get(versionId);
+            return pin != null && pin.practiceId() == practiceId ? pin : null;
+        }
+
         @Override
         public JsonNode definition() {
             return definition.deepCopy();

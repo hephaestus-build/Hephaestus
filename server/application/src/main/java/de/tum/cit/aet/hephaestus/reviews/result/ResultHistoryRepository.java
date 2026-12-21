@@ -11,10 +11,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface ResultHistoryRepository extends Repository<Result, UUID> {
-    String HISTORY = "SELECT r.* FROM result r JOIN practice_version v ON v.id=r.practice_version_id AND"
-            + " v.workspace_id=r.workspace_id JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id"
+    String HISTORY = "SELECT r.* FROM result r"
+            + " JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id"
             + " JOIN review q ON q.id=r.review_id AND q.workspace_id=r.workspace_id"
-            + " WHERE r.workspace_id=:workspaceId AND r.item_version IS NOT NULL";
+            + " WHERE r.workspace_id=:workspaceId AND r.item_version IS NOT NULL AND r.practice_version_id IS NOT NULL";
     String NEWEST_FIRST = " ORDER BY r.recorded_at DESC,r.id::text DESC";
 
     @Query(

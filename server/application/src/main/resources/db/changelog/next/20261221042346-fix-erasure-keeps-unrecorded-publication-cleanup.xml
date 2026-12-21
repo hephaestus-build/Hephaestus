@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797811813975-1" author="hephaestus">
+        <comment>A cleanup record can name its repository only by name: erasure never reads GitHub, and the scrub resolves the ids. A rollback fails while such a record waits for its scrub.</comment>
+        <dropNotNullConstraint tableName="product_feedback_cleanup" columnName="repository_id" columnDataType="BIGINT"/>
+    </changeSet>
+    <changeSet id="1797811813975-2" author="hephaestus">
+        <dropNotNullConstraint tableName="product_feedback_cleanup" columnName="installation_id" columnDataType="BIGINT"/>
+    </changeSet>
+</databaseChangeLog>

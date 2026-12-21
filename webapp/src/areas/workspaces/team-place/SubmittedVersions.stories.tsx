@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 
+import { RequestVersionReview } from "./RequestVersionReview";
 import {
 	type SubmittedVersionData,
 	SubmittedVersions,
@@ -50,6 +51,13 @@ const meta = preview.meta({
 		},
 		versionLink: (versionId) => <a href={`#${versionId}`} />,
 		reviewLink: (reviewId) => <a href={`#${reviewId}`} />,
+		requestReview: (shown, headingId) => (
+			<RequestVersionReview
+				versionTitle={listedVersionTitle(shown)}
+				onRequest={fn()}
+				headingId={headingId}
+			/>
+		),
 		withdraw: (shown, headingId) => (
 			<WithdrawTeamVersion
 				versionNumber={shown.number}
@@ -73,6 +81,7 @@ export const Default = meta.story({
 			canvas.getByRole("link", { name: /^\u2068Journey map\u2069, version 5, submitted /u }),
 		).toBeVisible();
 		await expect(notRequested).toHaveTextContent("No review requested");
+		await expect(canvas.getAllByRole("button", { name: /^Request review/u })).toHaveLength(1);
 		await expect(running).toHaveTextContent("Running");
 		await expect(failed).toHaveTextContent("Failed");
 		await expect(ended).toHaveTextContent("Version 2");
@@ -132,6 +141,19 @@ export const NewestReviewFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open the earlier review" })).toBeVisible();
+	},
+});
+
+/** The newest version's review runs, so there is nothing to request, also not for an older version. */
+export const NewestUnderReview = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			versions: [version(2, { kind: "REVIEW", status: "RUNNING" }), version(1, { kind: "NONE" })],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: /^Request review/u })).toBeNull();
 	},
 });
 

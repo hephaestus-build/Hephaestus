@@ -148,6 +148,28 @@ Hephaestus audits this access.
 [Instance administration](/contributor/instance-admin#who-is-an-instance-admin) owns the authority.
 See the [elevated-access audit policy](/contributor/instance-admin#elevated-workspace-access).
 
+### Appoint an owner of a workspace without one
+
+A workspace can lose its last owner when that person deletes their account or when their person data is erased.
+Hephaestus never stops a deletion or an erasure because of ownership.
+Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
+
+The **Workspaces** page shows **No owner** in the row of such a workspace.
+A notice above the table counts the active workspaces without an owner.
+
+1. In the row of the workspace, select **Appoint owner**.
+2. Find the member. Only a current member whose account is active is listed.
+   If you are a member of the workspace, you can choose yourself.
+3. Select the member, then select **Make *name* the owner**.
+4. If Hephaestus asks you to confirm access, sign in again and repeat the step.
+
+The member gets the owner role. The workspace's audit log records the change with your account, marked as instance-admin access.
+The appointment is refused when the workspace already has an owner. Its owners then decide who else becomes an owner.
+An owner whose account is blocked still counts as an owner, so the workspace does not show **No owner**.
+
+You can appoint an owner only in an active workspace.
+To resume a suspended workspace, select **Open administration** in its row, then select **Resume workspace**.
+
 ## Support shares
 
 No console page shows a person's conversation, Practice profile or private feedback, and no console page downloads the data of one person's request.

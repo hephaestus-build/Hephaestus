@@ -81,20 +81,23 @@ class ProxyCallLedger {
         }
     }
 
-    /** A budget refusal, with a separate reason for a report that reached its daily draft limit. */
+    /**
+     * A budget refusal, with a separate reason for a report that reached its daily draft limit.
+     *
+     * <p>{@code purse} is the funding source of the row that the call would have opened, the one whose cap refused it;
+     * {@code null} for a report draft, which its allowance refuses, not a cap.
+     */
     static final class BudgetHeld extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
 
         final ProxyRefusal refusal;
+        final @Nullable UsageFundingSource purse;
 
-        BudgetHeld() {
-            this(ProxyRefusal.BUDGET);
-        }
-
-        BudgetHeld(ProxyRefusal refusal) {
+        BudgetHeld(ProxyRefusal refusal, @Nullable UsageFundingSource purse) {
             super("The model call was refused by its budget");
             this.refusal = refusal;
+            this.purse = purse;
         }
     }
 
@@ -167,8 +170,7 @@ class ProxyCallLedger {
             call = Objects.requireNonNull(ownTransaction.execute(status -> {
                 runs.requireCurrent(new AgentRunFence(runId, attempt.workspaceId(), billed.epoch()));
                 var open = runCall(billed, attempt, runId, bound, bill(attempt, practiceId));
-                // The bound that the row stores is the one held against the cap.
-                hold(routing, open.costBoundUsd());
+                hold(routing, open);
                 return recorder.open(open);
             }));
         } catch (StaleRunException lost) {
@@ -180,14 +182,17 @@ class ProxyCallLedger {
     }
 
     /**
-     * Holds the call's bound against its purse, last before the row's insert in the row's transaction: the hold's lock
-     * then lasts only for the spend read and the insert ({@link ProxyBudgetGate#holdRefusal}).
+     * Holds the row's bound against the purse that the row counts under, last before the row's insert in the row's
+     * transaction: the hold's lock then lasts only for the spend read and the insert ({@link
+     * ProxyBudgetGate#holdRefusal}). The row, not the route, names the purse and the bound, so the hold and every later
+     * spend read judge the same purse.
      *
      * @throws BudgetHeld when the purse cannot hold the bound
      */
-    private void hold(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
-        ProxyRefusal refused = budgetGate.holdRefusal(routing, boundUsd);
-        if (refused != null) throw new BudgetHeld(refused);
+    private void hold(ProxyRouting routing, OpenCall open) {
+        UsageFundingSource purse = open.price().fundingSource();
+        ProxyRefusal refused = budgetGate.holdRefusal(routing, purse, open.costBoundUsd());
+        if (refused != null) throw new BudgetHeld(refused, purse);
     }
 
     /** What the attempt's owner lets the call's row name, under the owner's holds in the row's transaction. */
@@ -208,9 +213,11 @@ class ProxyCallLedger {
                 var admitted = drafts.admitCall(attempt.sourceId(), attempt.number(), modelId);
                 if (admitted != Admission.ADMITTED)
                     throw new BudgetHeld(
-                            admitted == Admission.QUOTA_EXHAUSTED ? ProxyRefusal.DRAFT_QUOTA : ProxyRefusal.BUDGET);
+                            admitted == Admission.QUOTA_EXHAUSTED ? ProxyRefusal.DRAFT_QUOTA : ProxyRefusal.BUDGET,
+                            null);
                 runs.requireCurrent(new AgentRunFence(runId, AgentRunRef.INSTANCE_SCOPE, attempt.epoch()));
-                if (recorder.hasReportDraftCall(runId, attempt.epoch())) throw new BudgetHeld();
+                if (recorder.hasReportDraftCall(runId, attempt.epoch()))
+                    throw new BudgetHeld(ProxyRefusal.BUDGET, null);
                 var charge = admission.admitInstance(modelId);
                 return recorder.open(new OpenCall(
                         null,
@@ -296,9 +303,7 @@ class ProxyCallLedger {
                     routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId()));
             if (!charge.model().equals(upstreamModel))
                 throw new LlmModelUnavailableException("The probe model changed before the call started");
-            var cost = costBound(charge.price(), bound);
-            hold(routing, cost);
-            return recorder.open(new OpenCall(
+            var open = new OpenCall(
                     routing.workspaceId(),
                     null,
                     null,
@@ -311,10 +316,12 @@ class ProxyCallLedger {
                     null,
                     charge.model(),
                     charge.price(),
-                    cost,
+                    costBound(charge.price(), bound),
                     null,
                     recorder.recoveryDeadline(LlmModelProbeGateway.CALL_TIMEOUT),
-                    routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null));
+                    routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null);
+            hold(routing, open);
+            return recorder.open(open);
         }));
         if (routing.workspaceId() != null) budgetGate.spent(routing.workspaceId());
         return call;
@@ -340,9 +347,9 @@ class ProxyCallLedger {
             if (!charge.model().equals(upstreamModel))
                 throw new LlmModelUnavailableException("The mentor's model changed before the call started");
             var cost = costBound(charge.price(), bound);
-            if (cost == null) throw new BudgetHeld();
-            hold(routing, cost);
-            return recorder.open(new OpenCall(
+            if (cost == null)
+                throw new BudgetHeld(ProxyRefusal.BUDGET, charge.price().fundingSource());
+            var open = new OpenCall(
                     workspaceId,
                     null,
                     null,
@@ -359,7 +366,9 @@ class ProxyCallLedger {
                     null,
                     recorder.recoveryDeadline(
                             Duration.between(Instant.now(), until).plus(MENTOR_SETTLE_GRACE)),
-                    routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null));
+                    routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null);
+            hold(routing, open);
+            return recorder.open(open);
         }));
         budgetGate.spent(workspaceId);
         opened(attempt);

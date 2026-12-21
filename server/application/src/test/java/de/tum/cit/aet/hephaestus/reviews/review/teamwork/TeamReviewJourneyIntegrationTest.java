@@ -19,6 +19,7 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -80,6 +81,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         THE_APP_AND_THE_EDITOR_SHOW_THE_SAME_RESULT,
         A_MEMBER_SUBMITS_VERSION_2,
         VERSION_1_STAYS_AS_CAPTURED_WITHOUT_ITS_LIVE_SOURCE,
+        VERSION_2_IS_REVIEWED_AGAINST_VERSION_1,
         NOBODY_OUTSIDE_THE_TEAM_SEES_ANY_OF_IT,
         A_WITHDRAWN_VERSION_SERVES_NOTHING
     }
@@ -156,7 +158,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void figmaRunsTheWholeJourney() {
+    void shouldRunTheWholeJourneyWhenCapturedInFigma() {
         journey(Captures.figma());
     }
 
@@ -216,6 +218,12 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertThat(product.capturedSnapshot(first, version1)).isEqualTo(capture.version1());
             return sealed;
         });
+        var review2 = step(Step.VERSION_2_IS_REVIEWED_AGAINST_VERSION_1, () -> {
+            var requested = product.requestReview(second, version2);
+            product.runReview(requested, capture.citedInBoth());
+            assertThat(product.comparison(first, requested)).isEqualTo("COMPARABLE");
+            return requested;
+        });
         var outsider = step(Step.NOBODY_OUTSIDE_THE_TEAM_SEES_ANY_OF_IT, () -> {
             var other = product.outsider();
             assertThat(product.statusFor(other, review)).isEqualTo(404);
@@ -226,17 +234,40 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             return other;
         });
         step(Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, () -> {
+            var removed = capture.removedByVersion2();
+            // The reads serve version 1's text while it exists, so their silence after the withdrawal means something.
+            assertThat(served(product.reads(first), removed)).anyMatch(read -> read.startsWith("version 1 serves"));
             product.withdraw(first, version1);
-            // A member still finds the version, with nothing of it, and its review reads as evidence no longer
-            // available.
-            assertThat(product.served(first, version1))
-                    .isEqualTo(new TeamReviewDriver.Served(200, HttpStatus.GONE.value(), List.of()));
+            var member = product.reads(first);
+            assertThat(served(member, removed)).isEmpty();
+            // A member still finds the version, empty, and its review reads as evidence no longer available.
+            assertThat(status(member, "version 1")).isEqualTo(200);
+            assertThat(status(member, "review of version 1")).isEqualTo(HttpStatus.GONE.value());
+            // The discussion of the review ends with the version, and a comparison with it has no baseline.
+            assertThat(status(member, "discussion of version 1")).isEqualTo(404);
+            assertThat(product.comparison(first, review2)).isEqualTo("NOT_COMPARABLE");
             for (var person : List.of(outsider, second)) {
-                assertThat(product.served(person, version1))
-                        .isEqualTo(new TeamReviewDriver.Served(404, 404, List.of()));
+                var reads = product.reads(person);
+                assertThat(served(reads, removed)).isEmpty();
+                assertThat(reads.values())
+                        .extracting(TeamReviewDriver.Answer::status)
+                        .containsOnly(404);
             }
             return sealed;
         });
+    }
+
+    private static int status(Map<String, TeamReviewDriver.Answer> reads, String read) {
+        return Objects.requireNonNull(reads.get(read), read).status();
+    }
+
+    /** Each read that serves a line of {@code removed}, with the line. */
+    private static List<String> served(Map<String, TeamReviewDriver.Answer> reads, List<String> removed) {
+        return reads.entrySet().stream()
+                .flatMap(read -> removed.stream()
+                        .filter(line -> read.getValue().texts().stream().anyMatch(text -> text.contains(line)))
+                        .map(line -> read.getKey() + " serves \"" + line + "\""))
+                .toList();
     }
 
     private static <T> T step(Step step, Supplier<T> action) {

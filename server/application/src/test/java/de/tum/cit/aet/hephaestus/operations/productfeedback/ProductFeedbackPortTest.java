@@ -66,7 +66,7 @@ class ProductFeedbackPortTest extends BaseUnitTest {
     @Test
     void shouldRecheckErasureAndManualCleanupWhenAnEmailIsRetried() {
         var id = UUID.randomUUID();
-        var cleanup = new ProductFeedbackCleanup("example/repo", 1, 2, UUID.randomUUID(), 3L, false, NOW, NOW);
+        var cleanup = new ProductFeedbackCleanup("example/repo", 1L, 2L, UUID.randomUUID(), 3L, false, NOW, NOW);
         var ids = List.of(cleanup.getId());
         var cleanups = mock(ProductFeedbackCleanupRepository.class);
         when(reports.existsById(id)).thenReturn(true, false);

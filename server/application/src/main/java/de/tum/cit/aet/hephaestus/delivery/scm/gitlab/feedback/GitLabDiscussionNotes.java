@@ -28,7 +28,7 @@ import tools.jackson.databind.JsonNode;
  * Reads GitLab's notes, discussions and diff positions, builds note paths, and builds the receipts of an edited or
  * unsupported note, for {@link GitLabLineNoteWriter} and {@link GitLabThreadResolutionWriter}, without a provider call.
  */
-final class GitLabDiscussionNotes {
+public final class GitLabDiscussionNotes {
 
     static final String DISCUSSION_GID = "gid://gitlab/Discussion/";
 
@@ -43,7 +43,7 @@ final class GitLabDiscussionNotes {
     private GitLabDiscussionNotes() {}
 
     // A reply can turn a Note into a DiscussionNote without changing its numeric ID.
-    static boolean identifies(String globalId, long noteId) {
+    public static boolean identifies(String globalId, long noteId) {
         var match = NOTE_REF.matcher(globalId);
         return match.matches() && Long.parseLong(match.group(2)) == noteId;
     }

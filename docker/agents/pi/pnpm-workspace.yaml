@@ -22,7 +22,7 @@ overrides:
   "undici@>=8.0.0 <8.13.0": 8.13.0
   "minimatch@>=11.0.0 <11.0.12": 11.0.12
   # CVE-2026-137199 (CRITICAL) and CVE-2026-137197 (HIGH).
-  "cross-spawn@>=7.0.0 <7.1.1": 7.1.1
+  "cross-spawn@>=7.0.0 <7.1.1": 7.1.2
   # CVE-2026-140009 (HIGH). Its consumers pin 8.21 and 8.22 releases.
   "ws@>=8.0.0 <8.23.0": 8.23.0
 

@@ -191,7 +191,7 @@ Read the metrics first, then the log, then the rows of one review.
    - `expired` with `deadline_passed` means that no decision was made in two hours.
    - `failed` names its cause in `end_reason`.
    - `answered` with `nothing_to_say` is a decision to stay silent. It is not a fault.
-   - `work="not_run"` means that no decision was made, whatever the end state.
+   - `work="not_run"` means that no decision about the work was made. With the state `answered`, the review was of an issue or a pull request review, which take no comment.
 3. Count the producers. In the metrics, read `agent_job_feedback_producer_total` by `producer` and `reason`. A high count of `legacy` with `gate_closed` or `not_selected` means that the review never went to the mentor.
 4. Read the log. In the server log, select `event.name` equal to `review.producer.chosen`, `mentoring.review.event.taken`, `mentoring.review.request.ended` or `feedback.copy.settled`, with the `review.id` of the work. These records hold IDs and codes only.
 5. Read the rows of one review. The mentor tables are visible only to the database owner role, `hephaestus_owner`. The application role sees none of their rows. Connect as the owner, replace `<ws>` and `<review>`, and select only these columns:
@@ -223,6 +223,8 @@ Read the metrics first, then the log, then the rows of one review.
    | Event `RECORDED` | The intake refused it. `reason` says why. | Fix that cause. A new review of the work seals again. |
    | Request `OPEN`, attempt `QUEUED`, `claims = 0` | No runner claimed it. | Step 1, stage `attempt`. |
    | Request `FAILED` or `EXPIRED`, three `NOT_RUN` | The mentor made no decision. | Read `end_reason`, then the metrics of the model gateway. |
+   | Request `RUNNING` with a `work_outcome` | The feedback on the work is decided and stored. The mentor still decides the author's practice page. | No action. |
+   | Request `ANSWERED`, `advice_outcome` is `NOT_RUN`, and the attempt's `end_reason` is not `ANSWERED` | The feedback on the work is stored. The author's practice page got no decision, and the attempt's `end_reason` says why. | For `ATTEMPTS_EXHAUSTED`, `PROVIDER_UNAVAILABLE` or `TIMED_OUT`, read the server log for the attempt. Otherwise no action. |
    | Request `ANSWERED`, `work_outcome` is `NOTHING_TO_SAY` | The mentor stayed silent. | No action. |
    | Request `ANSWERED`, `work_outcome` is `SUBMITTED`, and no `feedback` row | Feedback preparation did not accept the package. | Read the server log for the `review.id`. Report it to the maintainers if no `feedback.copy.settled` record follows. |
    | `feedback` row `READY` and no posted copy | The send is late or stuck. | Use the rows of `HephaestusFeedbackDeliveryStalled` and `HephaestusOutboxStalled`: `agent_action` with `lane_key = 'feedback:<feedback id>'`. |

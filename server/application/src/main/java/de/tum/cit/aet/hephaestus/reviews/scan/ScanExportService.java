@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -33,7 +33,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -52,7 +51,7 @@ public class ScanExportService {
     private final ScanReportService reports;
     private final ScanEvidencePolicy eligibility;
     private final ProblemComparison comparison;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeQueries practices;
     private final ResultProofMapper proof;
     private final ReviewItemRepository members;
     private final ReviewPracticeRepository assignments;
@@ -92,14 +91,10 @@ public class ScanExportService {
                         "Hephaestus has not confirmed recently that this repository is public. The export covers public"
                                 + " repositories only.");
         }
-        var exportVersions = new HashMap<>(versions
-                .findByWorkspaceIdAndIdIn(
-                        workspaceId,
-                        frozen.practices().stream()
-                                .map(p -> Long.parseLong(p.practiceVersionId()))
-                                .toList())
-                .stream()
-                .collect(Collectors.toMap(PracticeVersion::getId, Function.identity())));
+        var versionIds = filePractices.stream()
+                .map(p -> Long.parseLong(p.practiceVersionId()))
+                .collect(Collectors.toSet());
+        var exportVersions = new HashMap<>(practices.versions(workspaceId, versionIds));
         var exported = new ArrayList<ScanExportProblem>();
         ScanReportCursor after = null;
         while (true) {
@@ -137,11 +132,8 @@ public class ScanExportService {
                     .map(p -> p.result().getPracticeVersionId())
                     .filter(Objects::nonNull)
                     .filter(v -> !exportVersions.containsKey(v))
-                    .distinct()
-                    .toList();
-            if (!missingVersions.isEmpty())
-                versions.findByWorkspaceIdAndIdIn(workspaceId, missingVersions)
-                        .forEach(v -> exportVersions.put(v.getId(), v));
+                    .collect(Collectors.toSet());
+            if (!missingVersions.isEmpty()) exportVersions.putAll(practices.versions(workspaceId, missingVersions));
             var memberRows = members.findByWorkspaceIdAndReviewIdAndItemIdIn(
                     workspaceId,
                     id,
@@ -176,8 +168,9 @@ public class ScanExportService {
                         .findFirst()
                         .orElseThrow()
                         .getKey();
-                var version = Objects.requireNonNull(exportVersions.get(result.getPracticeVersionId()));
-                var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
+                var version = Objects.requireNonNull(PracticeVersionFacts.pinned(
+                        exportVersions, result.getPracticeId(), result.getPracticeVersionId()));
+                var definition = json.convertValue(version.definition(), PracticeDefinition.class);
                 var p = candidate.problems().stream()
                         .filter(child -> child.id().equals(row.dto().problem().id()))
                         .findFirst()
@@ -192,7 +185,7 @@ public class ScanExportService {
                         row.dto().practiceSlug(),
                         definition.name(),
                         definition.criteria(),
-                        version.getReviewDigest(),
+                        version.reviewDigest(),
                         p.severity().name(),
                         p.summary(),
                         ownPath,
@@ -220,8 +213,11 @@ public class ScanExportService {
         var selectors = filePractices.stream()
                 .map(p -> {
                     var pinned = json.convertValue(
-                            Objects.requireNonNull(exportVersions.get(Long.parseLong(p.practiceVersionId())))
-                                    .getDefinition(),
+                            Objects.requireNonNull(PracticeVersionFacts.pinned(
+                                            exportVersions,
+                                            Long.parseLong(p.practiceId()),
+                                            Long.parseLong(p.practiceVersionId())))
+                                    .definition(),
                             PracticeDefinition.class);
                     var selected = new TreeMap<String, Object>();
                     selected.put("practiceId", p.practiceId());

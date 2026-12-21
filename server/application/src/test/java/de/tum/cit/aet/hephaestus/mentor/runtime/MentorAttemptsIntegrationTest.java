@@ -201,6 +201,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private volatile boolean poolHasRoom = true;
 
     @Autowired
+    private MentorReviewIntakePass reviewIntake;
+
+    @Autowired
     private LlmConnectionRepository connections;
 
     @Autowired
@@ -404,6 +407,48 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .extracting(AttemptLease::requestId)
                 .containsExactly(requests.get(3));
         assertThat(claim(WorkClass.BACKGROUND, 5)).isEmpty();
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-14, item 1: a review's feedback for the work waits for none of its author's own
+     * questions, and takes no lease from them. Two questions and one background attempt run here at once, which is more
+     * than the account's own limit.
+     */
+    @Test
+    void shouldClaimAReviewWhileItsAuthorsOwnAttemptsTakeEveryLease() {
+        var author = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        account = author.account();
+        List<UUID> questions = List.of(ask(message()), ask(message()), ask(message()));
+        for (UUID question : questions) {
+            owner.update("""
+                    UPDATE mentor_attempt SET state = 'LEASED', lease_epoch = 1, lease_token = gen_random_uuid(),
+                        claims = 1, leased_until = clock_timestamp() + interval '2 minutes',
+                        work_class = CASE WHEN request_id = ? THEN 'BACKGROUND' ELSE work_class END
+                    WHERE request_id = ?
+                    """, questions.getLast(), question);
+        }
+        author.event(author.sealed("MENTOR"), "now()");
+        assertThat(reviewIntake.admit(account, 20)).isOne();
+
+        assertThat(reviewIntake.due(10_000)).contains(account);
+        assertThat(claim(WorkClass.INTERACTIVE, 1)).isEmpty();
+        assertThat(claimReview()).hasSize(1);
+
+        owner.update(
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() - interval '1 second' WHERE request_id = ?",
+                questions.getFirst());
+        owner.update(
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() - interval '1 second' WHERE request_id = ?",
+                questions.getLast());
+        assertThat(claim(WorkClass.INTERACTIVE, 1))
+                .as("a running review leaves the person's leases free")
+                .extracting(AttemptLease::requestId)
+                .containsExactly(questions.getFirst());
+    }
+
+    private List<AttemptLease> claimReview() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(account, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE)));
     }
 
     /** Own: two replicas that claim for one account at once never run more than its two leases. */

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,7 @@ public class CleanupRecords {
 
     private final ProductFeedbackFilingRepository filings;
     private final ProductFeedbackCleanupRepository cleanups;
+    private final DestinationSettings destinations;
     private final FileIssueQueue queue;
     private final Clock clock;
 
@@ -56,25 +58,65 @@ public class CleanupRecords {
      * A promotion that froze its recipient may have created a public issue, so that issue needs its own record. An
      * attempt before this release created it under the report's earlier marker, so that marker gets a record too. Each
      * record whose issue was never created ends without a step.
+     *
+     * <p>A restore can lose a publication of a private issue that happened after the backup. So a private issue with no
+     * recorded promotion gets the same records in the public destination. Erasure never reads GitHub, so these records
+     * name the repository only, and the scrub resolves its ids.
      */
     private void keepPromotion(ProductFeedbackFiling filing, Instant now) {
+        // A promotion needs the private issue that it publishes from, so a filing without one created nothing.
+        if (filing.getIssueNodeId() == null) return;
         String repository = filing.getPromotionRepository();
         Long repositoryId = filing.getPromotionRepositoryId();
         Long installationId = filing.getPromotionInstallationId();
         Instant requested = filing.getPublishRequestedAt();
-        // A promotion needs the private issue that it publishes from, so a filing without one created nothing.
-        if (repository == null
-                || repositoryId == null
-                || installationId == null
-                || requested == null
-                || filing.getIssueNodeId() == null) return;
-        for (UUID marker :
-                List.of(filing.promotionMarker(), IssueRenderer.earlierPromotionMarker(filing.getFeedbackId()))) {
+        if (repository != null && repositoryId != null && installationId != null && requested != null) {
+            keepPromotion(filing, repository, repositoryId, installationId, requested.minusSeconds(60), now);
+            return;
+        }
+        String publicRepository = destinations.current().getPublicRepository();
+        if (filing.getRoute() != FilingRoute.PRIVATE || publicRepository == null) return;
+        Instant first = filing.getFirstAttemptAt();
+        keepPromotion(filing, publicRepository, null, null, first == null ? now.minusSeconds(3600) : first, now);
+    }
+
+    private void keepPromotion(
+            ProductFeedbackFiling filing,
+            String repository,
+            @Nullable Long repositoryId,
+            @Nullable Long installationId,
+            Instant since,
+            Instant now) {
+        for (UUID marker : markers(filing.getFeedbackId(), filing.promotionMarker())) {
             var record = new ProductFeedbackCleanup(
-                    repository, repositoryId, installationId, marker, null, true, requested.minusSeconds(60), now);
+                    repository, repositoryId, installationId, marker, null, true, since, now);
             // The /publish action may still be writing; reconcile only after its lease has passed.
             keep(record, AFTER_A_WRITE);
         }
+    }
+
+    /**
+     * Keeps the promotion records of a report's private issue that a scrub found by the report's marker. The backup can
+     * hold the filing before that issue existed, so erasure could not derive the issue's promotion marker, and the issue
+     * may have been published since. They name the public destination, as {@link #keepPromotion} does for a private
+     * issue without a recorded promotion. A marker that a record already names gets no second record.
+     */
+    void keepPromotionsOfFound(UUID reportId, String issueNodeId, Instant since) {
+        String publicRepository = destinations.current().getPublicRepository();
+        if (publicRepository == null) return;
+        Instant now = clock.instant();
+        for (UUID marker : markers(reportId, IssueRenderer.promotionMarker(reportId, issueNodeId))) {
+            if (cleanups.existsByMarker(marker)) continue;
+            // No action of the erased report still writes: the scrub of a filing in progress waited for its lease.
+            keep(
+                    new ProductFeedbackCleanup(publicRepository, null, null, marker, null, true, since, now),
+                    Duration.ZERO);
+        }
+    }
+
+    /** A promotion's marker, and the report's earlier one, which a promotion before this release used. */
+    private static List<UUID> markers(UUID reportId, UUID promotionMarker) {
+        return List.of(promotionMarker, IssueRenderer.earlierPromotionMarker(reportId));
     }
 
     /** The private issue that a promotion closed still holds the report's text. */

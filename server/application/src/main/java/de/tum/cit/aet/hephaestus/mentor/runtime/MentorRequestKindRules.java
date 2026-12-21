@@ -94,6 +94,14 @@ interface MentorRequestKindRules {
     void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state);
 
     /**
+     * Writes the feedback for the work that a held attempt stores before its end, inside that transaction and after its
+     * writes ({@link MentorAttempts#keepWork}). Only a review has such a part. Throwing rolls the transaction back.
+     */
+    default void workKept(MentorRequest request, Outcome.Reviewed work) {
+        throw new IllegalStateException("A " + request.getKind() + " request keeps no work");
+    }
+
+    /**
      * Writes what a request carries when it settled with no outcome: the control pass ended it, or its prepare was
      * refused. It runs in that transaction, after its writes. Throwing rolls the whole transaction back.
      */

@@ -24,6 +24,7 @@ A **workspace admin** has powers only within one workspace.
   It answers 400 when the account is not a current member with an active account.
   The appointment needs a recent sign-in, and a refusal records `WORKSPACE_OWNER_CHANGE`.
   Its `WORKSPACE_ROLE` audit row is always marked `elevated_via_instance_admin`: see [Elevated workspace access](#elevated-workspace-access).
+  [Appoint an owner](/admin/instance-admin#appoint-an-owner-of-a-workspace-without-one) has the operator task.
 - The authority comes **only** from `appRole`.
   `JwtPrincipalFactory` removes reserved authorities (`app_admin`/`admin`) that arrive through grantable `account_feature` rows.
   Thus, an `/admin/users`-granted flag can never confer instance-admin access.

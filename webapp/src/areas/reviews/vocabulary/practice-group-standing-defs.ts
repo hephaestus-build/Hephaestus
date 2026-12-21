@@ -6,6 +6,7 @@ import {
 	CircleSlashIcon,
 } from "lucide-react";
 import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/common/status-def";
+import { STANDING_LABEL } from "@/components/practice-vocabulary/standing-words";
 
 import type { PracticeGroupStanding } from "@/api/types.gen";
 
@@ -41,7 +42,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 > = {
 	DEVELOPING: {
 		shortLabel: "Needs attention",
-		label: "Needs attention",
+		label: STANDING_LABEL.DEVELOPING,
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
 		description: "Recent reviews here mostly found problems.",
@@ -50,7 +51,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 	},
 	MIXED: {
 		shortLabel: "Mixed",
-		label: "Mixed feedback",
+		label: STANDING_LABEL.MIXED,
 		icon: CircleMinusIcon,
 		badgeVariant: "warning",
 		description: "Recent reviews found both strengths and problems here.",
@@ -59,7 +60,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 	},
 	STRENGTH: {
 		shortLabel: "Going well",
-		label: "Going well",
+		label: STANDING_LABEL.STRENGTH,
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
 		description: "Recent reviews here were almost entirely positive.",
@@ -71,7 +72,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 	// the work was like: a review can be older than the window, and a hidden result does not count.
 	NO_OPPORTUNITY: {
 		shortLabel: "No standing yet",
-		label: "No standing yet",
+		label: STANDING_LABEL.NO_OPPORTUNITY,
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description:
@@ -81,7 +82,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 	},
 	NOT_OBSERVED: {
 		shortLabel: "No standing yet",
-		label: "No standing yet",
+		label: STANDING_LABEL.NOT_OBSERVED,
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
 		description: "This group has no standing from your work in the last 90 days.",

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -137,6 +138,7 @@ class MentorReviewRunnerTest {
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        when(attempts.keepWork(any(), any())).thenReturn(new CommitResult.WorkKept());
     }
 
     @Test
@@ -149,7 +151,7 @@ class MentorReviewRunnerTest {
 
         assertThat(runner.run(ACCOUNT)).isOne();
 
-        assertThat(committed().work()).singleElement().satisfies(draft -> {
+        assertThat(kept().work()).singleElement().satisfies(draft -> {
             assertThat(draft.edit()).isEqualTo(edit);
             assertThat(draft.model()).isEqualTo("mentor-model");
             assertThat(draft.copiedPeople()).isEqualTo(COPIED);
@@ -171,7 +173,7 @@ class MentorReviewRunnerTest {
         assertThat(call.getValue().scope()).isEqualTo(new ReviewScope.Personal(ACCOUNT));
         assertThat(call.getValue().leaseEpoch()).isEqualTo(2L);
         assertThat(call.getValue().deadline()).isEqualTo(lease.leasedUntil());
-        var outcome = committed();
+        var outcome = kept();
         assertThat(outcome.decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null));
         assertThat(outcome.work()).singleElement().satisfies(draft -> {
@@ -210,7 +212,7 @@ class MentorReviewRunnerTest {
 
         runner.run(ACCOUNT);
 
-        var outcome = committed();
+        var outcome = kept();
         assertThat(outcome.decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
         assertThat(outcome.work())
                 .singleElement()
@@ -231,14 +233,14 @@ class MentorReviewRunnerTest {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
-        when(attempts.commit(any(), any()))
+        when(attempts.keepWork(any(), any()))
                 .thenThrow(new OnWorkFeedback.Refused(reason, "refused", new IllegalStateException()))
-                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+                .thenReturn(new CommitResult.WorkKept());
 
         assertThat(runner.run(ACCOUNT)).isOne();
 
-        var outcomes = ArgumentCaptor.forClass(Outcome.class);
-        verify(attempts, times(2)).commit(eq(lease), outcomes.capture());
+        var outcomes = ArgumentCaptor.forClass(Outcome.Reviewed.class);
+        verify(attempts, times(2)).keepWork(eq(lease), outcomes.capture());
         assertThat(outcomes.getAllValues().getLast())
                 .isEqualTo(new Outcome.Reviewed(new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null)));
         assertThat(settled(work)).isOne();
@@ -260,10 +262,11 @@ class MentorReviewRunnerTest {
 
         assertThat(runner.run(ACCOUNT)).isOne();
 
-        var order = inOrder(calls, workPlaces, pages);
+        var order = inOrder(calls, workPlaces, pages, attempts);
         var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
         order.verify(calls).ask(asked.capture());
         order.verify(workPlaces).call(any(), any(), any(), any(), any());
+        order.verify(attempts).keepWork(eq(lease), any());
         order.verify(pages).prompt(any(), eq(ACCOUNT));
         order.verify(calls).ask(asked.capture());
         order.verify(pages).call(any(), eq(ACCOUNT), eq(PAGE), any(), any());
@@ -271,14 +274,15 @@ class MentorReviewRunnerTest {
         assertThat(asked.getAllValues().getLast().prompt()).isEqualTo(PAGE);
         assertThat(asked.getAllValues().getLast().scope()).isEqualTo(new ReviewScope.Personal(ACCOUNT));
         assertThat(asked.getAllValues().getLast().route()).isEqualTo(ROUTE);
-        var outcome = committed();
-        assertThat(outcome.decision())
-                .isEqualTo(new ReviewDecision(
-                        ReviewOutcome.SUBMITTED, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
-        assertThat(outcome.work())
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(kept().work())
                 .singleElement()
                 .extracting(FeedbackDraft::model)
                 .isEqualTo("mentor-model");
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(null, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work()).isEmpty();
         assertThat(outcome.page())
                 .singleElement()
                 .extracting(FeedbackDraft::model)
@@ -316,7 +320,7 @@ class MentorReviewRunnerTest {
         when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.empty());
         runner.run(ACCOUNT);
         assertThat(committed().decision().advice()).isNull();
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
     }
 
     /** A page with nothing new to say calls no model for it, and its withheld drafts commit beside the work's feedback. */
@@ -333,8 +337,7 @@ class MentorReviewRunnerTest {
 
         verify(calls).ask(any());
         assertThat(committed().decision())
-                .isEqualTo(new ReviewDecision(
-                        ReviewOutcome.SUBMITTED, ReviewOutcome.NOTHING_TO_SAY, ReviewOutcome.NO_CHECK_IN, null));
+                .isEqualTo(new ReviewDecision(null, ReviewOutcome.NOTHING_TO_SAY, ReviewOutcome.NO_CHECK_IN, null));
         assertThat(committed().page()).extracting(FeedbackDraft::id).containsExactly(withheld.id());
     }
 
@@ -356,9 +359,9 @@ class MentorReviewRunnerTest {
                 .extracting(ReviewModelCalls.Call::prompt)
                 .containsExactly(PROMPT, PAGE);
         assertThat(asked.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsOnly(false);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
         assertThat(committed().decision())
-                .isEqualTo(new ReviewDecision(
-                        ReviewOutcome.SUBMITTED, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
+                .isEqualTo(new ReviewDecision(null, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
     }
 
     /**
@@ -383,9 +386,8 @@ class MentorReviewRunnerTest {
                 .extracting(ReviewModelCalls.Call::prompt)
                 .containsExactly(PROMPT, PAGE, PAGE);
         assertThat(committed().decision())
-                .isEqualTo(new ReviewDecision(
-                        ReviewOutcome.SUBMITTED, ReviewOutcome.OUTPUT_LIMIT, ReviewOutcome.NO_CHECK_IN, null));
-        assertThat(committed().work()).hasSize(1);
+                .isEqualTo(new ReviewDecision(null, ReviewOutcome.OUTPUT_LIMIT, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(kept().work()).hasSize(1);
     }
 
     /** V21 (page): a page package that preparation refused is committed again as its reason; the work keeps its own. */
@@ -409,11 +411,67 @@ class MentorReviewRunnerTest {
         verify(attempts, times(2)).commit(eq(lease), outcomes.capture());
         var last = (Outcome.Reviewed) outcomes.getAllValues().getLast();
         assertThat(last.decision())
-                .isEqualTo(new ReviewDecision(
-                        ReviewOutcome.SUBMITTED, ReviewOutcome.OWNER_UNAVAILABLE, ReviewOutcome.NO_CHECK_IN, null));
-        assertThat(last.work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
+                .isEqualTo(new ReviewDecision(null, ReviewOutcome.OWNER_UNAVAILABLE, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(last.work()).isEmpty();
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
         assertThat(last.page()).isEmpty();
         assertThat(settled(ReviewOutcome.SUBMITTED)).isOne();
+    }
+
+    /**
+     * The work is stored before anything of the page is read, so an error while the page is decided leaves it as it is.
+     * The claim after it finds the work stored: it asks for the page alone, and counts no second work outcome.
+     */
+    @Test
+    void shouldNotAskForTheWorkAgainAfterAnErrorOnThePage() {
+        when(pages.prompt(any(), eq(ACCOUNT)))
+                .thenThrow(new IllegalStateException("the page could not be read"))
+                .thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+
+        assertThatIllegalStateException().isThrownBy(() -> runner.run(ACCOUNT));
+        verify(attempts).keepWork(eq(lease), any());
+        verify(attempts, never()).commit(any(), any());
+        when(intake.workKept(lease)).thenReturn(true);
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(asked.capture());
+        assertThat(asked.getAllValues())
+                .extracting(ReviewModelCalls.Call::prompt)
+                .containsExactly(PROMPT, PAGE);
+        verify(workPlaces).prompt(any());
+        verify(attempts).keepWork(any(), any());
+        assertThat(committed().decision())
+                .isEqualTo(new ReviewDecision(null, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(committed().page()).hasSize(1);
+        assertThat(settled(ReviewOutcome.SUBMITTED)).isOne();
+        assertThat(settled(ReviewOutcome.NOT_RUN)).isZero();
+    }
+
+    /** Work that could not be stored, as when the lease was lost or a rule ended the attempt, leaves nothing for a page. */
+    @Test
+    void shouldReadNoPageWhenTheWorkWasNotStored() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+        when(attempts.keepWork(any(), any()))
+                .thenReturn(new CommitResult.Lost())
+                .thenReturn(
+                        new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+        assertThat(settled(ReviewOutcome.NOT_RUN)).isZero();
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        verifyNoInteractions(pages);
+        verify(attempts, never()).commit(any(), any());
+        assertThat(settled(ReviewOutcome.NOT_RUN)).isOne();
+        assertThat(settled(ReviewOutcome.SUBMITTED)).isZero();
     }
 
     /**
@@ -439,6 +497,7 @@ class MentorReviewRunnerTest {
 
         runner.run(ACCOUNT);
 
+        assertThat(kept().work()).hasSize(1);
         verify(attempts).commit(lease, new Outcome.Failed(refusal));
         verify(pages, never()).call(any(), anyLong(), any(), any(), any());
     }
@@ -484,9 +543,8 @@ class MentorReviewRunnerTest {
         assertThat(asked.getAllValues().getLast().deadline())
                 .isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
         var outcome = committed();
-        assertThat(outcome.decision())
-                .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, page, ReviewOutcome.NO_CHECK_IN, null));
-        assertThat(outcome.work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
+        assertThat(outcome.decision()).isEqualTo(new ReviewDecision(null, page, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
         assertThat(outcome.page()).isEmpty();
         assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
                         .tag("refusal", "page_" + page.name().toLowerCase(Locale.ROOT))
@@ -530,6 +588,9 @@ class MentorReviewRunnerTest {
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED))
                 .thenReturn(
                         new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        when(attempts.keepWork(any(), any()))
+                .thenReturn(new CommitResult.WorkKept())
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.ANSWERED));
 
         runner.run(ACCOUNT);
@@ -562,19 +623,19 @@ class MentorReviewRunnerTest {
                         WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("no support")));
 
         runner.run(ACCOUNT);
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
-        assertThat(committed().decision().workRefusal()).isNull();
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        assertThat(kept().decision().workRefusal()).isNull();
         runner.run(ACCOUNT);
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
-        assertThat(committed().decision().workRefusal())
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(kept().decision().workRefusal())
                 .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED);
         assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
                 .isOne();
         runner.run(ACCOUNT);
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
-        assertThat(committed().decision().workRefusal()).isNull();
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+        assertThat(kept().decision().workRefusal()).isNull();
         runner.run(ACCOUNT);
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
     }
 
     /** An answer that the output limit cut is asked once more, lean, and the lean answer is checked as the first. */
@@ -594,7 +655,7 @@ class MentorReviewRunnerTest {
         assertThat(call.getAllValues())
                 .extracting(ReviewModelCalls.Call::leaseEpoch)
                 .containsOnly(2L);
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
     }
 
     /** When the lean call is cut too, the review ends with {@code OUTPUT_LIMIT} and makes no third call. */
@@ -605,7 +666,7 @@ class MentorReviewRunnerTest {
         runner.run(ACCOUNT);
 
         verify(calls, times(2)).ask(any());
-        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
         verify(workPlaces, never()).call(any(), any(), any(), any(), any());
     }
 
@@ -666,7 +727,7 @@ class MentorReviewRunnerTest {
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
                         WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("not json")));
-        when(attempts.commit(any(), any())).thenReturn(new CommitResult.Lost());
+        when(attempts.keepWork(any(), any())).thenReturn(new CommitResult.Lost());
         var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
         var lines = new ListAppender<ILoggingEvent>();
         lines.start();
@@ -677,7 +738,7 @@ class MentorReviewRunnerTest {
             logger.detachAppender(lines);
         }
 
-        assertThat(committed().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.NOT_JSON);
+        assertThat(kept().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.NOT_JSON);
         assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.NOT_JSON)).isZero();
         assertThat(lines.list)
                 .extracting(ILoggingEvent::getFormattedMessage)
@@ -717,7 +778,8 @@ class MentorReviewRunnerTest {
      * silence records its own reason, never that the handoff expired: an obvious pass has nothing to say. A Not met
      * result that names no linked author, or that a feedback setting keeps off the work, is withheld feedback, even in
      * a partial review. A partial review with nothing
-     * public is no pass, as a capture or evidence failure is never a claim about the work.
+     * public is no pass, as a capture or evidence failure is never a claim about the work. An item with no work place,
+     * such as an issue, has no decision about the work at all.
      */
     @ParameterizedTest
     @CsvSource({
@@ -726,7 +788,9 @@ class MentorReviewRunnerTest {
         "NO_LINKED_AUTHOR, COMPLETE, NO_LINKED_AUTHOR",
         "NO_LINKED_AUTHOR, PARTIAL, NO_LINKED_AUTHOR",
         "NOT_ENABLED, COMPLETE, NOT_ENABLED",
-        "NOT_ENABLED, PARTIAL, NOT_ENABLED"
+        "NOT_ENABLED, PARTIAL, NOT_ENABLED",
+        "NO_WORK_PLACE, COMPLETE, NOT_RUN",
+        "NO_WORK_PLACE, PARTIAL, NOT_RUN"
     })
     void shouldRecordWhyAReviewHasNoHandoffWithoutCallingTheModel(
             WorkPlaceCompositions.Silence silence, ReviewStatus status, ReviewOutcome work) {
@@ -902,7 +966,7 @@ class MentorReviewRunnerTest {
 
         verifyNoInteractions(calls);
         verify(workPlaces, never()).call(any(), any(), any(), any(), any());
-        var outcome = committed();
+        var outcome = kept();
         assertThat(outcome.decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, ReviewOutcome.NO_CHECK_IN, null));
         assertThat(outcome.work()).containsExactly(quiet);
@@ -998,9 +1062,8 @@ class MentorReviewRunnerTest {
     }
 
     /**
-     * Opus P2-1: a stalled model call holds only its own account. The tick returns at once, starts no second attempt
-     * of the stalled account, and starts at most {@link MentorReviewRunner#SLOTS} accounts at once, the account whose
-     * request ends first leading.
+     * A stalled model call holds only its own slot. The tick returns at once and starts at most {@link
+     * MentorReviewRunner#SLOTS} attempts at once, the account whose request ends first leading.
      */
     @Test
     void shouldReturnAtOnceAndRunAtMostTheSlotsWhileACallStalls() throws Exception {
@@ -1024,6 +1087,29 @@ class MentorReviewRunnerTest {
             verify(attempts, never()).claim(eq(16L), any(), any(), anyInt(), any());
             for (long account = 11; account <= 14; account++)
                 verify(attempts, times(1)).claim(eq(account), any(), any(), anyInt(), any());
+        } finally {
+            stalled.countDown();
+            runner.stop();
+        }
+    }
+
+    /** Two reviews of one person are of different work: the second starts while the first still waits for its model. */
+    @Test
+    void shouldStartASecondReviewOfAPersonWhileTheFirstRuns() throws Exception {
+        var stalled = new CountDownLatch(1);
+        var started = new CountDownLatch(2);
+        when(attempts.claim(anyLong(), eq(MentorRequest.Kind.REVIEW), eq(WorkClass.BACKGROUND), eq(1), any()))
+                .thenAnswer(call -> {
+                    started.countDown();
+                    stalled.await(10, TimeUnit.SECONDS);
+                    return List.of();
+                });
+        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenReturn(List.of(ACCOUNT));
+        try {
+            runner.tick();
+            runner.tick();
+
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
             stalled.countDown();
             runner.stop();
@@ -1217,6 +1303,14 @@ class MentorReviewRunnerTest {
         var outcome = ArgumentCaptor.forClass(Outcome.class);
         verify(attempts, atLeastOnce()).commit(eq(lease), outcome.capture());
         return (Outcome.Reviewed) outcome.getValue();
+    }
+
+    /** The work's part, stored before the attempt ends. */
+    private Outcome.Reviewed kept() {
+        var work = ArgumentCaptor.forClass(Outcome.Reviewed.class);
+        verify(attempts, atLeastOnce()).keepWork(eq(lease), work.capture());
+        assertThat(work.getValue().page()).isEmpty();
+        return work.getValue();
     }
 
     private static FeedbackDraft page(FeedbackState state) {

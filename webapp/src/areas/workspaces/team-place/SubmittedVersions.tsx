@@ -55,6 +55,8 @@ export interface SubmittedVersionsProps {
 	versionLink: (versionId: string) => ReactElement;
 	/** Opens one review, such as a router `Link`. */
 	reviewLink: (reviewId: string) => ReactElement;
+	/** Asks for the review of the newest version. `headingId` is the heading that takes focus when the control leaves. */
+	requestReview: (version: SubmittedVersionData, headingId: string) => ReactElement;
 	/** Withdraws one version. `headingId` is the heading that takes focus when the control leaves. */
 	withdraw: (version: SubmittedVersionData, headingId: string) => ReactElement;
 }
@@ -82,6 +84,18 @@ export function listedVersionTitle(
 }
 
 /**
+ * Whether a request starts a review: the version has none, or its newest one failed or stopped partway. A request for
+ * any other version returns the review that it already has.
+ */
+function canRequestReview({ available, review }: SubmittedVersionData): boolean {
+	return (
+		available &&
+		(review.kind === "NONE" ||
+			(review.kind === "REVIEW" && (review.status === "FAILED" || review.status === "PARTIAL")))
+	);
+}
+
+/**
  * The section of a team's page with every version of its work that it submitted: the way to what was captured, where
  * the review stands, and a way to withdraw it.
  */
@@ -90,6 +104,7 @@ export function SubmittedVersions({
 	reviewsFailure,
 	versionLink,
 	reviewLink,
+	requestReview,
 	withdraw,
 }: SubmittedVersionsProps) {
 	return (
@@ -104,6 +119,7 @@ export function SubmittedVersions({
 				state={state}
 				versionLink={versionLink}
 				reviewLink={reviewLink}
+				requestReview={requestReview}
 				withdraw={withdraw}
 			/>
 		</Section>
@@ -114,6 +130,7 @@ function VersionList({
 	state,
 	versionLink,
 	reviewLink,
+	requestReview,
 	withdraw,
 }: Omit<SubmittedVersionsProps, "reviewsFailure">) {
 	switch (state.status) {
@@ -149,12 +166,13 @@ function VersionList({
 			return (
 				// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
 				<div role="list" aria-label="Versions" className="divide-y rounded-lg border">
-					{state.versions.map((version) => (
+					{state.versions.map((version, index) => (
 						<VersionRow
 							key={version.versionId}
 							version={version}
 							versionLink={versionLink}
 							reviewLink={reviewLink}
+							requestReview={index === 0 && canRequestReview(version) ? requestReview : undefined}
 							withdraw={withdraw}
 						/>
 					))}
@@ -168,11 +186,13 @@ function VersionRow({
 	version,
 	versionLink,
 	reviewLink,
+	requestReview,
 	withdraw,
 }: { version: SubmittedVersionData } & Pick<
 	SubmittedVersionsProps,
 	"versionLink" | "reviewLink" | "withdraw"
->) {
+> &
+	Partial<Pick<SubmittedVersionsProps, "requestReview">>) {
 	const headingId = `version-${version.versionId}`;
 	const title = listedVersionTitle(version);
 	return (
@@ -196,7 +216,12 @@ function VersionRow({
 					<p className="text-muted-foreground">{EVIDENCE_GONE}</p>
 				)}
 			</div>
-			{version.available && withdraw(version, headingId)}
+			{version.available && (
+				<div className="flex flex-col items-start gap-2 sm:items-end">
+					{requestReview?.(version, headingId)}
+					{withdraw(version, headingId)}
+				</div>
+			)}
 		</div>
 	);
 }

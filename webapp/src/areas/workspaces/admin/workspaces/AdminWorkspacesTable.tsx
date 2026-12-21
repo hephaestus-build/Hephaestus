@@ -1,13 +1,22 @@
 import { Link } from "@tanstack/react-router";
-import { Building2, CheckIcon, LockIcon, Settings, XIcon } from "lucide-react";
+import {
+	Building2,
+	CheckIcon,
+	LockIcon,
+	Settings,
+	TriangleAlert,
+	UserRoundPlus,
+	XIcon,
+} from "lucide-react";
 import { StatusBadge } from "@/components/common/StatusBadge";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	Table,
 	TableBody,
@@ -30,6 +39,8 @@ export interface AdminWorkspacesTableProps {
 	/** Reading the list again failed; the workspaces last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	hasSearch: boolean;
+	/** Opens the appointment of an owner for an active workspace that has none. */
+	onAppointOwner: (workspace: AdminWorkspaceView) => void;
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -97,6 +108,7 @@ export function AdminWorkspacesTable({
 	loadFailure,
 	refreshFailure,
 	hasSearch,
+	onAppointOwner,
 }: AdminWorkspacesTableProps) {
 	if (loadFailure !== undefined) {
 		return <QueryErrorAlert title="We could not load workspaces" {...loadFailure} />;
@@ -126,9 +138,24 @@ export function AdminWorkspacesTable({
 		);
 	}
 
+	// Only an active workspace can get an owner here: a suspended one is first resumed in its administration.
+	const ownerless = workspaces.filter((ws) => ws.status === "ACTIVE" && !ws.hasOwner).length;
+
 	return (
 		<>
 			{refreshAlert}
+			{ownerless > 0 && (
+				<Alert variant="warning">
+					<TriangleAlert aria-hidden />
+					<AlertTitle>
+						{ownerless === 1 ? "1 workspace has no owner" : `${ownerless} workspaces have no owner`}
+					</AlertTitle>
+					<AlertDescription>
+						Nobody can delete it or change who owns it. Appoint one of its current members as the
+						owner.
+					</AlertDescription>
+				</Alert>
+			)}
 			<Table bordered aria-label="Workspaces">
 				<WorkspacesTableHeader />
 				<TableBody>
@@ -150,7 +177,13 @@ export function AdminWorkspacesTable({
 									<span className="text-muted-foreground">—</span>
 								)}
 							</TableCell>
-							<TableCell className="text-muted-foreground">{ws.ownerLogin ?? "—"}</TableCell>
+							<TableCell className="text-muted-foreground">
+								{ws.hasOwner || ws.status === "PURGED" ? (
+									(ws.ownerLogin ?? "—")
+								) : (
+									<Badge variant="warning">No owner</Badge>
+								)}
+							</TableCell>
 							<TableCell numeric className="text-right">
 								{ws.memberCount ?? FEWER_THAN_SMALLEST}
 							</TableCell>
@@ -162,6 +195,17 @@ export function AdminWorkspacesTable({
 									<span className="text-sm text-muted-foreground">Available when active</span>
 								) : (
 									<div className="flex justify-end gap-2">
+										{ws.status === "ACTIVE" && !ws.hasOwner && (
+											<Button
+												variant="outline"
+												size="sm"
+												aria-label={`Appoint owner of ${ws.displayName}`}
+												onClick={() => onAppointOwner(ws)}
+											>
+												<UserRoundPlus aria-hidden />
+												Appoint owner
+											</Button>
+										)}
 										{/* A suspended workspace's administration offers only its resume and deletion. */}
 										<Link
 											to="/w/$workspaceSlug/admin/settings"

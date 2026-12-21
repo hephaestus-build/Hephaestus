@@ -9776,11 +9776,15 @@ export type TeamRef = {
 
 /**
  * A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
- * that the member saw and the version. It needs no request key: the server keeps one review for each version, setup and
- * set of practice versions, so a repeat, or another member's request, returns the same review.
+ * only if the request must be refused once staff replaced the setup that the member saw. It needs no request key: the
+ * server keeps one review for each version, setup and set of practice versions, so a repeat, or another member's
+ * request, returns the same review.
  */
 export type TeamReviewRequest = {
-	setupId: string;
+	/**
+	 * The review setup that the member saw. Without it, the team's current setup applies.
+	 */
+	setupId?: string;
 	versionId: string;
 };
 
@@ -29294,7 +29298,7 @@ export type RequestTeamReviewData = {
 
 export type RequestTeamReviewErrors = {
 	/**
-	 * No version of a team project that the caller can ask a review for, or no such review setup
+	 * No version of a team project that the caller can ask a review for, no such review setup, or no review setup for the team
 	 */
 	404: ProblemDetail;
 	/**
