@@ -94,7 +94,7 @@ public class ProfileChangeQuery {
         projected.stream()
                 .collect(Collectors.groupingBy(v -> v.practice().slug()))
                 .forEach((slug, v) ->
-                        windowWork.put(slug, Work.newestFirst(v.stream().map(Work::of))));
+                        windowWork.put(slug, Work.newestFirst(v.stream().map(ResultView::work))));
         var first = ledger.firstOpportunities(workspaceId, accountId).stream()
                 .collect(Collectors.toMap(
                         ProfileOverviewRepository.FirstOpportunity::getSlug,
@@ -104,7 +104,7 @@ public class ProfileChangeQuery {
         projected.forEach(v -> cited.add(v.result().itemId()));
         feedback.evidenceByFeedback()
                 .values()
-                .forEach(v -> v.forEach(r -> cited.add(r.result().itemId())));
+                .forEach(v -> v.forEach(e -> cited.add(e.work().itemId())));
         Stream.concat(
                         feedback.resolutionByFeedback().values().stream(),
                         feedback.resolutionBeforeByFeedback().values().stream())
@@ -131,12 +131,27 @@ public class ProfileChangeQuery {
                 .toList();
     }
 
+    /**
+     * What a feedback card's changes name of one result it shows: its work and its practice as the practice reads now.
+     * The view already carries the practice, its group and its current version as values, so naming them reads nothing.
+     */
+    public static ProfileEvidence evidence(ResultView view) {
+        PracticeFacts practice = view.practice();
+        PracticeGroupFacts group = practice.group();
+        return new ProfileEvidence(
+                view.work(),
+                practice.slug(),
+                practice.current().name(),
+                group == null ? null : group.slug(),
+                group == null ? null : group.name());
+    }
+
     static List<ProfileChangeDTO> feedbackChanges(
             ProfileFeedbackFacts.Facts facts, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
         List<ProfileChangeDTO> changes = new ArrayList<>();
         for (var feedback : facts.recent()) {
             Instant preparedByRunAt = facts.reviewedAtByRun().get(feedback.reviewId());
-            List<ResultView> evidence = facts.evidenceByFeedback().get(feedback.id());
+            List<ProfileEvidence> evidence = facts.evidenceByFeedback().get(feedback.id());
             if (preparedByRunAt != null && evidence != null) {
                 changes.add(feedbackChange(
                         ProfileChangeType.FEEDBACK_NEW, preparedByRunAt, feedback.id(), null, evidence, targets));
@@ -174,7 +189,7 @@ public class ProfileChangeQuery {
         UUID feedbackId = feedback.id();
         WorkResolution atTheEnd = facts.resolutionByFeedback().get(feedbackId);
         WorkResolution atTheStart = facts.resolutionBeforeByFeedback().get(feedbackId);
-        List<ResultView> evidence = facts.evidenceByFeedback().get(feedbackId);
+        List<ProfileEvidence> evidence = facts.evidenceByFeedback().get(feedbackId);
         if (atTheEnd == null
                 || atTheStart == null
                 || evidence == null
@@ -195,14 +210,14 @@ public class ProfileChangeQuery {
                 feedbackId,
                 null,
                 WorkResolution.CLEAN_NEEDED,
-                evidence.getFirst().practice(),
+                evidence.getFirst(),
                 ProfileChangeDetector.refs(problems, targets));
     }
 
     /** The resolution its card reports, when it falls inside the window. */
     private static @Nullable ProfileChangeDTO feedbackResolved(
             ProfileFeedbackFacts.Facts facts, UUID feedbackId, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
-        List<ResultView> evidence = facts.evidenceByFeedback().get(feedbackId);
+        List<ProfileEvidence> evidence = facts.evidenceByFeedback().get(feedbackId);
         WorkResolution resolution = facts.resolutionByFeedback().getOrDefault(feedbackId, WorkResolution.NONE);
         ProfileFeedbackFacts.Closure closure = facts.closures().get(feedbackId);
         if (evidence == null || closure == null || !window.contains(closure.at())) {
@@ -221,7 +236,7 @@ public class ProfileChangeQuery {
                         feedbackId,
                         ProfileChangeResolvedBy.WORK,
                         null,
-                        evidence.getFirst().practice(),
+                        evidence.getFirst(),
                         ProfileChangeDetector.refs(Work.newestFirst(resolution.cleanWork().stream()), targets));
             case DEVELOPER ->
                 feedbackChange(
@@ -240,7 +255,7 @@ public class ProfileChangeQuery {
             Instant at,
             UUID feedbackId,
             @Nullable ProfileChangeResolvedBy resolvedBy,
-            List<ResultView> evidence,
+            List<ProfileEvidence> evidence,
             Map<Long, ItemRefDTO> targets) {
         return feedbackChange(
                 type,
@@ -248,8 +263,8 @@ public class ProfileChangeQuery {
                 feedbackId,
                 resolvedBy,
                 null,
-                evidence.getFirst().practice(),
-                ProfileChangeDetector.refs(Work.newestFirst(evidence.stream().map(Work::of)), targets));
+                evidence.getFirst(),
+                ProfileChangeDetector.refs(Work.newestFirst(evidence.stream().map(ProfileEvidence::work)), targets));
     }
 
     /** The practice is the one the feedback is about, read off its newest evidence. */
@@ -259,16 +274,15 @@ public class ProfileChangeQuery {
             UUID feedbackId,
             @Nullable ProfileChangeResolvedBy resolvedBy,
             @Nullable Integer cleanNeeded,
-            PracticeFacts practice,
+            ProfileEvidence evidence,
             List<ItemRefDTO> work) {
-        PracticeGroupFacts group = practice.group();
         return new ProfileChangeDTO(
                 type,
                 at,
-                practice.slug(),
-                Objects.requireNonNull(practice.current().name()),
-                group == null ? null : group.slug(),
-                group == null ? null : group.name(),
+                evidence.practiceSlug(),
+                Objects.requireNonNull(evidence.practiceName()),
+                evidence.groupSlug(),
+                evidence.groupName(),
                 null,
                 null,
                 null,

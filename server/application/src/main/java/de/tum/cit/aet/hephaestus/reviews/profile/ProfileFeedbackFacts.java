@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import java.time.Instant;
@@ -37,7 +36,7 @@ public interface ProfileFeedbackFacts {
     record Facts(
             List<RecentFeedback> recent,
             Map<UUID, Instant> reviewedAtByRun,
-            Map<UUID, List<ResultView>> evidenceByFeedback,
+            Map<UUID, List<ProfileEvidence>> evidenceByFeedback,
             Map<UUID, WorkResolution> resolutionByFeedback,
             Map<UUID, WorkResolution> resolutionBeforeByFeedback,
             Set<UUID> addressed,

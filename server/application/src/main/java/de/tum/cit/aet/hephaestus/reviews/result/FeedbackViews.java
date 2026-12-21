@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileEvidence;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -32,6 +33,12 @@ public interface FeedbackViews {
      */
     Map<UUID, WorkResolution> opportunities(
             long workspaceId, Collection<ResultFacts> allowed, List<OpportunityRequest> requests);
+
+    /**
+     * What the profile names of each of {@code facts}, in their order: its work and its practice. The read checks no
+     * sources, because the profile asks none of them whether they are current.
+     */
+    List<ProfileEvidence> profile(long workspaceId, Collection<ResultFacts> facts);
 
     /** A feedback that the work after its preparation can resolve: its practice, its developer and when it was made. */
     @NamedInterface(name = "result", propagate = false)

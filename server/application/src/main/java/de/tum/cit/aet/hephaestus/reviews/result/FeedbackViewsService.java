@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileChangeQuery;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileEvidence;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
@@ -58,5 +60,12 @@ class FeedbackViewsService implements FeedbackViews {
                     WorkResolution.Opportunities.of(current, Instant.EPOCH).resolve(request.preparedAt()));
         }
         return resolved;
+    }
+
+    @Override
+    public List<ProfileEvidence> profile(long workspaceId, Collection<ResultFacts> facts) {
+        return views.viewsOnDemand(workspaceId, facts).stream()
+                .map(ProfileChangeQuery::evidence)
+                .toList();
     }
 }

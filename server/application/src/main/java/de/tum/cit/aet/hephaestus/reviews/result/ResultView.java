@@ -3,16 +3,16 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
-@NamedInterface(name = "result", propagate = false)
 public record ResultView(
         ResultFacts result,
         PracticeFacts practice,
@@ -21,6 +21,12 @@ public record ResultView(
         ItemRefDTO item,
         SourceFreshness freshness,
         @Nullable FeedbackMode sealedFeedbackMode) {
+
+    /** The work this result judged, at the time the result was recorded. */
+    public Work work() {
+        return new Work(
+                new ItemKind(item.kind()), result.itemId(), result.reviewId(), result.id(), result.recordedAt());
+    }
 
     /** Whether the work still reads as it did when the result was captured. Read on first use, not with the view. */
     public Freshness sourceFreshness() {

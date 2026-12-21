@@ -80,15 +80,6 @@ public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt,
     /** @param resultId the selected row that decided this work, the observation a reader opens for it */
     @NamedInterface(name = "result", propagate = false)
     public record Work(ItemKind kind, long itemId, UUID reviewId, UUID resultId, Instant at) {
-        public static Work of(ResultView view) {
-            return new Work(
-                    new ItemKind(view.item().kind()),
-                    view.result().itemId(),
-                    view.result().reviewId(),
-                    view.result().id(),
-                    view.result().recordedAt());
-        }
-
         public long key() {
             return itemId;
         }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -14,19 +16,24 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileEvidence;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.RecentFeedback;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -40,7 +47,7 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final FeedbackDecisionRepository decisions = mock(FeedbackDecisionRepository.class);
     private final PracticePageFeedbackBasis basis = mock(PracticePageFeedbackBasis.class);
-    private final ResultViewQuery views = mock(ResultViewQuery.class);
+    private final FeedbackViews views = mock(FeedbackViews.class);
     private final FeedbackResponseRepository responses = mock(FeedbackResponseRepository.class);
     private final PracticePageFeedbackService page = mock(PracticePageFeedbackService.class);
     private final ProfileFeedbackFacts facts =
@@ -113,6 +120,44 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameEachCardsEvidenceInCardOrderFromOneProfileReadAndResolveAtBothWindowEdges() {
+        var first = piece(WINDOW.since().plusSeconds(1));
+        var second = piece(WINDOW.since().plusSeconds(2));
+        var recent = List.of(first, second);
+        when(feedback.findReadablePracticePage(WS, List.of(ACCOUNT))).thenReturn(recent);
+        var older = row();
+        var shared = row();
+        var shown = new LinkedHashMap<UUID, List<ResultFacts>>();
+        shown.put(first.getId(), List.of(older, shared));
+        shown.put(second.getId(), List.of(shared));
+        when(basis.cardEvidence(WS, recent)).thenReturn(shown);
+        Map<UUID, Instant> changed = Map.of();
+        when(basis.practiceChangedAt(shown)).thenReturn(changed);
+        var olderEvidence = evidence(older, "tests", "craft");
+        var sharedEvidence = evidence(shared, "reviews", null);
+        // A repeated result: the first value for its id is the one every card shows.
+        var repeated = new ProfileEvidence(sharedEvidence.work(), "renamed", "Renamed", "other", "Other");
+        when(views.profile(WS, List.of(older, shared, shared)))
+                .thenReturn(List.of(olderEvidence, sharedEvidence, repeated));
+        var atTheEnd = Map.of(first.getId(), resolvedAt(WINDOW.until()));
+        var atTheStart = Map.of(second.getId(), resolvedAt(WINDOW.since()));
+        when(basis.workResolutions(WS, recent, shown, changed, WINDOW.until())).thenReturn(atTheEnd);
+        when(basis.workResolutions(WS, recent, shown, changed, WINDOW.since())).thenReturn(atTheStart);
+
+        var found = facts.find(WS, ACCOUNT, NOW, WINDOW);
+
+        assertThat(found.evidenceByFeedback())
+                .containsExactly(
+                        Map.entry(first.getId(), List.of(olderEvidence, sharedEvidence)),
+                        Map.entry(second.getId(), List.of(sharedEvidence)));
+        assertThat(found.resolutionByFeedback()).isEqualTo(atTheEnd);
+        assertThat(found.resolutionBeforeByFeedback()).isEqualTo(atTheStart);
+        // One read names all cards' evidence; nothing reads its sources or a view for each card.
+        verify(views).profile(WS, List.of(older, shared, shared));
+        verifyNoMoreInteractions(views);
+    }
+
+    @Test
     void shouldCountOpenFeedbackAsTheDevelopersOwnPageDoes() {
         when(page.countOpen(WS, Set.of(ACCOUNT))).thenReturn(Map.of(ACCOUNT, 2));
 
@@ -125,6 +170,17 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         when(piece.getReviewId()).thenReturn(UUID.randomUUID());
         when(piece.getCreatedAt()).thenReturn(createdAt);
         return piece;
+    }
+
+    private static ResultFacts row() {
+        var row = mock(ResultFacts.class, withSettings().strictness(Strictness.LENIENT));
+        when(row.id()).thenReturn(UUID.randomUUID());
+        return row;
+    }
+
+    private static ProfileEvidence evidence(ResultFacts row, String practice, @Nullable String group) {
+        var work = new Work(new ItemKind("scm.issue"), 11L, UUID.randomUUID(), row.id(), WINDOW.since());
+        return new ProfileEvidence(work, practice, practice, group, group);
     }
 
     private static RecentFeedback recent(Feedback piece) {
