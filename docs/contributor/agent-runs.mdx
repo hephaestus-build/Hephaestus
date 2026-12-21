@@ -586,7 +586,9 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
   `endBy` and `limit` move the lease of a leased server run to the new deadline too.
 - Sandbox claims, wakeups and dispatch never offer a server run.
 - The owner lock comes before the run lock.
-  Before `end`, `cancel`, `endBy`, `limit`, `retire` or `forget` writes a server run, the kind's handler must confirm that this transaction holds the owner lock (`AgentRunHandler.requireLocked`).
+  The kind's handler must confirm that this transaction holds the owner lock (`AgentRunHandler.requireLocked`).
+  It confirms the lock before `end`, `cancel`, `endBy`, `limit`, `hold`, `retire` or `forget` writes a server run.
+  Each of these writes names the runs that it changes, so an owner can make them under its lock.
   The owner thus deletes an ended server run with `retire`, and an erasure that names a server run in `forget` must hold its owner lock.
   The reaper and `AgentRunAuthority.require` call `AgentRunHandler.lock` first.
 - These paths serve only sandbox work and know no owner locks, so they skip server runs:
