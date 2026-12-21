@@ -369,7 +369,11 @@ If you took a final logical archive during a stopped upgrade, follow [Restore th
 
 A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
-PostgreSQL loses the delivery history after the backup. Thus, the server cannot prevent duplicate external writes.
+
+PostgreSQL loses the delivery history after the backup.
+The restore barrier holds sends while Hephaestus checks GitHub, GitLab and Slack for writes that the backup does not show.
+If a check finds a post, Hephaestus does not post it again.
+Hephaestus suppresses sends that it cannot verify, such as email.
 Scheduled sync cannot recover every event in the gap.
 
 Each person whose account existed before the restore sees one banner in the app that names the recovery point.
@@ -416,10 +420,19 @@ An account that you create after the restore sees no banner.
    Then skip them, and set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
    A backup can be older than a withdrawal, and no Pod may show a withdrawn figure again.
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.
-   Do this also when no erasure occurred: the manifest then declares that no erasure followed the recovery point.
+   Run the `erasure-recovery` profile even if the manifest declares no later facts.
+   After the replay, the recovery Pod raises the restore barrier and turns on silent mode if it is off.
+   A restart with the same recovery point keeps the check results.
+   If the recovery Pod does not become ready, keep the other servers stopped.
 8. Upgrade with your site values, the values of step 3 and `server.stopped=false`.
+   The normal server starts the checks before it can send.
    Verify readiness, authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
+   On **Instance settings**, check that silent mode is on.
+   On **Sends held after a restore**, check that the hold started during this recovery.
+   If it did not, stop the servers.
+   Repeat step 7 before you open access.
+   The hold can end before you open the page if no check needs provider access.
 9. Check the manifest of step 7 against the restricted incident record.
    It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
    The recovery replays them as version 6 facts. Add a missing fact and run the recovery again.
@@ -430,9 +443,13 @@ An account that you create after the restore sees no banner.
    Then remove the limit of step 1 from the public address.
    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
    Its page stays off from step 6 until then.
-10. Remove the values of step 3, and upgrade with your site values. Keep silent mode on.
+10. Remove the values of step 3.
+    Upgrade with your site values to let the checks read the providers.
+    Keep silent mode on.
 11. Recover the provider writes and deliveries of the gap, as [Reconcile provider writes after a restore](./reconcile-after-restore) describes.
-12. Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
+    Wait for the restore barrier to lift.
+12. Keep silent mode on until you prove that it blocks delivery.
+    Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
 13. Resume each erasure that waits for an administrator.
     It waits for a Slack reply, a mentor post, or a feedback copy with an unresolved provider write.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.

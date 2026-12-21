@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierEngagement;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -15,6 +17,7 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -40,6 +43,17 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
         registry.add(RuntimeRole.SERVER_PROPERTY, () -> "true");
     }
 
+    // A real recovery also marks live rows left by earlier tests in the shared database.
+    @AfterEach
+    void clearBarrier(@Autowired JdbcTemplate jdbc) {
+        jdbc.update("""
+                UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,
+                    check_leased_until = NULL, check_token = NULL
+                WHERE ended_at IS NULL AND restore_barrier_at = (SELECT held_since FROM restore_barrier WHERE id = 1)
+                """);
+        jdbc.update("DELETE FROM restore_barrier");
+    }
+
     @Test
     void shouldBindTheRecoveryProfileAndCompleteBeforeSchedulersAndConsumersStart() {
         assertThat(recovery.isRunning()).isTrue();
@@ -57,8 +71,9 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
         }
 
         @Bean
-        ApplicationListener<ContextRefreshedEvent> beforeSchedulers(PersonDataRecovery recovery, Observed observed) {
-            return event -> observed.beforeSchedulers().set(recovery.isRunning());
+        ApplicationListener<ContextRefreshedEvent> beforeSchedulers(
+                PersonDataRecovery recovery, RestoreBarrierEngagement engagement, Observed observed) {
+            return event -> observed.beforeSchedulers().set(recovery.isRunning() && engagement.isRunning());
         }
 
         @Bean

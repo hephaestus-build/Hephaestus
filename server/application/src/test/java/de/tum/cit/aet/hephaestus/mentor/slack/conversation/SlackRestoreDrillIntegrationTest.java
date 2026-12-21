@@ -56,6 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the restore barrier and Slack reply settlement with a test-owned Slack client. */
@@ -110,6 +111,9 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private InstanceSettingsService settings;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private final SlackMessageService slack = mock();
     private long workspace;
@@ -236,6 +240,37 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
+    /** The restore lost the question and its local id. Slack kept the reply to its source timestamp. */
+    @Test
+    void shouldFindOneAnswerWhenTheQuestionIsIngestedAgainAfterTheLift() {
+        var lost = Objects.requireNonNull(transactions.execute(status -> {
+            var original = submit();
+            status.setRollbackOnly();
+            return original.question().getId();
+        }));
+        historyWithReply();
+        var checks = raiseBarrier();
+        checks.runDue();
+        assertThat(barrier.isUp()).isFalse();
+
+        var restored = answered();
+        assertThat(restored.question().getId()).isNotEqualTo(lost);
+        UUID id = action(restored);
+        assertThat(rows.action(id)).containsEntry("restore_outcome", "PENDING");
+        assertThat(executor.runNow(id)).isEmpty();
+        checks.runDue();
+
+        assertThat(rows.action(id))
+                .containsEntry("state", "DONE")
+                .containsEntry("restore_outcome", "FOUND")
+                .containsEntry(
+                        "readback_ref", mapper.writeValueAsString(new SlackPostAdapter.Receipt(DM, POST_TS, null)))
+                .containsEntry("attempts", 0);
+        assertThat(replies.delivery(workspace, key(restored))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(executor.runNow(id)).isEmpty();
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
     /** Case 23: an unreadable history spends no send attempt. */
     @Test
     void shouldKeepTheReplyPendingAndTheBarrierUpWhenSlackCannotBeRead() {
@@ -257,12 +292,16 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
-    private ConversationTurnService.Submission answered() {
-        var asked = turns.submit(
+    private ConversationTurnService.Submission submit() {
+        return turns.submit(
                 workspace,
                 main.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.SLACK, "How are my reviews?", SOURCE, SOURCE_TS, null));
+    }
+
+    private ConversationTurnService.Submission answered() {
+        var asked = submit();
         var running = claims.claim(asked.turn());
         completion.end(
                 workspace,

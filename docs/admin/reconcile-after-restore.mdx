@@ -15,8 +15,22 @@ Use this procedure after each restore of a live instance.
   Keep silent mode on until the end of this procedure.
 - You know the recovery point and the time of the restore.
 
-Work that was open at the recovery point runs again.
-Its feedback on the work is withheld with the silent mode reason, so it posts no second copy.
+## Check the restore barrier
+
+The restore barrier holds sends across all workspaces.
+Silent mode lets Hephaestus read the providers while it blocks delivery.
+The barrier lifts when no check remains pending.
+A send that Hephaestus creates later from an earlier Slack question still waits for its own check.
+
+1. As an instance admin, open **Instance settings**.
+2. On **Sends held after a restore**, read the result of each check.
+3. Select **Refresh** to see which checks still wait.
+   If a provider is unavailable, follow `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
+4. Wait for the hold to end.
+   Silent mode stays on.
+5. In your incident record, list the sends that Hephaestus suppressed or could not verify.
+   Check the destination before you request a replacement.
+   A missing receipt does not prove that the send failed.
 
 ## Reconcile
 
@@ -36,5 +50,5 @@ It does not restore every past event, and it does not restore a source that was 
 
 1. Open a sample of the work that changed in the interval.
    The workspace shows its current state.
-2. Compare the copies that you listed in step 1 with your incident record.
+2. Compare the copies that you listed in [Reconcile](#reconcile) with your incident record.
    Each copy is removed or recorded as kept.

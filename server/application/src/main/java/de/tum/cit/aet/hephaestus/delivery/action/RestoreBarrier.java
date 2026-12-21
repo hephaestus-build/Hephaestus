@@ -42,6 +42,17 @@ public class RestoreBarrier implements RestoreBarrierQuery {
     }
 
     /**
+     * Recovery runs with the other servers stopped. A restart of the same restore keeps the checks already made,
+     * even if the barrier has since lifted. A barrier from the backup predates the replay and must be replaced.
+     */
+    @Transactional
+    public void raiseForRestore(Instant restoredAt, List<ActionAdapter> adapters) {
+        var row = barrier.findBarrier().orElse(null);
+        var heldSince = row == null ? null : row.getHeldSince();
+        if (heldSince == null || heldSince.isBefore(restoredAt)) raiseAndMark(ActionAdmission.of(adapters));
+    }
+
+    /**
      * Raises the barrier over every live action: each one waits for its check, or for the lift when its kind repeats
      * safely. A raise over a barrier that is up marks every live action again. An action under a live lease is marked
      * too: the lease rule cannot tell an attempt that runs now from a lease that the restore brought back. Its check
@@ -51,6 +62,10 @@ public class RestoreBarrier implements RestoreBarrierQuery {
      */
     @Transactional
     public Instant raise(ActionAdmission admission) {
+        return raiseAndMark(admission);
+    }
+
+    private Instant raiseAndMark(ActionAdmission admission) {
         Instant heldSince = barrier.raise();
         barrier.mark(heldSince, REPEAT, admission.json());
         return heldSince;
