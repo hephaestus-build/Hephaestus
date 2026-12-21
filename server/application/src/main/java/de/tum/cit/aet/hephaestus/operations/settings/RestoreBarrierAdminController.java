@@ -41,8 +41,11 @@ public class RestoreBarrierAdminController {
     private final ObjectMapper mapper;
 
     public record RestoreChecksStoppedDTO(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int stopped,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long stillPending) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int stopped,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long stillPending) {}
 
     @GetMapping
     @Operation(operationId = "adminGetRestoreBarrier", summary = "Get the restore barrier and the sends it marked")

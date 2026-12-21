@@ -60,14 +60,19 @@ public class RestoreBarrierReport {
 
     public record RestoreOutcomeCountDTO(
             @NonNull Outcome outcome,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long sends) {}
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long sends) {}
 
     /** One send that the barrier marked. A personal workspace shows no slug: its slug can name its person. */
     public record RestoreSendDTO(
             @NonNull UUID id,
             @NonNull ActionKind kind,
             @NonNull Outcome outcome,
-            @Schema(description = "A reason code, such as checks-stopped") @Nullable String reason,
+
+            @Schema(description = "A reason code, such as checks-stopped") @Nullable
+            String reason,
+
             @NonNull Instant createdAt,
             @Nullable String workspaceSlug) {}
 
@@ -76,7 +81,9 @@ public class RestoreBarrierReport {
             @Nullable Instant heldSince,
             @Nullable Instant liftedAt,
             @NonNull List<RestoreOutcomeCountDTO> counts,
-            @Schema(description = "The counts when the barrier lifted") @Nullable List<RestoreOutcomeCountDTO> liftCounts,
+
+            @Schema(description = "The counts when the barrier lifted") @Nullable
+            List<RestoreOutcomeCountDTO> liftCounts,
 
             @Schema(
                     requiredMode = Schema.RequiredMode.REQUIRED,

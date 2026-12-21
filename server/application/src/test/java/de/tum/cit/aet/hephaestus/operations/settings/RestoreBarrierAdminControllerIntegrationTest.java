@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,7 +62,8 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         raise();
         UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
         long memberId = Objects.requireNonNull(persistAccount("Member").getId());
-        long workspaceAdminId = Objects.requireNonNull(persistAccount("Workspace admin").getId());
+        long workspaceAdminId =
+                Objects.requireNonNull(persistAccount("Workspace admin").getId());
         jdbc.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'ADMIN', 'PERSON')",
                 team.getId(),
@@ -124,9 +124,12 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                         new RestoreOutcomeCountDTO(Outcome.PENDING, 1),
                         new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 1));
         assertThat(first.sends().content())
-                .extracting(RestoreSendDTO::id, RestoreSendDTO::kind, RestoreSendDTO::outcome, RestoreSendDTO::workspaceSlug)
-                .containsExactly(tuple(
-                        pending, ActionKind.SLACK_JOIN, Outcome.PENDING, team.getWorkspaceSlug()));
+                .extracting(
+                        RestoreSendDTO::id,
+                        RestoreSendDTO::kind,
+                        RestoreSendDTO::outcome,
+                        RestoreSendDTO::workspaceSlug)
+                .containsExactly(tuple(pending, ActionKind.SLACK_JOIN, Outcome.PENDING, team.getWorkspaceSlug()));
         assertThat(first.sends().nextCursor()).isNotNull();
 
         RestoreBarrierDTO second = get(first.sends().nextCursor(), 1);
@@ -163,8 +166,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(lifted.state()).isEqualTo(State.LIFTED);
         assertThat(lifted.liftCounts())
                 .containsExactly(
-                        new RestoreOutcomeCountDTO(Outcome.ABSENT, 1),
-                        new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 2));
+                        new RestoreOutcomeCountDTO(Outcome.ABSENT, 1), new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 2));
 
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 0));
         AuditedRequestCheck.acceptUnchanged(RestoreBarrierAdminController.class, "stopChecks");
@@ -209,7 +211,8 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     /** An executing send holds a live attempt lease, as one that ran when the restore raised the barrier. */
     private UUID live(ActionKind kind, String outcome, String state) {
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        jdbc.update(
+                """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                   attempts, lease_epoch, leased_until, max_attempts, next_attempt_at, created_at, updated_at,
                   restore_barrier_at, restore_outcome, check_after)
@@ -219,20 +222,40 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                   held_since, ?, CASE WHEN ? = 'PENDING' THEN now() + interval '1 day' END
                   FROM restore_barrier
                 """,
-                id, team.getId(), kind.name(), "lane:" + id, "key:" + id, "delivery:" + id, state, state, state, state,
-                outcome, outcome);
+                id,
+                team.getId(),
+                kind.name(),
+                "lane:" + id,
+                "key:" + id,
+                "delivery:" + id,
+                state,
+                state,
+                state,
+                state,
+                outcome,
+                outcome);
         return id;
     }
 
     private UUID ended(ActionKind kind, @Nullable Long workspace, String state, String stopReason, String outcome) {
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        jdbc.update(
+                """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, max_attempts, next_attempt_at, created_at, updated_at, ended_at, restore_barrier_at,
                   restore_outcome)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, 3, now(), clock_timestamp(), now(), now(), held_since, ?
                   FROM restore_barrier
-                """, id, workspace, kind.name(), "lane:" + id, "key:" + id, "delivery:" + id, state, stopReason, outcome);
+                """,
+                id,
+                workspace,
+                kind.name(),
+                "lane:" + id,
+                "key:" + id,
+                "delivery:" + id,
+                state,
+                stopReason,
+                outcome);
         return id;
     }
 
