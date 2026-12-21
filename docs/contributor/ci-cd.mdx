@@ -2389,7 +2389,7 @@ The Gradle profile (`--profile`) of each job is the phase breakdown: it lists th
 ## Running CI locally
 
 ```bash
-vp run format && vp run check
+vp run format && vp run check   # every gate; the pre-push hook runs the ones for your change
 ```
 
 When relevant to the change, also run `vp run build:webapp`, `vp run test:server:verification`
@@ -2425,6 +2425,18 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 | OpenAPI out of sync                                       | See [Generated API drift](#generated-api-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |
 | Database schema drift                                     | Run `vp run db:draft-changelog`                |
+
+### Build the Server image locally
+
+Paketo Cloud Native Buildpacks build the image, with an AOT cache. There is no `Dockerfile`.
+[ADR 0067](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0067-the-server-image-builds-with-buildpacks-and-cds.md) has the rationale and the pinning.
+Take the run image that `.github/workflows/cicd.yml` pins. From `server/`:
+
+```sh
+./gradlew :application:bootJar
+pack build hephaestus/server --path application/build/libs/hephaestus-application-*.jar \
+  --descriptor application/project.toml --run-image <pinned run image>
+```
 
 ## Adding a new service
 
