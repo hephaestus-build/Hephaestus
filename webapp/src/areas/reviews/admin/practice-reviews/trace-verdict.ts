@@ -469,8 +469,8 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	}
 	if (review === undefined) {
 		return {
-			sentence: "The record of this review is gone, so this view cannot tell what it did.",
-			end: end("none", "the record of the review is gone", { label: "Not known" }),
+			sentence: "This trace lists no review, so it cannot tell what a review did.",
+			end: end("none", "this trace lists no review", { label: "Not known" }),
 		};
 	}
 	const results = ownResults(records);

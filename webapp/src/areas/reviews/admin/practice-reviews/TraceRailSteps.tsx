@@ -17,6 +17,7 @@ import {
 	type RailStage,
 	reviewStepState,
 	type StorySiblings,
+	TRACE_COVERS,
 } from "./lineage-story";
 import { StageIcon, Step, StepTag, StepTime, ToneIcon } from "./LineageStep";
 import { chainReview, ownResults } from "./review-trace";
@@ -240,7 +241,7 @@ function noFeedbackText(full: ReviewLineage, shown: ReviewLineage, filter: Trace
 }
 
 function RailStep(props: RailStepProps) {
-	const { item, previous, lineage } = props;
+	const { item, previous } = props;
 	switch (item.kind) {
 		case "start": {
 			return <StartStep item={item} previous={previous} />;
@@ -248,7 +249,8 @@ function RailStep(props: RailStepProps) {
 		case "review": {
 			return (
 				<ReviewStep
-					lineage={lineage}
+					// A filter that hides the root's observations does not hide the review they came from.
+					lineage={props.full}
 					at={item.at}
 					previous={previous}
 					hasStart={props.hasStart}
@@ -364,11 +366,18 @@ function ReviewStep({
 	here: boolean;
 }) {
 	const { display, review: detail, position, factsOpen } = useStory();
-	const review = chainReview(lineageRecords(lineage));
+	const records = lineageRecords(lineage);
+	const review = chainReview(records);
 	if (review === undefined) {
+		const several = records.reviews.length > 1;
 		return (
 			<Step dot={{ tone: "outline", hollow: true }}>
-				<p className="text-muted-foreground">The record of this review is gone.</p>
+				<div className="px-1.5 py-1">
+					<p className="font-medium">{several ? "Several reviews" : "No review listed"}</p>
+					<p className="text-muted-foreground">
+						{several ? "Open one to see what it did." : TRACE_COVERS}
+					</p>
+				</div>
 			</Step>
 		);
 	}

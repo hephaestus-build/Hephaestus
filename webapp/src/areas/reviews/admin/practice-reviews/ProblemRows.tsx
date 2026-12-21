@@ -45,6 +45,7 @@ const PROBLEM_WORDS: RecordResultsWords = {
 	filteredTitle: "No problems match these filters",
 	emptyDescription:
 		"You can see problems from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+	filteredNote: "Personal reviews stay off this list.",
 };
 
 const HIDDEN_SUMMARY = "Details hidden";

@@ -63,6 +63,7 @@ const RESULT_WORDS: RecordResultsWords = {
 	filteredTitle: "No observations match these filters",
 	emptyDescription:
 		"You can see observations from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+	filteredNote: "Personal reviews stay off this list.",
 };
 
 export function ResultRows({ state, byDay = true, loadingMore }: ResultRowsProps) {
