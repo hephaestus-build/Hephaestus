@@ -17818,7 +17818,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOReviewProblem"
-          description: OK
+          description: A page of problems
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18030,7 +18037,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOReviewResult"
-          description: OK
+          description: A page of results
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18632,7 +18646,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOScanSummary"
-          description: OK
+          description: A page of scans
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18679,6 +18700,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ScanSummary"
           description: Accepted
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18719,7 +18747,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScanDetail"
-          description: OK
+          description: The scan
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18760,7 +18795,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScanReport"
-          description: OK
+          description: The scan report
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18921,7 +18963,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOScanReportProblem"
-          description: OK
+          description: A page of scan problems
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18973,6 +19022,13 @@ paths:
             \ Hephaestus last recorded the repository as not public, or no sync confirmed\
             \ it public within the maximum age: the export covers public repositories\
             \ only (ADR 0125 decision 7)"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -19026,6 +19082,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ScanDetail"
           description: Accepted
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:

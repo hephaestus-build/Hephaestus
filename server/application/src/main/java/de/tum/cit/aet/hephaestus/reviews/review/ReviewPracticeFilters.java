@@ -11,16 +11,18 @@ import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Binds Practices facts to Reviews predicates in the page's snapshot. */
-@Repository
+@Component
 @RequiredArgsConstructor
 public class ReviewPracticeFilters {
     // A pin can cover many results. Bound the distinct keys to 32 KiB of bigint values and probe one
     // extra key. Truncation would misclassify current results as stale and change counts across pages.
     static final int MAX_CANDIDATE_PINS = 4096;
+    static final String SELECTION_TOO_LARGE =
+            "The selection covers more than " + MAX_CANDIDATE_PINS + " practice versions. Narrow the selection.";
     public static final String CURRENT_DIGEST = "r.practice_version_id=ANY(CAST(:currentPins AS bigint[]))";
 
     private final ReviewPracticeAssignments practices;
@@ -51,10 +53,7 @@ public class ReviewPracticeFilters {
                 .setProperties(params)
                 .getResultList();
         if (pins.size() > MAX_CANDIDATE_PINS)
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "The selection covers more than " + MAX_CANDIDATE_PINS
-                            + " practice versions. Narrow the selection.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, SELECTION_TOO_LARGE);
         params.put("currentPins", array(practices.versionsWithCurrentDigest(workspaceId, Set.copyOf(pins))));
     }
 

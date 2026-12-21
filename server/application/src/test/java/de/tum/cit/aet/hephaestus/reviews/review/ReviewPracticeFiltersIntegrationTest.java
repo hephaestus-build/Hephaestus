@@ -4,6 +4,9 @@ import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
@@ -36,6 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -132,6 +136,27 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountAndListOnlyResultsInTheSelectedGroup(
+            @Autowired PracticeGroupRepository groups, @Autowired PracticeRepository practices) {
+        data.repositoryPractice(scenario, scan, true);
+        var group = new PracticeGroup();
+        group.setWorkspace(scenario.owner().workspace());
+        group.setSlug("file-checks");
+        group.setName("File checks");
+        var practice = practices.findById(file.getPracticeId()).orElseThrow();
+        practice.setGroup(groups.saveAndFlush(group));
+        practices.saveAndFlush(practice);
+
+        var filter = new ResultQueryFilter(
+                null, null, null, null, group.getSlug(), null, null, null, null, null, null, null, null);
+        assertThat(results.countMatching(ws, ResultQueryFilter.ALL, false)).isEqualTo(2);
+        assertThat(results.countMatching(ws, filter, false)).isOne();
+        assertThat(results.list(ws, filter, ResultSort.NEWEST, false, PAGE).getContent())
+                .extracting(Result::getId)
+                .containsExactly(file.getId());
+    }
+
+    @Test
     void shouldBoundCandidateSizesAndStatementCountsWhenMorePracticesMatch() {
         var one = cost(1);
         for (int i = 1; i < 12; i++) data.repositoryPractice(scenario, scan, true);
@@ -175,7 +200,9 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                         " FROM generate_series(1,:size) r(practice_version_id)",
                         new StringBuilder(" WHERE true"),
                         params)))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT))
                 .hasMessageContaining("Narrow the selection");
         assertThat(params).doesNotContainKey("currentPins");
     }
