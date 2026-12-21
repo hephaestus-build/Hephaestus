@@ -27,8 +27,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -66,19 +66,22 @@ import org.springframework.transaction.support.TransactionTemplate;
  * or when the developer answered every point it could raise (its quiet drafts are submitted, and no model is
  * called), or the reason it stayed silent. No check-in is agreed, so the contact outcome is {@code NO_CHECK_IN}.
  *
- * <p>A person's attempt then decides that person's practice page, from their own results and earlier page feedback. It
- * runs after the work call, and nothing of it reaches the work call. Its code is the advice outcome, on the same terms,
- * or {@code NOT_RUN} when the person has no unmet practice in the review. A work place has no person, so no page.
+ * <p>A person's attempt stores its work outcome and submits that feedback as soon as the answer is checked, before it
+ * reads anything for the person's practice page. No later step changes it, and a later claim of the attempt does not
+ * ask for it again. The attempt then decides that page, from the person's own results and earlier page feedback. Its
+ * code is the advice outcome, on the same terms, or {@code NOT_RUN} when the person has no unmet practice in the
+ * review. A work place has no person, so no page.
  *
  * <p>An answer that the output limit cut is asked once more with a lean call; when that one is cut too, the outcome is
  * {@code OUTPUT_LIMIT}. A work call that the gateway refused for good, such as a spent budget, ends the attempt at once
  * with its refusal. One that it could not make for a passing reason commits nothing: the lease lapses, and a later claim
- * tries the attempt again until its claims run out. A refused page call ends the attempt only for a reason that concerns
- * the whole attempt. Any other refusal commits the work, and the page's refusal as its outcome
- * ({@link ReviewCallRefusals#leavesTheWork}).
+ * tries the attempt again until its claims run out. A refused page call ends the attempt for a reason that concerns the
+ * whole attempt. Any other refusal commits the page's refusal as its outcome beside the stored work
+ * ({@link ReviewCallRefusals#leavesTheWork}). An error while the page is decided lets the lease lapse, and a later claim
+ * tries the page again.
  *
- * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
- * the decision's code, or {@code NOT_RUN} for a request that failed.
+ * <p>Each request counts its work outcome once, when one of the runner's transactions stores it or settles the request
+ * without it ({@link MentorMetrics#REVIEW_OUTCOME}): the decision's code, or {@code NOT_RUN} for a request that failed.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -90,12 +93,12 @@ class MentorReviewRunner {
     static final Duration LEASE = Duration.ofMinutes(10);
 
     /**
-     * The end of the lease that the page's call leaves free, so a page call that runs out of time still leaves the
-     * attempt the time to commit the work's checked feedback.
+     * The end of the lease that the page's call leaves free beside a stored work outcome, so a page call that runs out of
+     * time still leaves the attempt the time to commit that as the page's outcome.
      */
     static final Duration COMMIT_MARGIN = Duration.ofMinutes(1);
 
-    /** At most this many owners' review attempts run at once on one replica. */
+    /** At most this many review attempts run at once on one replica. */
     static final int SLOTS = 4;
 
     private final MentorAttempts attempts;
@@ -110,7 +113,8 @@ class MentorReviewRunner {
     private final MentorTeamAttempts teamAttempts;
     private final TeamReviewWork teamWork;
     private final TeamQuestionWork questionWork;
-    private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
+    private final Slots running = new Slots();
+
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     /** The attempt step's failures. It is bound here, so its alert has a series that reads 0 before a failure. */
@@ -164,8 +168,8 @@ class MentorReviewRunner {
             log.warn("The mentor's review runner could not list the due owners; the next tick tries again", failed);
         }
         for (var owner : due) {
-            if (busy()) break;
-            if (!running.add(owner)) continue;
+            if (running.full()) break;
+            if (!running.take(owner)) continue;
             threads.execute(() -> {
                 try {
                     var _ = switch (owner) {
@@ -180,7 +184,7 @@ class MentorReviewRunner {
                                     + " tries it again",
                             new TextlessFailure(failed));
                 } finally {
-                    running.remove(owner);
+                    running.free(owner);
                 }
             });
         }
@@ -205,8 +209,8 @@ class MentorReviewRunner {
                 return;
             }
             for (var team : page) {
-                if (busy()) return;
-                if (!running.add(team)) continue;
+                if (running.full()) return;
+                if (!running.take(team)) continue;
                 threads.execute(() -> {
                     try {
                         for (var lease : teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, LEASE)) {
@@ -224,17 +228,12 @@ class MentorReviewRunner {
                                         + " later claim tries it again",
                                 new TextlessFailure(failed));
                     } finally {
-                        running.remove(team);
+                        running.free(team);
                     }
                 });
             }
             if (!page.isEmpty()) after = page.getLast();
         } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
-    }
-
-    /** Whether every slot runs an account's, a work place's or a team's attempt. */
-    private boolean busy() {
-        return running.size() >= SLOTS;
     }
 
     @PreDestroy
@@ -257,8 +256,37 @@ class MentorReviewRunner {
     }
 
     /**
-     * One held attempt's steps. A person's and a work place's attempt take the same decision; only the binding of each
-     * step differs.
+     * The runner's {@link #SLOTS}, each with the owner of the attempt that runs in it. A work place and a team run one at
+     * a time. An account's reviews run side by side: each is of other work, whose feedback never waits for the practice
+     * page of an earlier one. The listing leaves out an attempt that a live lease holds, so a running review takes no
+     * second slot. Only the scheduler's thread takes a slot.
+     */
+    private static final class Slots {
+        /** Each owner with the number of its attempts that run. */
+        private final Map<ReviewScope, Integer> owners = new ConcurrentHashMap<>();
+
+        /** Takes a slot for the owner's next attempt; false when that owner may not run a second one. */
+        boolean take(ReviewScope owner) {
+            if (!(owner instanceof ReviewScope.Personal) && owners.containsKey(owner)) return false;
+            owners.merge(owner, 1, Integer::sum);
+            return true;
+        }
+
+        void free(ReviewScope owner) {
+            owners.computeIfPresent(owner, (ignored, running) -> running == 1 ? null : running - 1);
+        }
+
+        /** Whether every slot runs an account's, a work place's or a team's attempt. */
+        boolean full() {
+            return owners.values().stream().mapToInt(Integer::intValue).sum() >= SLOTS;
+        }
+    }
+
+    /**
+     * One held attempt's steps. A person's and a work place's attempt take the same decision on the work; only the
+     * binding of each step differs, and only a person's attempt stores the work before it ends.
+     *
+     * @param workKept whether the attempt's request already has its work outcome, so only the page is left
      */
     private record Work(
             ReviewScope scope,
@@ -267,7 +295,13 @@ class MentorReviewRunner {
             Instant leasedUntil,
             Supplier<PrepareResult> prepare,
             Supplier<Optional<SealedReviewRef>> sealed,
-            Function<Outcome, CommitResult> commit) {}
+            Function<Outcome.Reviewed, CommitResult> keepWork,
+            Function<Outcome, CommitResult> commit,
+            boolean workKept) {
+        Work afterWork() {
+            return new Work(scope, attemptId, leaseEpoch, leasedUntil, prepare, sealed, keepWork, commit, true);
+        }
+    }
 
     private Work personal(AttemptLease lease) {
         return new Work(
@@ -277,7 +311,9 @@ class MentorReviewRunner {
                 lease.leasedUntil(),
                 () -> attempts.prepare(lease),
                 () -> intake.sealed(lease),
-                outcome -> attempts.commit(lease, outcome));
+                work -> attempts.keepWork(lease, work),
+                outcome -> attempts.commit(lease, outcome),
+                intake.workKept(lease));
     }
 
     private Work workPlace(WorkPlaceAttemptLease lease) {
@@ -288,17 +324,23 @@ class MentorReviewRunner {
                 lease.leasedUntil(),
                 () -> places.prepare(lease),
                 () -> places.sealed(lease),
-                outcome -> places.commit(lease, outcome));
+                // Nothing follows a work place's decision on the work, so storing it is the commit.
+                work -> places.commit(lease, work),
+                outcome -> places.commit(lease, outcome),
+                false);
     }
 
     private @Nullable CommitResult answer(Work lease) {
         var prepared = lease.prepare().get();
-        if (prepared instanceof PrepareResult.Refused) settled(ReviewOutcome.NOT_RUN);
+        if (prepared instanceof PrepareResult.Refused && !lease.workKept()) settled(ReviewOutcome.NOT_RUN);
         if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = lease.sealed().get().orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
         // A newer review of the same work speaks for it and for the page now, so this one makes no paid call (V6).
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
+        // An earlier claim stored the work, so only the page is left.
+        if (lease.workKept() && lease.scope() instanceof ReviewScope.Personal(long account))
+            return page(lease, account, route, review, null);
         WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
         var work = switch (session) {
@@ -318,27 +360,52 @@ class MentorReviewRunner {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
-            case Step decided ->
-                lease.scope() instanceof ReviewScope.Personal(long account)
-                        ? page(lease, account, route, review, decided, session != null)
-                        : submit(lease, review, decided, null);
+            case Step decided -> {
+                if (!(lease.scope() instanceof ReviewScope.Personal(long account)))
+                    yield submit(lease, review, decided, null);
+                // With no handoff there is nothing to store before the page.
+                if (session == null) yield page(lease, account, route, review, decided);
+                var kept = keepWork(lease, review, decided);
+                yield kept instanceof CommitResult.WorkKept
+                        ? page(lease.afterWork(), account, route, review, null)
+                        : kept;
+            }
         };
     }
 
     /**
-     * The person's practice page ({@link ReviewSessions#page}), then the commit of both.
+     * Stores the work outcome with its feedback, which preparation admits in the same transaction. A refused package
+     * rolls it back, and the refusal is stored as the outcome instead (V21).
+     */
+    private CommitResult keepWork(Work lease, SealedReviewRef review, Step work) {
+        CommitResult result;
+        try {
+            result =
+                    lease.keepWork().apply(new Outcome.Reviewed(decision(lease, work, null), work.drafts(), List.of()));
+        } catch (OnWorkFeedback.Refused refused) {
+            return keepWork(lease, review, Step.of(refusal(refused.reason())));
+        }
+        if (result instanceof CommitResult.WorkKept) settled(work.outcome());
+        else if (settles(result)) settled(ReviewOutcome.NOT_RUN);
+        if (work.refusal() != null) checkRefused(lease, review, work.refusal(), result);
+        return result;
+    }
+
+    /**
+     * The person's practice page ({@link ReviewSessions#page}), then the attempt's commit. The page's session is built
+     * and called only after the work is stored.
      *
-     * @param placed whether the work place had a session, so there is a decision about the work to keep
+     * @param work the work's silence to commit beside the page, or null when the request already has its work outcome
      */
     private @Nullable CommitResult page(
-            Work lease, long account, FrozenRoute route, SealedReviewRef review, Step work, boolean placed) {
-        // With nothing to keep, the page's call may use the whole lease.
-        Instant deadline = placed ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
+            Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
+        // With no stored work, the page's call may use the whole lease.
+        Instant deadline = lease.workKept() ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
         return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
             case null -> submit(lease, review, work, null);
             case Step decided -> submit(lease, review, work, decided);
             case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
-                placed && ReviewCallRefusals.leavesTheWork(call.scope(), refused)
+                lease.workKept() && ReviewCallRefusals.leavesTheWork(call.scope(), refused)
                         ? refusals.page(call, refused, outcome -> submit(lease, review, work, Step.of(outcome)))
                         : refusals.end(call, refused, outcome -> commit(lease, outcome));
         };
@@ -351,22 +418,24 @@ class MentorReviewRunner {
     }
 
     /**
-     * Commits both outcomes with their feedback; preparation admits each inside the commit. A refused package rolls that
-     * commit back, and the refusal is committed as its outcome instead, with the other's feedback kept (V21).
+     * Commits the outcomes that the request does not have yet, with their feedback; preparation admits each inside the
+     * commit. A refused package rolls that commit back, and the refusal is committed as its outcome instead (V21).
      */
-    private CommitResult submit(Work lease, SealedReviewRef review, Step work, @Nullable Step page) {
+    private CommitResult submit(Work lease, SealedReviewRef review, @Nullable Step work, @Nullable Step page) {
         CommitResult result;
         try {
             result = commit(
                     lease,
                     new Outcome.Reviewed(
-                            decision(lease, work, page), work.drafts(), page == null ? List.of() : page.drafts()));
+                            decision(lease, work, page),
+                            work == null ? List.of() : work.drafts(),
+                            page == null ? List.of() : page.drafts()));
         } catch (ReviewKindRules.PageRefused refused) {
             return submit(lease, review, work, Step.of(refusal(refused.reason())));
         } catch (OnWorkFeedback.Refused refused) {
             return submit(lease, review, Step.of(refusal(refused.reason())), page);
         }
-        if (work.refusal() != null) checkRefused(lease, review, work.refusal(), result);
+        if (work != null && work.refusal() != null) checkRefused(lease, review, work.refusal(), result);
         if (page != null && page.refusal() != null) pageCheckRefused(lease, review, page.refusal(), result);
         return result;
     }
@@ -392,7 +461,7 @@ class MentorReviewRunner {
      * What the step said can quote the model's answer, so it is not logged.
      */
     private void checkRefused(Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
-        boolean stored = answered(result);
+        boolean stored = result instanceof CommitResult.WorkKept || answered(result);
         if (stored) counts.checkRefused(reason);
         logCheckRefused(
                 lease,
@@ -440,12 +509,12 @@ class MentorReviewRunner {
     /** The commit, counted when it settled the request: a fenced or stale attempt settled nothing. */
     private CommitResult commit(Work lease, Outcome outcome) {
         var result = lease.commit().apply(outcome);
-        if (result instanceof CommitResult.Settled(MentorAttempt.EndReason end, MentorRequest.State state)
-                && end != MentorAttempt.EndReason.FENCED
-                && end != MentorAttempt.EndReason.VERSION_STALE) {
+        // A request that stored its work outcome earlier counted it then.
+        if (!lease.workKept() && settles(result)) {
             @Nullable
             ReviewOutcome work = outcome instanceof Outcome.Reviewed(ReviewDecision decision, var _, var _)
-                            && state == MentorRequest.State.ANSWERED
+                            && result instanceof CommitResult.Settled settled
+                            && settled.request() == MentorRequest.State.ANSWERED
                     ? decision.work()
                     : null;
             settled(work == null ? ReviewOutcome.NOT_RUN : work);
@@ -453,23 +522,27 @@ class MentorReviewRunner {
         return result;
     }
 
+    private static boolean settles(CommitResult result) {
+        return result instanceof CommitResult.Settled settled
+                && settled.end() != MentorAttempt.EndReason.FENCED
+                && settled.end() != MentorAttempt.EndReason.VERSION_STALE;
+    }
+
     private void settled(ReviewOutcome work) {
         meters.counter(MentorMetrics.REVIEW_OUTCOME, "outcome", work.name()).increment();
     }
 
     /**
-     * The outcomes of one attempt; no check-in is agreed. A work place has no page and no contact, so its decision names
-     * the work outcome alone.
+     * The outcomes of one attempt; no check-in is agreed. It names no work outcome when the request already has one. A
+     * work place has no page and no contact, so its decision names the work outcome alone.
      */
-    private static ReviewDecision decision(Work lease, Step work, @Nullable Step page) {
+    private static ReviewDecision decision(Work lease, @Nullable Step work, @Nullable Step page) {
+        @Nullable ReviewOutcome outcome = work == null ? null : work.outcome();
+        @Nullable CheckRefusal refusal = work == null ? null : work.refusal();
         return lease.scope() instanceof ReviewScope.WorkPlace
-                ? new ReviewDecision(work.outcome(), null, null, null, work.refusal())
+                ? new ReviewDecision(outcome, null, null, null, refusal)
                 : new ReviewDecision(
-                        work.outcome(),
-                        page == null ? null : page.outcome(),
-                        ReviewOutcome.NO_CHECK_IN,
-                        null,
-                        work.refusal());
+                        outcome, page == null ? null : page.outcome(), ReviewOutcome.NO_CHECK_IN, null, refusal);
     }
 
     /**

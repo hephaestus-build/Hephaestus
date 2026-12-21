@@ -1088,6 +1088,97 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The work's part of a review is stored under the live lease. Consent withdrawn after that ends only the person's
+     * page: the attempt ends with that reason, and the request stays answered by the stored work.
+     */
+    @Test
+    void shouldAnswerTheRequestByItsStoredWorkWhenConsentIsWithdrawnAfterIt() {
+        var feedback = submitting();
+        var runtime = runtime(rules(feedback));
+        AttemptLease lease = leased();
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
+        assertThat(intake.workKept(lease)).isFalse();
+        double answered = ended("answered", "reviewed", "submitted");
+
+        assertThat(inTransaction(() -> runtime.keepWork(lease, submitted(lease))))
+                .isEqualTo(new CommitResult.WorkKept());
+
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease))
+                .containsEntry("state", "RUNNING")
+                .containsEntry("work_outcome", "SUBMITTED")
+                .containsEntry("advice_outcome", null);
+        assertThat(intake.workKept(lease)).isTrue();
+        owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
+        var page = new Outcome.Reviewed(
+                new ReviewDecision(null, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null),
+                List.of(),
+                List.of(draft((UUID) Objects.requireNonNull(request(lease).get("review_id")))));
+
+        assertThat(commitWith(runtime, lease, page))
+                .isEqualTo(new CommitResult.Settled(
+                        MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.ANSWERED));
+
+        verify(feedback).submit(anyLong(), any(), anyList());
+        assertThat(request(lease))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "SUBMITTED")
+                .containsEntry("advice_outcome", "NOT_RUN");
+        assertThat(ended("answered", "reviewed", "submitted") - answered).isEqualTo(1);
+    }
+
+    /**
+     * Stored work outlives the attempt's claims: a reclaim still reads it as stored, cannot store it twice, and the
+     * control pass that ends the attempt for good leaves the request answered by it.
+     */
+    @Test
+    void shouldKeepTheStoredWorkWhenTheAttemptsClaimsRunOut() {
+        var feedback = submitting();
+        var runtime = runtime(rules(feedback));
+        AttemptLease first = leased();
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(first));
+        assertThat(inTransaction(() -> runtime.keepWork(first, submitted(first))))
+                .isEqualTo(new CommitResult.WorkKept());
+        lapse(first);
+        AttemptLease second = claim();
+        assertThat(intake.workKept(second)).isTrue();
+        assertThatThrownBy(() -> inTransaction(() -> runtime.keepWork(second, submitted(second))))
+                .isInstanceOf(IllegalStateException.class);
+        lapse(second);
+        owner.update("UPDATE mentor_attempt SET claims = ? WHERE id = ?", MentorAttempt.MAX_CLAIMS, second.attemptId());
+
+        assertThat(inTransaction(() -> runtime.control(seeds.account(), MentorRequest.Kind.REVIEW, 20)))
+                .isOne();
+
+        verify(feedback).submit(anyLong(), any(), anyList());
+        assertThat(attempt(second)).containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(request(second))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("work_outcome", "SUBMITTED")
+                .containsEntry("advice_outcome", "NOT_RUN");
+    }
+
+    /** Work whose receipt lost a person's copy before it was stored ends the attempt with nothing stored. */
+    @Test
+    void shouldStoreNoWorkWhenAPersonOnTheReceiptWasErasedBeforeIt() {
+        var feedback = submitting();
+        var runtime = runtime(rules(feedback));
+        AttemptLease lease = leased();
+        new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
+        assertThat(owner.update(
+                        "UPDATE person_evidence_copy SET state = 'ERASED', payload = '{}'::jsonb WHERE job_id = ?",
+                        sealedJob))
+                .isPositive();
+
+        assertThat(inTransaction(() -> runtime.keepWork(lease, submitted(lease))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
+
+        verify(feedback, never()).submit(anyLong(), any(), anyList());
+        assertThat(request(lease)).containsEntry("state", "FAILED").containsEntry("work_outcome", "NOT_RUN");
+    }
+
+    /**
      * P2-1: a review that no longer routes to its frozen model (a narrowed AI choice, a repointed binding, a disabled
      * model) stops the send and fails the commit, so no call is made and no feedback is written.
      */
@@ -1199,21 +1290,20 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(intake.due(10_000)).as("a lapsed lease with claims left").contains(seeds.account());
     }
 
-    /**
-     * 1b-1 review note: an account whose background attempt runs under a live lease is not listed, even while another
-     * of its review attempts is due, because an account runs one background lease at a time. Once that lease lapses,
-     * the account is listed again.
-     */
+    /** A person's reviews are of different work, so one that runs does not hold the next one back. */
     @Test
-    void shouldListNoAccountWhileAnotherOfItsBackgroundAttemptsRuns() {
+    void shouldListAndClaimAReviewWhileAnotherOfTheAccountRuns() {
         AttemptLease running = leased();
         seeds.event(seeds.sealed("MENTOR"), "now()");
         assertThat(intake.admit(seeds.account(), 20)).isOne();
 
-        assertThat(intake.due(10_000)).as("another attempt runs").doesNotContain(seeds.account());
-
-        lapse(running);
-        assertThat(intake.due(10_000)).as("its lease lapsed").contains(seeds.account());
+        assertThat(intake.due(10_000)).as("another review runs").contains(seeds.account());
+        assertThat(inTransaction(() ->
+                        attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE)))
+                .singleElement()
+                .extracting(AttemptLease::attemptId)
+                .isNotEqualTo(running.attemptId());
+        assertThat(intake.due(10_000)).as("both reviews run").doesNotContain(seeds.account());
     }
 
     /** 1b-1 review note: a claim of one kind takes only that kind's attempts; a claim of any kind takes them all. */

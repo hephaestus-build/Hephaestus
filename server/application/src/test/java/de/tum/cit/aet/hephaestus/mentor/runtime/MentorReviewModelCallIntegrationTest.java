@@ -877,6 +877,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             }
 
             @Override
+            public CommitResult keepWork(AttemptLease lease, Outcome.Reviewed work) {
+                return Objects.requireNonNull(steps.execute(status -> super.keepWork(lease, work)));
+            }
+
+            @Override
             public CommitResult commit(AttemptLease lease, Outcome outcome) {
                 return Objects.requireNonNull(steps.execute(status -> super.commit(lease, outcome)));
             }

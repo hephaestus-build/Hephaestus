@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797765163000-1" author="hephaestus">
+        <comment>The mentor's review runner now also lists an account while another of its attempts runs: a person's reviews are of different work, so one does not wait for another. An attempt under a live lease stays out of the listing. The function keeps its signature, owner and grants, and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_review_due(lim integer, max_claims integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.account_id FROM public.mentor_request r
+        JOIN public.mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+            AND a.owner_kind = 'PERSONAL'
+        WHERE r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > statement_timestamp()
+            AND a.work_class = 'BACKGROUND' AND a.deadline > statement_timestamp()
+            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+        GROUP BY r.account_id
+        ORDER BY min(r.deadline), r.account_id
+        LIMIT $1
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_review_due(lim integer, max_claims integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.account_id FROM public.mentor_request r
+        JOIN public.mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+            AND a.owner_kind = 'PERSONAL'
+        WHERE r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > statement_timestamp()
+            AND a.work_class = 'BACKGROUND' AND a.deadline > statement_timestamp()
+            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+            AND NOT EXISTS (
+                SELECT 1 FROM public.mentor_attempt b
+                WHERE b.account_id = r.account_id AND b.owner_kind = 'PERSONAL' AND b.work_class = 'BACKGROUND'
+                    AND b.state = 'LEASED' AND b.leased_until > statement_timestamp())
+        GROUP BY r.account_id
+        ORDER BY min(r.deadline), r.account_id
+        LIMIT $1
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

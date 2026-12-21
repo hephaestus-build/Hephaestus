@@ -65,16 +65,16 @@ public final class ReviewCallRefusals {
 
     /**
      * A refusal of the practice page's call that leaves the work ({@link #leavesTheWork}), final or passing: {@code
-     * keepWork} commits the work's decision now, with the refusal as the page's outcome. No later claim calls for the
-     * page again.
+     * commit} ends the attempt with the refusal as the page's outcome, beside the stored work. No later claim calls for
+     * the page again.
      */
     CommitResult page(
             ReviewModelCalls.Call call,
             ReviewModelCalls.Answer.Refused answer,
-            Function<ReviewOutcome, CommitResult> keepWork) {
+            Function<ReviewOutcome, CommitResult> commit) {
         var page = pageOutcome(answer);
         counts.increment(pageCount(page));
-        var result = keepWork.apply(page);
+        var result = commit.apply(page);
         MentorAttempt.@Nullable EndReason end = end(result);
         log(
                 call,
@@ -89,11 +89,9 @@ public final class ReviewCallRefusals {
     }
 
     /**
-     * Whether a refusal of the page's call concerns that call alone, so the work's checked feedback still commits: the
-     * budget, the call bound, the time, the gateway's capacity or the provider. The size of the person's private
-     * feedback can cause each of them, and no private signal decides whether the feedback on the work is released (ADR
-     * 0160, amendment of 2026-12-14, item 1). A refusal of the person's AI choice, authority or route, or a lost lease,
-     * is about the whole attempt.
+     * Whether a refusal of the page's call concerns that call alone, so it is the page's outcome: the budget, the call
+     * bound, the time, the gateway's capacity or the provider. A refusal of the person's AI choice, authority or route,
+     * or a lost lease, is about the whole attempt.
      */
     static boolean leavesTheWork(ReviewScope scope, ReviewModelCalls.Answer.Refused answer) {
         return !answer.ended()
