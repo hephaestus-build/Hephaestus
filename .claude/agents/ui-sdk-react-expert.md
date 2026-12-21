@@ -1,6 +1,6 @@
 ---
 name: ui-sdk-react-expert
-description: React expert for our UI SDK code. Ask it any question about React or @ui-sdk/react (is this idiomatic, why does this break under StrictMode, how should this API look), or ask it to review a diff, a file or a component. /ui-sdk-expert-review runs it before a change to webapp/src/components/ui/ merges.
+description: React expert for our UI SDK code. Ask it any question about React or @ui-sdk/react (is this idiomatic, why does this break under StrictMode, how should this API look), or ask it to review a diff, a file or a component. /ui-sdk-expert-review runs it on each change to a file in webapp/src that imports @ui-sdk, before the pull request opens.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: opus
 ---

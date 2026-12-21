@@ -9,9 +9,10 @@ title: Local verification
 | `vp run check`          | Every gate the `quality` task in `vite.config.ts` runs passed      | Distributable builds, browser and live-service tests, images, mutation analysis, and release security                            |
 | `vp run verify`         | The local verification suites and builds passed                    | Server integration and database tests, full-application E2E, live-service tests, images, mutation analysis, and release security |
 
-While you work, run `check:affected`.
-Before you push, let the pre-push hook run `check:push`.
-It runs the static checks of the changed trees and the tests that the change touches directly ([Pre-push hook](#pre-push-hook)).
+Run the tests of your change, and let the pre-push hook run `check:push`.
+The hook runs the static checks of the changed trees and the tests that the change touches directly ([Pre-push hook](#pre-push-hook)).
+`vp run check:push --plan` prints what it selects.
+`check:affected` runs the gates of the changed scopes without a push, with the tests that they contain.
 PR CI runs the complete suites.
 Run `check` when you change a shared input, such as the lockfile, or before you push another local ref.
 
@@ -22,7 +23,7 @@ It may rename a pending changeset only unchanged, and never to a name that a rel
 A change to shipped code needs an added changeset.
 CI applies the same rules against the tested merge base, and exempts drafts, bots and verified reverts.
 
-Before you request review, run `verify`.
+CI runs what `verify` runs. Use `verify` to reproduce a CI failure, or when you cannot use CI.
 `vp run` with no task name lists every task, and `vite.config.ts` is where each one is defined.
 
 On first use, the script tests in `check` download two pinned tools, Vale and oasdiff, into a cache that every worktree of the clone shares.
@@ -79,7 +80,7 @@ The command does not push or change the merge queue.
 
 Review the regenerated diff and compare the commits with `git range-diff`.
 The command reports any generated-only commit it drops during conflict resolution.
-Commit the regenerated files, then run `format`, `check`, and the tests for the affected paths.
+Commit the regenerated files, then run `format` and the tests for the affected paths. The push runs the checks.
 Use the original head that the command prints as the explicit push lease.
 
 If generation fails, the branch stays rebased and partial output stays available for diagnosis.

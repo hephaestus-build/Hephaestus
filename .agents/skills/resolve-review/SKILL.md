@@ -3,7 +3,6 @@ name: resolve-review
 description: |
   Fetch review threads, decide each, reply and resolve.
   Use when addressing review feedback, resolving threads, or responding to reviewers.
-disable-model-invocation: true
 allowed-tools:
   - Bash(gh *)
   - Bash(git *)
@@ -31,7 +30,15 @@ A bot finding often describes code that a later commit already changed.
 Fix what is still true.
 Reply to the rest.
 
-## 1. Fetch the unresolved threads
+## 1. Fetch the findings
+
+A review summary and a plain comment can hold a finding too. Threads show neither, so read both first:
+
+```bash
+PAGER=cat gh pr view --json reviews,comments --jq '(.reviews + .comments)[] | {author: .author.login, body}'
+```
+
+Then fetch the unresolved threads.
 
 `viewerCanResolve` tells you whether the mutation in step 4 will succeed. `isOutdated` marks a thread
 whose lines the diff has moved — its `line` is `null`, and `originalLine` is where it was written.
@@ -68,7 +75,11 @@ query($owner: String!, $repo: String!, $number: Int!) {
     }'
 ```
 
-## 2. Decide per thread
+## 2. Decide every finding, then push once
+
+Decide all findings before you change code.
+Fix them together, run the tests of the change, run `vp run format`, and push once.
+Each push starts CI again and dismisses an approval.
 
 Read `path` + `line` (or `originalLine`) in the current tree, not the `diffHunk` — the hunk is the
 code as it was when the comment was written.
@@ -88,7 +99,7 @@ Do not agree with a finding only to end the review.
 | Situation | Action |
 |---|---|
 | Already fixed, or describes code that no longer exists | Reply saying so, then resolve |
-| Valid | Fix, push, reply with the commit, then resolve |
+| Valid | Fix it in the one push, reply with the commit, then resolve |
 | Wrong, out of scope, or a declined nit | Reply with the reason. If the first comment's author `__typename` is `Bot`, resolve. Otherwise leave it open for the reviewer to close. |
 
 Resolving a thread you disagreed with, without a reply, hides the disagreement rather than settling it.
@@ -144,3 +155,5 @@ mutation($threadId: ID!) {
 Re-run the step 1 query.
 Confirm that `unresolved` is empty.
 If threads remain, confirm that you intentionally left each one open with a reply.
+Read the PR body again and correct what the fixes made false.
+Then hand off to `/watch-pr`.

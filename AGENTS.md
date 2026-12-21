@@ -1,7 +1,7 @@
 # Hephaestus
 
-UI text and user docs use the product voice.
-Admin docs, contributor docs, and repository instructions use STE.
+UI text, server responses and messages that users read, and user docs use the product voice.
+Admin and contributor docs, changesets, prompts, and repository instructions use STE.
 Before you write one of these, read the [writing standard](docs/contributor/simplified-technical-english.mdx).
 It does not apply to your messages to the maintainer: write those in plain, complete sentences.
 
@@ -68,14 +68,14 @@ The sandboxed runtime is an agent. Hephaestus, including its answers in a conver
 
 A change often works on the tested path and is missing elsewhere.
 Before you write code, find what else the change reaches.
-In your report, name only what you left out and why.
+In your report, also name what you left out and why.
 
 - **Other readers and writers.** Search for each use of the field, table, rule, or function that you change.
   Look in routes, exports, erasure, retention, the UI, the mentor's tools, and the replay tools.
 - **Integrations.** GitHub, GitLab, Slack and Outline each have an adapter. A provider-shaped
   feature needs a decision per adapter, even if the decision is "not supported here".
 - **Runtime roles.** A server-only or agent-job bean can be absent (`server/AGENTS.md` § Things that bite).
-- **Wire contract.** Anything crossing HTTP is a DTO in the generated spec and its three clients (§ Where to change what).
+- **Wire contract.** Anything crossing HTTP is a DTO in the generated spec and its three clients.
 - **Schema.** A new workspace-owned table is workspace-scoped from its first migration.
 - **Destinations.** Feedback appears on the reviewed work, on the developer's practice page, and in conversation.
   A change to what feedback carries needs a decision per destination.
@@ -113,40 +113,42 @@ Stop only what you started, by the PID you tracked. Other worktrees run their ow
 
 ## Before review
 
-These four cause most of the defects that reviewers find here, and gates rarely find them.
+Before the first push of a finished change, let a fresh agent read the whole diff.
+Ask it only: what must be fixed before review? Skip this for a small, local change.
 
-- **Each sentence is a claim.** This covers docs, changesets, comments, and the PR body.
-  For each new sentence, find the line or the test that makes it true.
-  Check "only", "every", "never", and "no" first.
-  Search the docs for each name that you removed.
-  After a rebase or a round of fixes, read the PR body again.
-- **Inputs and states go wrong.** Try empty, malformed, too large, refused, retried, and undone then done again.
-  Try a row that an older release stored.
-- **Other writers run at the same time.** List what else locks the same rows, and in which order (`docs/contributor/transactions.mdx`).
-- **A test must be able to fail.** Break the production line and see the test fail.
-  For a new check, try to get past it before you ask for a review.
+Look for these defects in the final diff.
+
+- **A sentence is false.** This covers docs, changesets, comments, and the PR body.
+  For each sentence that you add or change, open the line or the test that makes it true. If there is none, delete it.
+  For "only", "every", "never", and "no", search for one counterexample.
+  Run `git grep` for each name that you removed or renamed.
+- **An input or a state is missed.** Send each new input absent, malformed, and too large.
+  Refuse each new action, retry it, and undo and redo it.
+  If you change a stored shape, read a row that the last release wrote.
+- **Another writer runs at the same time.** Run `git grep` for the table and the entity that you write.
+  Find each other writer, also syncs, jobs, and erasure, and follow the lock order (`docs/contributor/transactions.mdx`).
+- **A test cannot fail.** For each new test, break the line that it protects, see it fail, and restore the line.
+  For a new gate, write the violation in a second form and see the gate refuse it.
 
 ## Verifying
 
 - When the change is complete, run the tests for what you changed, once.
-  Do not repeat a test or a gate that passed, unless its inputs changed.
-  A migration, a race, authorization, erasure, or a bug that you cannot explain can need more. Test those as much as the risk needs.
+  Do not repeat a test or a gate that passed, unless its inputs changed. This limits repeats, not coverage.
+  A race, authorization, or erasure needs as many tests as its risk.
+  `docs/contributor/testing.mdx` and `database-migration.mdx` name the tests that a new read path and a migration must have.
 - Test observable behavior: `docs/contributor/testing.mdx` § What a test protects.
 - Backend behavior changes ship with focused tests in the right tier, asserting on the rows they
   created (`server/AGENTS.md` § Test tiers).
 - Before you push, run `vp run format`.
-  The pre-push hook then runs the static checks, so do not run them yourself first.
-  It also runs the changed test files of the webapp, the extension, and the scripts, but no server tests.
+  The pre-push hook then runs the checks of the changed trees, so do not run them yourself first.
+  It runs no server unit or integration tests. `vp run check:push --plan` prints what it runs.
   Do not skip it with `--no-verify`.
-  `vp run check:affected` gives the static answer earlier, when you need it before a push.
-  `vp run check` runs every gate. Run it only when you change a shared input, such as the lockfile.
-  `vp run verify` adds the credential-free builds and suites.
-  CI owns images, browser suites, and live-service suites (`docs/contributor/local-verification.mdx`).
+  `vp run check` runs every gate. Run it when you change a shared input, such as the lockfile, or push a ref other than `HEAD`.
+  CI runs the complete suites (`docs/contributor/local-verification.mdx`).
 - Run a command that can take longer than ten minutes with `vp run job:start`, and wait for it with `vp run job:wait`.
   `docs/contributor/ai-agent-workflow.mdx` § Long commands has the procedure.
-- Ask before computer use or before you open a browser on the app.
+- Ask before computer use or before you start a browser.
   Test against a run environment that the maintainer already started.
-  The headless browser that a test command starts, such as the story tests, needs no question.
 
 ## Pull requests
 
@@ -165,13 +167,14 @@ These four cause most of the defects that reviewers find here, and gates rarely 
   `/land-pr` owns them. Never commit PR-only evidence.
 - Stacked PRs follow `CONTRIBUTING.md` § Stacked Pull Requests through `/gh-stack`. A layer that
   cannot satisfy the normal PR, release and quality requirements on its own is not a layer.
-- After you push, `/watch-pr` watches the PR until it is ready to merge.
+- To publish, read `.claude/skills/land-pr/SKILL.md` and follow it.
+  Then `/watch-pr` watches the PR until it is ready. It uses `/fix-ci` and `/resolve-review`.
 
 ## Other agents and your report
 
 - Do a lookup, a small fix, or a check yourself.
   Delegate only separate work that is large enough to need its own context, or a review by a fresh reader.
-- An agent knows only what you write to it.
+- A fresh agent knows only what you write to it.
   Give it the goal, the files, what you already ruled out, and the result that ends its work.
   Do not give a reviewer your own opinion of the change.
 - End with a true report: what is done, what is still weak, and what you did not check.
@@ -181,7 +184,6 @@ These four cause most of the defects that reviewers find here, and gates rarely 
 Do not commit implementation plans, research notes, or scratch files.
 Keep them in the gitignored scratch directories named in `.gitignore`.
 Record durable decisions in their owning `docs/` document or an ADR under `docs/decisions/`.
-A merged PR is the implementation record.
 Issues follow `CONTRIBUTING.md` § Issues.
 
 ## Taste
@@ -220,7 +222,6 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Agent guide or skill | `AGENTS.md` or `.claude/skills/` | `vp run gate:instructions` | `docs/contributor/ai-agent-workflow.mdx` |
 | Docs page | `docs/**` | `vp run docs:build` and `gate:prose` | `docs/contributor/simplified-technical-english.mdx` |
 | Screen that a user page shows | The route or component | The capture in the pinned browser image that the owning doc gives. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
-| Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 
 Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 

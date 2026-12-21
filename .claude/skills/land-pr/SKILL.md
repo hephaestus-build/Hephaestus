@@ -49,7 +49,7 @@ For a risky server change, add `ci:full` to run the shards on the PR.
 Drills and browser suites have their own path conditions.
 Migration changes also select the database tests and the drills on PRs outside the light tier and the draft tier.
 
-Use the `ci:full` label to reproduce a queue-tier failure.
+To reproduce a queue-tier failure, add the `ci:full` label, then push or re-run all jobs.
 It enables the queue tier but keeps path selection
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 
@@ -73,7 +73,32 @@ it allocates itself.
 Thus, no ports need to be freed.
 Root `AGENTS.md` § Command caveats covers the `HEPHAESTUS_APPLICATION_JAR` shortcut for a JAR you already built.
 
-## 4. Run the tests your diff can break
+## 4. Changeset
+
+A change to shipped code needs a `.changeset/*.md`, or `verify-changesets` fails it.
+Shipped code is `server/`, `webapp/`, `docker/` and `extension/`, without their tests, stories, and docs.
+
+```bash
+vp exec changeset          # user-facing: pick the bump, write the summary in the operator's voice
+vp exec changeset --empty  # no user-facing effect; say why in the body
+```
+
+`vp exec changeset` is interactive.
+With no TTY, hand-write `.changeset/<slug>.md`.
+`.changeset/README.md` owns the voice, the version bump, and the rules for a breaking change.
+Never change `MIGRATION.md`.
+
+Changing `db/changelog/` without changing `.changeset/` is always wrong.
+
+## 5. Check what you wrote
+
+Read the whole diff against the goal of the task.
+Remove what the goal does not need.
+Then do root `AGENTS.md` § Before review on the diff, the docs, and the changeset.
+Give the fresh agent the base and the head, read-only access, and no opinion of your own.
+Check each finding against the code, and fix what is true before you push.
+
+## 6. Run the tests your diff can break
 
 Run the test files that cover the change, on the final code.
 Skip what already passed on this code (root `AGENTS.md` § Verifying).
@@ -84,10 +109,10 @@ vp -C webapp test --run --project app <files>                      # webapp
 vp run docs:build                                                  # documentation
 ```
 
-The push in step 8 runs the static checks and the server's architecture tier.
+The push in step 8 runs the static checks, and the architecture tier for a server change.
 Do not run them here first.
 
-## 5. Format
+## 7. Format
 
 ```bash
 vp run format
@@ -95,32 +120,6 @@ vp run format
 
 Regeneration writes unformatted output, so format comes after it.
 Run `vp run check` too only when the diff changes a shared input, such as the lockfile.
-
-## 6. Check what you wrote
-
-Read the whole diff against the goal of the task.
-Remove what the goal does not need.
-Then use root `AGENTS.md` § Before review on the diff, the docs, and the changeset.
-
-## 7. Changeset
-
-A PR touching `server/`, `webapp/` or `docker/` needs a `.changeset/*.md` or `verify-changesets`
-fails it.
-
-```bash
-vp exec changeset          # user-facing: pick the bump, write the summary in the operator's voice
-vp exec changeset --empty  # no user-facing effect; say why in the body
-```
-
-`vp exec changeset` is interactive.
-With no TTY, hand-write `.changeset/<slug>.md`.
-`.changeset/README.md` owns the rules:
-
-- The voice and version bump.
-- Until 1.0.0 is out, `minor` with `**Operators:**` and a `.migration/<slug>.md` fragment. From 1.0.0 on, `major` (`.changeset/README.md`).
-- Never change `MIGRATION.md`.
-
-Changing `db/changelog/` without changing `.changeset/` is always wrong.
 
 ## 8. Branch, commit, push
 

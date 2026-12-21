@@ -3,7 +3,6 @@ name: fix-ci
 description: |
   Read every failing check in one pass, fix in dependency order, push once.
   Use when CI is failing, tests are broken, GitHub Actions report errors, or PR checks show red.
-disable-model-invocation: true
 allowed-tools:
   - Bash(gh *)
   - Bash(git *)
@@ -26,12 +25,13 @@ The queue tier holds the numbered integration shards, the database tests, the dr
 A queue-tier failure first shows as a removal from the merge queue, with a comment that links the failed run.
 Read that run like a pull-request run.
 A same-repository PR leaves the numbered shards and the database tests to its merge group.
-To reproduce a queue-tier failure on the pull request, add the `ci:full` label
+To reproduce a queue-tier failure on the pull request, add the `ci:full` label, then push or re-run **all** jobs
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 
 An image build or scan failure also first shows there.
 A pull request builds images only for the `ci:images` label, Kubernetes jobs or release evidence.
-To reproduce it on the pull request, add the `ci:images` label.
+To reproduce it on the pull request, add the `ci:images` label, then push or re-run all jobs.
+A label starts no run, and a re-run of only the failed jobs does not see it.
 If you fix only 2 of 5 failures, you waste a push cycle and a full CI run.
 
 ## 1. Wait for the run to finish
@@ -54,8 +54,8 @@ The `Quality` legs and the `Build / Generated API` job write a table to
 test assertion, a type error.
 
 ```bash
-RUN_ID=$(PAGER=cat gh run list --branch "$(git branch --show-current)" --limit 1 \
-  --json databaseId,conclusion --jq '[.[] | select(.conclusion == "failure")][0].databaseId')
+RUN_ID=$(PAGER=cat gh run list --workflow cicd.yml --commit "$(git rev-parse HEAD)" --limit 1 \
+  --json databaseId --jq '.[0].databaseId')    # another workflow failed? Take its run from step 1.
 PAGER=cat gh api "repos/{owner}/{repo}/actions/runs/$RUN_ID/jobs" \
   --jq '[.jobs[] | select(.conclusion == "failure" and (.name | test("CI Status|all-ci") | not)) | {id, name}]'
 ```
@@ -81,7 +81,7 @@ This table adds only what the annotation cannot tell you.
 | `Brand assets are stale` | `Quality / Webapp stories` runs `export:assets` after `test:storybook`. Thus, the job fails after a clean pass line. Run `vp run --filter webapp export:assets`. Commit `webapp/brand`, `webapp/public`, `docs/images/readme` and `docs/public/img`. |
 | `Build / Generated API` | OpenAPI out of sync → `vp run generate:api`. Schema drift → `vp run db:draft-changelog`. ERD outdated → `vp run db:generate-erd-docs`. |
 | `Changelog immutability guard` (Security → `Dependencies, secrets, and policy`) | A changelog that reached `main` was edited, renamed or deleted, or the baseline include changed, or a new timestamped file sorts before existing history. Fix forward with a new changeset. Never edit the released file. |
-| `Verify changesets` | The PR touches shipped code with no `.changeset/*.md`. `/land-pr` step 7 has the rules. |
+| `Verify changesets` | The PR touches shipped code with no `.changeset/*.md`. `/land-pr` step 4 has the rules. |
 | `Tooling and docs` red on a docs-only PR | Expected: `docs/**` is in the tooling path filter, where `docs:lint` and `gate:diagrams` run. |
 
 ## 4. Reproduce locally before pushing
@@ -90,7 +90,8 @@ Run the command that failed, narrowed to the failing test or file, and see it fa
 Fix the cause, run the same command again, and then run `vp run format`.
 Do not run the gates that passed: the pre-push hook and CI cover them.
 
-If the failure does not occur locally, say so in your report. Do not push a guess.
+If the failure does not occur locally, read the log for a difference in the environment.
+If the cause is outside the change, rerun the failed job once and say so in your report. Do not push a guess.
 
 `server/AGENTS.md` § Build traps and § Test tiers have the server commands.
 

@@ -1,6 +1,6 @@
 ---
 name: ui-sdk-expert-review
-description: Reviews a change to our UI primitives in `webapp/src/components/ui/` with UI SDK's React expert. Use before merging a branch that touches such a file, or when asked for an expert review of other webapp files. Pass a base ref, files, or nothing.
+description: Reviews a webapp change with UI SDK's React expert, on the files in `webapp/src/` that import `@ui-sdk`. Use before you open the pull request for a change to such a file, or when asked for an expert review. Pass a base ref, files, or nothing.
 license: Apache-2.0
 metadata:
   github-repo: https://github.com/vercel-labs/ui
@@ -25,16 +25,18 @@ You orchestrate; the experts review.
 
 ## 1. Find the scope (Hephaestus)
 
-The scope is every file in `webapp/src/components/ui/` that the change touches, or the files that you are given.
+If you are given files, they are the scope.
+Otherwise, the scope is every file in `webapp/src/` that the change touches and that imports `@ui-sdk`.
 The base is `origin/main` unless you are given a ref.
+Commit first, because the command reads commits.
 
 ```sh
-git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src/components/ui
+git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src | xargs grep -l "@ui-sdk"
 ```
 
 An empty list means no expert is needed: say so and stop.
 
-Then run the lint rules on what changed, so the expert spends its review on what a linter can't catch:
+If they did not run since the last edit, run the lint rules, so the expert spends its review on what a linter can't catch:
 
 ```sh
 cd webapp && vp lint .

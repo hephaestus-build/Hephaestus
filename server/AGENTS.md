@@ -12,7 +12,7 @@ Logging: [guide](../docs/contributor/structured-logging.mdx).
 
 ## Local development loop
 
-- **No devtools.** Restart a running server after a code change.
+- **No devtools.** After a code change, restart the server that you started.
 - **`ddl-auto: validate`** locally — Liquibase owns DDL. If the validator fails on boot your DB has
   drifted: `vp run dev:reset`.
 
@@ -75,7 +75,7 @@ a nullness contract.
 | `unit` | no Spring context | `vp run test:server:unit` |
 | `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
 | `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | contract tests against a running PostgreSQL | the _App Server: Database_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `database` | contract tests against a running PostgreSQL | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
 | `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
@@ -132,7 +132,7 @@ Never write cleanup that another test depends on having run.
   (`ConnectionService`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
 - **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
-  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`WorkspaceSyncTargetProvider`),
+  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),
   or it crash-loops a server without sandboxes.
 - **A test-tree `package-info.java` shadows the main one.** Test classes sit first on the classpath.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
@@ -223,12 +223,5 @@ That endpoint verifies a route credential and calls `WebhookIngestPipeline#publi
 - **ArchUnit guards the primitives**: `HexEncodingArchTest` (only `HexFormat.of()`),
   `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets per-package JaCoCo branch floors.
   The unit coverage task and `verification` check them.
-  These checks run through `test:server:unit`, `test:server:verification`, and the _App Server: Unit_ CI job. Raise a floor when
+  These checks run through `test:server:unit`, `test:server:verification`, and the CI unit job. Raise a floor when
   its package clears the next step.
-
-## Container image
-
-Paketo Cloud Native Buildpacks with Application CDS. No `Dockerfile`. From `server/`:
-`./gradlew :application:bootJar`, then
-`pack build hephaestus/server --path application/build/libs/hephaestus-application-*.jar --descriptor application/project.toml --run-image <the run image pinned in .github/workflows/cicd.yml>`.
-Pinning and rationale: `docs/decisions/0067-the-server-image-builds-with-buildpacks-and-cds.md`.

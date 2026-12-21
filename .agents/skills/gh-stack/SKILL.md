@@ -81,7 +81,7 @@ git config remote.pushDefault origin     # if multiple remotes exist (skips remo
    To create or update a stack, provide at least two branches/PRs.
    To append to an existing stack's top, provide a stack number followed by the new branches/PRs.
    Example: `gh stack link 7 branch-c`.
-10. **Use `gh stack merge --yes` to merge stacked PRs.**
+10. **Use `gh stack merge --yes` to merge stacked PRs, and only if the maintainer asked you to merge.**
     `gh pr merge` does not work with stacked PRs.
     In a non-interactive terminal, `gh stack merge` runs without a prompt.
     It merges the entire stack atomically, from bottom to top.

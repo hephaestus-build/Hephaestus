@@ -121,7 +121,7 @@ Parallel work stays parallel only when contributors avoid manufacturing shared d
    Feature branches neither duplicate it nor absorb it.
 4. **Let the merge queue integrate.** Branch from a freshly fetched `origin/main`.
    The queue tests each PR merged onto the current `main`.
-   Thus, rebase only for a conflict, or for a check that fails because of a newer base.
+   Thus, do not rebase a PR that you watch. The exceptions are a conflict, and a check that a newer base breaks.
    `/watch-pr` stops when the PR is ready. A maintainer adds it to the queue.
    A genuine dependency is a stack, not an informal waiting chain.
 
@@ -133,10 +133,10 @@ Do not leave the predictable conflict for later.
 
 | Skill | Say | Does | Uses |
 |---|---|---|---|
-| `/land-pr` | Type it | Validates, regenerates, commits only the task's paths, and opens a PR that leads with the problem | `/watch-pr` |
+| `/land-pr` | Type it | Regenerates, tests, formats, commits only the task's paths, and opens a PR that leads with the problem | `/watch-pr` |
 | `/watch-pr` | "watch the PR", "babysit it" | Watches CI and review after a push, and stops when the PR is ready to merge | `/fix-ci`, `/resolve-review` |
-| `/fix-ci` | Type it | Reads every failing check in one pass, fixes in dependency order, and pushes once | `/watch-pr` |
-| `/resolve-review` | Type it | Rates each finding, fixes or declines it, replies, and resolves | |
+| `/fix-ci` | "fix CI" | Reads every failing check in one pass, fixes in dependency order, and pushes once | `/watch-pr` |
+| `/resolve-review` | "address the review" | Rates each finding, fixes or declines it, pushes once, replies, and resolves | `/watch-pr` |
 | `/modernize-pr` | "modernize", "take over #123" | Decides whether an old PR should still exist, then rebases it, or continues someone else's PR | `/land-pr`, `/watch-pr` |
 | `/gh-stack` | "stack this" | Creates and maintains stacked pull requests with the `gh stack` extension | |
 | `/component-docs` | (automatic) | Lists the components that Storybook documents, with their props and examples, so a change reuses them | |
@@ -150,7 +150,7 @@ Do not leave the predictable conflict for later.
 | `/ui-sdk` | (automatic) | Builds and tests UI on UI SDK. Installed from the UI SDK release tag of the version in `webapp/package.json`, with `pnpm dlx skills add https://github.com/vercel-labs/ui/tree/<tag commit>/packages/core/skills/ui-sdk`. `skills-lock.json` pins that commit. | |
 | `/ui-sdk-write-code` | "write this the ui-sdk way" | Writes webapp code on UI SDK from its twin: the UI SDK docs page, then our closest component. Then it runs the webapp checks and reads the diff cold | `/ui-sdk-unslop`, `/ui-sdk-expert-review` |
 | `/ui-sdk-unslop` | "clean up this diff" | Removes generated-looking code from a webapp diff, such as comments that restate the code. Behavior stays the same | |
-| `/ui-sdk-expert-review` | "expert review" | Runs the React expert on the changed files in `webapp/src/components/ui/`, and gives one table of findings to fix now, later, or never | `ui-sdk-react-expert` |
+| `/ui-sdk-expert-review` | "expert review" | Runs the React expert on the changed files in `webapp/src/` that import `@ui-sdk`, and gives one table of findings to fix now, later, or never | `ui-sdk-react-expert` |
 | `ui-sdk-react-expert` | "ask the React expert" | A Claude Code subagent in `.claude/agents/`. It answers React questions, and reviews a scope against the review checklist in `react-knowledge.md` | |
 | `/react-best-practices` | (automatic) | Frontend performance, a vendored Vercel pack. Read its applicability table first: much of it is Next.js-only. | |
 
@@ -216,9 +216,9 @@ A Codex session that needs them works in `webapp/`, whose `AGENTS.md` names them
 A mirror also causes one `duplicate skill name` warning per skill in opencode's log.
 opencode reads both directories and sees the same name twice.
 
-`disable-model-invocation` makes `/land-pr`, `/fix-ci`, and `/resolve-review` typed-only in Claude Code.
-The model starts the other skills when you say what the table shows.
-opencode and Codex both ignore the field, so there they are ordinary skills the model can reach on its own.
+`disable-model-invocation` makes `/land-pr` typed-only in Claude Code, because it publishes.
+The model starts the other skills when you say what the table shows, or when another skill hands over to them.
+opencode and Codex both ignore the field, so there it is an ordinary skill the model can reach on its own.
 
 ## Instructions live in `AGENTS.md`, once
 
@@ -226,7 +226,7 @@ opencode and Codex both ignore the field, so there they are ordinary skills the 
 | ------------------ | --------------------------------------------------------------------------------------- |
 | `AGENTS.md`        | The repository — layout, quality gates, generated artifacts, migrations, changesets     |
 | `webapp/AGENTS.md` | The SPA — component conventions, data fetching, role gating, vocabulary                 |
-| `server/AGENTS.md` | The Spring Boot server — build traps, the four test tiers, API and security conventions |
+| `server/AGENTS.md` | The Spring Boot server — build traps, the test tiers, API and security conventions |
 | `extension/AGENTS.md` | The Chrome extension — where things live, the credential boundary, provider slots |
 | `ios/AGENTS.md` | The iOS app in SwiftUI |
 | `android/AGENTS.md` | The Android app in Jetpack Compose |
