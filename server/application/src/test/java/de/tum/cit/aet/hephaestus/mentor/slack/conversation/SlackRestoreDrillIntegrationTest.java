@@ -225,6 +225,29 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack).postAdmitted(eq(workspace), any(), any());
     }
 
+    /** A recovery leaves Silent Mode on, and the barrier can lift before an admin turns it off. */
+    @Test
+    void shouldWithholdAnAbsentReplyForGoodWhenTheBarrierLiftsUnderSilentMode() {
+        var asked = answered();
+        UUID id = action(asked);
+        var checks = raiseBarrier();
+        history().thenReturn(new SlackMessageService.Matches(List.of(), false));
+        when(slack.postAdmitted(eq(workspace), any(), any()))
+                .thenThrow(new SlackSendException(workspace, DM, "silent_mode_engaged"));
+        setSilentMode(true);
+
+        checks.runDue();
+        checks.runDue();
+        assertThat(barrier.isUp()).isFalse();
+
+        assertThat(executor.runNow(id))
+                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Cancelled.class));
+        assertThat(rows.action(id)).containsEntry("state", "CANCELLED").containsEntry("restore_outcome", "ABSENT");
+        setSilentMode(false);
+        assertThat(executor.runNow(id)).isEmpty();
+        verify(slack, times(1)).postAdmitted(eq(workspace), any(), any());
+    }
+
     /** Case 21: a question kept by the restore is answered again while sends are held. */
     @Test
     void shouldFindTheEarlierReplyWhenTheAnswerEnqueuesWhileTheBarrierIsUp() {

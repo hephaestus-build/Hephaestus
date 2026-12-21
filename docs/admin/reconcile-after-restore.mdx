@@ -7,8 +7,7 @@ page_type: how-to
 A database restore to a recovery point loses what happened between that point and the restore.
 The provider deliveries of that interval were in the provider event inbox, so the restored database does not have them.
 Feedback that Hephaestus posted in that interval stays on the provider, but the restored database has no record of it.
-Use this procedure only if the release that made the backup raises the restore barrier during recovery.
-For an older backup, follow its release guide with the [sign-in exception](./backup-restore#sign-in-for-an-older-backup).
+Use this procedure after each restore of a live instance.
 
 ## Before you start
 
@@ -38,6 +37,14 @@ A later send can still need a check, for example a reply to a Slack question fro
 5. Record the results on every page of **Held sends** in the restricted incident record.
    For **Not sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
    A missing receipt does not prove that the send failed.
+6. After you turn off silent mode, check the destination of each send that you recorded.
+   Silent mode withheld the sends that the hold released.
+   Their results are **Sends after the hold**, **Finishes after the hold** or **Safe to send again**.
+   Hephaestus does not post most of them later.
+   [Product reports](./product-feedback) and feedback on the work that was already partly posted wait until you turn off silent mode.
+
+   If a Slack reply is missing, tell the person to ask again.
+   If feedback on the work is missing, request a new review.
 
 ### Stop the checks
 
@@ -48,7 +55,8 @@ Hephaestus does not send a stopped item, even if you hold sends again.
 1. On **Sends held after a restore**, select **Refresh**.
 2. If no check is pending, go to step 6.
    If the hold is active, go to step 4.
-   If the hold ended and a check is pending, record the hold time and each result in the restricted incident record.
+   If the hold ended and a check is pending, record the hold time and each result.
+   Use the restricted incident record.
    Select **Show more sends** until you have recorded every page.
    The card shows only the latest hold.
 3. Select **Hold sends again…** and then **Hold sends again** to confirm.

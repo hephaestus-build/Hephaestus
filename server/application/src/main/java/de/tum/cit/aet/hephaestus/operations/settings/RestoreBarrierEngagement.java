@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -21,6 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public final class RestoreBarrierEngagement implements SmartLifecycle {
+    private static final Logger log = LoggerFactory.getLogger(RestoreBarrierEngagement.class);
+
     private final InstanceSettingsService settings;
     private final RestoreBarrier barrier;
     private final List<ActionAdapter> adapters;
@@ -34,13 +38,23 @@ public final class RestoreBarrierEngagement implements SmartLifecycle {
 
     @Override
     public void start() {
-        transactions.executeWithoutResult(status -> {
+        var raised = Objects.requireNonNull(transactions.execute(status -> {
             var instance = settings.get();
             var restorePoint =
                     Objects.requireNonNull(instance.getRestorePoint(), "Recovery did not record the restore point");
-            barrier.raiseForRestore(restorePoint, adapters);
+            var hold = barrier.raiseForRestore(restorePoint, adapters);
             if (!instance.isSilentModeEngaged()) settings.updateSilentMode(true, "Database restore", null, null);
-        });
+            return hold;
+        }));
+        raised.ifPresentOrElse(
+                hold -> log.atInfo()
+                        .addKeyValue("event.name", "restore.hold.raised")
+                        .addKeyValue("restore.held_since", hold.heldSince().toString())
+                        .addKeyValue("restore.marked", hold.marked())
+                        .log("Restore hold raised"),
+                () -> log.atInfo()
+                        .addKeyValue("event.name", "restore.hold.kept")
+                        .log("Restore hold for this recovery point kept"));
         running = true;
     }
 

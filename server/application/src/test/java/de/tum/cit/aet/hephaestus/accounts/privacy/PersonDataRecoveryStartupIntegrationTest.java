@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -57,17 +58,25 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldBindTheRecoveryProfileAndCompleteBeforeSchedulersAndConsumersStart() {
         assertThat(recovery.isRunning()).isTrue();
+        assertThat(observed.beforeRequests()).isTrue();
         assertThat(observed.beforeSchedulers()).isTrue();
         assertThat(observed.beforeConsumers()).isTrue();
     }
 
-    private record Observed(AtomicBoolean beforeSchedulers, AtomicBoolean beforeConsumers) {}
+    private record Observed(
+            AtomicBoolean beforeRequests, AtomicBoolean beforeSchedulers, AtomicBoolean beforeConsumers) {}
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Ordering {
         @Bean
         Observed observed() {
-            return new Observed(new AtomicBoolean(), new AtomicBoolean());
+            return new Observed(new AtomicBoolean(), new AtomicBoolean(), new AtomicBoolean());
+        }
+
+        @Bean
+        ApplicationListener<WebServerInitializedEvent> beforeRequests(
+                PersonDataRecovery recovery, RestoreBarrierEngagement engagement, Observed observed) {
+            return event -> observed.beforeRequests().set(recovery.isRunning() && engagement.isRunning());
         }
 
         @Bean

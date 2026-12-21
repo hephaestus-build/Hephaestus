@@ -367,25 +367,7 @@ Rehearse a restore on a copy of the instance before you need one.
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
 
-In the [changelog](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md), find **the recovery profile raises the restore barrier**.
-The version heading above that entry identifies the first release that raises the barrier during recovery.
-
-<a id="sign-in-for-an-older-backup"></a>
-
-If an earlier release made the backup, use `docs/admin/backup-restore.mdx` at that release's tag.
-Steps 7 to 9 here and [Reconcile provider writes after a restore](./reconcile-after-restore) do not apply to that backup.
-
-**Make one exception for sign-in.**
-After replay, keep external egress closed.
-Check the manifest against the restricted incident record.
-Verify in the database that silent mode is on.
-Keep silent mode on.
-Limit access to recovery operators.
-Then allow only sign-in traffic to the login provider.
-Sign in as an instance admin.
-Do the authenticated reads and the admin requests that the tagged guide gives before public access opens.
-For a pull-based deployment, include the authenticated read in that procedure.
-Open public access only after these checks pass.
+If `v1.0.0-rc.31` or an earlier release made the backup, read [Restore a backup of an earlier release](#restore-a-backup-of-an-earlier-release) first.
 
 A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
@@ -462,6 +444,7 @@ An account that you create after the restore sees no banner.
    Check that `silent_mode_engaged` is `t`.
    Both `restore_point` and `raised_for_restore_point` must match the recovery point in the manifest.
    Verify that the hold is active. The `held_since` value must be present and `lifted_at` must be null.
+
    If a check fails, keep the servers stopped.
    Correct the cause and repeat step 7.
 
@@ -474,7 +457,10 @@ An account that you create after the restore sees no banner.
    This opens egress for sign-in and for the checks on GitHub, GitLab and Slack.
    Wait for the normal server to become ready.
    The hold ends automatically when no check remains pending.
+
    Silent mode stays on.
+   Hephaestus does not post a send that the hold releases during silent mode, and does not post it later.
+   In step 11, you find these sends and decide what to do.
 9. From a recovery operator's address, sign in as an instance admin.
    Verify authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
@@ -512,6 +498,28 @@ An account that you create after the restore sees no banner.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.
 
 Restore with the signed release lock of the backup, then upgrade. Do not restore into an older release.
+
+### Restore a backup of an earlier release
+
+`v1.0.0-rc.31` and earlier releases do not raise the restore barrier.
+From `v1.0.0-rc.8` on, their erasure recovery cannot start in production.
+Thus, the recovery must run on a later release.
+
+1. Do steps 1 to 5 of [Recover the live installation](#recover-the-live-installation) with the release that made the backup.
+2. In step 6, upgrade to a release that is later than `v1.0.0-rc.31`.
+   If an upgrade to that release failed before, correct the cause first, or use a later release that corrects it.
+   Keep every server stopped until the migration Job is `Complete`.
+3. Continue with step 7 on the later release.
+
+You can return to the earlier release only if both of these conditions are true:
+
+- Every server was stopped before the backup started, and no server ran after it.
+- [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery) found no erasure.
+
+Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
+Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
+Skip steps 7 and 11.
+In step 9, skip the checks of **Sends held after a restore**.
 
 ## Check that it worked
 

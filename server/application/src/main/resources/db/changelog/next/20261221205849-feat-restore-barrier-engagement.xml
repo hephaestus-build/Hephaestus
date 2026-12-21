@@ -4,7 +4,7 @@
         <comment>Only an active hold for the same recovery point can keep its check results.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-ALTER TABLE restore_barrier ADD COLUMN IF NOT EXISTS raised_for_restore_point TIMESTAMPTZ;
+ALTER TABLE restore_barrier ADD COLUMN raised_for_restore_point TIMESTAMPTZ;
 COMMENT ON COLUMN restore_barrier.raised_for_restore_point IS
   'The instance_settings.restore_point of the recovery that raised this barrier; null for a hold that an admin raised.';
 ]]></sql>

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -47,15 +48,17 @@ public class RestoreBarrier implements RestoreBarrierQuery {
     /**
      * Only an active hold for the same recovery point can keep its check results. Different recoveries can
      * record the same completion time.
+     *
+     * @return the new hold, or empty when the active one stays
      */
     @Transactional
-    public void raiseForRestore(Instant restorePoint, List<ActionAdapter> adapters) {
+    public Optional<Raised> raiseForRestore(Instant restorePoint, List<ActionAdapter> adapters) {
         var row = barrier.findBarrier().orElse(null);
         if (row != null
                 && row.getHeldSince() != null
                 && row.getLiftedAt() == null
-                && restorePoint.equals(row.getRaisedForRestorePoint())) return;
-        raiseAndMark(ActionAdmission.of(adapters), restorePoint);
+                && restorePoint.equals(row.getRaisedForRestorePoint())) return Optional.empty();
+        return Optional.of(raiseAndMark(ActionAdmission.of(adapters), restorePoint));
     }
 
     /**
