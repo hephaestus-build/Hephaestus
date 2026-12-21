@@ -133,7 +133,7 @@ public class LlmBudgetService implements RunModelBudgets {
     public boolean fitsInstallation(LlmBudget.Choice choice, LlmUsageRecorder.OpenCall call, Instant at) {
         if (call.price().pricingState() == UsagePricingState.NO_CHARGE) return true;
         var limit = choice.monthlyUsd();
-        if (limit == null) return choice.origin() != null;
+        if (limit == null) return true;
         var bound = call.costBoundUsd();
         if (bound == null) return false;
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();

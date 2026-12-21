@@ -324,10 +324,12 @@ It refuses images, audio, files and provider-stored input because request bytes 
 A personal call stays outside this budget even after erasure clears its payer.
 Never add the workspace totals to the installation total.
 
-The proxy locks the installation budget row before it locks the model.
+If the installation budget row exists, the proxy locks it before it locks the model.
 The spend check and the ledger insert use the same database time after those locks.
-Only `NO_CHARGE` bypasses a missing choice or a finite budget.
-A choice with no amount permits calls without a spend check.
+
+Without a monthly amount, the proxy skips the spend check even when no budget row exists.
+Model tests never require a budget choice.
+Only `NO_CHARGE` bypasses a finite budget.
 See [Installation budget](/admin/ai-providers#installation-budget) for the upgrade rule.
 
 ## Where the words are enforced

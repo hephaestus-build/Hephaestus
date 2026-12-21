@@ -321,7 +321,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .addHeader("Content-Type", "application/json")
                     .body("{}")
                     .build());
-            if (!byo) allowInstallationCalls();
             ConnectionRef ref = probeModel(upstream, protocol, byo);
             var capacity = admittingPermits();
             var policy = probePolicy();
@@ -431,14 +430,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private void allowInstallationCalls() {
-        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
-    }
-
     @ParameterizedTest
-    @ValueSource(ints = {-1, 0, 1})
-    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModel(int cap) throws Exception {
-        if (cap >= 0) jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', ?, 'ADMIN', 0)", cap);
+    @ValueSource(ints = {0, 1})
+    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget(int cap) throws Exception {
+        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', ?, 'ADMIN', 0)", cap);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -695,7 +690,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRespectConnectionHealthWithoutSamplingDiagnosticSuccessesAndFailures() throws Exception {
-        allowInstallationCalls();
+        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
         try (var upstream = new MockWebServer()) {
             upstream.start();
             for (int status : List.of(200, 500, 200, 500))
@@ -744,16 +739,16 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
      */
     @ParameterizedTest
     @CsvSource({
-        "200,100,ADMIN,true",
-        "429,100,ADMIN,true",
-        "200,0,ADMIN,true",
-        "200,100,DISCOVERED,true",
-        "200,100,OVERRIDE,true",
-        "200,100,ADMIN,false"
+        "200,100,ADMIN,false",
+        "429,100,ADMIN,false",
+        "200,0,ADMIN,false",
+        "200,100,DISCOVERED,false",
+        "200,100,OVERRIDE,false",
+        "200,100,ADMIN,true"
     })
     void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(
-            int providerStatus, int dailyLimit, String limits, boolean chosen) throws Exception {
-        if (chosen) allowInstallationCalls();
+            int providerStatus, int dailyLimit, String limits, boolean budgetPaused) throws Exception {
+        if (budgetPaused) jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 0, 'ADMIN', 0)");
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -856,7 +851,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         request,
                         response,
                         (incoming, outgoing) -> result.set(proxy.proxy(request, response, headers, body)));
-                if (!chosen) {
+                if (budgetPaused) {
                     assertThat(Objects.requireNonNull(result.get()).getBody())
                             .asString()
                             .contains("draft_budget:");

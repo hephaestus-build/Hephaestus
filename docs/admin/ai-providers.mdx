@@ -227,11 +227,12 @@ It separates confirmed spend from the upper bounds of calls without a measuremen
 An upgrade sets **No limit** if the installation already has accounts, models or usage.
 The report identifies this as an upgrade setting.
 A new installation starts with **Not chosen**.
-Paid tests and drafts wait for a budget choice. Models with **No metered API cost** can still run.
+Both settings allow paid model tests and report drafts without a monthly limit.
 The budget editor will come in a later update.
 
-Each paid call must fit within the remaining amount, including the upper bounds of calls in progress.
+When a monthly amount is set, each paid call must fit within it, including the upper bounds of calls in progress.
 An unknown cost or a missing upper bound blocks paid calls under a finite budget.
+Models with **No metered API cost** can still run.
 A blocked test keeps the previous result. A blocked draft leaves the report to follow its usual route without a draft.
 
 ### Workspace budgets and alerting
