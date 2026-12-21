@@ -348,8 +348,8 @@ The `MEASURE` lines include the PostgreSQL version and each query plan with buff
 | Personal calls | 97 | 121 | Bitmap index scans |
 
 The large workspace has 200,000 calls in the month.
-Its hold keeps the workspace lock for about 120 ms per call start.
-Call starts of that capped workspace then serialize at about 8 per second.
+Its spend query takes about 110 to 120 ms on an idle connection, and the hold runs it under the workspace lock.
+Call starts of that capped workspace can then pass the lock at most about 8 times per second.
 The time grows with the calls of the month, so a smaller workspace waits much less.
 A stored monthly total per budget removes this cost ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
 
