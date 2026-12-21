@@ -10,6 +10,7 @@ import {
 	workspaceListLlmConnectionsQueryKey,
 	workspaceListLlmModelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
 
@@ -23,6 +24,7 @@ import type {
 } from "@/api/types.gen";
 import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -1420,3 +1422,66 @@ it("warns when the tool-choice test of a new model does not finish, and marks th
 		toast.dismiss();
 	}
 });
+
+it.each([
+	{
+		save: "a new provider",
+		method: "post",
+		path: "*/workspaces/acme/llm/connections",
+		open: "Add provider",
+		title: "Add provider",
+		fields: [
+			["Display name", "Second provider"],
+			["Base URL", "https://second.example.test/v1"],
+		],
+		submit: "Add provider",
+	},
+	{
+		save: "a provider edit",
+		method: "patch",
+		path: "*/workspaces/acme/llm/connections/7",
+		open: "Edit Own OpenAI",
+		title: "Edit provider",
+		fields: [],
+		submit: "Save changes",
+	},
+] as const)(
+	"asks for a fresh sign-in in place of $save and says it was not saved",
+	async ({ method, path, open, title, fields, submit }) => {
+		mockOwnProviders(() => []);
+		server.use(
+			http[method](path, () =>
+				HttpResponse.json(
+					{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+					{ status: 403 },
+				),
+			),
+			http.get("*/user", () =>
+				HttpResponse.json({
+					...currentUser,
+					linkedProviders: [{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
+				}),
+			),
+		);
+		renderRouteAt("/w/acme/admin/models");
+		try {
+			fireEvent.click(await screen.findByRole("button", { name: open }, ROUTE_RENDER_WAIT));
+			const form = await screen.findByRole("dialog", { name: title });
+			for (const [label, value] of fields) {
+				fireEvent.change(within(form).getByLabelText(label), { target: { value } });
+			}
+			fireEvent.click(within(form).getByRole("button", { name: submit }));
+
+			const ask = await screen.findByRole("dialog", { name: "Confirm access" });
+			expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+			expect(within(ask).getByRole("button", { name: "Continue with GitLab" })).not.toBeNull();
+			// The ask replaces the form it came from rather than stacking on top of it.
+			expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+			await screen.findByText("Changes were not saved. Confirm access and try again.");
+			// The refusal is about this session, not about the instance's registration switch.
+			expect(screen.queryByText("New workspace providers and models are disabled")).toBeNull();
+		} finally {
+			toast.dismiss();
+		}
+	},
+);
