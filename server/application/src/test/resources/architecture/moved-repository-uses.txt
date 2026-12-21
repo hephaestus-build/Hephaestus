@@ -59,7 +59,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
 
 # Reviews has no port for the rows behind reviews.result.ProblemLineageRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository x4
+de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository x3
 
 # Reviews has no port for the rows behind reviews.result.ProblemRepository yet.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x4

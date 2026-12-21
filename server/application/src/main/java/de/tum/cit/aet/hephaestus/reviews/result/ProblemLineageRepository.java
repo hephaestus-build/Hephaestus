@@ -8,11 +8,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, UUID>, ProblemStandingQueries {
+public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, UUID> {
     /** The lineage that a result recorded against its previous comparable result. */
     List<ProblemLineage> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);
 
-    /** Where one problem stands now, as {@link #findStanding} reads it. */
+    /** Where one problem stands now, as {@link ProblemStandings#findStanding} reads it. */
     interface ProblemStanding {
         UUID getProblemId();
 
@@ -34,7 +34,7 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
     /**
      * Whether {@code resultId} proved one of {@code problemIds} No longer present: it wrote an {@code ABSENT} row whose
      * problem has that problem's identity, in the same practice, item and developer, and its review has the cited
-     * problem's review's team, or no team when that has none. Like {@link #findStanding}, it counts only a cited
+     * problem's review's team, or no team when that has none. Like {@link ProblemStandings#findStanding}, it counts only a cited
      * problem that a lineage row names.
      */
     @Query(value = """

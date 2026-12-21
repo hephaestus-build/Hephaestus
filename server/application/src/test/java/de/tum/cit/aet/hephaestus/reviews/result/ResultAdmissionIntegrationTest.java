@@ -189,6 +189,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ProblemLineageRepository lineage;
 
     @Autowired
+    ProblemStandings standings;
+
+    @Autowired
     ProblemComparison comparison;
 
     @Autowired
@@ -573,7 +576,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(comparison.getPriorResultId()).isEqualTo(first);
         UUID priorProblemId = Objects.requireNonNull(comparison.getPriorProblemId());
         var cited = List.of(priorProblemId);
-        assertThat(lineage.findStanding(workspaceId, cited))
+        assertThat(standings.findStanding(workspaceId, cited))
                 .singleElement()
                 .satisfies(standing -> assertThat(standing.getUnchained()).isFalse());
 
@@ -583,7 +586,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 scenarioAccountId);
         var changed = sealed("v3", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         assertThat(lineageOf(changed)).isEmpty();
-        assertThat(lineage.findStanding(workspaceId, cited))
+        assertThat(standings.findStanding(workspaceId, cited))
                 .singleElement()
                 .satisfies(standing -> assertThat(standing.getUnchained()).isTrue());
     }

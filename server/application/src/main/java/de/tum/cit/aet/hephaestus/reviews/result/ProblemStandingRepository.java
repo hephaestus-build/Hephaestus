@@ -9,10 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** The reads behind {@link ProblemStandingQueries#findStanding}, apart so that its fragment needs no cycle. */
+/** The reads behind {@link ProblemStandings#findStanding}. */
 public interface ProblemStandingRepository extends Repository<ProblemLineage, UUID> {
     /**
-     * The practices of the results that hold {@code problemIds}, so that {@link ProblemStandingQueries#findStanding} can
+     * The practices of the results that hold {@code problemIds}, so that {@link ProblemStandings#findStanding} can
      * ask which of their versions ask for the same review.
      */
     @Query(value = """
@@ -24,7 +24,7 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
             @Param("workspaceId") long workspaceId, @Param("problemIds") Collection<UUID> problemIds);
 
     /**
-     * {@link ProblemStandingQueries#findStanding}, given the review key of each version of the cited problems'
+     * {@link ProblemStandings#findStanding}, given the review key of each version of the cited problems'
      * practices: {@code reviewKeys[i]} is the key of {@code versionIds[i]}. A version without a key is its own key.
      */
     @Query(value = """
