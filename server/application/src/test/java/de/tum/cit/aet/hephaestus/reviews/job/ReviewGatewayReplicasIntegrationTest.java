@@ -294,12 +294,12 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             assertThat(uploaded.statusCode()).isEqualTo(204);
             assertThat(uploaded.headers().firstValue("ETag")).isPresent();
             assertThat(call(second, "/runtime/result", result, fence.epoch()).statusCode())
-                    .as("the job keeps its handed-off measuring run, and its claim no longer holds that run")
+                    .as("the second server completed the run, so the same lease cannot upload twice")
                     .isEqualTo(409);
             var ended = jobs.findById(job.getId()).orElseThrow();
-            assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(ended.getRunId()).isNotEqualTo(fence.runId());
-            assertThat(ended.getAttempt()).isEqualTo(job.getAttempt() + 1);
+            assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+            assertThat(ended.getRunId()).isEqualTo(fence.runId());
+            assertThat(ended.getAttempt()).isEqualTo(job.getAttempt());
             assertThat(ended.spentAttempts()).isEqualTo(job.spentAttempts());
             assertThat(runs.isCurrent(fence.run(), fence.epoch())).isFalse();
         }

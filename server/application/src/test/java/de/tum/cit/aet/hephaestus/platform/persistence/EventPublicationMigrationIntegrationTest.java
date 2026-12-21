@@ -150,7 +150,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 for (var row : rows) {
                     var stored = row.read(jdbc);
                     assertThat(stored).isEqualTo(row.change().after());
-                    assertRegistered(today(stored, move), handlers);
+                    assertCurrentHandler(today(stored, move), handlers);
                 }
                 for (var row : controls) {
                     assertThat(row.read(jdbc)).isEqualTo(row.change().after());
@@ -201,7 +201,17 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         return current;
     }
 
-    private void assertRegistered(Identity stored, Map<String, Method> handlers) {
+    private void assertCurrentHandler(Identity stored, Map<String, Method> handlers) {
+        // The moves still translate both historical signatures. RetireComposerMigrationTest checks their removal.
+        if (stored.equals(
+                        Identity.of("mentor.job.CompositionInputsRelease.ended", "reviews.job.CompositionAttemptEnded"))
+                || stored.equals(Identity.of(
+                        "mentor.job.FeedbackRepairWake.observed", "delivery.spi.FeedbackReadbackObservedEvent"))) {
+            assertThat(handlers).doesNotContainKey(stored.listener());
+            assertThat(ClassUtils.isPresent(stored.event(), context.getClassLoader()))
+                    .isFalse();
+            return;
+        }
         var event = ClassUtils.resolveClassName(stored.event(), context.getClassLoader());
         assertThat(event.getName()).isEqualTo(stored.event());
         var method = requireNonNull(handlers.get(stored.listener()), stored.listener());

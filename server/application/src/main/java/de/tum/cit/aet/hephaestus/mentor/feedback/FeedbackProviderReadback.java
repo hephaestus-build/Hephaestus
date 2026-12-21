@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
@@ -17,7 +16,6 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +34,6 @@ public class FeedbackProviderReadback {
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
     private final PersonDataWriteFence privacy;
     private final AgentActions actions;
 
@@ -119,7 +116,6 @@ public class FeedbackProviderReadback {
             state.set("readback", mapper.valueToTree(retained));
             state.put("readAt", clock.instant().toString());
             feedback.updateComposition(workspaceId, feedbackId, state);
-            events.publishEvent(new FeedbackReadbackObservedEvent(workspaceId, locked.getReviewId()));
         });
     }
 }

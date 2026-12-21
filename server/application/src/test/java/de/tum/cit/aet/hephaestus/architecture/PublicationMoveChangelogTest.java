@@ -38,6 +38,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     // Published events still pass through the original moves even after the composer listeners retire.
     private static final Set<String> RETIRED = Set.of(
+            ROOT + "delivery.spi.FeedbackReadbackObservedEvent",
             ROOT + "mentor.job.CompositionInputsRelease",
             ROOT + "mentor.job.FeedbackRepairWake",
             ROOT + "reviews.job.CompositionAttemptEnded");

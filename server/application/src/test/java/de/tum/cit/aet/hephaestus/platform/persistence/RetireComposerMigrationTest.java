@@ -55,6 +55,24 @@ class RetireComposerMigrationTest {
         String runs = "SELECT state || ':' || coalesce(stop_reason,'') FROM agent_run WHERE id IN ('" + run + "','"
                 + queued + "') ORDER BY state";
         String pin = "SELECT feedback_producer FROM review WHERE id='" + review + "'";
+        var endedEvent = "de.tum.cit.aet.hephaestus.reviews.job.CompositionAttemptEnded";
+        var readbackEvent = "de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent";
+        var endedListener = "de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease.ended(" + endedEvent + ")";
+        var repairListener = "de.tum.cit.aet.hephaestus.mentor.job.FeedbackRepairWake.observed(" + readbackEvent + ")";
+        var payload = "{\"jobId\":\"" + run + "\"}";
+        PracticeMigrationFixture.execute(
+                database, """
+                INSERT INTO event_publication
+                    (id, event_type, listener_id, serialized_event, publication_date, completion_date, status, completion_attempts)
+                SELECT gen_random_uuid(), event, listener, '%5$s', now(),
+                    CASE WHEN status = 'COMPLETED' THEN now() END, status, 1
+                FROM (VALUES ('%1$s','%3$s','FAILED'), ('%2$s','%4$s','PUBLISHED'),
+                             ('%1$s','%3$s','COMPLETED'), ('another.listener','%4$s','FAILED'),
+                             ('%2$s','another.event','FAILED')) AS seed(listener,event,status)
+                """.formatted(endedListener, repairListener, endedEvent, readbackEvent, payload));
+        String publications = """
+                SELECT listener_id || ':' || status FROM event_publication WHERE serialized_event='%s'
+                """.formatted(payload);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(
@@ -66,6 +84,7 @@ class RetireComposerMigrationTest {
                     .hasStackTraceContaining("still needs readback");
             assertThat(PracticeMigrationFixture.column(database, runs)).containsExactly("LEASED:", "QUEUED:");
             assertThat(PracticeMigrationFixture.column(database, pin)).containsExactly("LEGACY");
+            assertThat(PracticeMigrationFixture.column(database, publications)).hasSize(5);
             PracticeMigrationFixture.execute(
                     database, "UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id='" + copy + "'");
             PracticeMigrationFixture.upgradeOnly(liquibase, context, RETIRE_COMPOSER);
@@ -73,6 +92,9 @@ class RetireComposerMigrationTest {
         assertThat(PracticeMigrationFixture.column(database, runs))
                 .containsExactly("ENDED:ENDED_BY_UPGRADE", "ENDED:ENDED_BY_UPGRADE");
         assertThat(PracticeMigrationFixture.column(database, pin)).containsExactly("OBSERVATIONS");
+        assertThat(PracticeMigrationFixture.column(database, publications))
+                .containsExactlyInAnyOrder(
+                        endedListener + ":COMPLETED", "another.listener:FAILED", repairListener + ":FAILED");
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT status || ':' || feedback_producer || ':' || feedback_producer_reason || ':' || (output->>'outcome')
                 FROM review_job WHERE run_id='%s'

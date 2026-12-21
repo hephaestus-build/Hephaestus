@@ -15,6 +15,17 @@ WHERE r.feedback_producer = 'LEGACY' AND c.posted_at IS NULL AND c.edited_ref IS
         <comment>End the old composer and retain its runs and feedback as history. Settlement keeps the admitted results of an interrupted job. A leased run has a running job.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
+-- The registry deletes a notification after delivery. Neither listener can run after this upgrade.
+DELETE FROM public.event_publication p
+USING (VALUES
+    ('de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease.ended',
+     'de.tum.cit.aet.hephaestus.reviews.job.CompositionAttemptEnded'),
+    ('de.tum.cit.aet.hephaestus.mentor.job.FeedbackRepairWake.observed',
+     'de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent')
+) AS retired(method, event)
+WHERE p.completion_date IS NULL AND p.event_type = retired.event
+  AND p.listener_id = retired.method || '(' || retired.event || ')';
+
 ALTER TABLE public.agent_run DROP CONSTRAINT ck_agent_run_stop_reason,
     ADD CONSTRAINT ck_agent_run_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN
         ('COMPLETED', 'HANDED_OFF', 'FAILED', 'CANCELLED', 'ATTEMPTS_EXHAUSTED', 'NOT_STARTED',

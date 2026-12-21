@@ -64,7 +64,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -1392,7 +1391,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new TransactionTemplate(transactionManager),
                 mapper,
                 Clock.systemUTC(),
-                mock(ApplicationEventPublisher.class),
                 privacy,
                 actions);
         var editor = new FeedbackOwnCopyEditor(
