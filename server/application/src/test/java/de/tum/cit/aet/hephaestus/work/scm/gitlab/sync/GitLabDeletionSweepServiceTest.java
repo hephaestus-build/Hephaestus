@@ -24,7 +24,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -51,6 +53,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -75,7 +78,7 @@ import reactor.core.publisher.Mono;
  * short.
  */
 @Tag("unit")
-class GitLabDeletionSweepServiceTest extends BaseUnitTest {
+class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingContract {
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
@@ -274,6 +277,47 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
         verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
         verify(issueRepository, never())
                 .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public boolean removesTheUnlistedCopy(Answer answer) {
+        stubLocalNumbers(List.of(1, 2, 3), List.of());
+        ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
+        lenient()
+                .when(responseHandler.handle(eq(refused), anyString(), any()))
+                .thenReturn(new HandleResult(HandleResult.Action.RETRY, null));
+        lenient()
+                .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                .thenReturn(1);
+        Mono<ClientGraphQlResponse> second = switch (answer) {
+            case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
+            case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
+            case SLOW -> Mono.error(new IllegalStateException("Timeout on blocking read"));
+            case LIMITED -> Mono.just(refused);
+        };
+        Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
+        Mono<ClientGraphQlResponse> mergeRequests = Mono.just(mergeRequestPage(List.of(), false, 0));
+        // GitLab's sweep asks a limited page again, so the refusal must outlast its attempts.
+        AtomicInteger calls = new AtomicInteger();
+        lenient()
+                .when(client.documentName("GetProjectIssueNumbers"))
+                .thenAnswer(call -> answering(calls.getAndIncrement() == 0 ? first : second));
+        lenient()
+                .when(client.documentName("GetProjectMergeRequestNumbers"))
+                .thenAnswer(call -> answering(mergeRequests));
+        return service.sweepRepository(SCOPE_ID, repository(), handle).total() > 0;
+    }
+
+    private static GraphQlClient.RequestSpec answering(Mono<ClientGraphQlResponse> response) {
+        GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
+        lenient().when(request.variable(anyString(), any())).thenReturn(request);
+        lenient().when(request.execute()).thenReturn(response);
+        return request;
     }
 
     @Nested

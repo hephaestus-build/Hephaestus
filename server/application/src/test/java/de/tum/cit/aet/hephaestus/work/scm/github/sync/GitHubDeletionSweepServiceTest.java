@@ -19,7 +19,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -62,7 +64,7 @@ import reactor.core.publisher.Mono;
  * matter most are the ones asserting that the sweep deletes <em>nothing</em> when it cannot prove it
  * saw the whole upstream set — one per way a listing can come up short.
  */
-class GitHubDeletionSweepServiceTest extends BaseUnitTest {
+class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingContract {
 
     private static final Long SCOPE_ID = 100L;
     private static final Long REPO_ID = 7L;
@@ -227,6 +229,33 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
         verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
         verify(issueRepository, never())
                 .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public boolean removesTheUnlistedCopy(Answer answer) {
+        stubLocalNumbers(List.of(1, 2, 3), List.of());
+        ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
+        lenient()
+                .when(graphQlSyncHelper.classifyGraphQlErrors(any()))
+                .thenReturn(ClassificationResult.rateLimited(Duration.ofMinutes(30), "rate limited"));
+        lenient()
+                .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                .thenReturn(1);
+        scriptedResponses.add(Mono.just(issuePage(List.of(1), true, 2)));
+        scriptedResponses.add(
+                switch (answer) {
+                    case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
+                    case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
+                    case SLOW -> Mono.error(new IllegalStateException("Timeout on blocking read"));
+                    case LIMITED -> Mono.just(refused);
+                });
+        scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+        return service.sweepRepository(SCOPE_ID, repository(), handle).total() > 0;
     }
 
     @Nested

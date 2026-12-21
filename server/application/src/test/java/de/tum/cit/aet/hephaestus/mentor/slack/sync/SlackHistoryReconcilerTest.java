@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,13 +36,14 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 /** What proves that Slack no longer holds a stored message, and what must not. */
-class SlackHistoryReconcilerTest extends BaseUnitTest {
+class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract {
 
     private static final long WS = 42L;
     private static final String TEAM = "T1";
@@ -176,6 +179,38 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
     private void verifyOlderReads(int count) {
         verify(slack, times(count)).fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt());
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public boolean removesTheUnlistedCopy(Answer answer) {
+        AtomicBoolean removed = new AtomicBoolean();
+        lenient()
+                .doAnswer(call -> {
+                    removed.set(true);
+                    return null;
+                })
+                .when(ingest)
+                .tombstoneMessage(TEAM, CHANNEL, AFTER_WATERMARK_2);
+        storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
+        Message kept = inSlack(AFTER_WATERMARK);
+        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(kept), "next"))
+                // SlackMessageService reports each of these answers as a refused page.
+                .thenAnswer(call -> switch (answer) {
+                    case COMPLETE -> new HistoryPage(List.of(), null);
+                    case INCOMPLETE -> throw new SlackSendException(WS, CHANNEL, "history_truncated");
+                    case SLOW -> throw new SlackSendException(WS, CHANNEL, "transport_failure");
+                    case LIMITED -> throw new SlackSendException(WS, CHANNEL, "ratelimited");
+                });
+
+        service.syncWorkspace(WS);
+
+        return removed.get();
     }
 
     @Test

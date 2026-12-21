@@ -35,7 +35,9 @@ import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -52,6 +54,9 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,6 +66,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,7 +75,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 /**
  * Unit coverage for the sync paths a real-Postgres test cannot cheaply pin. The core invariant is
@@ -82,7 +94,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
  * {@code @Transactional} boundaries themselves need a container and are pinned by
  * {@code OutlineDocumentSyncIntegrationTest}.
  */
-class OutlineDocumentSyncServiceTest extends BaseUnitTest {
+class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingContract {
 
     private final AtomicLong mirrorIds = new AtomicLong();
 
@@ -253,6 +265,52 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                             WORKSPACE, CONNECTION, doc.getDocumentId()))
                     .thenReturn(Optional.of(doc));
         }
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public boolean removesTheUnlistedCopy(Answer answer) {
+        OutlineDocument unlisted = mirrored("doc-unlisted");
+        inMirror(unlisted);
+        String document = """
+                {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}""";
+        String firstPage = IntStream.range(0, 100).mapToObj(document::formatted).collect(Collectors.joining(","));
+        AtomicInteger pages = new AtomicInteger();
+        // The client reads the list, because it is the client that recognizes a missing part.
+        ExchangeFunction outline = request -> {
+            if (pages.getAndIncrement() == 0) return answer(HttpStatus.OK, "{\"data\":[" + firstPage + "]}");
+            return switch (answer) {
+                case COMPLETE -> answer(HttpStatus.OK, "{\"data\":[]}");
+                case INCOMPLETE -> answer(HttpStatus.OK, "{}");
+                case SLOW -> Mono.error(new IllegalStateException("Timeout on blocking read"));
+                case LIMITED -> answer(HttpStatus.TOO_MANY_REQUESTS, "{}");
+            };
+        };
+        var client = new OutlineApiClient(
+                CircuitBreaker.ofDefaults("outline"),
+                Retry.of("outline", RetryConfig.custom().maxAttempts(1).build()),
+                WebClient.builder().exchangeFunction(outline).build(),
+                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenAnswer(call -> client.listDocuments(SERVER_URL, "token", COLLECTION_ID));
+        lenient()
+                .when(outlineApiClient.exportDocument(eq(SERVER_URL), eq("token"), anyString()))
+                .thenReturn("# body");
+
+        service(200).syncWorkspace(REF);
+
+        return unlisted.isDeleted();
+    }
+
+    private static Mono<ClientResponse> answer(HttpStatus status, String body) {
+        return Mono.just(ClientResponse.create(status)
+                .header("Content-Type", "application/json")
+                .body(body)
+                .build());
     }
 
     @Test
