@@ -443,8 +443,7 @@ public class FeedbackSendTransactions {
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
         var reconciled = owner.payload().path("reconciles");
         if (!unresolved && reconciled.isString())
-            unresolved = !PriorWrites.resolve(
-                    actions, workspaceId, UUID.fromString(reconciled.asString()), children);
+            unresolved = !PriorWrites.resolve(actions, workspaceId, UUID.fromString(reconciled.asString()), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }

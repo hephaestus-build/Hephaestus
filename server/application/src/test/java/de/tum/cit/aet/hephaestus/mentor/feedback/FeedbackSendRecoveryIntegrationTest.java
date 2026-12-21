@@ -450,7 +450,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var owner = startSummary();
         settledWrites();
         assertThat(transactions.absent(
-                        workspace.getId(), feedbackId, owner, children().getFirst().getId(), Instant.now()))
+                        workspace.getId(),
+                        feedbackId,
+                        owner,
+                        children().getFirst().getId(),
+                        Instant.now()))
                 .isTrue();
 
         endUncertain(owner, end);
