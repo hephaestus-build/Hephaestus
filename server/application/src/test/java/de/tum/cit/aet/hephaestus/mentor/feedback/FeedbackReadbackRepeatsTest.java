@@ -17,15 +17,18 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.CompositionTrace;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +39,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -69,9 +73,10 @@ class FeedbackReadbackRepeatsTest {
     private final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackPublicHistory history = mock(FeedbackPublicHistory.class);
+    private final ResultFactsQuery results = mock(ResultFactsQuery.class);
     private final ResultHistoryQuery resultHistory = mock(ResultHistoryQuery.class);
     private final FeedbackReadbackRepeats repeats = new FeedbackReadbackRepeats(
-            feedback, copies, basis, visibility, reviews, mock(ResultRepository.class), history, MAPPER, resultHistory);
+            feedback, copies, basis, visibility, reviews, results, history, MAPPER, resultHistory);
 
     @Test
     void shouldFlagEachNoteOfThisPieceWhenANoteOfAnotherReviewPostedLaterCitesTheSameProblem() {
@@ -282,6 +287,33 @@ class FeedbackReadbackRepeatsTest {
     }
 
     @Test
+    void shouldReadEachResultOnceWhenNotesAndBasesNameItAgain() {
+        var scenario = new Scenario();
+        var first = scenario.mine(1, THIS_PROBLEM);
+        var second = scenario.mine(2, THIS_PROBLEM);
+        // Both notes of this piece cite one result; both pieces of the other review cite and rest on one other result.
+        var one = scenario.other(OTHER_PIECE, 1, FeedbackCopyState.POSTED, LATER);
+        var another = scenario.other(UUID.randomUUID(), 2, FeedbackCopyState.POSTED, LATER);
+        scenario.stub("handles-errors", COMPLETE);
+        var read = List.of(facts(THIS_RESULT), facts(OTHER_RESULT));
+        when(results.facts(eq(WORKSPACE), anyCollection())).thenReturn(read);
+
+        assertThat(flag(scenario.piece(), List.of(found(first), found(second))))
+                .containsExactly(
+                        repeat(first, one, OTHER_BODY),
+                        repeat(first, another, OTHER_BODY),
+                        repeat(second, one, OTHER_BODY),
+                        repeat(second, another, OTHER_BODY));
+        ArgumentCaptor<Collection<UUID>> ids = ArgumentCaptor.captor();
+        verify(results).facts(eq(WORKSPACE), ids.capture());
+        assertThat(ids.getValue())
+                .as("one read names each result once")
+                .containsExactlyInAnyOrder(THIS_RESULT, OTHER_RESULT);
+        verifyNoMoreInteractions(results);
+        verify(history).authorizeAll(WORKSPACE, read, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    @Test
     void shouldFlagNoNoteOfAnotherReviewThatIsMissing() {
         var scenario = new Scenario();
         var mine = scenario.mine(1, THIS_PROBLEM);
@@ -309,6 +341,29 @@ class FeedbackReadbackRepeatsTest {
     /** The repeats this piece's readback flags, cut off at its preparation. */
     private List<FeedbackRepairStatus.Repeat> flag(Feedback piece, List<CopyReadback> readback) {
         return repeats.of(piece, readback, PREPARED);
+    }
+
+    private static ResultFacts facts(UUID id) {
+        return new ResultFacts(
+                id,
+                WORKSPACE,
+                UUID.randomUUID(),
+                5,
+                null,
+                ITEM,
+                null,
+                3L,
+                ResultOutcome.NOT_MET,
+                null,
+                null,
+                false,
+                PREPARED,
+                null,
+                null,
+                false,
+                false,
+                false,
+                null);
     }
 
     private static CopyReadback found(FeedbackCopy copy) {
@@ -447,7 +502,7 @@ class FeedbackReadbackRepeatsTest {
                         piece.toString(),
                         MAPPER.valueToTree(new FeedbackCompositionTrace(
                                 Objects.requireNonNull(support.get(piece)), List.of(), null, null)));
-            return new CompositionTrace(id, null, true, compositions);
+            return new CompositionTrace(id, null, compositions);
         }
     }
 }

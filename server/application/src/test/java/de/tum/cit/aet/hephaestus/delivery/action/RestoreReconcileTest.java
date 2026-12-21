@@ -657,6 +657,34 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(targetRead(workspaceId, target, heldSince)).isTrue();
     }
 
+    /** The stop takes the check's outcome first, so a check that settles after it records nothing. */
+    @Test
+    void shouldRecordNothingForACheckThatSettlesAfterAnInstanceAdminStoppedIt() {
+        long workspaceId = workspace();
+        String target = "work:" + UUID.randomUUID();
+        UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target, Instant.EPOCH), "late");
+        script.put("late", new CheckResult.WithFollowUp(new CheckResult.Found("issue-1"), new ReadTarget(target)));
+        raise(List.of(id));
+        Instant heldSince = databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
+        var claim = claimCheck(id);
+        var runner = restoreChecks();
+
+        assertThat(runner.stop(runner.planStop(heldSince).orElseThrow())).isEqualTo(new RestoreChecks.Stopped(1, 0));
+        runner.run(claim);
+
+        assertThat(row(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", RestoreChecks.STOPPED)
+                .containsEntry("readback_ref", null);
+        assertThat(targetRead(workspaceId, target, heldSince)).isFalse();
+        assertThat(ends)
+                .filteredOn(ended -> ended.id().equals(id))
+                .singleElement()
+                .extracting(ActionEnded::state)
+                .isEqualTo(ActionState.UNCERTAIN);
+    }
+
     /** A check that returns data its adapter cannot record ends unproven, rather than failing on every check. */
     @Test
     void shouldEndACheckUnprovenWhenItsAdapterCannotRecordTheData() {

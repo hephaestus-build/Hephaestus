@@ -345,6 +345,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
     int resolveErased(long workspaceId, String[] prefixes);
 
+    @WorkspaceAgnostic("A claim moves every action of the unclaimed account, whatever its workspace")
+    @Modifying
+    @Query(value = """
+            WITH locked AS MATERIALIZED (
+              SELECT id FROM agent_action WHERE subject_account_id = :unclaimed ORDER BY id FOR UPDATE)
+            UPDATE agent_action AS moved SET subject_account_id = :claimed
+            FROM locked WHERE moved.id = locked.id""", nativeQuery = true)
+    int absorbAccount(long claimed, long unclaimed);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",

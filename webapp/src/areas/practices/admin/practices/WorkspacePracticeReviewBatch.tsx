@@ -3,7 +3,10 @@ import { AlertCircle, History } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
-import { REVIEW_BATCH_STATUS_DEFS } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import {
+	REVIEW_BATCH_STATUS_DEFS,
+	reviewBatchSkipSummary,
+} from "@/areas/practices/vocabulary/review-batch-status-defs";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -359,11 +362,14 @@ function ActiveBatchSection({
 				<Progress value={percent} aria-label="Progress of the review of past work" />
 				<p className="text-sm text-muted-foreground">
 					{walked} of {countOf(total, batch.itemKind)} looked at. {batch.submittedCount} sent for
-					review, {batch.skippedCount} already reviewed or outside the review scope.
+					review.
 					{batch.failedCount > 0
 						? ` ${batch.failedCount} could not be read, so were not reviewed.`
 						: ""}
 				</p>
+				{batch.skippedCount > 0 && (
+					<p className="text-sm text-muted-foreground">{reviewBatchSkipSummary(batch)}</p>
+				)}
 			</div>
 
 			<AlertRegion>
@@ -438,15 +444,19 @@ function HistorySection({
 								{": "}
 								{formatWindow(batch)}
 							</ItemTitle>
-							<ItemDescription>
+							<ItemDescription className="line-clamp-none">
 								{batch.status === "CANCELLED"
 									? `Stopped after reviewing ${countOf(batch.submittedCount, batch.itemKind)}.`
-									: `Reviewed ${countOf(batch.submittedCount, batch.itemKind)}. ${batch.skippedCount} needed no new observation.${
-											batch.failedCount > 0
-												? ` ${batch.failedCount} could not be read, so were not reviewed.`
-												: ""
-										}`}
+									: `Reviewed ${countOf(batch.submittedCount, batch.itemKind)}.`}
+								{batch.failedCount > 0
+									? ` ${batch.failedCount} could not be read, so were not reviewed.`
+									: ""}
 							</ItemDescription>
+							{batch.skippedCount > 0 && (
+								<ItemDescription className="line-clamp-none">
+									{reviewBatchSkipSummary(batch)}
+								</ItemDescription>
+							)}
 						</ItemContent>
 						<ItemActions>
 							<StatusBadge def={definitionFor(REVIEW_BATCH_STATUS_DEFS, batch.status)} />

@@ -2,26 +2,29 @@ import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
-import type { ItemRef, ResultList } from "@/api/types.gen";
+import type { ItemRef, OwnFeedbackRef, ResultList } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import { TimelineTitle } from "@/components/ui/timeline";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatShortDay, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { exposedFeedback } from "./ObservationFeedback";
-import { OwnFeedbackList } from "./OwnFeedbackList";
 import { ReviewResultRow } from "./ReviewResultRow";
-import type { FeedbackResponseControls, ReviewEntry } from "./reviews";
+import type { ReviewEntry } from "./reviews";
 import { TimelineItem } from "./TimelineItem";
 
 export interface ReviewCardProps {
 	review: ReviewEntry;
-	/** The reader's response to each piece of feedback; absent leaves no response controls. */
-	responses?: FeedbackResponseControls;
+	/**
+	 * The reader's feedback from the review, under its observations, as the caller draws it with any
+	 * response controls. It gets only the feedback that reached the reader. Without it, or where an
+	 * observation's own detail shows, the card lists no feedback.
+	 */
+	renderFeedback?: (feedback: OwnFeedbackRef[]) => ReactNode;
 	/** Route-owned, lazy detail for one observation. */
 	renderObservation?: (result: ResultList) => ReactNode;
 	/** Off on a practice's own level, where every row is that practice and no row repeats it. */
@@ -47,7 +50,7 @@ function resultPriority({ outcome }: ResultList): number {
 
 export function ReviewCard({
 	review,
-	responses,
+	renderFeedback,
 	renderObservation,
 	showPracticeName = true,
 	openOnArrival,
@@ -118,11 +121,11 @@ export function ReviewCard({
 						</Button>
 					</div>
 				)}
-				{renderObservation === undefined && delivered.length > 0 && (
-					<div className="border-t bg-sidebar px-4 py-3">
-						<OwnFeedbackList feedback={delivered} responses={responses} />
-					</div>
-				)}
+				{renderObservation === undefined &&
+					renderFeedback !== undefined &&
+					delivered.length > 0 && (
+						<div className="border-t bg-sidebar px-4 py-3">{renderFeedback(delivered)}</div>
+					)}
 			</div>
 		</TimelineItem>
 	);

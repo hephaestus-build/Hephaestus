@@ -45,6 +45,11 @@ export type AccountStatus = string;
 export type AccountType = "ORG" | "USER";
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ActionKind = string;
+
+/**
  * How often one kind of activity happened on a piece of work
  */
 export type ActivityAction = {
@@ -442,6 +447,7 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_UPDATED"
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
+	| "RESTORE_CHECKS_STOPPED"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
@@ -2160,6 +2166,17 @@ export type CursorPageDtoGitLabProject = {
  */
 export type CursorPageDtoPublicActivityWork = {
 	content: Array<PublicActivityWork>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoRestoreSend = {
+	content: Array<RestoreSend>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -7102,6 +7119,32 @@ export type ResourceCounts = {
 	total: number;
 };
 
+export type RestoreBarrier = {
+	counts: Array<RestoreOutcomeCount>;
+	heldSince?: string;
+	/**
+	 * The counts when the barrier lifted
+	 */
+	liftCounts?: Array<RestoreOutcomeCount>;
+	liftedAt?: string;
+	sends: CursorPageDtoRestoreSend;
+	/**
+	 * Some sends that the barrier counted at its lift are no longer listed
+	 */
+	someNotListed: boolean;
+	state: RestoreBarrierState;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type RestoreBarrierState = string;
+
+export type RestoreChecksStopped = {
+	stillPending: number;
+	stopped: number;
+};
+
 /**
  * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
  * and whether they dismissed the notice for this restore.
@@ -7110,6 +7153,31 @@ export type RestoreNotice = {
 	dismissed: boolean;
 	restorePoint: string;
 	restoredAt: string;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type RestoreOutcome = string;
+
+export type RestoreOutcomeCount = {
+	outcome: RestoreOutcome;
+	sends: number;
+};
+
+/**
+ * One send that the barrier marked. A personal workspace shows no slug: its slug can name its person.
+ */
+export type RestoreSend = {
+	createdAt: string;
+	id: string;
+	kind: ActionKind;
+	outcome: RestoreOutcome;
+	/**
+	 * Why the check ended, such as checks-stopped. Free text: show it, do not match on it.
+	 */
+	reason?: string;
+	workspaceSlug?: string;
 };
 
 export type ResultCoverage = {
@@ -7316,6 +7384,10 @@ export type ReviewBatch = {
 	requestedBy: AccountRef | null;
 	reviewIds: Array<string>;
 	scheduleId: string | null;
+	/**
+	 * Skipped targets by batch skip reason. Older skips may have no recorded reason.
+	 */
+	skipReasonCounts: Array<ReviewBatchSkipCount>;
 	skippedCount: number;
 	startedAt: string | null;
 	status: ReviewBatchStatus;
@@ -7332,6 +7404,24 @@ export type ReviewBatchPauseReason =
 	| "REVIEW_MODEL_UNBOUND"
 	| "WORKSPACE_UNAVAILABLE"
 	| "PAUSED_BY_ADMIN";
+
+export type ReviewBatchSkipCount = {
+	count: number;
+	reason: ReviewBatchSkipReason;
+};
+
+export type ReviewBatchSkipReason =
+	| "BOT_AUTHOR"
+	| "BOT_REVIEWER"
+	| "GATE_WITHHELD"
+	| "ITEM_INELIGIBLE"
+	| "ITEM_NOT_VISIBLE"
+	| "NO_ACTIVE_PRACTICE"
+	| "OUT_OF_REVIEW_SCOPE"
+	| "PRACTICES_DISABLED"
+	| "REF_UNSUPPORTED"
+	| "REQUEST_CONFLICT"
+	| "SOURCE_UNAVAILABLE";
 
 export type ReviewBatchStatus =
 	| "AWAITING_CONFIRMATION"
@@ -8929,6 +9019,13 @@ export type StateDimension = {
 	label: string;
 	name: string;
 	values: Array<Value>;
+};
+
+export type StopRestoreChecksRequest = {
+	/**
+	 * The heldSince of the barrier whose checks to stop, as read
+	 */
+	heldSince: string;
 };
 
 /**
@@ -14634,6 +14731,79 @@ export type RecordResearchRemovalsResponses = {
 
 export type RecordResearchRemovalsResponse =
 	RecordResearchRemovalsResponses[keyof RecordResearchRemovalsResponses];
+
+export type AdminGetRestoreBarrierData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/restore-barrier";
+};
+
+export type AdminGetRestoreBarrierErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetRestoreBarrierError =
+	AdminGetRestoreBarrierErrors[keyof AdminGetRestoreBarrierErrors];
+
+export type AdminGetRestoreBarrierResponses = {
+	/**
+	 * OK
+	 */
+	200: RestoreBarrier;
+};
+
+export type AdminGetRestoreBarrierResponse =
+	AdminGetRestoreBarrierResponses[keyof AdminGetRestoreBarrierResponses];
+
+export type AdminStopRestoreChecksData = {
+	body: StopRestoreChecksRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/restore-barrier/stop-checks";
+};
+
+export type AdminStopRestoreChecksErrors = {
+	/**
+	 * The named barrier is lifted, or a later restore raised a new one
+	 */
+	409: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and no check ended
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminStopRestoreChecksError =
+	AdminStopRestoreChecksErrors[keyof AdminStopRestoreChecksErrors];
+
+export type AdminStopRestoreChecksResponses = {
+	/**
+	 * OK
+	 */
+	200: RestoreChecksStopped;
+};
+
+export type AdminStopRestoreChecksResponse =
+	AdminStopRestoreChecksResponses[keyof AdminStopRestoreChecksResponses];
 
 export type AdminGetInstanceSettingsData = {
 	body?: never;

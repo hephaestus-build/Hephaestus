@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -17,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class FeedbackBasisRead {
     private final FeedbackBasisRepository basis;
-    private final ResultRepository results;
-    private final ResultViewQuery views;
+    private final ResultFactsQuery results;
     private final ResultVisibilityPolicy evidence;
-    private final ReviewResultQueryService presentation;
+    private final FeedbackViews views;
 
     public record Snapshot(
-            List<FeedbackBasisRepository.ReadRow> edges, List<Result> results, Set<UUID> permitted, boolean readable) {
+            List<FeedbackBasisRepository.ReadRow> edges,
+            List<ResultFacts> results,
+            Set<UUID> permitted,
+            boolean readable) {
         public Snapshot {
             edges = List.copyOf(edges);
             results = List.copyOf(results);
@@ -52,10 +54,9 @@ public class FeedbackBasisRead {
                 .map(FeedbackBasisRepository.ReadRow::resultId)
                 .distinct()
                 .toList();
-        var support = ids.isEmpty() ? List.<Result>of() : results.findByWorkspaceIdAndIdIn(workspaceId, ids);
-        var permitted = evidence.permitsHistory(
-                workspaceId, support.stream().map(Result::facts).toList(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var byResult = support.stream().collect(Collectors.toMap(Result::getId, Function.identity()));
+        var support = ids.isEmpty() ? List.<ResultFacts>of() : results.facts(workspaceId, ids);
+        var permitted = evidence.permitsHistory(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var byResult = support.stream().collect(Collectors.toMap(ResultFacts::id, Function.identity()));
         var byFeedback = edges.stream().collect(Collectors.groupingBy(FeedbackBasisRepository.ReadRow::feedbackId));
         Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
         for (var id : feedbackIds) {
@@ -84,20 +85,18 @@ public class FeedbackBasisRead {
     }
 
     public List<FeedbackBasisDTO> bound(long workspaceId, Snapshot snapshot) {
-        var resultViews = views
-                .views(
-                        workspaceId,
-                        snapshot.results().stream().map(Result::facts).toList())
-                .stream()
-                .collect(Collectors.toMap(view -> view.result().id(), view -> view));
-        return snapshot.edges().stream()
-                .map(edge -> new FeedbackBasisDTO(
-                        edge.resultId(),
-                        edge.problemId(),
-                        edge.ordinal(),
-                        presentation.bound(
-                                Objects.requireNonNull(resultViews.get(edge.resultId())),
-                                snapshot.permitted().contains(edge.resultId()))))
+        var edges = snapshot.edges();
+        var results = views.bound(
+                workspaceId,
+                snapshot.results(),
+                snapshot.permitted(),
+                edges.stream().map(FeedbackBasisRepository.ReadRow::resultId).toList());
+        return IntStream.range(0, edges.size())
+                .mapToObj(index -> new FeedbackBasisDTO(
+                        edges.get(index).resultId(),
+                        edges.get(index).problemId(),
+                        edges.get(index).ordinal(),
+                        results.get(index)))
                 .toList();
     }
 }

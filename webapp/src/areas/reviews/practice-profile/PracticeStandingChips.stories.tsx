@@ -56,7 +56,10 @@ export const EarlierReviewsCriteriaUnknown = meta.story({
 	},
 });
 
-/** No review has reviewed the practice yet: no standing yet, its sentence, and nothing to compare. */
+/**
+ * No review has looked at this practice yet. The badge reads "No standing yet" and explains why, and
+ * the trend has nothing to compare.
+ */
 export const NotReviewedYet = meta.story({
 	args: {
 		practice: { ...focusedChanges, standing: "NOT_OBSERVED", direction: null, trendSupport: null },

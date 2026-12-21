@@ -1,6 +1,6 @@
 import { MessageSquareTextIcon } from "lucide-react";
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { ItemRef } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -8,19 +8,32 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
-import { ReviewFeed } from "./ReviewFeed";
-import type { FeedbackResponseControls, ReviewFeedState } from "./reviews";
-
 export interface ItemFeedbackPageProps {
-	feed: ReviewFeedState;
-	/** The reader's response to each piece of feedback; absent where they may not respond. */
-	responses?: FeedbackResponseControls;
+	/** The work the feedback is on: absent while its reviews load, or when none can be read. */
+	item?: ItemRef;
+	/**
+	 * Whether the page says how to answer the feedback: only where the reader may respond and the
+	 * reviews hold feedback to answer.
+	 */
+	answerable: boolean;
+	/**
+	 * The reviews of the work, with the reader's feedback and its response controls, as the route
+	 * draws them. They carry their own loading, empty and error states.
+	 */
+	reviews: ReactNode;
 	/**
 	 * The way to all of the reader's feedback, for a reader who arrives from a comment on the work;
 	 * absent where the workspace has no Practice profile.
 	 */
 	profileLink?: ReactElement;
 }
+
+/** What the reviews say when the reader has no feedback on the work. */
+export const NO_ITEM_FEEDBACK = {
+	title: "You have no feedback on this work",
+	description:
+		"Feedback on a piece of work goes to its author, so only they can answer it here. If this is your work, its observations can be hidden when access to their sources cannot be verified.",
+};
 
 const RESPONSE_GUIDE =
 	"Mark feedback addressed or not applicable, or disagree. Only you see your answers and notes. While your disagreement stands, later private feedback does not raise the same point again. If you answered a comment on the work, a later comment on the work does not raise it either.";
@@ -38,11 +51,12 @@ function feedbackTitle(item: ItemRef | undefined): string {
 	return numbered ? `Your feedback on ${noun} ${item.label}` : `Your feedback on this ${noun}`;
 }
 
-export function ItemFeedbackPage({ feed, responses, profileLink }: ItemFeedbackPageProps) {
-	// Every review here is of the one item the page is for.
-	const item = feed.status === "ready" ? feed.reviews[0]?.review.item : undefined;
-	// Anyone who can see a comment can follow its link, so the reader here may not be the author.
-	const nothingToAnswer = feed.status === "ready" && feed.reviews.length === 0;
+export function ItemFeedbackPage({
+	item,
+	answerable,
+	reviews,
+	profileLink,
+}: ItemFeedbackPageProps) {
 	const name = item && (hasText(item.title) ? item.title : item.label);
 	return (
 		<div className="flex max-w-4xl min-w-0 flex-col gap-6">
@@ -51,7 +65,7 @@ export function ItemFeedbackPage({ feed, responses, profileLink }: ItemFeedbackP
 					icon={<MessageSquareTextIcon />}
 					title={feedbackTitle(item)}
 					// Read-only, the page offers no responses, so it does not describe them.
-					description={responses === undefined || nothingToAnswer ? undefined : RESPONSE_GUIDE}
+					description={answerable ? RESPONSE_GUIDE : undefined}
 					actions={profileLink}
 				/>
 				{item !== undefined && hasText(name) && (
@@ -66,13 +80,7 @@ export function ItemFeedbackPage({ feed, responses, profileLink }: ItemFeedbackP
 					</p>
 				)}
 			</div>
-			<ReviewFeed
-				feed={feed}
-				responses={responses}
-				skeletonRows={2}
-				emptyTitle="You have no feedback on this work"
-				emptyDescription="Feedback on a piece of work goes to its author, so only they can answer it here. If this is your work, its observations can be hidden when access to their sources cannot be verified."
-			/>
+			{reviews}
 		</div>
 	);
 }

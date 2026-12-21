@@ -308,6 +308,9 @@ ResourceCountsDTO.errored
 ResourceCountsDTO.pending
 ResourceCountsDTO.stale
 ResourceCountsDTO.total
+RestoreChecksStoppedDTO.stillPending  # outbox sends
+RestoreChecksStoppedDTO.stopped  # outbox sends
+RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
 ReviewAnchorDTO.versionNumber  # the version's position in its team item
@@ -315,6 +318,7 @@ ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
 ReviewBatchDTO.submittedCount
+ReviewBatchSkipCountDTO.count
 ReviewBucketDTO.feedback
 ReviewBucketDTO.results
 ReviewBucketDTO.reviews

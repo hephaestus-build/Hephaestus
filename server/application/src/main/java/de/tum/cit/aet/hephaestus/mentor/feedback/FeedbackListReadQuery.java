@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
@@ -151,7 +151,7 @@ public class FeedbackListReadQuery {
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
                 privateDestination || (!allowed && !folded && (row.getBody() != null || copies.bodyPresent())),
-                Result.includesEarlierReviews(selected.results()),
+                selected.results().stream().anyMatch(ResultFacts::migratedHistory),
                 (int) selected.edges().stream()
                         .map(FeedbackBasisRepository.ReadRow::resultId)
                         .distinct()

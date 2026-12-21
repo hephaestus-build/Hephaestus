@@ -97,7 +97,10 @@ const TREND_LABELS = new Map(
 	Object.entries(TREND_LABEL).map(([value, label]) => [value, `“${label}”`]),
 );
 
-/** The registry's word for a standing or a trend, which the wire types as a bare string. */
+/**
+ * The name of a standing or a trend from `standing-words.ts`, looked up by the bare string the wire
+ * types it as.
+ */
 const standingLabel = (value: string | undefined) =>
 	value === undefined ? undefined : STANDING_LABELS.get(value);
 const trendLabel = (value: string | undefined) =>

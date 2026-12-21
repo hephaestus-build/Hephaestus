@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport;
+import de.tum.cit.aet.hephaestus.platform.web.TimeWindow;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackSort;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -41,7 +41,7 @@ public record FeedbackQueryFilter(
         state = state == null ? null : List.copyOf(state);
         destination = destination == null ? null : List.copyOf(destination);
         stopReason = stopReason == null ? null : List.copyOf(stopReason);
-        QueryFilterSupport.requireWindow(from, to);
+        new TimeWindow(from, to);
         if (itemKind != null) new ItemKind(itemKind);
         sort = sort == null ? ReviewFeedbackSort.NEWEST : sort;
     }

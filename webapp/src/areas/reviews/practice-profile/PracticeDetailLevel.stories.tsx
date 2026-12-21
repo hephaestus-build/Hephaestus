@@ -3,8 +3,6 @@ import preview from "#.storybook/preview";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
 
-import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
-import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
@@ -29,7 +27,13 @@ import {
 } from "@/stories/practice-detail-story-mock-data";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
-import { type PracticeLevelPartsInput, practiceLevelParts } from "@/stories/practice-level-parts";
+import {
+	observationDetail,
+	type PracticeLevelPartsInput,
+	practiceLevelParts,
+	practiceObservationParts,
+	type PracticeObservationsInput,
+} from "@/stories/practice-level-parts";
 import { packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
@@ -38,7 +42,6 @@ import { precedes } from "@/test/dom";
 
 import { DEFAULT_PRACTICE_TAB, type PracticeTab } from "./feedback-search";
 import { newestFirst } from "./practice-feedback-cards";
-import type { PracticeProfileDetailLevelKind } from "./practice-profile-search";
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
 
 const readyFeed = {
@@ -47,16 +50,16 @@ const readyFeed = {
 	hasMore: false,
 	isLoadingMore: false,
 	onLoadMore: fn(),
-} satisfies ReviewFeedState;
+} satisfies PracticeObservationsInput["feed"];
 
 /** The practice the preview fixtures write feedback about, both open and resolved. */
 const describedPractice =
 	detailPractices.find((practice) => practice.slug === "describe-what-and-why") ?? focusedChanges;
 
 interface LevelState {
-	stack: DetailStackEntry<PracticeProfileDetailLevelKind>[];
+	stack: DetailStackEntry<"practice-group" | "practice">[];
 	tab: PracticeTab;
-	filter: NonNullable<PracticeDetailLevelProps["observationFilter"]>;
+	filter: NonNullable<PracticeObservationsInput["observationFilter"]>;
 	/** The feedback card a link asked for, until the level lets go of it on arrival. */
 	marked?: string;
 }
@@ -67,15 +70,24 @@ const readyGuidance = {
 	...bundledGuidance,
 } satisfies PracticeLevelPartsInput["guidance"];
 
+/** No search and the whole timeframe, as the level opens. */
+const NO_OBSERVATION_FILTER = {} satisfies PracticeObservationsInput["observationFilter"];
+
 /**
- * The level with its standing and guidance drawn as the route draws them, and the ratings held in
- * story state, where the route keeps them on the server.
+ * The level with its standing, guidance, Observations tab and timeframe drawn as the route draws
+ * them, and the ratings held in story state, where the route keeps them on the server.
  */
 function RatedLevel({
 	guidance,
 	neverApplied,
+	feed,
+	observationFilter = NO_OBSERVATION_FILTER,
+	onObservationFilterChange,
+	selectedObservation,
+	renderObservation,
+	skeletonRows,
 	...props
-}: PracticeDetailLevelProps & PracticeLevelPartsInput) {
+}: PracticeDetailLevelProps & PracticeLevelPartsInput & PracticeObservationsInput) {
 	const { ratingProps } = useFeedbackRatings();
 	return (
 		<PracticeDetailLevel
@@ -86,16 +98,26 @@ function RatedLevel({
 				guidance,
 				neverApplied,
 			})}
+			{...practiceObservationParts({
+				practice: props.practice,
+				feed,
+				filter: observationFilter,
+				onFilterChange: onObservationFilterChange,
+				selected: selectedObservation,
+				renderObservation,
+				skeletonRows,
+			})}
 			ratingProps={ratingProps}
 		/>
 	);
 }
 
 /**
- * The route draws the level's standing and guidance from what it read; the stories take what it
- * reads, `guidance` and `neverApplied`, and draw them the same way.
+ * The route draws the level's standing, guidance and Observations tab from what it read; the
+ * stories take what it reads, such as `guidance`, `feed` and the observation filter, and draw them
+ * the same way.
  */
-const meta = preview.type<{ args: PracticeLevelPartsInput }>().meta({
+const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservationsInput }>().meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -115,6 +137,9 @@ const meta = preview.type<{ args: PracticeLevelPartsInput }>().meta({
 		practice: focusedChanges,
 		guidance: readyGuidance,
 		feed: readyFeed,
+		// The render draws the tab from `feed` and the filter, as the route does; this is its shape.
+		observations: practiceObservationParts({ feed: readyFeed, filter: {}, skeletonRows: 3 })
+			.observations,
 		feedbackCards: ALL_FEEDBACK_CARDS,
 		group: packagingGroup,
 		onOpenGroup: fn(),
@@ -131,6 +156,8 @@ const meta = preview.type<{ args: PracticeLevelPartsInput }>().meta({
 		path: { control: false },
 		// A discriminated union, for the reason `feed` gives.
 		guidance: { control: false },
+		// Drawn from `feed` and the filter, which no control can produce.
+		observations: { control: false },
 	},
 	render: (args) => (
 		<StatefulPatch<LevelState>
@@ -240,7 +267,7 @@ export const ObservationsTab = meta.story({
 	args: {
 		tab: "results",
 		renderObservation: (result) =>
-			result.id === detailResult.id ? <ReviewResultDetails result={detailResult} /> : undefined,
+			result.id === detailResult.id ? observationDetail(detailResult) : undefined,
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
@@ -267,7 +294,7 @@ export const ObservationsTab = meta.story({
 });
 
 const completeDetail = (result: ResultList) =>
-	result.id === detailResult.id ? <ReviewResultDetails result={detailResult} /> : undefined;
+	result.id === detailResult.id ? observationDetail(detailResult) : undefined;
 
 /**
  * Opened from a review's "Open observation": the link sets the filter to the observation's work and
@@ -282,7 +309,7 @@ const selectedArgs = {
 		workId: detailResult.item.id,
 	},
 	selectedObservation: { status: "ready", result: listedResult(detailResult) },
-} satisfies Partial<PracticeDetailLevelProps>;
+} satisfies Partial<PracticeDetailLevelProps & PracticeObservationsInput>;
 
 /**
  * Opened from a review at one observation: the tab is filtered to that observation's work, the

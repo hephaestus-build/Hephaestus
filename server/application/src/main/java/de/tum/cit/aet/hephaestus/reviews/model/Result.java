@@ -14,7 +14,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -191,11 +190,6 @@ public class Result {
         boolean captured = ResultFacts.capturedProof(
                 isMigratedHistory(), summary, explanation != null, evidence != null, coverage != null);
         return ResultFacts.admissibleProof(captured, practiceVersionId, itemVersion);
-    }
-
-    /** Whether feedback that rests on {@code basis} carries the earlier-reviews label: some of it is migrated history. */
-    public static boolean includesEarlierReviews(Collection<Result> basis) {
-        return basis.stream().anyMatch(Result::isMigratedHistory);
     }
 
     @Column(name = "recorded_at", nullable = false)

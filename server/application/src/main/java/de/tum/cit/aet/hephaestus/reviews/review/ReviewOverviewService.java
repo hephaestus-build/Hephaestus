@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewBucketDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewFeedbackCountsDTO;
@@ -49,7 +49,7 @@ public class ReviewOverviewService {
             .thenComparing(ranked -> ranked.row().practiceSlug());
 
     private final ReviewOverviewRepository counts;
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final Clock clock;
     private final TeamContentReader teamContent;
 
@@ -130,20 +130,20 @@ public class ReviewOverviewService {
                 .collect(Collectors.toMap(
                         cell -> Objects.requireNonNull(cell.getPracticeId()),
                         ReviewOverviewRepository.CellReviews::getReviews));
-        var byPractice = practices.findByWorkspaceId(ws).stream()
-                .filter(p -> reviewsByPractice.containsKey(p.getId()))
+        var byPractice = practices.inUse(ws).stream()
+                .filter(p -> reviewsByPractice.containsKey(p.id()))
                 .map(p -> {
-                    var g = p.getGroup();
-                    int rowReviews = reviewsByPractice.getOrDefault(p.getId(), 0);
+                    var g = p.group();
+                    int rowReviews = reviewsByPractice.getOrDefault(p.id(), 0);
                     var row = new ReviewPracticeCountsDTO(
-                            p.getSlug(),
-                            Objects.requireNonNull(p.getCurrentVersion().getName()),
-                            g == null ? null : new GroupRefDTO(g.getSlug(), g.getName(), g.getIcon(), g.getColor()),
-                            withheldResultBucket || withheldObservationRemainders.contains(p.getId())
+                            p.slug(),
+                            Objects.requireNonNull(p.current().name()),
+                            g == null ? null : new GroupRefDTO(g.slug(), g.name(), g.icon(), g.color()),
+                            withheldResultBucket || withheldObservationRemainders.contains(p.id())
                                     ? null
-                                    : outcomes(outcomes, p.getId(), rowReviews, Set.of()),
-                            withheldResultBucket ? null : marked(incorrect, p.getId(), rowReviews),
-                            withheldFeedbackBucket ? null : feedback(feedback, p.getId(), rowReviews, Set.of()));
+                                    : outcomes(outcomes, p.id(), rowReviews, Set.of()),
+                            withheldResultBucket ? null : marked(incorrect, p.id(), rowReviews),
+                            withheldFeedbackBucket ? null : feedback(feedback, p.id(), rowReviews, Set.of()));
                     boolean withheld = row.results() == null && row.feedback() == null;
                     return new RankedRow(row, withheld, withheld ? 0 : rowReviews);
                 })

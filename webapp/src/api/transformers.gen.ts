@@ -14,6 +14,7 @@ import type {
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
 	AdminGetReleaseResponse,
+	AdminGetRestoreBarrierResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
 	AdminListLlmCallPoolsResponse,
@@ -731,6 +732,34 @@ export const checkResearchRemovalsResponseTransformer = async (
 	data: any,
 ): Promise<CheckResearchRemovalsResponse> => {
 	data = data.map((item: any) => researchRemovalDisclosureSchemaResponseTransformer(item));
+	return data;
+};
+
+const restoreSendSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const cursorPageDtoRestoreSendSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => restoreSendSchemaResponseTransformer(item));
+	return data;
+};
+
+const restoreBarrierSchemaResponseTransformer = (data: any) => {
+	if (data.heldSince) {
+		data.heldSince = new Date(data.heldSince);
+	}
+	if (data.liftedAt) {
+		data.liftedAt = new Date(data.liftedAt);
+	}
+	data.sends = cursorPageDtoRestoreSendSchemaResponseTransformer(data.sends);
+	return data;
+};
+
+export const adminGetRestoreBarrierResponseTransformer = async (
+	data: any,
+): Promise<AdminGetRestoreBarrierResponse> => {
+	data = restoreBarrierSchemaResponseTransformer(data);
 	return data;
 };
 

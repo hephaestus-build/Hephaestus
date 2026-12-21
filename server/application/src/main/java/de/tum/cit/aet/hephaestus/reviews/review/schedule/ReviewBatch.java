@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,6 +14,8 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -22,6 +25,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -111,8 +116,16 @@ public class ReviewBatch {
 
     @Default
     @ColumnDefault("0")
+    @Setter(AccessLevel.NONE)
     @Column(name = "skipped_count", nullable = false)
     private int skippedCount = 0;
+
+    @Default
+    @JdbcTypeCode(SqlTypes.JSON)
+    @ColumnDefault("'{}'")
+    @Setter(AccessLevel.NONE)
+    @Column(name = "skip_reason_counts", nullable = false, columnDefinition = "jsonb")
+    private Map<ReviewBatchSkipReason, Integer> skipReasonCounts = Map.of();
 
     @Default
     @ColumnDefault("0")
@@ -138,6 +151,13 @@ public class ReviewBatch {
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    void recordSkip(ReviewBatchSkipReason reason) {
+        var counts = new HashMap<>(skipReasonCounts);
+        counts.merge(reason, 1, Integer::sum);
+        skipReasonCounts = Map.copyOf(counts);
+        skippedCount++;
+    }
 
     /** Offers work again: an admin's confirmation or resume, or a driver tick that finds nothing in the way. */
     public void resume() {

@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
-import type { ResultList } from "@/api/types.gen";
+import type { OwnFeedbackRef, ResultList } from "@/api/types.gen";
 
 import { Timeline } from "@/components/ui/timeline";
 
 import { ReviewCard } from "./ReviewCard";
-import type { FeedbackResponseControls, ReviewEntry } from "./reviews";
+import type { ReviewEntry } from "./reviews";
 import { TimelineItemSkeleton } from "./TimelineItem";
 
 export interface ReviewTimelineProps {
 	reviews: ReviewEntry[];
-	/** The reader's response to each piece of feedback, handed to every card. */
-	responses?: FeedbackResponseControls;
+	/** The reader's feedback under each review's observations; see `ReviewCard`. */
+	renderFeedback?: (feedback: OwnFeedbackRef[]) => ReactNode;
 	/** Route-owned, lazy detail for one observation. */
 	renderObservation?: (result: ResultList) => ReactNode;
 	/** Off on a practice's own level, where every row is that practice and no row repeats it. */
@@ -38,7 +38,7 @@ export interface ReviewTimelineProps {
  */
 export function ReviewTimeline({
 	reviews,
-	responses,
+	renderFeedback,
 	renderObservation,
 	showPracticeName = true,
 	openOnArrival,
@@ -58,7 +58,7 @@ export function ReviewTimeline({
 				<ReviewCard
 					key={review.review.id}
 					review={review}
-					responses={responses}
+					renderFeedback={renderFeedback}
 					renderObservation={renderObservation}
 					showPracticeName={showPracticeName}
 					openOnArrival={openOnArrival}

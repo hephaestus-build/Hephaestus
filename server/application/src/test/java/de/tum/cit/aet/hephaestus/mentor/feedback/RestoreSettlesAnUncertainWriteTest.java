@@ -367,6 +367,90 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(resolution(uncertain)).isNull();
     }
 
+    /**
+     * Two accounts of the author join the claimed account after a write started. The action moved with each join and
+     * kept its lane and keys, so the restore check reads the lane of the comment from its stored marker, and finds it.
+     */
+    @Test
+    void shouldFindTheStartedCopyByItsOriginalMarkerAfterTwoJoins() {
+        long claimed = developerId;
+        var identity = prepareForAnUnclaimedAuthor();
+        var uncertain = leaveBothCopiesUncertain();
+        var copy = children().getFirst();
+        var written = DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
+                .orElseThrow();
+        claimAuthor(claimed, identity);
+        claimAnotherAccountOfTheAuthor(claimed);
+        assertThat(written.lane()).isNotEqualTo(lane(TARGET));
+        assertThat(action(uncertain))
+                .containsEntry("subject_account_id", claimed)
+                .containsEntry("state", "UNCERTAIN");
+        var reconciling = reconcilingSend(uncertain);
+        markHistory(
+                TARGET,
+                List.of(new DeliveryMarkers.Marker(
+                        written.key(),
+                        "ref-" + written.key(),
+                        null,
+                        written.lane(),
+                        written.gen(),
+                        written.part(),
+                        null,
+                        List.of(),
+                        false)));
+
+        settle(reconciling, () -> {}).run();
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().getFirst().getExternalRef()).isEqualTo("ref-" + written.key());
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    /**
+     * A comment queued for an unclaimed account was lost with the database, and the author claimed the account before
+     * the restore. The copy never started, so its stored marker and the payload of its send still name the lane of the
+     * unclaimed account. The restore check reads that lane, finds the comment at the provider, and posts nothing.
+     */
+    @Test
+    void shouldFindAQueuedCopyByItsQueuedLaneAfterTheAuthorClaimsTheirAccount() {
+        long claimed = developerId;
+        var identity = prepareForAnUnclaimedAuthor();
+        UUID queued = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id=? AND kind='DELIVER_FEEDBACK'"
+                        + " AND starts_with(idempotency_key, ?)",
+                UUID.class,
+                workspace.getId(),
+                FeedbackSendQueue.lane(feedbackId) + ":"));
+        var copy = children().getFirst();
+        assertThat(copy.getWriteStartedAt()).isNull();
+        var queuedMarker = DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
+                .orElseThrow();
+        claimAuthor(claimed, identity);
+        assertThat(queuedMarker.lane()).isNotEqualTo(lane(TARGET));
+        barrier(false);
+        markPending(queued);
+        markHistory(
+                TARGET,
+                List.of(new DeliveryMarkers.Marker(
+                        queuedMarker.key(),
+                        "ref-" + queuedMarker.key(),
+                        null,
+                        queuedMarker.lane(),
+                        queuedMarker.gen(),
+                        queuedMarker.part(),
+                        null,
+                        List.of(),
+                        false)));
+
+        settle(queued, () -> {}).run();
+
+        assertThat(action(queued)).containsEntry("restore_outcome", "FOUND");
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().getFirst().getExternalRef()).isEqualTo("ref-" + queuedMarker.key());
+        assertThat(provider.summaryCreates).isZero();
+    }
+
     private DeliveryMarkers.Marker laterNote(FeedbackCopy note) {
         // The newer feedback's rows were lost in the restore. Its note still exists on the same lane.
         var original = startedMarker(note);

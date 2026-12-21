@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -36,6 +38,12 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     ReviewPracticeAssignments labels;
+
+    @Autowired
+    ReviewPracticeGroups groupChecks;
+
+    @Autowired
+    PracticeGroupRepository groups;
 
     @Autowired
     PracticeDrafts drafts;
@@ -75,6 +83,23 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.idsInUse(workspace, Set.of(own.getSlug(), foreign.getSlug(), "missing")))
                 .containsOnlyKeys(own.getSlug())
                 .containsEntry(own.getSlug(), id);
+    }
+
+    @Test
+    void shouldFindAHiddenGroupOnlyInItsOwnWorkspaceWhenReviewsCheckAGroup() {
+        var own = create("group-own");
+        var foreign = create("group-foreign");
+        long workspace = own.getWorkspace().getId();
+        var hidden = new PracticeGroup();
+        hidden.setWorkspace(foreign.getWorkspace());
+        hidden.setSlug("hidden-from-standings");
+        hidden.setName("Hidden from standings");
+        hidden.setShownToPeople(false);
+        groups.saveAndFlush(hidden);
+        long foreignWorkspace = foreign.getWorkspace().getId();
+        assertThat(groupChecks.groupExists(foreignWorkspace, hidden.getSlug())).isTrue();
+        assertThat(groupChecks.groupExists(workspace, hidden.getSlug())).isFalse();
+        assertThat(groupChecks.groupExists(foreignWorkspace, "missing")).isFalse();
     }
 
     @Test

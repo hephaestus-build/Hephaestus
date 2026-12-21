@@ -35,7 +35,7 @@ The tool runs on the request thread, so the workspace context and the authentica
    The SDK validates each result against the output schema, so a field outside the schema fails the call.
 5. **Return a projection, never a DTO.** Build records that hold only the fields of the data contract.
    Leave out text that a developer or a provider wrote: titles, bodies, comments, branch names, display names, channel and collection names, and free-text error messages.
-   Send a stored reason only when it is code-shaped; `McpProjections.code` turns anything else into `UNKNOWN`.
+   Send a stored reason only when it is code-shaped; `McpTool.code` turns anything else into `UNKNOWN`.
    A field whose values are a small, fixed result code, such as a trial's status and outcome, lists them as a JSON Schema `enum`.
    Build the list from the Java enum when the class loads, never as a copy.
    The field's description says what each value means.

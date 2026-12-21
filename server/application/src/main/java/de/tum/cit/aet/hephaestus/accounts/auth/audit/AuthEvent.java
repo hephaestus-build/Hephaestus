@@ -185,6 +185,8 @@ public class AuthEvent {
         LOGIN_PROVIDER_DELETED,
         // Instance emergency brake: GLOBAL, so the workspace-scoped config trail cannot carry it.
         SILENT_MODE_CHANGED,
+        // An instance admin ended the pending restore checks as unproven; details carry how many.
+        RESTORE_CHECKS_STOPPED,
         // Who runs this server, its declaration that it is not the employer, and its support resources.
         OPERATOR_STATEMENT_CHANGED,
         // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.

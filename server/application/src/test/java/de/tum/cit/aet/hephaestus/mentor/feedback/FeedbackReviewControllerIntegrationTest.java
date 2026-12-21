@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Comparator;
@@ -37,7 +39,10 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -54,6 +59,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Autowired
     SqlRequestTrace requests;
+
+    @Autowired
+    JdbcClient jdbcClient;
 
     @MockitoBean
     RegisteredItemLabels labels;
@@ -94,6 +102,107 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .doesNotExist()
                 .jsonPath("$.basis")
                 .isArray();
+    }
+
+    /** The detail shows each edge of the basis in its order, so a result that two edges name shows twice. */
+    @Test
+    @WithAdminUser
+    void shouldShowEachEdgeOfTheBasisInItsOrderWithARepeatedResult() {
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(parent, FeedbackCopyState.POSTED);
+        var repeated = negativeResult();
+        var other = result();
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(workspace.getId(), repeated.getId())
+                .getFirst()
+                .getId();
+        edge(parent, repeated.getId(), null, 0);
+        edge(parent, other.getId(), null, 1);
+        edge(parent, repeated.getId(), problem, 2);
+        var order = List.of(
+                repeated.getId().toString(),
+                other.getId().toString(),
+                repeated.getId().toString());
+
+        detail(parent)
+                .jsonPath("$.resultCount")
+                .isEqualTo(2)
+                .jsonPath("$.basis[*].resultId")
+                .value(ids -> assertThat(ids)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyElementsOf(order))
+                .jsonPath("$.basis[*].result.id")
+                .value(ids -> assertThat(ids)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyElementsOf(order))
+                .jsonPath("$.basis[*].ordinal")
+                .value(ordinals -> assertThat(ordinals)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactly(0, 1, 2))
+                .jsonPath("$.basis[0].problemId")
+                .isEmpty()
+                .jsonPath("$.basis[2].problemId")
+                .isEqualTo(problem.toString());
+    }
+
+    /**
+     * The checks of a review outside the reader's teams read as those of a review that does not exist (404). When the
+     * reader joins the team, the checks of a review whose submitted version is not available read as gone (410).
+     */
+    @Test
+    @WithAdminUser
+    void shouldReadTheChecksOfAnUnreadableReviewAsUnknownAndOfAnEndedVersionAsGone() {
+        result();
+        var rows = new TeamReviewRows(jdbcClient);
+        rows.teamMentoring(workspace.getId(), true);
+        var team = rows.team(workspace.getId(), anotherMember("team-member"));
+        // The reviewed item is no team work, so the review names no available submitted version.
+        rows.audience(reviewId, "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+
+        var unknown = checksNotFound(UUID.randomUUID());
+        assertThat(checksNotFound(reviewId))
+                .usingRecursiveComparison()
+                // The instance is the request path, which holds the review id; each request has its own id.
+                .ignoringFields("instance", "properties.requestId")
+                .isEqualTo(unknown);
+
+        rows.join(workspace.getId(), team, developerId);
+        client.get()
+                .uri(checks(reviewId))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.GONE)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Evidence no longer available");
+    }
+
+    private String checks(UUID review) {
+        return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/" + review + "/feedback-checks";
+    }
+
+    private ProblemDetail checksNotFound(UUID review) {
+        return Objects.requireNonNull(client.get()
+                .uri(checks(review))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private void edge(Feedback parent, UUID result, @Nullable UUID problem, int ordinal) {
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(parent.getId(), result, problem))
+                .workspaceId(workspace.getId())
+                .feedbackId(parent.getId())
+                .resultId(result)
+                .problemId(problem)
+                .developerId(developerId)
+                .ordinal(ordinal)
+                .build());
     }
 
     @Test

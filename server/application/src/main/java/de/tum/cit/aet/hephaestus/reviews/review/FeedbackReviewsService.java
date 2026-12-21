@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.util.Collection;
@@ -45,11 +46,17 @@ class FeedbackReviewsService implements FeedbackReviews {
                 .toList();
     }
 
+    @Override
+    public UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId, TeamContent content) {
+        var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(row -> !row.isTrialOfAnother(readerAccountId))
+                .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
+        TeamReaders.require(content, review);
+        return review.getId();
+    }
+
     private static CompositionTrace trace(Review review) {
         return new CompositionTrace(
-                review.getId(),
-                review.getItemVersion(),
-                TeamAudience.shown(review),
-                review.getChecks().path("feedbackComposition"));
+                review.getId(), review.getItemVersion(), review.getChecks().path("feedbackComposition"));
     }
 }

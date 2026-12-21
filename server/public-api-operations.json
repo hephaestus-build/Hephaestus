@@ -379,6 +379,13 @@
 		]
 	},
 	{
+		"operation": "GET /admin/restore-barrier",
+		"access": "public",
+		"callers": [
+			"operator"
+		]
+	},
+	{
 		"operation": "GET /admin/settings",
 		"access": "public",
 		"callers": [
@@ -1521,6 +1528,13 @@
 		"access": "public",
 		"callers": [
 			"webapp"
+		]
+	},
+	{
+		"operation": "POST /admin/restore-barrier/stop-checks",
+		"access": "public",
+		"callers": [
+			"operator"
 		]
 	},
 	{

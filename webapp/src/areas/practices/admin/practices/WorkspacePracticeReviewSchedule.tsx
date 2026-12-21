@@ -4,7 +4,10 @@ import { AlertCircle, CalendarClock } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import type { ReviewBatch, ReviewSchedule, ReviewScheduleInput } from "@/api/types.gen";
-import { REVIEW_BATCH_STATUS_DEFS } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import {
+	REVIEW_BATCH_STATUS_DEFS,
+	reviewBatchSkipSummary,
+} from "@/areas/practices/vocabulary/review-batch-status-defs";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -280,6 +283,11 @@ function ScheduleRow({
 					) : null}
 				</ItemTitle>
 				<ItemDescription className="line-clamp-none">{description}</ItemDescription>
+				{recentBatch && recentBatch.skippedCount > 0 && (
+					<ItemDescription className="line-clamp-none">
+						{reviewBatchSkipSummary(recentBatch)}
+					</ItemDescription>
+				)}
 				{recentBatch?.status === "BUDGET_EXHAUSTED" ? (
 					<ItemDescription className="line-clamp-none">
 						{REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED.description}

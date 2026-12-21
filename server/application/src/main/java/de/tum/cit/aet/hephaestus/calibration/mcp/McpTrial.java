@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.calibration.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
-import de.tum.cit.aet.hephaestus.practices.mcp.McpProjections;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -102,8 +102,8 @@ record McpTrial(
                 trial.practiceState().name(),
                 trial.currentVersion(),
                 trial.itemId(),
-                Objects.requireNonNull(McpProjections.time(trial.createdAt())),
-                McpProjections.time(trial.completedAt()),
+                Objects.requireNonNull(McpTool.time(trial.createdAt())),
+                McpTool.time(trial.completedAt()),
                 found == null ? null : found.outcome().name(),
                 McpTrialCodes.outcomeSentence(found == null ? null : found.outcome()),
                 trial.outcomeRemoved(),

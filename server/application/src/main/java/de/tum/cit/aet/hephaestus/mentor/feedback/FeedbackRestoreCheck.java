@@ -65,7 +65,8 @@ public class FeedbackRestoreCheck {
                         workspaceId,
                         FeedbackSendQueue.feedbackOf(check.idempotencyKey()),
                         check.deliveryKey(),
-                        reconciling)
+                        reconciling,
+                        check.payload().path("copyLane").asString(null))
                 .orElse(null);
         if (snapshot == null) return new CheckResult.Unknown();
         var target = new DeliveryMarkers.WorkItem(snapshot.providerTarget());
@@ -88,8 +89,8 @@ public class FeedbackRestoreCheck {
         for (long accountId : snapshot.candidateAccounts())
             accounts.put(
                     DeliveryKeys.copyLane(workspaceId, snapshot.providerTarget(), accountId, OBLIGATION), accountId);
-        String ownLane =
-                DeliveryKeys.copyLane(workspaceId, snapshot.providerTarget(), snapshot.accountId(), OBLIGATION);
+        String ownLane = snapshot.ownLane();
+        accounts.put(ownLane, snapshot.accountId());
         var maximums = new TreeMap<String, Integer>();
         var seen = new HashMap<KeyPart, String>();
         var exact = new HashMap<String, DeliveryMarkers.Marker>();
