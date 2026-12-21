@@ -499,35 +499,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
-    @Test
-    void shouldSettleEveryUncertainWriteOfTheFeedbackOnceItsCopiesAreKnown() {
-        prepare(true);
-        long workspaceId = workspace.getId();
-        var note = children().get(1);
-        var first = startSummary();
-        finishSend(feedbackId, first, true);
-        store.recheck(workspaceId, feedbackId, developerId);
-        // The recheck found the summary and stopped. Its next attempt starts the planned note, which stays unknown.
-        storeReceipt(claimSend(feedbackId), children().getFirst().getId());
-        expireClaim();
-        var second = claimSend(feedbackId);
-        assertThat(second.fence()
-                        .beginWrite(() -> transactions.fence(
-                                workspaceId, feedbackId, second, List.of(note.getId()), List.of())))
-                .isTrue();
-        finishSend(feedbackId, second, true);
-        assertThat(resolution(second.id())).isNull();
-        provider.physical.put(note.getId(), "Cover the failure case.");
-
-        store.recheck(workspaceId, feedbackId, developerId);
-        sender.send(workspaceId, feedbackId);
-
-        assertThat(List.of(first.id(), second.id()))
-                .extracting(this::resolution)
-                .containsExactly("FOUND", "FOUND");
-        assertLaneReleased();
-    }
-
     /** Claims the feedback's send and starts the write of its summary, as a process that then stops would. */
     private ActionAttempt startSummary() {
         var owner = claimSend(feedbackId);

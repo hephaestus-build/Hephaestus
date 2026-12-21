@@ -183,6 +183,9 @@ While a send runs, `queue` refuses a new send with 409. A caller that sees a run
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.
 So a decision or a mark that commits while the send runs is never lost.
+The hook also settles the feedback's uncertain write when each copy that the write started has a receipt or is proved absent.
+Thus, a send that stores its last receipt and then loses its lease, fails, or ends unproven after a restore does not hold the lane.
+A write with an unknown copy keeps the lane, and **Check delivery** is available for it.
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.

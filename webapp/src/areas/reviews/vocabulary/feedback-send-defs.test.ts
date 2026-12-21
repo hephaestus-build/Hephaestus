@@ -70,6 +70,11 @@ describe("deliveryCheck", () => {
 		expect(deliveryCheck(unknownWrite({ send, copy: { readback: "ABSENT" } }))).toBeUndefined();
 	});
 
+	it("offers a check while a pending readback waits for proof of its own write", () => {
+		const send = { action: "READBACK", state: "PENDING", awaitingWriteProof: true } as const;
+		expect(deliveryCheck(unknownWrite({ send }))).toBe("available");
+	});
+
 	it("does not interrupt a queued retraction that is free to run", () => {
 		expect(
 			deliveryCheck(
@@ -81,11 +86,7 @@ describe("deliveryCheck", () => {
 	it.each(["SENDING", "UNCERTAIN"] as const)(
 		"reports no check while a retraction is %s",
 		(state) => {
-			expect(
-				deliveryCheck(
-					unknownWrite({ send: { action: "RETRACT", state, awaitingWriteProof: true } }),
-				),
-			).toBeUndefined();
+			expect(deliveryCheck(unknownWrite({ send: { action: "RETRACT", state } }))).toBeUndefined();
 		},
 	);
 

@@ -8,16 +8,15 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import tools.jackson.databind.JsonNode;
 
-/** The uncertain write that a send reconciles. A send that settles and a restore check that recovers it both resolve it. */
-public final class PriorWrites {
+/** The uncertain write of a feedback. The recheck that reconciles it and the end of every send of the feedback resolve it. */
+final class PriorWrites {
     private PriorWrites() {}
 
     /**
-     * Resolves the uncertain write that a send reconciles ({@code payload.reconciles}) once each copy that this write
-     * started is known: found when one has a receipt, absent when each read back absent. While such a copy is still
-     * unknown, the write stays unresolved and its lane stays blocked. Returns false while a copy still needs proof.
+     * Resolves the uncertain write {@code priorId} once each copy that this write started is known: found when one has a
+     * receipt, absent when each read back absent. While such a copy is still unknown, the write stays unresolved and its
+     * lane stays blocked. Returns false while a copy still needs proof.
      *
      * <p>A copy belongs to the write when its stored marker carries the write's delivery key: a post or an edit writes
      * that key into the marker of each copy it plans. An action from before delivery keys has a key that no copy
@@ -25,11 +24,7 @@ public final class PriorWrites {
      * counts. A receipt never changes, and a copy that has one never writes again, so it proves the write that stored
      * it. If erasure removed every started copy, the send ends and the resolution stays unset.
      */
-    public static boolean resolve(
-            AgentActions actions, long workspaceId, JsonNode payload, List<FeedbackCopy> children) {
-        var prior = payload.path("reconciles");
-        if (!prior.isString()) return true;
-        var priorId = UUID.fromString(prior.asString());
+    static boolean resolve(AgentActions actions, long workspaceId, UUID priorId, List<FeedbackCopy> children) {
         var started = children.stream()
                 .filter(copy -> copy.getWriteStartedAt() != null)
                 .toList();
