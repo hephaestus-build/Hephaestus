@@ -3,10 +3,11 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.Outcome;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-class RestoreBarrierReportTest {
+class RestoreBarrierReportTest extends BaseUnitTest {
 
     @Test
     void shouldListEverySendWhenOnlyLaterChecksAddedToTheLiftCounts() {
