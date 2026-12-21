@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
+import java.util.Locale;
 import java.util.Objects;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
@@ -38,7 +39,7 @@ class SyncConnectionIdsMigrationTest {
     }
 
     private void migrateAfterCommit(CommittedSchema schema) throws Exception {
-        var fixture = PostgreSQLTestContainer.createDatabase("sync_connection_ids_" + schema.ordinal());
+        var fixture = PostgreSQLTestContainer.createDatabase("sync_connection_ids_" + schema.name().toLowerCase(Locale.ROOT));
         var files = new PathMatchingResourcePatternResolver()
                 .getResources("classpath*:db/changelog/next/*-refactor-sync-connection-ids.xml");
         assertThat(files).hasSize(1);
