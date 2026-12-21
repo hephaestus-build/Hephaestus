@@ -23530,6 +23530,12 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Human-readable name of the workspace",
 		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -23743,6 +23749,12 @@ export const WorkspaceListItemSchema = {
 		displayName: {
 			type: "string",
 			description: "Human-readable name of the workspace",
+		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
 		},
 		id: {
 			type: "integer",

@@ -39,6 +39,12 @@ public record WorkspaceDTO(
         @Nullable
         Instant closingAt,
 
+        @Schema(
+                description = "When the closed workspace is erased unless the app is installed again first. An owner"
+                        + " sets it 30 days ahead and can cancel it. Null while no erasure is set")
+        @Nullable
+        Instant eraseAfter,
+
         @NonNull @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
@@ -83,6 +89,7 @@ public record WorkspaceDTO(
                 workspace.getPublicActivityEnabled(),
                 workspace.getStatus(),
                 workspace.getClosingAt(),
+                workspace.getEraseAfter(),
                 workspace.getAccountLogin(),
                 kind == null ? null : kind.name(),
                 kind == null ? null : IdentityProviderType.from(kind),

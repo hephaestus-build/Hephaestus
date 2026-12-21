@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -26,6 +27,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @WorkspaceScopedController
@@ -62,6 +64,49 @@ public class WorkspaceController {
     public ResponseEntity<WorkspaceDTO> updateStatus(
             WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspaceStatusRequestDTO request) {
         Workspace workspace = workspaceLifecycleService.updateStatus(workspaceContext, request.status());
+        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+
+    @PutMapping("/status/erasure")
+    @Operation(
+            summary = "Set the erasure date of a closed workspace",
+            description = "An owner confirms that the closed workspace may be erased 30 days from now, unless the"
+                    + " GitHub App is installed again on its organization first. A repeated confirmation keeps the"
+                    + " first date.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Erasure date set",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The caller has not signed in recently (problem type step-up-required), or is not an owner",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The workspace is not closed",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @RequireWorkspaceOwner
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
+    @RequiresRecentSignIn(refusal = "WORKSPACE_DELETION")
+    public ResponseEntity<WorkspaceDTO> scheduleErasure(WorkspaceContext workspaceContext) {
+        Workspace workspace = workspaceLifecycleService.scheduleErasure(workspaceContext);
+        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+
+    @DeleteMapping("/status/erasure")
+    @Operation(
+            summary = "Cancel the erasure of a closed workspace",
+            description = "An owner keeps the closed workspace. It stays closed until the GitHub App is installed again"
+                    + " on its organization, or until it is deleted.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Erasure cancelled, or no erasure date was set",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @RequireWorkspaceOwner
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
+    @RecentSignInExempt(reason = "keeps a closed workspace and erases nothing; an owner can set the date again")
+    public ResponseEntity<WorkspaceDTO> cancelErasure(WorkspaceContext workspaceContext) {
+        Workspace workspace = workspaceLifecycleService.cancelErasure(workspaceContext);
         return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
     }
 

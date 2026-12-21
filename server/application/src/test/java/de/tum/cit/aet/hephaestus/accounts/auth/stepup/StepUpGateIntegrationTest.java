@@ -29,7 +29,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 // Bearer clients must pass the same recent-sign-in gate as the SPA.
@@ -551,6 +554,67 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .singleElement()
                 .extracting(AuthEvent::getResult)
                 .isEqualTo(AuthEvent.Result.FAILURE);
+    }
+
+    @Test
+    void onlyAnOwnerWhoSignedInRecentlySetsTheErasureDateOfAClosedWorkspace() {
+        Workspace workspace = workspace("closed-erasure-date");
+        workspace.close();
+        workspaceRepository.save(workspace);
+        Account owner = persistUser("Closing Owner Ola");
+        Account admin = persistUser("Closing Admin Ari");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+        join(workspace, admin, Membership.WorkspaceRole.ADMIN);
+
+        erasureDate(workspace, HttpMethod.PUT, admin, Instant.now())
+                .isForbidden()
+                .expectBody(Void.class);
+        erasureDate(workspace, HttpMethod.PUT, owner, staleSignIn())
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        assertThat(eraseAfter(workspace)).isNull();
+
+        erasureDate(workspace, HttpMethod.PUT, owner, Instant.now())
+                .isOk()
+                .expectBody()
+                .jsonPath("$.eraseAfter")
+                .isNotEmpty();
+        assertThat(eraseAfter(workspace)).isNotNull();
+
+        erasureDate(workspace, HttpMethod.DELETE, admin, Instant.now())
+                .isForbidden()
+                .expectBody(Void.class);
+        assertThat(eraseAfter(workspace)).isNotNull();
+        erasureDate(workspace, HttpMethod.DELETE, owner, staleSignIn()).isOk().expectBody(Void.class);
+        assertThat(eraseAfter(workspace)).isNull();
+    }
+
+    @Test
+    void anOwnerCannotSetAnErasureDateForAWorkspaceThatIsNotClosed() {
+        Workspace workspace = workspace("open-erasure-date");
+        Account owner = persistUser("Open Owner Oda");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+
+        erasureDate(workspace, HttpMethod.PUT, owner, Instant.now())
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class);
+
+        assertThat(eraseAfter(workspace)).isNull();
+    }
+
+    private StatusAssertions erasureDate(Workspace workspace, HttpMethod method, Account account, Instant signIn) {
+        return webTestClient
+                .method(method)
+                .uri("/workspaces/{slug}/status/erasure", workspace.getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(tokenFor(account, signIn)))
+                .exchange()
+                .expectStatus();
+    }
+
+    private @Nullable Object eraseAfter(Workspace workspace) {
+        return jdbc.queryForObject("SELECT erase_after FROM workspace WHERE id = ?", Object.class, workspace.getId());
     }
 
     /** Adopting an installation creates a workspace with the admin as owner, so a stale session cannot. */

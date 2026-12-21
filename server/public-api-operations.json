@@ -209,6 +209,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/status/erasure",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		"access": "internal"
 	},
@@ -2127,6 +2131,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/status/erasure",
 		"access": "internal"
 	},
 	{

@@ -1,21 +1,29 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
+import java.io.UncheckedIOException;
 import java.security.KeyPairGenerator;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 class GitHubAppTokenServiceTest extends BaseUnitTest {
@@ -24,13 +32,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** GitHub answers each mint after a moment, as a real call waits on the network. */
     private GitHubAppTokenService service() throws Exception {
-        var generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
-        String pem = "-----BEGIN PRIVATE KEY-----\n"
-                + Base64.getMimeEncoder()
-                        .encodeToString(generator.generateKeyPair().getPrivate().getEncoded())
-                + "\n-----END PRIVATE KEY-----\n";
-        var github = WebClient.builder().exchangeFunction(request -> {
+        return service(WebClient.builder().exchangeFunction(request -> {
             mints.incrementAndGet();
             return Mono.delay(Duration.ofMillis(50))
                     .map(_ -> ClientResponse.create(HttpStatus.CREATED)
@@ -38,7 +40,16 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                             .body("{\"token\":\"ghs_test\",\"expires_at\":\""
                                     + Instant.now().plus(Duration.ofHours(1)) + "\"}")
                             .build());
-        });
+        }));
+    }
+
+    private static GitHubAppTokenService service(WebClient.Builder github) throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        String pem = "-----BEGIN PRIVATE KEY-----\n"
+                + Base64.getMimeEncoder()
+                        .encodeToString(generator.generateKeyPair().getPrivate().getEncoded())
+                + "\n-----END PRIVATE KEY-----\n";
         return new GitHubAppTokenService(
                 new GitHubProperties(new GitHubProperties.App(7, null, pem, null, null, null)), github);
     }
@@ -54,5 +65,47 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(tokens.getInstallationToken(11)).as("the cached token").isEqualTo("ghs_test");
         assertThat(mints).hasValue(1);
+    }
+
+    /** GitHub lists the installations of the App in pages of 100; an account may be on any page. */
+    @Test
+    void shouldFindAnInstallationOnAnyPageByTheAccountId() throws Exception {
+        List<String> pages = new ArrayList<>();
+        var tokens = service(WebClient.builder().exchangeFunction(request -> {
+            String query = Objects.requireNonNull(request.url().getQuery());
+            pages.add(query);
+            int page = Integer.parseInt(Objects.requireNonNull(UriComponentsBuilder.fromUri(request.url())
+                    .build()
+                    .getQueryParams()
+                    .getFirst("page")));
+            // Page 1 is full with accounts 1 to 100, page 2 holds accounts 101 and 102.
+            int first = page == 1 ? 1 : 101;
+            int count = page == 1 ? 100 : page == 2 ? 2 : 0;
+            String body = IntStream.range(first, first + count)
+                    .mapToObj(id -> "{\"id\":" + (1000 + id) + ",\"account\":{\"id\":" + id + "}}")
+                    .collect(Collectors.joining(",", "[", "]"));
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(body)
+                    .build());
+        }));
+
+        assertThat(tokens.installedOnAccount(102)).isTrue();
+        assertThat(pages).containsExactly("per_page=100&page=1", "per_page=100&page=2");
+
+        pages.clear();
+        assertThat(tokens.installedOnAccount(7_000))
+                .as("a short page ends the list")
+                .isFalse();
+        assertThat(pages).hasSize(2);
+    }
+
+    @Test
+    void shouldReportNoAnswerWhenGitHubRefusesTheList() throws Exception {
+        var tokens = service(WebClient.builder()
+                .exchangeFunction(_ ->
+                        Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build())));
+
+        assertThatThrownBy(() -> tokens.installedOnAccount(1)).isInstanceOf(UncheckedIOException.class);
     }
 }
