@@ -537,13 +537,7 @@ public final class ScriptedGitLabNotes {
                 threads.write(
                         request.text("discussionId"),
                         request.text("body"),
-                        id -> Map.of(
-                                "createNote.note.id",
-                                id,
-                                "createNote.errors",
-                                List.of(),
-                                "createNote",
-                                Map.of("note", Map.of("id", id), "errors", List.of())));
+                        id -> Map.of("createNote", Map.of("note", Map.of("id", id), "errors", List.of())));
             default -> Mono.error(new IllegalStateException("Unscripted GitLab document " + request.document()));
         };
     }

@@ -152,9 +152,18 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         assertThat(target.replies().on(target.thread()))
                 .filteredOn(comment -> !comment.id().equals(target.command()))
                 .singleElement()
-                .satisfies(reply -> assertThat(reply.body())
-                        .startsWith("Hephaestus did not start a review: " + reason)
-                        .doesNotContain("private test detail"));
+                .satisfies(reply -> {
+                    assertThat(reply.body())
+                            .startsWith("Hephaestus did not start a review: " + reason)
+                            .doesNotContain("private test detail");
+                    assertThat(jdbc.queryForMap("""
+                            SELECT state, attempts, readback_ref FROM agent_action
+                            WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'
+                            """, target.event().workspaceId()))
+                            .containsEntry("state", "DONE")
+                            .containsEntry("attempts", 1)
+                            .containsEntry("readback_ref", reply.id());
+                });
         assertThat(publicationStatus(publication)).isEmpty();
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         target.event().workspaceId(), target.event().itemId()))
