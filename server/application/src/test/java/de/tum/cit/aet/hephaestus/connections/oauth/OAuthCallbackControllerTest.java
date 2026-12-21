@@ -547,9 +547,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
 
         assertThat(served.getHeaders().getLocation()).hasToString(PROPS.applicationUrl("/"));
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(refused.getBody()).isInstanceOfSatisfying(ProblemDetail.class, problem -> assertThat(
-                        problem.getProperties())
-                .containsEntry("callbackError", "unknown_kind"));
+        assertThat(refused.getBody())
+                .isInstanceOfSatisfying(
+                        ProblemDetail.class,
+                        problem -> assertThat(problem.getProperties()).containsEntry("callbackError", "unknown_kind"));
     }
 
     @Test
@@ -575,8 +576,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void duplicateStrategy_throwsAtWiringTime() {
         FakeStrategy a = new FakeStrategy(IntegrationKind.SLACK);
         FakeStrategy b = new FakeStrategy(IntegrationKind.SLACK);
-        assertThatThrownBy(
-                        () -> new OAuthCallbackController(oauthStateService, callbackService, List.of(a, b), PROPS))
+        assertThatThrownBy(() -> new OAuthCallbackController(oauthStateService, callbackService, List.of(a, b), PROPS))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate RedirectConnectionStrategy");
     }

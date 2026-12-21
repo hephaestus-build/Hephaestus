@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerDeadLetterReplayService;
+import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,13 +44,34 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * What every tool that sends events must prove at its public address. An adapter connects a workspace and signs
- * synthetic deliveries as its tool does. {@link RegisteredRolesIntegrationTest} fails when an adapter that declares
- * incoming events has no such test.
+ * What every tool that sends events must prove, from its public address to the change that an event makes. An adapter
+ * connects a workspace and signs synthetic deliveries as its tool does. {@link RegisteredRolesIntegrationTest} fails when
+ * an adapter that declares incoming events has no such test.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.outline.enabled=true",
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
+        })
 abstract class InboundDeliveryContract extends BaseIntegrationTest {
     record Delivery(String path, Map<String, String> headers, String body) {}
+
+    /** One stored record that an event of the tool changes without a call to the tool. */
+    interface Change {
+        /** The signed delivery {@code id} that brings the record to {@code version}; a higher version is newer. */
+        Delivery delivery(int version, String id);
+
+        /** What {@link #stored} reads after {@code version} was applied. */
+        String expected(int version);
+
+        @Nullable
+        String stored();
+
+        /** Takes the change out of the record, so that a second application of the same event shows. */
+        void undo();
+    }
+
+    private record Identity(long id, String deliveryKey, Instant receivedAt, String payload) {}
 
     @Autowired
     protected ConnectionRepository connections;
@@ -63,6 +87,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
+
+    @Autowired
+    private ConsumerDeadLetterReplayService replays;
 
     @Autowired
     private WebTestClient http;
@@ -85,6 +115,15 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     abstract Delivery delivery(Connection connection, String event, String id);
 
     abstract String signatureHeader();
+
+    /** Stores the record that the events of {@code connection} change. */
+    abstract Change change(Connection connection);
+
+    /** Why a replayed old event puts its older state back, or null when the newer state stays. */
+    @Nullable
+    String olderStateReturnsBecause() {
+        return null;
+    }
 
     /** Why the signature stays valid when the body changes, or null when the signature covers the body. */
     @Nullable
@@ -191,6 +230,110 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(storedPayloads(connection))
                 .as("the tool can send the delivery again after the connection resumes")
                 .containsExactly(delivery.body());
+    }
+
+    @Test
+    void shouldApplyADeliveryOnceWhenTheServerStopsBeforeItRecordsTheEnd() {
+        databaseTestUtils.cleanDatabase();
+        var connection = connect(IntegrationState.ACTIVE);
+        var change = change(connection);
+        String before = change.stored();
+        assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        long event = onlyEvent(connection).id();
+        handle(event);
+        assertThat(change.stored()).isEqualTo(change.expected(1)).isNotEqualTo(before);
+
+        // The change is committed, and the row is as a stopped server leaves it: leased, until the lease expires.
+        change.undo();
+        jdbc.update(
+                "UPDATE provider_event SET state = 'LEASED', ended_at = NULL,"
+                        + " leased_until = clock_timestamp() - interval '1 second' WHERE id = ?",
+                event);
+        consumer.reap();
+        handle(event);
+
+        assertThat(change.stored()).as("the event is not applied again").isEqualTo(before);
+    }
+
+    @Test
+    void shouldApplyAReplayedDeliveryOnceUnderItsFirstIdentity() {
+        databaseTestUtils.cleanDatabase();
+        var connection = connect(IntegrationState.ACTIVE);
+        var change = change(connection);
+        String before = change.stored();
+        var delivery = change.delivery(1, UUID.randomUUID().toString());
+        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        var event = onlyEvent(connection);
+        fail(event.id());
+
+        replay(connection, event.id());
+
+        assertThat(change.stored()).isEqualTo(change.expected(1));
+        change.undo();
+        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(onlyEvent(connection))
+                .as("the tool's own second delivery is the same event")
+                .isEqualTo(event);
+        assertThat(consumer.claimAndHandle()).isFalse();
+        assertThat(change.stored()).isEqualTo(before);
+    }
+
+    @Test
+    void shouldKeepTheNewerStateWhenAnOlderDeliveryIsReplayedUnlessNoVersionIsStored() {
+        databaseTestUtils.cleanDatabase();
+        var connection = connect(IntegrationState.ACTIVE);
+        var change = change(connection);
+        assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        long older = onlyEvent(connection).id();
+        fail(older);
+        assertThat(post(change.delivery(2, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        handle(events(connection).getLast().id());
+        assertThat(change.stored()).isEqualTo(change.expected(2));
+
+        replay(connection, older);
+
+        assertThat(change.stored())
+                .as("the older state returns because: %s", olderStateReturnsBecause())
+                .isEqualTo(change.expected(olderStateReturnsBecause() == null ? 2 : 1));
+    }
+
+    /** Lets the consumer claim and handle the one due event. */
+    private void handle(long event) {
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, event))
+                .isEqualTo("DONE");
+    }
+
+    /** Ends a queued event as one whose attempts are used and that changed nothing. */
+    private void fail(long event) {
+        assertThat(jdbc.update(
+                        "UPDATE provider_event SET state = 'DEAD', ended_at = clock_timestamp(),"
+                                + " error_class = 'SyntheticFailure' WHERE id = ? AND state = 'QUEUED'",
+                        event))
+                .isOne();
+    }
+
+    private void replay(Connection connection, long event) {
+        long operator = 1;
+        replays.replayWorkspace(Objects.requireNonNull(connection.getWorkspace().getId()), event, operator);
+        handle(event);
+    }
+
+    private Identity onlyEvent(Connection connection) {
+        var events = events(connection);
+        assertThat(events).hasSize(1);
+        return events.getFirst();
+    }
+
+    private List<Identity> events(Connection connection) {
+        return jdbc.query(
+                "SELECT id, delivery_key, received_at, payload FROM provider_event WHERE workspace_id = ? ORDER BY id",
+                (row, index) -> new Identity(
+                        row.getLong("id"),
+                        row.getString("delivery_key"),
+                        row.getTimestamp("received_at").toInstant(),
+                        new String(row.getBytes("payload"), StandardCharsets.UTF_8)),
+                connection.getWorkspace().getId());
     }
 
     protected final Connection connect(IntegrationState state) {

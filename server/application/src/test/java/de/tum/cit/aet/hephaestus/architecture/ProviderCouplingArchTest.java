@@ -131,8 +131,7 @@ class ProviderCouplingArchTest {
                     .isFalse();
             assertThat(inFamily(ROOT.resolve(family).resolve("work").resolve("Probe.java")))
                     .isFalse();
-            assertThat(inFamily(Path.of("other", "work", family, "Probe.java")))
-                    .isFalse();
+            assertThat(inFamily(Path.of("other", "work", family, "Probe.java"))).isFalse();
         }
         for (String neutral : Set.of("connections/connection", "work/api", "delivery/spi", "workspaces/spi")) {
             assertThat(checked)

@@ -64,6 +64,7 @@ public class OAuthCallbackController {
     private final OAuthCallbackService callbackService;
     /** By the last segment of the callback address. Anyone can write that segment, so it is only looked up here. */
     private final Map<String, RedirectConnectionStrategy> strategies;
+
     private final OAuthCallbackProperties properties;
 
     public OAuthCallbackController(

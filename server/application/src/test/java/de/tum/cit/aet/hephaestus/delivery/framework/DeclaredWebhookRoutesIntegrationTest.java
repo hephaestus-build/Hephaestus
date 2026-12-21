@@ -76,18 +76,19 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
         for (var mapping : mappings.getHandlerMethods().keySet()) {
             for (var path : mapping.getPatternValues()) {
                 if (path.equals(SHARED)) {
-                    sharedPath.forEach(
-                            verifier -> paths.add(PREFIX + verifier.kind().name().toLowerCase(Locale.ROOT)));
+                    sharedPath.forEach(verifier ->
+                            paths.add(PREFIX + verifier.kind().name().toLowerCase(Locale.ROOT)));
                 } else if (path.startsWith(PREFIX)) {
                     paths.add(path.replaceAll("\\{[^}]+}", "1"));
                 }
             }
         }
 
-        assertThat(paths).contains(PREFIX + "github", SLACK_BUTTONS).allSatisfy(path -> assertThat(
-                        ingress.matches(new MockHttpServletRequest("POST", path)))
-                .as("SecurityConfig lets a delivery to %s through", path)
-                .isTrue());
+        assertThat(paths)
+                .contains(PREFIX + "github", SLACK_BUTTONS)
+                .allSatisfy(path -> assertThat(ingress.matches(new MockHttpServletRequest("POST", path)))
+                        .as("SecurityConfig lets a delivery to %s through", path)
+                        .isTrue());
     }
 
     private EnumSet<IntegrationKind> declared() {

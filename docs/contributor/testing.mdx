@@ -234,7 +234,7 @@ An adapter that declares incoming events implements two contracts.
 
 | Contract | What the adapter supplies | What the contract proves |
 | --- | --- | --- |
-| `InboundDeliveryContract` | A connection, and synthetic deliveries that it signs as its tool does | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. |
+| `InboundDeliveryContract` | A connection, synthetic deliveries that it signs as its tool does, and one stored record that an event changes | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. The consumer applies an event once, also after a server stop or a replay. A replayed old event does not replace a newer state, unless the adapter says why it does. |
 | `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
 
 `ListingContract` starts at a different point for each adapter.
@@ -245,6 +245,7 @@ For Slack, the test supplies each refusal of the client. `SlackMessageServiceTes
 
 If a tool cannot do a part of a contract, the adapter says why, and the contract checks that this is still true.
 For example, GitLab signs no body, so `GitLabInboundDeliveryIntegrationTest` returns that reason.
+Hephaestus stores no time of a Slack channel name, so a replayed old rename puts the old name back.
 Do not disable or skip a contract test.
 
 ### Replay an adapter exchange

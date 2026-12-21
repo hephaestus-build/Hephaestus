@@ -93,7 +93,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
             assignment("delivery.framework.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
-            assignment("work.conformance.InboundDeliveryContract", "outline-enabled"),
+            assignment("work.conformance.InboundDeliveryContract", "outline-origin"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
             assignment(

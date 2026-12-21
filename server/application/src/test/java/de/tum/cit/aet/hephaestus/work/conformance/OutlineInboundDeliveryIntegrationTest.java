@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineRouteCredential;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
@@ -14,15 +18,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
-    private static final String ORIGIN = "https://outline.example";
+    private static final String ORIGIN = "https://wiki.example.com";
+
+    private static final String PAYLOAD = """
+            {"id":"private-document","text":"private work"}""";
 
     @Autowired
     private OutlineRouteCredential routes;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
 
     @Override
     IntegrationKind kind() {
@@ -31,11 +45,13 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        return connection(
+        var connection = connection(
                 workspace,
                 ORIGIN,
                 new ConnectionConfig.OutlineConfig(
                         ORIGIN, UUID.randomUUID().toString(), routes.issue().route(), Set.of()));
+        connection.setCredentials(new BearerToken("synthetic-token", null), credentials);
+        return connection;
     }
 
     @Override
@@ -50,19 +66,55 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Delivery delivery(Connection connection, String event, String id) {
-        return delivery(
-                connection,
-                Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookRoute()),
-                event,
-                id);
+        return signed(connection, registeredRoute(connection), event, id, PAYLOAD);
     }
 
-    private Delivery delivery(Connection connection, String route, String event, String id) {
+    @Override
+    Change change(Connection connection) {
+        var document = new OutlineDocument();
+        document.setWorkspaceId(Objects.requireNonNull(connection.getWorkspace().getId()));
+        document.setConnectionId(Objects.requireNonNull(connection.getId()));
+        document.setDocumentId("document-1");
+        document.setCollectionId("collection-1");
+        long row = Objects.requireNonNull(documents.saveAndFlush(document).getId());
+        return new Change() {
+            @Override
+            public Delivery delivery(int version, String id) {
+                String time = expected(version);
+                return signed(
+                        connection, registeredRoute(connection), "documents.archive", id, """
+                        {"id":"document-1","model":{"id":"document-1","collectionId":"collection-1",
+                         "updatedAt":"%s","archivedAt":"%s"}}""".formatted(time, time));
+            }
+
+            @Override
+            public String expected(int version) {
+                return "2026-01-0" + version + "T00:00:00Z";
+            }
+
+            @Override
+            public @Nullable String stored() {
+                var archivedAt = documents.findById(row).orElseThrow().getArchivedAt();
+                return archivedAt == null ? null : archivedAt.toString();
+            }
+
+            @Override
+            public void undo() {
+                jdbc.update(
+                        "UPDATE outline_document SET archived_at = NULL, outline_updated_at = NULL WHERE id = ?", row);
+            }
+        };
+    }
+
+    private static String registeredRoute(Connection connection) {
+        return Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookRoute());
+    }
+
+    private Delivery signed(Connection connection, String route, String event, String id, String payload) {
         String body = """
-                {"id":"%s","webhookSubscriptionId":"%s","event":"%s",
-                 "payload":{"id":"private-document","text":"private work"}}
+                {"id":"%s","webhookSubscriptionId":"%s","event":"%s","payload":%s}
                 """.formatted(
-                        id, ((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookSubscriptionId(), event);
+                id, ((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookSubscriptionId(), event, payload);
         String[] segments = route.split("/", 2);
         String secret =
                 new String(routes.signingSecret(segments[0], segments[1]).orElseThrow(), StandardCharsets.UTF_8);
@@ -82,11 +134,12 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     void shouldStoreNothingWhenAnotherValidRouteNamesTheSubscription() {
         var connection = connect(IntegrationState.ACTIVE);
         double before = rejected("connection-route-mismatch");
-        var foreign = delivery(
+        var foreign = signed(
                 connection,
                 routes.issue().route(),
                 handledEvent(),
-                UUID.randomUUID().toString());
+                UUID.randomUUID().toString(),
+                PAYLOAD);
 
         assertThat(post(foreign)).isEqualTo(HttpStatus.ACCEPTED);
 
