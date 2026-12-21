@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
@@ -44,8 +42,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         var connection = connections
                 .findActive(target.item().workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
-        return PersonSourceNamespace.from(
-                        provider.name(), SourceProviderNamespaces.configuredUrl(connection.getConfig()))
+        return connection.getConfig().sourceNamespace(provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM origin is unavailable"))
                 .serverUrl();
     }
@@ -91,8 +88,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
                 || (target.integration().instanceKey() != null
                         && !target.integration().instanceKey().equals(connection.getInstanceKey())))
             throw new FeedbackNotSentException("SCM connection changed");
-        var namespace = PersonSourceNamespace.from(
-                provider.name(), SourceProviderNamespaces.configuredUrl(connection.getConfig()));
+        var namespace = connection.getConfig().sourceNamespace(provider);
         if (namespace.isEmpty()
                 || !ScmOrigin.of(namespace.get().serverUrl())
                         .equals(ScmOrigin.of(repository.getProvider().getServerUrl())))

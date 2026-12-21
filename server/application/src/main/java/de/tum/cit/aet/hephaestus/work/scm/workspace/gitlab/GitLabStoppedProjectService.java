@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -121,9 +119,7 @@ public class GitLabStoppedProjectService {
     /** Kept roots of this connection's GitLab origin whose project the connection excludes under a receipt. */
     private List<StoppedProject> stoppedProjects(long workspaceId, ConnectionConfig supplied) {
         if (!(supplied instanceof ConnectionConfig.GitLabConfig config)) return List.of();
-        Optional<String> origin = PersonSourceNamespace.from(
-                        IntegrationKind.GITLAB.name(), SourceProviderNamespaces.configuredUrl(config))
-                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+        Optional<String> origin = config.sourceOrigin(IntegrationKind.GITLAB);
         if (origin.isEmpty()) return List.of();
         var exclusions = config.projectExclusions();
         return items.unmonitored(workspaceId, ScmItemEvents.REPOSITORY.value(), IntegrationKind.GITLAB.name()).stream()

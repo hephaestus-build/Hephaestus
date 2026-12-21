@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
@@ -27,11 +25,7 @@ public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
         if (kind.isEmpty()) return Map.of();
         var connection = connections.findActive(workspaceId, kind.orElseThrow());
         if (connection.isEmpty()) return Map.of();
-        var origin = PersonSourceNamespace.from(
-                        kind.orElseThrow().name(),
-                        SourceProviderNamespaces.configuredUrl(
-                                connection.orElseThrow().getConfig()))
-                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+        var origin = connection.orElseThrow().getConfig().sourceOrigin(kind.orElseThrow());
         if (origin.isEmpty()) return Map.of();
         Map<Long, MonitoredRepositoryRef> found = new LinkedHashMap<>();
         for (var row : queries.monitored(

@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +36,7 @@ public class SourceProviderNamespaces {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void ensure(IntegrationKind kind, ConnectionConfig config) {
-        var namespace = PersonSourceNamespace.from(kind.name(), configuredUrl(config))
+        var namespace = config.sourceNamespace(kind)
                 .orElseThrow(() -> new IllegalStateException("An active source requires its exact provider instance"));
         registration.ensureSource(namespace);
     }
@@ -67,22 +65,5 @@ public class SourceProviderNamespaces {
     @Transactional(readOnly = true)
     public IdentityProvider referenceForMirror(long providerId) {
         return providers.getReferenceById(providerId);
-    }
-
-    public static @Nullable String configuredUrl(ConnectionConfig config) {
-        return switch (config) {
-            case ConnectionConfig.GitHubAppConfig c -> c.serverUrl();
-            case ConnectionConfig.GitHubPatConfig c -> c.serverUrl();
-            case ConnectionConfig.GitLabConfig c -> c.serverUrl();
-            case ConnectionConfig.SlackConfig ignored -> null;
-            case ConnectionConfig.FigmaConfig ignored -> null;
-            case ConnectionConfig.OutlineConfig c -> c.serverUrl();
-        };
-    }
-
-    /** The canonical origin of the provider namespace recorded for this connection. */
-    public static Optional<String> originOf(IntegrationKind kind, ConnectionConfig config) {
-        return PersonSourceNamespace.from(kind.name(), configuredUrl(config))
-                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
     }
 }

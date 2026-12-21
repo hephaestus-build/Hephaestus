@@ -344,7 +344,7 @@ public class ConnectionService {
 
     private static boolean movesNamespace(ConnectionConfig current, ConnectionConfig next) {
         return !Objects.equals(
-                SourceProviderNamespaces.configuredUrl(current), SourceProviderNamespaces.configuredUrl(next));
+                current.configuredUrl(), next.configuredUrl());
     }
 
     /** Explicit project stops also survive a paused connection and its later resumption. */

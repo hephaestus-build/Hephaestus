@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -66,8 +64,7 @@ public class ManualRepositoryMonitorService {
             throw new RepositoryManagementNotAllowedException(slug);
         }
         // GitHub is asked only on github.com; a token for another server is never sent there to vouch for it.
-        if (PersonSourceNamespace.from(
-                        IntegrationKind.GITHUB.name(), SourceProviderNamespaces.configuredUrl(initialConfig))
+        if (initialConfig.sourceNamespace(IntegrationKind.GITHUB)
                 .filter(namespace -> GITHUB_SERVER_URL.equals(namespace.serverUrl()))
                 .isEmpty()) {
             throw new RepositoryOriginNotSupportedException(slug);
@@ -110,7 +107,7 @@ public class ManualRepositoryMonitorService {
     }
 
     private Optional<Long> sourceProviderId(IntegrationKind kind, ConnectionConfig config) {
-        return PersonSourceNamespace.from(kind.name(), SourceProviderNamespaces.configuredUrl(config))
+        return config.sourceNamespace(kind)
                 .flatMap(namespace -> identityProviders.findId(IdentityProviderType.from(kind), namespace.serverUrl()));
     }
 }

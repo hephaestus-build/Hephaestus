@@ -414,24 +414,15 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor -> 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion x3
 
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x2
-de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
 de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
 de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x4
-de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabSubgroupMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
-de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x2
-de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x1
 
 # Connections has no interface with connections.connection.api.ConnectionAdminService yet.
 de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService x7

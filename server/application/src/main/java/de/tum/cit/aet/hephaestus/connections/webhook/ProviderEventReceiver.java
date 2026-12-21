@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.consumer.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
@@ -232,7 +231,7 @@ public class ProviderEventReceiver {
                 }
                 String source = kind == IntegrationKind.GITHUB
                         ? PersonSourceNamespace.GITHUB_DEFAULT_URL
-                        : PersonSourceNamespace.from(kind.name(), SourceProviderNamespaces.configuredUrl(configured))
+                        : configured.sourceNamespace(kind)
                                 .orElseThrow(() ->
                                         new IllegalStateException("An active connection requires its source namespace"))
                                 .serverUrl();
@@ -264,7 +263,7 @@ public class ProviderEventReceiver {
             IntegrationKind kind, Connection connection, long workspaceId, Map<String, String> headers) {
         return switch (kind) {
             case GITHUB ->
-                SourceProviderNamespaces.originOf(kind, connection.getConfig())
+                connection.getConfig().sourceOrigin(kind)
                                 .filter(PersonSourceNamespace.GITHUB_DEFAULT_URL::equals)
                                 .isPresent()
                         && switch (connection.getConfig()) {

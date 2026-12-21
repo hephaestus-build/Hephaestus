@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
@@ -88,7 +87,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
     }
 
     private static boolean onClientOrigin(ConnectionConfig.GitHubPatConfig config) {
-        return SourceProviderNamespaces.originOf(IntegrationKind.GITHUB, config)
+        return config.sourceOrigin(IntegrationKind.GITHUB)
                 .filter(CLIENT_ORIGIN::equals)
                 .isPresent();
     }

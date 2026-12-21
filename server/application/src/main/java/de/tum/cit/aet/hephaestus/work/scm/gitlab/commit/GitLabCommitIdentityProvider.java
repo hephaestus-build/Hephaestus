@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -68,7 +67,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     public Batch answer(
             String nameWithOwner, long providerId, long scopeId, ActiveScm initialCredential, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
-        String serverUrl = Objects.requireNonNull(SourceProviderNamespaces.configuredUrl(initialCredential.config()));
+        String serverUrl = Objects.requireNonNull(initialCredential.config().configuredUrl());
         for (var question : questions) {
             var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
@@ -171,7 +170,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             return connections
                     .withToken(scopeId)
                     .filter(credential -> credential.kind() == IntegrationKind.GITLAB
-                            && serverUrl.equals(SourceProviderNamespaces.configuredUrl(credential.config())));
+                            && serverUrl.equals(credential.config().configuredUrl()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

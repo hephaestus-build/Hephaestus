@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.time.Instant;
@@ -42,6 +44,27 @@ public sealed interface ConnectionConfig
                 ConnectionConfig.SlackConfig,
                 ConnectionConfig.OutlineConfig,
                 ConnectionConfig.FigmaConfig {
+    default @Nullable String configuredUrl() {
+        return switch (this) {
+            case ConnectionConfig.GitHubAppConfig c -> c.serverUrl();
+            case ConnectionConfig.GitHubPatConfig c -> c.serverUrl();
+            case ConnectionConfig.GitLabConfig c -> c.serverUrl();
+            case ConnectionConfig.SlackConfig ignored -> null;
+            case ConnectionConfig.FigmaConfig ignored -> null;
+            case ConnectionConfig.OutlineConfig c -> c.serverUrl();
+        };
+    }
+
+    default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
+        return PersonSourceNamespace.from(kind.name(), configuredUrl());
+    }
+
+    /** The canonical origin of the provider namespace recorded for this connection. */
+    default Optional<String> sourceOrigin(IntegrationKind kind) {
+        return sourceNamespace(kind)
+                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+    }
+
     /** Figma has no provider installation or workspace sync streams. */
     record FigmaConfig() implements ConnectionConfig {
         @Override
