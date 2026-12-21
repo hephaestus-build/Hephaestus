@@ -708,6 +708,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // The @WorkspaceAgnostic sweeper reprices calls that share one instance price.
+                                        "LlmModelPriceCompletedEvent",
                                         // An account-wide security change; an unlink ends the account's Slack grants
                                         // in every workspace of that link.
                                         "AccountSecurityChangedEvent",

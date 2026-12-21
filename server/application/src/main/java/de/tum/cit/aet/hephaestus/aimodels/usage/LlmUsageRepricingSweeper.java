@@ -85,7 +85,7 @@ public class LlmUsageRepricingSweeper {
     /** The scheduled pass picks up any overflow and calls measured after the repair. */
     @TransactionalEventListener
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void onPriceCompleted(LlmModelService.PriceCompleted event) {
+    public void onPriceCompleted(LlmModelService.LlmModelPriceCompletedEvent event) {
         repriceBatch(usageRepository.findUnpricedForPrice(event.priceId(), PageRequest.of(0, MAX_ROWS_PER_PASS)));
     }
 

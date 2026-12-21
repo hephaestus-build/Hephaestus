@@ -258,7 +258,7 @@ public class LlmModelService {
         return priceRepository.findIncomplete(modelId, pageable);
     }
 
-    public record PriceCompleted(long priceId) {}
+    public record LlmModelPriceCompletedEvent(long priceId) {}
 
     @Transactional
     public LlmModelPrice completePrice(Long modelId, Long priceId, CompleteLlmModelPriceRequestDTO request) {
@@ -290,7 +290,7 @@ public class LlmModelService {
         if (read != null) price.setPer1mCacheReadUsd(read);
         if (write != null) price.setPer1mCacheWriteUsd(write);
         llmModelAudit.modelPriceCompleted(modelId, priceId, read != null, write != null);
-        events.publishEvent(new PriceCompleted(priceId));
+        events.publishEvent(new LlmModelPriceCompletedEvent(priceId));
         return price;
     }
 
