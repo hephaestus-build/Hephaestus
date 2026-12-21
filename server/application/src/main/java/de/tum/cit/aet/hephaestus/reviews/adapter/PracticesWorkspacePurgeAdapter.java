@@ -34,13 +34,13 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
         rows.lockWorkspaceResults(ws);
-        erasure.requireAcknowledged(ws, rows.workspaceFeedbackIds(ws));
+        erasure.requireWorkspaceAcknowledged(ws);
         rows.deleteWorkspaceAdvice(ws);
         if (rows.hasTeamGuidanceText(ws) || rows.hasTeamReview(ws)) {
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         }
         rows.deleteWorkspaceTeamAdvice(ws);
-        rows.deleteWorkspaceFeedback(ws);
+        erasure.deleteWorkspaceFeedback(ws);
         rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);
         rows.deleteWorkspaceResults(ws);
