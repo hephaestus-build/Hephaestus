@@ -127,7 +127,9 @@ It reads the item before the first direct note read and again after the last one
 Both times, GitLab must return the native ID of the stored parent.
 If the ID differs or the read fails, the reconciler deletes nothing for that parent and counts it as unverified.
 A different ID is also a refusal by `GitLabItemIdentity`.
-One gap remains: the listing is empty, and a GitLab replica that is behind answers both reads of the item.
+
+One gap remains: a GitLab replica that is behind can still return the original item on the last read.
+The number can then change hands without a sign, except when a listed note names the new item.
 
 The reconciler removes deleted review notes with their reply references. It also removes empty mirrored threads.
 Future evidence capture and Hephaestus reads no longer include them. Previously captured review snapshots

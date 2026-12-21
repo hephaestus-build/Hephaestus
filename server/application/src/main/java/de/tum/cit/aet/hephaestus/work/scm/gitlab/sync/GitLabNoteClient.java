@@ -175,8 +175,8 @@ public class GitLabNoteClient {
 
     /**
      * Whether the number still holds the stored parent. Call it after the last note read: GitLab does not give a native
-     * ID to a second item, so the stored ID at the end means that the earlier reads were about this parent too. That
-     * holds unless a GitLab replica that is behind answers this read.
+     * ID to a second item, so the stored ID at the end means that the earlier reads were about this parent too, unless
+     * a GitLab replica that is behind answers this read.
      */
     boolean confirmParent(
             GitLabProjectAdmission.ProjectRead read, Issue parent, GitLabSyncReports.Cancellation cancellation) {
