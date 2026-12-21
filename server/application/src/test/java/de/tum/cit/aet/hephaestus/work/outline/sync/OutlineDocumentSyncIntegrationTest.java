@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -156,6 +157,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRepository itemEvents;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     private long workspaceId;
     private long connectionId;
@@ -857,6 +861,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         // The winner's write survived; the stale write was rejected, not silently merged.
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("# concurrent winner");
+    }
+
+    @Test
+    void shouldPurgeARestoredWorkspaceThatStillHoldsMirroredDocuments() {
+        stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T1);
+        scheduler.syncAllNow();
+        assertThat(mirroredRows()).hasSize(2);
+
+        assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
+
+        assertThat(mirroredRows()).isEmpty();
+        assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+                .isEmpty();
+        assertThat(workspaceRepository.findById(workspaceId).orElseThrow().getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.PURGED);
     }
 
     @Test
