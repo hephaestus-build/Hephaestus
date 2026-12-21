@@ -476,6 +476,11 @@ Keep it for the same period as each backup that can restore erased data, as [Bac
 
 ## Start the server with the recovery profile
 
+The releases `v1.0.0-rc.9` to `v1.0.0-rc.31` cannot start with this profile in production.
+If the backup comes from one of them, run the recovery on a release that is later than `v1.0.0-rc.31`.
+In step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation), upgrade the restored database to that release with its chart.
+Keep every server stopped.
+
 The chart starts the server with the `prod` profile and a startup probe.
 A large manifest can take longer than the startup probe permits.
 Thus, this procedure patches the server Deployment for the recovery.
