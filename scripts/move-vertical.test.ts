@@ -634,7 +634,8 @@ void test("the move updates external files and rejects names with no single safe
 void test("ports of the former core and of product feedback have one owner each", () => {
 	for (const [pkg, target] of [
 		["core/instance", "workspaces/instance"],
-		["core/image", "agentruns/image"],
+		["core/image", "platform/image"],
+		["agentruns/image", "platform/image"],
 		["core/egress", "connections/egress"],
 		["agent/proxy/drafting", "aimodels/proxy/drafting"],
 		["notification/reports", "delivery/notification/reports"],
