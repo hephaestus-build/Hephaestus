@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO;
-import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO.HostLatestReviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -93,20 +92,6 @@ public class WorkspaceHostTeamController {
             @PathVariable UUID teamId,
             @Parameter(description = "The key that the submission carried") @RequestParam UUID source) {
         var scope = Objects.requireNonNull(session.team(), "the host chain resolves the team of this path");
-        // The items' read checks the membership again, and leaves out the items that the member may not read.
-        var items = work.itemsWithSource(workspace.id(), scope.teamId(), session.accountId(), source);
-        var latest = work.latestReviews(
-                workspace.id(),
-                scope.teamId(),
-                session.accountId(),
-                items.stream().map(TeamItem::itemId).toList());
-        // Items come newest submission first, so a key that a client sent twice answers its newest item.
-        for (var item : items) {
-            var review = latest.get(item.itemId());
-            if (review != null)
-                return new HostSourceReviewDTO(
-                        new HostLatestReviewDTO(item.itemId(), review.reviewId(), review.requestedAt()));
-        }
-        return new HostSourceReviewDTO(null);
+        return query.latestReview(workspace, scope.teamId(), session.accountId(), source);
     }
 }

@@ -91,7 +91,7 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerTheNewestItemWithAReviewForASourceKeyAndOtherwiseNothing() {
         var work = mock(TeamWorkReads.class);
-        var controller = new WorkspaceHostTeamController(mock(ProjectTeamRepository.class), work);
+        var controller = controller(mock(ProjectTeamRepository.class), work);
         UUID teamId = UUID.randomUUID();
         UUID source = UUID.randomUUID();
         UUID unreviewed = UUID.randomUUID();

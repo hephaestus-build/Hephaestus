@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO;
+import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO.HostLatestReviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO.HostTeamItemDTO;
@@ -75,5 +77,23 @@ class HostTeamQuery {
                 items.stream()
                         .map(item -> HostTeamItemDTO.from(item, latest.get(item.itemId())))
                         .toList());
+    }
+
+    HostSourceReviewDTO latestReview(WorkspaceContext workspace, UUID teamId, long accountId, UUID source) {
+        // The items' read checks the membership again, and leaves out the items that the member may not read.
+        var items = work.itemsWithSource(workspace.id(), teamId, accountId, source);
+        var latest = work.latestReviews(
+                workspace.id(),
+                teamId,
+                accountId,
+                items.stream().map(TeamItem::itemId).toList());
+        // Items come newest submission first, so a key that a client sent twice answers its newest item.
+        for (var item : items) {
+            var review = latest.get(item.itemId());
+            if (review != null)
+                return new HostSourceReviewDTO(
+                        new HostLatestReviewDTO(item.itemId(), review.reviewId(), review.requestedAt()));
+        }
+        return new HostSourceReviewDTO(null);
     }
 }
