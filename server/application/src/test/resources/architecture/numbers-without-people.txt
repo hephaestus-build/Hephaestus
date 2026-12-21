@@ -146,6 +146,8 @@ HostTeamItemDTO.newestSequence  # version number
 IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
 InitiateConnectionResponseDTO.connectionId  # identifier
+InstallationUsageDTO.confirmedCostUsd
+InstallationUsageDTO.monthlyBudgetUsd
 InstanceSettingsDTO.silentModeChangedByAccountId  # identifier
 IntegrationCatalogEntryDTO.connectionId  # identifier
 IntroducedBasis.head

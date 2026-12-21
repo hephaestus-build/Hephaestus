@@ -35,12 +35,17 @@ public class LlmUsageRecorder {
     private static final Logger log = LoggerFactory.getLogger(LlmUsageRecorder.class);
 
     private final LlmUsageEventRepository usageRepository;
+    private final LlmBudgetRepository budgetRepository;
     private final LlmBudgetService budgetService;
     private final MeterRegistry meterRegistry;
 
     public LlmUsageRecorder(
-            LlmUsageEventRepository usageRepository, LlmBudgetService budgetService, MeterRegistry meterRegistry) {
+            LlmUsageEventRepository usageRepository,
+            LlmBudgetRepository budgetRepository,
+            LlmBudgetService budgetService,
+            MeterRegistry meterRegistry) {
         this.usageRepository = usageRepository;
+        this.budgetRepository = budgetRepository;
         this.budgetService = budgetService;
         this.meterRegistry = meterRegistry;
     }
@@ -182,7 +187,7 @@ public class LlmUsageRecorder {
     /** After the draft claim locks, before the model lock. */
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudget.Choice lockInstallationBudget() {
-        return usageRepository.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+        return budgetRepository.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
     }
 
     /** Use one database instant for the month and the insert, even if the lock waited across midnight. */

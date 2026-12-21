@@ -91,6 +91,7 @@ After capacity is granted, admission locks the destination settings and reserves
 The proxy reads the current limits.
 A reservation covers its retries. A limit of zero stops them.
 If the instance or reporter reaches the daily limit, the draft ends with `quota_exhausted`.
+
 If the [installation budget](./llm-cost-vocabulary#rule-12--the-installation-budget-covers-instance-model-tests-and-report-drafts) blocks the call, the proxy rolls back the new reservation.
 The draft ends with `budget_blocked` without a retry.
 

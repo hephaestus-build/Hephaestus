@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LlmUsageAdminService {
 
     private final LlmUsageEventRepository usageRepository;
+    private final LlmBudgetRepository budgetRepository;
     private final WorkspaceCommands workspaceCommands;
     private final ConfigAuditPort configAudit;
     private final AgentRuns runs;
@@ -40,11 +41,13 @@ public class LlmUsageAdminService {
 
     public LlmUsageAdminService(
             LlmUsageEventRepository usageRepository,
+            LlmBudgetRepository budgetRepository,
             WorkspaceCommands workspaceCommands,
             ConfigAuditPort configAudit,
             AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
+        this.budgetRepository = budgetRepository;
         this.workspaceCommands = workspaceCommands;
         this.configAudit = configAudit;
         this.runs = runs;
@@ -61,7 +64,7 @@ public class LlmUsageAdminService {
                 usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
                         .map(row -> toRollup(row, month, isCurrentMonth))
                         .toList();
-        var budget = usageRepository.installationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+        var budget = budgetRepository.installationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
         var spend = usageRepository.installationSpend(window.from(), window.to());
         var installation = new InstallationUsageDTO(
                 budget.monthlyUsd(),

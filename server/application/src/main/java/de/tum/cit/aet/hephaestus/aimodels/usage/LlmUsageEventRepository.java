@@ -86,14 +86,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             nativeQuery = true)
     int deleteExpired(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
-    String INSTALLATION = "SELECT monthly_usd, origin FROM llm_budget WHERE purse = 'INSTALLATION'";
-
-    @NativeQuery(INSTALLATION)
-    Optional<LlmBudget.Choice> installationBudget();
-
-    @NativeQuery(INSTALLATION + " FOR UPDATE")
-    Optional<LlmBudget.Choice> lockInstallationBudget();
-
     /** A personal call stays personal even when erasure clears its payer. */
     @WorkspaceAgnostic("Only instance model tests and report drafts, with no workspace or personal calls")
     @Query(
