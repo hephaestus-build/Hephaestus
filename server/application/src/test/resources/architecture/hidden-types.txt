@@ -200,7 +200,7 @@ de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hep
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x2
 
 # Connections has no interface with connections.connection.ConnectionConfig$GitHubPatConfig yet.
-de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x2
+de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x1
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubPatConfig x1

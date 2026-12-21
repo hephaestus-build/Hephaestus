@@ -119,7 +119,7 @@ public class GitLabStoppedProjectService {
     /** Kept roots of this connection's GitLab origin whose project the connection excludes under a receipt. */
     private List<StoppedProject> stoppedProjects(long workspaceId, ConnectionConfig supplied) {
         if (!(supplied instanceof ConnectionConfig.GitLabConfig config)) return List.of();
-        Optional<String> origin = config.sourceOrigin(IntegrationKind.GITLAB);
+        Optional<String> origin = supplied.sourceOrigin(IntegrationKind.GITLAB);
         if (origin.isEmpty()) return List.of();
         var exclusions = config.projectExclusions();
         return items.unmonitored(workspaceId, ScmItemEvents.REPOSITORY.value(), IntegrationKind.GITLAB.name()).stream()

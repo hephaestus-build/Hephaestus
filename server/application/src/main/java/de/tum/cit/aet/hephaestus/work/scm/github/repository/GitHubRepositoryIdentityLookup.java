@@ -50,7 +50,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                 .findActiveBearerConnection(
                         workspaceId,
                         IntegrationKind.GITHUB,
-                        config -> config instanceof ConnectionConfig.GitHubPatConfig pat && onClientOrigin(pat)
+                        config -> config instanceof ConnectionConfig.GitHubPatConfig && onClientOrigin(config)
                                 ? CLIENT_ORIGIN
                                 : null)
                 .orElse(null);
@@ -86,7 +86,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
         return Optional.of(new RepositoryIdentity(databaseId.longValue(), reportedPath));
     }
 
-    private static boolean onClientOrigin(ConnectionConfig.GitHubPatConfig config) {
+    private static boolean onClientOrigin(ConnectionConfig config) {
         return config.sourceOrigin(IntegrationKind.GITHUB)
                 .filter(CLIENT_ORIGIN::equals)
                 .isPresent();

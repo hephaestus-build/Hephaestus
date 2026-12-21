@@ -60,7 +60,8 @@ public class ManualRepositoryMonitorService {
         var connection = connectionQueries
                 .findActive(workspaceId, IntegrationKind.GITHUB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
-        if (!(connection.config() instanceof ConnectionConfig.GitHubPatConfig initialConfig)) {
+        var initialConfig = connection.config();
+        if (!(initialConfig instanceof ConnectionConfig.GitHubPatConfig)) {
             throw new RepositoryManagementNotAllowedException(slug);
         }
         // GitHub is asked only on github.com; a token for another server is never sent there to vouch for it.
@@ -78,7 +79,8 @@ public class ManualRepositoryMonitorService {
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             // Disconnect and credential changes take this same lock; decide from the configuration they committed.
             var current = grants.lockAnsweringConnection(workspaceId, IntegrationKind.GITHUB, connection.id(), slug);
-            if (!(current.getConfig() instanceof ConnectionConfig.GitHubPatConfig config)) {
+            var config = current.getConfig();
+            if (!(config instanceof ConnectionConfig.GitHubPatConfig)) {
                 throw new RepositoryManagementNotAllowedException(slug);
             }
             if (scopeFilter.isExcluded(nameWithOwner) || scopeFilter.isExcluded(reported.fullPath())) {
