@@ -46,6 +46,7 @@ class CleanupService {
     static final String MARKER_REMOVED = "MARKER_REMOVED";
 
     private final ProductFeedbackCleanupRepository cleanups;
+    private final CleanupRecords records;
     private final DestinationSettings destinations;
     private final ProductFeedbackIssues issues;
     private final ProductFeedbackIssueUpdates updates;
@@ -57,6 +58,7 @@ class CleanupService {
 
     CleanupService(
             ProductFeedbackCleanupRepository cleanups,
+            CleanupRecords records,
             DestinationSettings destinations,
             ProductFeedbackIssues issues,
             ProductFeedbackIssueUpdates updates,
@@ -66,6 +68,7 @@ class CleanupService {
             ProductFeedbackAudit audit,
             Clock clock) {
         this.cleanups = cleanups;
+        this.records = records;
         this.destinations = destinations;
         this.issues = issues;
         this.updates = updates;
@@ -76,15 +79,25 @@ class CleanupService {
         this.clock = clock;
     }
 
+    /** A record as one attempt reads it. The repository is null until the scrub resolves a record kept by name. */
     private record Job(
             UUID id,
-            ProductFeedbackIssues.Repository repository,
+            String name,
+            ProductFeedbackIssues.@Nullable Repository repository,
             UUID marker,
             @Nullable Long number,
             @Nullable String nodeId,
             boolean publicIssue,
             Instant since,
-            Instant createdAt) {}
+            Instant createdAt) {
+        Job at(ProductFeedbackIssues.Repository resolved) {
+            return new Job(id, name, resolved, marker, number, nodeId, publicIssue, since, createdAt);
+        }
+
+        ProductFeedbackIssues.Repository home() {
+            return Objects.requireNonNull(repository);
+        }
+    }
 
     /**
      * Announces every step that now waits for a maintainer in one email. One erasure's records end together, so they
@@ -112,10 +125,36 @@ class CleanupService {
             return new ActionResult.Cancelled(ActionStopReason.EXPIRED);
         boolean fenced = false;
         try {
+            if (job.repository() == null) {
+                var resolved = issues.repository(job.name()).orElse(null);
+                if (resolved == null) {
+                    // Without the repository, no read can prove the issue absent. The record waits, and after
+                    // MANUAL_AFTER a maintainer takes it with the repository name as its locator.
+                    meters.step("cleanup", "retried");
+                    log.warn("Product feedback cleanup cannot reach its repository: cleanupId={}", job.id());
+                    return attempt.writeStarted()
+                            ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
+                            : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
+                }
+                resolved(job.id(), resolved);
+                job = job.at(resolved);
+            }
             Long number = job.number();
             String nodeId = job.nodeId();
+            var repository = job.home();
+            boolean publicIssue = job.publicIssue();
             if (number == null || nodeId == null) {
-                var found = findIssue(job.repository(), number, job);
+                var found = findIssue(repository, number, job);
+                if (found == null && number == null && publicIssue) {
+                    // A move to private keeps the marker, so a public issue is absent only if the private destination
+                    // does not hold it either.
+                    var privateDestination = privateDestination();
+                    found = privateDestination == null ? null : findMoved(privateDestination, job);
+                    if (found != null) {
+                        repository = Objects.requireNonNull(privateDestination);
+                        publicIssue = false;
+                    }
+                }
                 if (found == null && number == null) {
                     // A complete read found no issue, and none was remembered: the create never reached GitHub. This
                     // holds because the number is remembered before the scrub removes the marker. A restore can lose
@@ -127,14 +166,13 @@ class CleanupService {
                     // Kept before the scrub removes the marker, so a later attempt can still move the issue.
                     number = found.number();
                     nodeId = found.nodeId();
-                    remember(job.id(), job.repository(), number, nodeId, job.publicIssue());
+                    remember(job.id(), repository, number, nodeId, publicIssue);
                 }
             }
             long issueNumber = Objects.requireNonNull(number);
-            var repository = job.repository();
-            boolean moved = !job.publicIssue();
+            boolean moved = !publicIssue;
             ProductFeedbackIssues.Repository target = null;
-            if (job.publicIssue() && nodeId != null) {
+            if (publicIssue && nodeId != null) {
                 String privateName = destinations.current().getPrivateRepository();
                 target = privateName == null
                         ? null
@@ -195,12 +233,15 @@ class CleanupService {
                 .filter(row -> row.getManualSince() == null)
                 .map(row -> new Job(
                         row.getId(),
-                        new ProductFeedbackIssues.Repository(
-                                row.getRepositoryId(),
-                                "",
-                                row.getRepository(),
-                                row.getInstallationId(),
-                                !row.isPublicIssue()),
+                        row.getRepository(),
+                        row.getRepositoryId() == null || row.getInstallationId() == null
+                                ? null
+                                : new ProductFeedbackIssues.Repository(
+                                        row.getRepositoryId(),
+                                        "",
+                                        row.getRepository(),
+                                        row.getInstallationId(),
+                                        !row.isPublicIssue()),
                         row.getMarker(),
                         row.getIssueNumber(),
                         row.getIssueNodeId(),
@@ -226,6 +267,12 @@ class CleanupService {
         Job job = job(recordId);
         // The attempt after the lift finds no record and writes nothing.
         if (job == null) return new CheckResult.Absent();
+        if (job.repository() == null) {
+            // A record kept by name: an unreachable repository proves nothing.
+            var resolved = issues.repository(job.name());
+            if (resolved.isEmpty()) return new CheckResult.Unknown();
+            job = job.at(resolved.get());
+        }
         // Only a public issue moves, and only to a private repository, as the scrub requires.
         String privateName = job.publicIssue() ? destinations.current().getPrivateRepository() : null;
         ProductFeedbackIssues.Repository target = null;
@@ -243,11 +290,11 @@ class CleanupService {
                 return new CheckResult.WithFollowUp(
                         new CheckResult.Located(), new FoundIssue(target, moved.number(), moved.nodeId(), false));
         }
-        var found = findIssue(job.repository(), job.number(), job);
+        var found = findIssue(job.home(), job.number(), job);
         if (found != null)
             return new CheckResult.WithFollowUp(
                     new CheckResult.Located(),
-                    new FoundIssue(job.repository(), found.number(), found.nodeId(), job.publicIssue()));
+                    new FoundIssue(job.home(), found.number(), found.nodeId(), job.publicIssue()));
         return new CheckResult.Unprovable(MARKER_REMOVED);
     }
 
@@ -295,9 +342,37 @@ class CleanupService {
                 .orElse(null);
     }
 
+    /**
+     * The private destination, which keeps the marker of an issue that a move put there. Null when none is set or it is
+     * not private, so no move can have reached it. One that the app cannot reach proves nothing, so the read throws.
+     */
+    private ProductFeedbackIssues.@Nullable Repository privateDestination() {
+        String name = destinations.current().getPrivateRepository();
+        if (name == null) return null;
+        var reached = issues.repository(name)
+                .orElseThrow(() -> new ProductFeedbackIssues.Unknown("The private destination is unreachable", null));
+        return reached.isPrivate() ? reached : null;
+    }
+
+    /** Keeps the ids that the scrub resolved for a record kept by name, before it reads the repository. */
+    private void resolved(UUID id, ProductFeedbackIssues.Repository repository) {
+        transactions.executeWithoutResult(status -> cleanups.findById(id).ifPresent(row -> {
+            row.setRepository(repository.fullName());
+            row.setRepositoryId(repository.id());
+            row.setInstallationId(repository.installationId());
+        }));
+    }
+
+    /**
+     * Keeps where the record's issue is. A private record that knew no issue was kept for a filing before its private
+     * issue existed, under the report's own marker. Finding that issue gives its node id, from which a publication's
+     * marker derives, so its promotion records are kept now ({@link CleanupRecords#keepPromotionsOfFound}).
+     */
     private void remember(
             UUID id, ProductFeedbackIssues.Repository repository, long number, String nodeId, boolean publicIssue) {
         transactions.executeWithoutResult(status -> cleanups.findById(id).ifPresent(row -> {
+            if (row.getIssueNumber() == null && row.getIssueNodeId() == null && !row.isPublicIssue() && !publicIssue)
+                records.keepPromotionsOfFound(row.getMarker(), nodeId, row.getSince());
             row.setRepository(repository.fullName());
             row.setRepositoryId(repository.id());
             row.setInstallationId(repository.installationId());

@@ -35,6 +35,9 @@ interface ProductFeedbackCleanupRepository extends JpaRepository<ProductFeedback
     /** Whether another record names this issue, so a read by marker does not take it for its own. */
     boolean existsByRepositoryIdAndIssueNumberAndIdNot(long repositoryId, long issueNumber, UUID id);
 
-    /** Public issues that automatic cleanup may still move into the private repository. */
+    /** Whether a record names this marker, so a scrub keeps no second record for one issue. */
+    boolean existsByMarker(UUID marker);
+
+    /** Records of public issues that automatic cleanup may still move into the private repository. */
     long countByManualSinceIsNullAndPublicIssueTrue();
 }

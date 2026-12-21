@@ -45,8 +45,8 @@ erDiagram
     ProductFeedbackCleanup {
         UUID id PK
         VARCHAR(200) repository "NOT NULL"
-        BIGINT repository_id "NOT NULL"
-        BIGINT installation_id "NOT NULL"
+        BIGINT repository_id
+        BIGINT installation_id
         UUID marker "NOT NULL"
         BIGINT issue_number
         VARCHAR(100) issue_node_id
