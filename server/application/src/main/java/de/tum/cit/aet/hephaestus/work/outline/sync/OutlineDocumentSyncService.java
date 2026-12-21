@@ -652,7 +652,8 @@ public class OutlineDocumentSyncService {
         for (OutlineSyncMapping.FlatNode node : flat) {
             nodeById.put(node.id(), node);
         }
-        // Before the first write, so that a collection that stops early still protects what it lists.
+        // Before the first write, so that a collection that stops early still protects these. Archived documents follow
+        // with their own listing.
         metas.stream().map(OutlineDocumentModel::getId).filter(Objects::nonNull).forEach(pass.listed::add);
         pass.listed.addAll(nodeById.keySet());
 
@@ -726,8 +727,8 @@ public class OutlineDocumentSyncService {
         // so an INITIAL run still populates the mirror fully; it just never infers a deletion from a mirror
         // it is only half-way through building. The budget-exhausted return above is the other, independent
         // guard: an incomplete enumeration deletes nothing regardless of job type.
-        // A document that another collection lists has moved, not vanished. When that collection stopped before it
-        // wrote the move, the mirrored row still names this one.
+        // A document that another collection already listed has moved, not vanished. When that collection stopped
+        // before it wrote the move, the mirrored row still names this one.
         int tombstoned = type == SyncJobType.RECONCILIATION
                 ? retention.tombstoneVanished(ctx.grant(), collectionId, existing, pass.listed, now)
                 : 0;

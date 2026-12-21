@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
  *
  * <p><b>This class does not decide when to erase.</b> The fail-closed rules live with the enumeration
  * that alone can know whether it was complete: {@link #tombstoneVanished} deletes exactly what its
- * caller's {@code seen} set says is gone, so a caller must pass a set from a full, uncancelled,
+ * caller's {@code seen} set lacks, so a caller must pass a set that holds the collection's full, uncancelled,
  * un-rate-limited enumeration on a {@link de.tum.cit.aet.hephaestus.work.sync.SyncJobType#RECONCILIATION}
  * pass, and must not call it at all otherwise. Nothing here is transactional; each write is its own short
  * {@code REQUIRES_NEW} unit via {@link OutlineMirrorWriter}, matching the sync service's connection
