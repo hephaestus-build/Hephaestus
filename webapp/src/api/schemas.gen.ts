@@ -93,6 +93,29 @@ export const AccountTypeSchema = {
 	enum: ["ORG", "USER"],
 } as const;
 
+export const ActionKindSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"EMAIL",
+		"FILE_ISSUE",
+		"DELIVER_FEEDBACK",
+		"REVIEW_COMMAND_REPLY",
+		"EDIT_FEEDBACK",
+		"RETRACT_FEEDBACK",
+		"RESOLVE_FEEDBACK_THREAD",
+		"SLACK_POST",
+		"SLACK_NOTICE",
+		"MENTOR_EFFECT",
+		"SLACK_JOIN",
+		"SLACK_CONSENT",
+		"PUBLISH_REPORT",
+		"CLEANUP_ISSUE",
+		"TRANSFER_ISSUE",
+		"SLACK_REPLY_DELETE",
+	],
+} as const;
+
 export const ActivityActionSchema = {
 	type: "object",
 	description: "How often one kind of activity happened on a piece of work",
@@ -930,6 +953,7 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_UPDATED",
 		"LOGIN_PROVIDER_DELETED",
 		"SILENT_MODE_CHANGED",
+		"RESTORE_CHECKS_STOPPED",
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_ACTIVITY_CHANGED",
@@ -3986,6 +4010,24 @@ export const CursorPageDTOPublicActivityWorkSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/PublicActivityWork",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTORestoreSendSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RestoreSend",
 			},
 		},
 		nextCursor: {
@@ -14329,6 +14371,65 @@ export const ResourceCountsSchema = {
 	required: ["errored", "pending", "stale", "total"],
 } as const;
 
+export const RestoreBarrierSchema = {
+	type: "object",
+	properties: {
+		counts: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RestoreOutcomeCount",
+			},
+		},
+		heldSince: {
+			type: "string",
+			format: "date-time",
+		},
+		liftCounts: {
+			type: "array",
+			description: "The counts when the barrier lifted",
+			items: {
+				$ref: "#/components/schemas/RestoreOutcomeCount",
+			},
+		},
+		liftedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		sends: {
+			$ref: "#/components/schemas/CursorPageDTORestoreSend",
+		},
+		someNotListed: {
+			type: "boolean",
+			description: "Some sends that the barrier counted at its lift are no longer listed",
+		},
+		state: {
+			$ref: "#/components/schemas/RestoreBarrierState",
+		},
+	},
+	required: ["counts", "sends", "someNotListed", "state"],
+} as const;
+
+export const RestoreBarrierStateSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["NONE", "UP", "LIFTED"],
+} as const;
+
+export const RestoreChecksStoppedSchema = {
+	type: "object",
+	properties: {
+		stillPending: {
+			type: "integer",
+			format: "int64",
+		},
+		stopped: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["stillPending", "stopped"],
+} as const;
+
 export const RestoreNoticeSchema = {
 	type: "object",
 	description:
@@ -14347,6 +14448,66 @@ export const RestoreNoticeSchema = {
 		},
 	},
 	required: ["dismissed", "restorePoint", "restoredAt"],
+} as const;
+
+export const RestoreOutcomeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"PENDING",
+		"FOUND",
+		"LOCATED",
+		"ABSENT",
+		"REPEATS",
+		"SUPPRESSED",
+		"UNPROVEN",
+		"NOT_DECODED",
+	],
+} as const;
+
+export const RestoreOutcomeCountSchema = {
+	type: "object",
+	properties: {
+		outcome: {
+			$ref: "#/components/schemas/RestoreOutcome",
+		},
+		sends: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["outcome", "sends"],
+} as const;
+
+export const RestoreSendSchema = {
+	type: "object",
+	description:
+		"One send that the barrier marked. A personal workspace shows no slug: its slug can name its person.",
+	properties: {
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			$ref: "#/components/schemas/ActionKind",
+		},
+		outcome: {
+			$ref: "#/components/schemas/RestoreOutcome",
+		},
+		reason: {
+			type: "string",
+			description:
+				"Why the check ended, such as checks-stopped. Free text: show it, do not match on it.",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["createdAt", "id", "kind", "outcome"],
 } as const;
 
 export const ResultCoverageSchema = {
@@ -19923,6 +20084,18 @@ export const StateDimensionSchema = {
 		},
 	},
 	required: ["label", "name", "values"],
+} as const;
+
+export const StopRestoreChecksRequestSchema = {
+	type: "object",
+	properties: {
+		heldSince: {
+			type: "string",
+			format: "date-time",
+			description: "The heldSince of the barrier whose checks to stop, as read",
+		},
+	},
+	required: ["heldSince"],
 } as const;
 
 export const SubmittedVersionSchema = {

@@ -286,6 +286,15 @@ Only a complete read may return `Absent`.
 Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
 `Unprovable` ends the action at once with `RESTORE_UNPROVEN` and records its reason.
 
+An instance admin can stop the checks (`RestoreChecks.stop`).
+The request names the barrier by its `heldSince`.
+Each pending check of that barrier then ends `UNPROVEN` with the reason `checks-stopped`.
+Each end takes a share lock on the barrier row, so a lift or a new restore cannot change the barrier during the end.
+The audit event is written before the first end, because the stop uses one transaction for each check.
+An action under a live attempt lease stays pending.
+
+`RestoreBarrierReport` shows the barrier, the count of each outcome and the marked actions, with no payload or recipient.
+
 For a copy on the work, the check reads all delivery markers on the GitHub or GitLab target.
 It raises each candidate lane's generation floor from the published and draft markers.
 The candidates are the target's author and the accounts with restored feedback on it.

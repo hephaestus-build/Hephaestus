@@ -308,6 +308,9 @@ ResourceCountsDTO.errored
 ResourceCountsDTO.pending
 ResourceCountsDTO.stale
 ResourceCountsDTO.total
+RestoreChecksStoppedDTO.stillPending  # outbox sends
+RestoreChecksStoppedDTO.stopped  # outbox sends
+RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
 ReviewAnchorDTO.versionNumber  # the version's position in its team item

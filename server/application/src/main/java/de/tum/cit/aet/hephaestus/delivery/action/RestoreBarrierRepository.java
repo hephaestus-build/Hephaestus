@@ -95,6 +95,98 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     List<UUID> findSuppressible(@Param("suppress") Collection<String> suppressKinds, @Param("limit") int limit);
 
+    /**
+     * Whether the barrier raised at {@code heldSince} still holds. The share lock keeps it so until the transaction
+     * ends: a raise or a lift waits for it.
+     */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since = :heldSince AND lifted_at IS NULL FOR SHARE) b
+            """, nativeQuery = true)
+    int lockIfHolds(@Param("heldSince") Instant heldSince);
+
+    /** Every action of a checked kind that waits for its check, for an instance admin who stops the checks. */
+    @WorkspaceAgnostic("An instance admin stops the checks of every workspace")
+    @Query(value = """
+            SELECT id FROM agent_action
+             WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince AND kind IN (:check) ORDER BY id
+            """, nativeQuery = true)
+    List<UUID> findPendingChecks(@Param("heldSince") Instant heldSince, @Param("check") Collection<String> checkKinds);
+
+    @WorkspaceAgnostic("Counts the pending actions of every workspace")
+    @Query(
+            value =
+                    "SELECT count(*) FROM agent_action WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince",
+            nativeQuery = true)
+    long countPending(@Param("heldSince") Instant heldSince);
+
+    interface BarrierRow {
+        @Nullable
+        Instant getHeldSince();
+
+        @Nullable
+        Instant getLiftedAt();
+
+        @Nullable
+        String getLiftCounts();
+    }
+
+    @WorkspaceAgnostic("Reads the instance's one barrier row")
+    @Query(value = """
+            SELECT held_since AS "heldSince", lifted_at AS "liftedAt", lift_counts::text AS "liftCounts"
+              FROM restore_barrier WHERE id = 1
+            """, nativeQuery = true)
+    Optional<BarrierRow> findBarrier();
+
+    interface OutcomeCount {
+        String getOutcome();
+
+        long getSends();
+    }
+
+    /** The actions that the barrier marked, by outcome, of the kinds that this build knows. */
+    @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
+    @Query(value = """
+            SELECT restore_outcome AS "outcome", count(*) AS "sends" FROM agent_action
+             WHERE restore_barrier_at = :heldSince AND kind IN (:kinds) GROUP BY restore_outcome
+            """, nativeQuery = true)
+    List<OutcomeCount> countMarked(@Param("heldSince") Instant heldSince, @Param("kinds") Collection<String> kinds);
+
+    interface MarkedRow {
+        UUID getId();
+
+        String getKind();
+
+        String getOutcome();
+
+        @Nullable
+        String getReason();
+
+        Instant getCreatedAt();
+
+        @Nullable
+        Long getWorkspaceId();
+    }
+
+    /** One page of the actions that the barrier marked, oldest first, after the position a client handed back. */
+    @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
+    @Query(value = """
+            SELECT id AS "id", kind AS "kind", restore_outcome AS "outcome", restore_reason AS "reason",
+                   created_at AS "createdAt", workspace_id AS "workspaceId"
+              FROM agent_action
+             WHERE restore_barrier_at = :heldSince AND kind IN (:kinds)
+               AND (CAST(:afterAt AS timestamptz) IS NULL
+                 OR (created_at, id) > (CAST(:afterAt AS timestamptz), CAST(:afterId AS uuid)))
+             ORDER BY created_at, id LIMIT :limit
+            """, nativeQuery = true)
+    List<MarkedRow> findMarked(
+            @Param("heldSince") Instant heldSince,
+            @Param("kinds") Collection<String> kinds,
+            @Param("afterAt") @Nullable Instant afterAt,
+            @Param("afterId") @Nullable UUID afterId,
+            @Param("limit") int limit);
+
     /** Ends one live action whose effect no provider can prove. It is never sent again. */
     @WorkspaceAgnostic("Ends one action by its id")
     @Query(value = """

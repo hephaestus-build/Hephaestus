@@ -51,6 +51,7 @@ export { adminGetOperatorStatement } from "./sdk/adminGetOperatorStatement.gen.j
 export { adminGetPersonalAiSettings } from "./sdk/adminGetPersonalAiSettings.gen.js";
 export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.js";
 export { adminGetRelease } from "./sdk/adminGetRelease.gen.js";
+export { adminGetRestoreBarrier } from "./sdk/adminGetRestoreBarrier.gen.js";
 export { adminListAuthEvents } from "./sdk/adminListAuthEvents.gen.js";
 export { adminListConfigAuditEvents } from "./sdk/adminListConfigAuditEvents.gen.js";
 export { adminListLlmCallPoolModels } from "./sdk/adminListLlmCallPoolModels.gen.js";
@@ -68,6 +69,7 @@ export { adminProbeLlmConnectionDraft } from "./sdk/adminProbeLlmConnectionDraft
 export { adminProbeLlmModelCapabilities } from "./sdk/adminProbeLlmModelCapabilities.gen.js";
 export { adminRevokeUserSessions } from "./sdk/adminRevokeUserSessions.gen.js";
 export { adminSendTestEmail } from "./sdk/adminSendTestEmail.gen.js";
+export { adminStopRestoreChecks } from "./sdk/adminStopRestoreChecks.gen.js";
 export { adminTriageProductFeedback } from "./sdk/adminTriageProductFeedback.gen.js";
 export { adminUpdateLlmCallPool } from "./sdk/adminUpdateLlmCallPool.gen.js";
 export { adminUpdateLlmCallPoolModels } from "./sdk/adminUpdateLlmCallPoolModels.gen.js";

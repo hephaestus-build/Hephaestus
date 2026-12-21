@@ -8,11 +8,13 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +43,9 @@ public class RestoreChecks {
     /** The unprovable reason of a check whose adapter cannot record the data that its read returned. */
     static final String FOLLOW_UP_UNSUPPORTED = "follow-up-unsupported";
 
+    /** The unprovable reason of a check that an instance admin stopped. */
+    static final String STOPPED = "checks-stopped";
+
     /** Longer than any provider read that a check makes. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
@@ -66,8 +71,7 @@ public class RestoreChecks {
      */
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
-        if (store.lift())
-            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
+        lift();
         for (var id : store.findSuppressible(SLOTS * 4)) {
             try {
                 store.suppress(id, this::ended).ifPresent(this::recordEnd);
@@ -91,6 +95,52 @@ public class RestoreChecks {
         } catch (InterruptedException stopping) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** The pending checks of the barrier raised at {@code heldSince}, which an instance admin stops. */
+    public record StopPlan(Instant heldSince, List<UUID> checks) {}
+
+    /** What {@link #stop(StopPlan)} ended, and the actions of that barrier that still wait for their check. */
+    public record Stopped(int stopped, long stillPending) {}
+
+    /** The checks to stop, or empty when the barrier raised at {@code heldSince} is lifted or was raised again. */
+    public Optional<StopPlan> planStop(Instant heldSince) {
+        if (!store.holds(heldSince)) return Optional.empty();
+        return Optional.of(new StopPlan(heldSince, store.findPendingChecks(heldSince)));
+    }
+
+    /**
+     * Ends each planned check as unproven, for an instance admin who stops waiting for a provider, and then lifts the
+     * barrier when nothing is pending. An action under a live attempt lease stays pending. When the barrier is lifted
+     * or raised again meanwhile, the stop ends no further check. A second stop ends nothing.
+     */
+    public Stopped stop(StopPlan plan) {
+        int stopped = 0;
+        for (var id : plan.checks()) {
+            try {
+                var settled = store.stop(id, plan.heldSince(), this::ended);
+                settled.ifPresent(this::recordEnd);
+                if (settled.isPresent()) stopped++;
+            } catch (RestoreCheckStore.BarrierChanged changed) {
+                break;
+            } catch (RuntimeException failed) {
+                // The action stays pending, and the caller sees it in the count.
+                recordFailed(id, "stop", failed);
+            }
+        }
+        lift();
+        long pending = store.countPending(plan.heldSince());
+        (stopped > 0 ? log.atWarn() : log.atInfo())
+                .addKeyValue("event.name", "restore.checks.stopped")
+                .addKeyValue("restore.stopped", stopped)
+                .addKeyValue("restore.pending", pending)
+                .log("Restore checks stopped");
+        return new Stopped(stopped, pending);
+    }
+
+    private void lift() {
+        if (store.lift())
+            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
     }
 
     void run(RestoreCheckStore.CheckClaim claim) {

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -607,6 +608,42 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .singleElement()
                 .extracting(AuthEvent::getResult)
                 .isEqualTo(AuthEvent.Result.FAILURE);
+    }
+
+    /** Stopping the restore checks is final, so a stale session cannot stop them. */
+    @Test
+    void aStaleAdminCannotStopTheRestoreChecks() {
+        Account admin = persistAdmin("Stale Restorer Rhea");
+        long adminId = persistedId(admin.getId());
+        Instant heldSince = Objects.requireNonNull(jdbc.queryForObject(
+                        "INSERT INTO restore_barrier (id, held_since) VALUES (1, now()) RETURNING held_since",
+                        Timestamp.class))
+                .toInstant();
+        try {
+            webTestClient
+                    .post()
+                    .uri("/admin/restore-barrier/stop-checks")
+                    .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                    .bodyValue(Map.of("heldSince", heldSince.toString()))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+            // With nothing pending, a stop would have lifted the barrier.
+            assertThat(jdbc.queryForObject("SELECT lifted_at IS NULL FROM restore_barrier", Boolean.class))
+                    .isTrue();
+            assertThat(authEventRepository.findByAccountSince(
+                            adminId, Instant.now().minusSeconds(60)))
+                    .filteredOn(event -> event.getEventType() == AuthEvent.EventType.RESTORE_CHECKS_STOPPED)
+                    .singleElement()
+                    .extracting(AuthEvent::getResult)
+                    .isEqualTo(AuthEvent.Result.FAILURE);
+        } finally {
+            jdbc.update("DELETE FROM restore_barrier");
+        }
     }
 
     private Workspace workspace(String slug) {
