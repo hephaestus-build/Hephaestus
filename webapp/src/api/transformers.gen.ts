@@ -746,9 +746,6 @@ const cursorPageDtoRestoreSendSchemaResponseTransformer = (data: any) => {
 };
 
 const restoreBarrierSchemaResponseTransformer = (data: any) => {
-	if (data.heldSince) {
-		data.heldSince = new Date(data.heldSince);
-	}
 	if (data.liftedAt) {
 		data.liftedAt = new Date(data.liftedAt);
 	}

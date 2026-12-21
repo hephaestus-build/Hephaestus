@@ -7121,7 +7121,10 @@ export type ResourceCounts = {
 
 export type RestoreBarrier = {
 	counts: Array<RestoreOutcomeCount>;
-	heldSince?: Date;
+	/**
+	 * When the barrier was raised, to the microsecond. It names the barrier: send it back as read. A date type that keeps milliseconds only changes it.
+	 */
+	heldSince?: string;
 	/**
 	 * The counts when the barrier lifted
 	 */
@@ -9023,9 +9026,9 @@ export type StateDimension = {
 
 export type StopRestoreChecksRequest = {
 	/**
-	 * The heldSince of the barrier whose checks to stop, as read
+	 * The heldSince of the barrier whose checks to stop, unchanged as read
 	 */
-	heldSince: Date;
+	heldSince: string;
 };
 
 /**

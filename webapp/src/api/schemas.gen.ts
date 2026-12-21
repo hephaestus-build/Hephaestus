@@ -14382,7 +14382,8 @@ export const RestoreBarrierSchema = {
 		},
 		heldSince: {
 			type: "string",
-			format: "date-time",
+			description:
+				"When the barrier was raised, to the microsecond. It names the barrier: send it back as read. A date type that keeps milliseconds only changes it.",
 		},
 		liftCounts: {
 			type: "array",
@@ -20091,8 +20092,7 @@ export const StopRestoreChecksRequestSchema = {
 	properties: {
 		heldSince: {
 			type: "string",
-			format: "date-time",
-			description: "The heldSince of the barrier whose checks to stop, as read",
+			description: "The heldSince of the barrier whose checks to stop, unchanged as read",
 		},
 	},
 	required: ["heldSince"],

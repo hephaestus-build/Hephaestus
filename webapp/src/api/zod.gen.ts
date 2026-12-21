@@ -4532,7 +4532,7 @@ export const zCursorPageDtoRestoreSend = z.object({
 
 export const zRestoreBarrier = z.object({
 	counts: z.array(zRestoreOutcomeCount),
-	heldSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	heldSince: z.string().optional(),
 	liftCounts: z.array(zRestoreOutcomeCount).optional(),
 	liftedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	sends: zCursorPageDtoRestoreSend,
@@ -6432,7 +6432,7 @@ export const zStateBasis = zClaimBasis.and(
 );
 
 export const zStopRestoreChecksRequest = z.object({
-	heldSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	heldSince: z.string(),
 });
 
 /**
