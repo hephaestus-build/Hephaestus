@@ -30,6 +30,7 @@ public class GitLabWorkspaceInstance {
                 .filter(provider -> provider.kind() == IntegrationKind.GITLAB)
                 .findFirst()
                 .flatMap(WorkspaceProviderAvailability::hintUrl)
+                .filter(url -> ScmOrigin.serverUrl(url).isPresent())
                 .orElseThrow(() ->
                         new ResponseStatusException(HttpStatus.FORBIDDEN, "GitLab workspace creation is not enabled."));
         if (serverUrl == null || serverUrl.isBlank()) {

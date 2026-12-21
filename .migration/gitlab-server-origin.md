@@ -18,7 +18,9 @@ SELECT 'login_provider', id FROM login_provider
 WHERE type = 'GITLAB' AND base_url !~* '^https://[^/?#@]+/?$';
 ```
 
-If the query returns rows, stop the upgrade. Verify which GitLab instance owns each row. Check the original GitLab application and group IDs against the installation records. If a root row already exists, keep both provider IDs. Do not remove the path, merge the rows or delete either ID. The root address must stay unique. Keep the current release and the backup until the maintainer can verify the identity links and provide a repair for this install. If two paths name different instances, use separate installs.
+If the query returns rows, stop the upgrade. Verify which GitLab instance owns each row. Check the original GitLab application and group IDs against the installation records. If a root row already exists, keep both provider IDs. Do not remove the path, merge the rows or delete either ID. The root address must stay unique. If two paths name different instances, use separate installs.
+
+Even if only one row has a path and no root row exists, keep the current release and the backup. Ask the [Hephaestus maintainers](https://github.com/hephaestus-build/Hephaestus/issues) for a repair that preserves the identity links. Give the release version, the table names and the number of affected rows. Keep addresses, IDs and credentials private.
 
 Follow the [stopped upgrade procedure](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades).
 

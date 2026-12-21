@@ -55,6 +55,9 @@ public record GitLabProperties(
             message =
                     "hephaestus.integration.gitlab.default-server-url must be the origin of the GitLab instance, without a path")
     private boolean isDefaultServerUrlWithoutPath() {
-        return defaultServerUrl == null || ScmOrigin.serverUrl(defaultServerUrl).isPresent();
+        // An install with only keyed login providers can leave the default address empty.
+        return defaultServerUrl == null
+                || defaultServerUrl.isBlank()
+                || ScmOrigin.serverUrl(defaultServerUrl).isPresent();
     }
 }

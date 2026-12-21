@@ -26,6 +26,18 @@ class GitLabWorkspaceInstanceTest {
     }
 
     @Test
+    void shouldRefuseWorkspaceCreationWithoutAConfiguredOrigin() {
+        for (String invalid : List.of("", " ", "https://gitlab.example.com/other")) {
+            var instance = new GitLabWorkspaceInstance(List.of(provider(IntegrationKind.GITLAB, invalid)));
+
+            assertThatThrownBy(() -> instance.require(null))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+    }
+
+    @Test
     void shouldResolveTheConfiguredInstanceWhenGitLabIsAvailable() {
         var instance =
                 new GitLabWorkspaceInstance(List.of(provider(IntegrationKind.GITLAB, "https://gitlab.example.com")));
