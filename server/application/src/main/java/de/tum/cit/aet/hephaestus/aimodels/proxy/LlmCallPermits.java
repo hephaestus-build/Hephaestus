@@ -216,8 +216,8 @@ public class LlmCallPermits {
      * No provider call starts without a committed grant, or for a caller that has ended.
      *
      * @param band the call's grant priority: its run's band. A call without a workspace is an instance call (a product
-     *     feedback draft or an instance model probe) in {@link AgentRunBand#BACKGROUND}, or a personal AI call in {@link
-     *     AgentRunBand#INTERACTIVE}
+     *     feedback draft or an instance model probe) in {@link AgentRunBand#BACKGROUND}, or a personal AI call in
+     *     {@link AgentRunBand#INTERACTIVE}
      * @param deadline when the caller stops waiting, and when the call must have ended; {@code null} for a call that
      *     its own ceiling ends
      */
@@ -362,8 +362,8 @@ public class LlmCallPermits {
      * One admission round: grants whatever the pool has room for, in fair order, whichever server's requests they are,
      * and hands this server's grants to its waiters. So one round per server and pool is enough, however many calls
      * wait. The round runs under the pool's row lock, so it writes no waiter's row: {@link #renew()} keeps them alive
-     * four times per lease. A new interactive call queues for its round, as it must not lose time to the calls that wait
-     * beside it.
+     * four times per lease. A new interactive call queues for its round, as it must not lose time to the calls
+     * that wait beside it.
      */
     private void admit(long poolId, boolean arrived) {
         Admissions local = admissions.computeIfAbsent(poolId, key -> new Admissions());
@@ -550,7 +550,7 @@ public class LlmCallPermits {
         }
     }
 
-    /** What one admission round found: whether each of this server's requests is granted, the limit's mark, and a pause. */
+    /** One admission round's grants for this server's requests, the limit's mark, and a pause. */
     private record Round(
             Map<UUID, Boolean> queued, @Nullable Long throttleMark, boolean cooling, String slug, long expired) {}
 
@@ -669,7 +669,7 @@ public class LlmCallPermits {
             meters.pool(pool).tokens(band, usage);
         }
 
-        /** The whole usage of a call that ended on its own, which replaces its debit when the permit closes. */
+        /** The provider's final token counts replace the debit when the permit closes. */
         public void settled(ProxyTokenUsage usage, LlmApiProtocol protocol) {
             reportedInputTokens = usage.rateInputTokens(protocol);
             reportedOutputTokens = usage.outputTokens();

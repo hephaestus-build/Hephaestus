@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils.UpstreamIdle
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
@@ -24,17 +25,13 @@ import tools.jackson.databind.node.ObjectNode;
  * Reads a streamed call's token usage out of the SSE bytes on their way to the client. Without it a
  * streaming call would be unbillable, since the proxy returns as soon as it sees an SSE body.
  *
- * <p>An OpenAI-compatible stream reports usage at most once, at the end: chat-completions on the final
- * chunk, the responses API under {@code response.usage} of the terminal event — including
- * {@code response.incomplete} and {@code response.failed}, so a truncated response is still billed for
- * what it burned. The figure is cumulative for the whole response, so the tap replaces rather than
- * sums, and never estimates from the deltas.
+ * <p>Usage is cumulative. An intermediate report shows that the provider answered, but only
+ * {@link #finalUsage()} measures the whole call. A disconnect can occur on either side of that report.
  *
  * <p>Anthropic reports input and cache buckets in message_start and cumulative updates in
  * message_delta. A partial update keeps the other buckets, also when the stream stops early.
  *
- * <p>Not thread-safe: one instance serves one call, whose request thread both feeds it each chunk and reads
- * {@link #observed()} once the stream has returned.
+ * <p>One request thread feeds the tap and reads the result for a single call.
  */
 final class ProxyStreamUsageTap implements Consumer<byte[]> {
 
@@ -54,6 +51,8 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
     private static final byte[] FAILED_MARKER = "response.failed".getBytes(StandardCharsets.US_ASCII);
 
     private static final byte[] INCOMPLETE_MARKER = "response.incomplete".getBytes(StandardCharsets.US_ASCII);
+    private static final Set<String> TERMINAL_RESPONSES =
+            Set.of("response.completed", "response.incomplete", "response.failed");
 
     private final ObjectMapper objectMapper;
     private final LlmApiProtocol protocol;
@@ -67,7 +66,7 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
     @Nullable
     private ProxyTokenUsage observed;
 
-    private @Nullable ProxyTokenUsage finalAnthropicUsage;
+    private @Nullable ProxyTokenUsage finalUsage;
 
     private boolean malformedUsage;
 
@@ -180,10 +179,10 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
         pending.write(chunk, lineStart, remaining);
     }
 
-    /** Whole-call usage: Anthropic's opening and intermediate counts do not measure the final output. */
+    /** The provider's final report, or {@code null} if the stream carried only partial counts or none. */
     @Nullable
     ProxyTokenUsage finalUsage() {
-        return protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? finalAnthropicUsage : observed;
+        return finalUsage;
     }
 
     private void handleLine(byte[] line) {
@@ -206,6 +205,7 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
             if (!event.isObject()) {
                 return;
             }
+            boolean afterFinish = stopReason != null;
             String reason = ModelStopReason.of(event, protocol);
             if (reason != null) {
                 stopReason = reason;
@@ -229,18 +229,25 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
                     anthropicUsage.setAll(merged);
                     observed = parsed;
                     if (type.equals("message_delta") && reason != null && usage.hasNonNull("output_tokens"))
-                        finalAnthropicUsage = parsed;
+                        finalUsage = parsed;
                 }
                 return;
             }
             boolean responsesProtocol = protocol == LlmApiProtocol.OPENAI_RESPONSES;
-            // The responses API nests usage under the `response` envelope of the terminal event.
+            // The Responses API nests usage under the response envelope.
             ProxyTokenUsage parsed = ProxyTokenUsage.from(event, responsesProtocol);
             if (parsed == null) {
                 parsed = ProxyTokenUsage.from(event.get("response"), responsesProtocol);
             }
             if (parsed != null) {
                 observed = parsed;
+                if (responsesProtocol) {
+                    if (TERMINAL_RESPONSES.contains(event.path("type").asString(""))) finalUsage = parsed;
+                } else {
+                    // include_usage sends an empty choices array. Some providers omit it after a finish reason.
+                    JsonNode choices = event.path("choices");
+                    if (afterFinish || (choices.isArray() && choices.isEmpty())) finalUsage = parsed;
+                }
             }
         } catch (RuntimeException e) {
             malformedUsage = true;
