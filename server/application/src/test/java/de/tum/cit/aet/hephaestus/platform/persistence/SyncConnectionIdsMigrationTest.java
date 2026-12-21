@@ -39,7 +39,8 @@ class SyncConnectionIdsMigrationTest {
     }
 
     private void migrateAfterCommit(CommittedSchema schema) throws Exception {
-        var fixture = PostgreSQLTestContainer.createDatabase("sync_connection_ids_" + schema.name().toLowerCase(Locale.ROOT));
+        var fixture = PostgreSQLTestContainer.createDatabase(
+                "sync_connection_ids_" + schema.name().toLowerCase(Locale.ROOT));
         var files = new PathMatchingResourcePatternResolver()
                 .getResources("classpath*:db/changelog/next/*-refactor-sync-connection-ids.xml");
         assertThat(files).hasSize(1);
