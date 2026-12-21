@@ -633,8 +633,7 @@ de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleBatchOpener.open
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleRepository.findDue(java.time.Instant, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler
 de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseJob
-de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository
-de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository.count(java.time.LocalDateTime, java.time.LocalDateTime)
+de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseStore
 de.tum.cit.aet.hephaestus.operations.productfeedback.CleanupService
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces()
@@ -658,6 +657,7 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.c
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.lockSubmission(long)
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService
+de.tum.cit.aet.hephaestus.reviews.adapter.UsageReleaseRepository.count(java.time.LocalDateTime, java.time.LocalDateTime)
 de.tum.cit.aet.hephaestus.workspaces.project.HostPairingRepository
 de.tum.cit.aet.hephaestus.workspaces.project.HostPairingSweeper
 de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamJoinLinkRepository.deleteAllLinks()

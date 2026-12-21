@@ -46,7 +46,11 @@ final class MentoringModules {
     static final DescribedPredicate<JavaClass> CODE =
             DescribedPredicate.describe("mentoring classes", type -> holds(type.getName()));
 
-    static final Set<String> ABOVE = Set.of("operations");
+    /**
+     * The modules above the mentoring layers, which no mentoring module may depend on. None: Instance is a low module
+     * that the Mentor depends on, not one above it (ADR 0192).
+     */
+    static final Set<String> ABOVE = Set.of();
 
     private MentoringModules() {}
 

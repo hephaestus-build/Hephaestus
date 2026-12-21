@@ -11,6 +11,7 @@
             "accounts::config-audit-spi",
             "accounts::identity",
             "accounts::mcp-spi",
+            "operations::research-spi",
             "platform::errors",
             "platform::logging",
             "platform::runtime",

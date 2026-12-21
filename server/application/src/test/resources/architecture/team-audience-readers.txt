@@ -105,6 +105,10 @@ ProblemStandingRepository#findPracticeIdsOfProblems ALL_ROWS NEVER_SERVED the st
 ProblemStandingRepository#findStandingByReviewKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
 ProfileOverviewRepository#finishedWithoutObservations CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
+ResearchFeedbackRepository#basis CHECKED_IN_JAVA ResearchFeedbackAdapter reads the basis of the keys that FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
+ResearchFeedbackRepository#candidatesAfter CHECKED_IN_JAVA ResearchFeedbackAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
+ResearchFeedbackRepository#feedback CHECKED_IN_JAVA ResearchFeedbackAdapter reads the pieces whose keys FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
+ResearchFeedbackRepository#firstCandidates CHECKED_IN_JAVA ResearchFeedbackAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
 ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; the feedback_basis trigger keeps that feedback on the result's side of a team boundary
 ResultFeedbackRepository#ownCopies CHECKED_IN_JAVA ResultFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
 ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads the developer's own feedback bound to results its caller already admitted; the feedback_basis trigger keeps it on the result's side

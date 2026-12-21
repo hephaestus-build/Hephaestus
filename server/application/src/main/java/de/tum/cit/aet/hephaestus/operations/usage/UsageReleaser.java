@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.operations.usage;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,7 +28,8 @@ class UsageReleaser {
     /** The first period that the first release looks at: earlier than any practice review. */
     static final UsagePeriod BEGINNING = new UsagePeriod(LocalDate.of(2000, 4, 1));
 
-    private final UsageReleaseRepository releases;
+    private final UsageReleaseStore releases;
+    private final List<UsageCounts> owners;
     private final PublicUsagePolicy policy;
 
     /**
@@ -70,9 +73,10 @@ class UsageReleaser {
      */
     private List<UsagePeriod> store(
             UsagePeriod from, UsagePeriod through, boolean fromFirstReview, Instant releasedAt) {
-        Map<String, List<UsageCount>> counts =
-                releases.count(from.start().atStartOfDay(), through.start().atStartOfDay()).stream()
-                        .collect(Collectors.groupingBy(UsageCount::period));
+        Map<String, List<UsageCount>> counts = owners.stream()
+                .flatMap(owner ->
+                        owner.count(from.start().atStartOfDay(), through.start().atStartOfDay()).stream())
+                .collect(Collectors.groupingBy(UsageCount::period));
         var released = new ArrayList<UsagePeriod>();
         boolean started = !fromFirstReview;
         for (var period = from; period.compareTo(through) <= 0; period = period.next()) {

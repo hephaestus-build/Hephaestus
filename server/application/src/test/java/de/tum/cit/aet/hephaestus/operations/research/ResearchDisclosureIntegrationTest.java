@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
-import de.tum.cit.aet.hephaestus.practices.BundledStandards;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -101,6 +101,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchDatasetRepository datasetRows;
 
     @Autowired
+    List<ResearchDatasetSource> sources;
+
+    @Autowired
     PlatformTransactionManager transactions;
 
     @Autowired
@@ -125,7 +128,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     PracticeVersionService versions;
 
     ConsentService consent;
-    ResearchDatasetSource source;
+    ResearchDatasetReader source;
     ResearchDisclosureRecorder recorder;
     Scenario course;
     Instant at;
@@ -136,7 +139,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetSource(datasetRows, consent);
+        source = new ResearchDatasetReader(datasetRows, consent, sources);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
@@ -184,6 +187,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Released authorize(ResearchSnapshot snapshot, Instant useUntil) {
+        // The export of these cases names no bundled standard, whichever this release ships.
+        snapshot.rows().bundled(Map.of());
         UUID id = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot,
@@ -192,7 +197,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at.plus(1, ChronoUnit.DAYS),
                 useUntil,
                 20,
-                Map.<String, BundledStandards.Standard>of(),
                 new ResearchDataset.StandardSource(
                         ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null),
                 ResearchPseudonyms.fresh(new SecureRandom()));

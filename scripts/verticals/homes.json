@@ -508,6 +508,7 @@
 		"mentor.adapter.TeamAdvicePersonDataCatalog": "mentor.adapter.privacy",
 		"mentor.practices.adapter.RetiredFeedbackErasure": "mentor.feedback.adapter",
 		"mentor.practices.adapter.TeamFeedbackService": "mentor.feedback.adapter",
+		"operations.usage.UsageReleaseRepository": "reviews.adapter",
 		"work.integration.core.spi.EventTypeKey": "connections.spi",
 		"work.integration.core.spi.ProviderReply": "connections.spi",
 		"work.integration.core.spi.SubjectKeyDeriver": "connections.spi",
