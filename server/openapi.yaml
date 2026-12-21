@@ -28497,14 +28497,16 @@ components:
           format: date-time
           description: when the attempt ended
         result:
-          type: string
-          enum:
-          - SENT
-          - UNCONFIRMED
-          - NOT_SENT
+          $ref: "#/components/schemas/LastEmailResult"
       required:
       - at
       - result
+    LastEmailResult:
+      type: string
+      enum:
+      - SENT
+      - UNCONFIRMED
+      - NOT_SENT
     LatestRelease:
       type: object
       description: |-

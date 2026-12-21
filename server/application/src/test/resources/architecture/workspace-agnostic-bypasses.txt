@@ -185,6 +185,7 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.findStale(java.u
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.holds(java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.lastAttempt(java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.maintenanceBarrierLifted()
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.maxLiveAttempts(java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.oldestPendingCheckSeconds()

@@ -3865,8 +3865,10 @@ export type LastEmail = {
 	 * when the attempt ended
 	 */
 	at: string;
-	result: "SENT" | "UNCONFIRMED" | "NOT_SENT";
+	result: LastEmailResult;
 };
+
+export type LastEmailResult = "SENT" | "UNCONFIRMED" | "NOT_SENT";
 
 /**
  * A published release. <code>schemaMigrations</code> is the flag the release workflow publishes for

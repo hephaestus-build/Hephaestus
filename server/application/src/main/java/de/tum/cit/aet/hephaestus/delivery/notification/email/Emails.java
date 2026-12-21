@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class Emails {
-    /** Attempts that the relay refused before accepting; with the backoff they span most of a day. */
+    /** Attempts that the relay refused before accepting; with the backoff they span about 17 hours. */
     static final int MAX_ATTEMPTS = 24;
 
     private final Optional<JavaMailSender> mailSender;

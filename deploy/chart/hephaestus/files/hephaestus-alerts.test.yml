@@ -5445,7 +5445,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Hephaestus tries to send email, and the mail server takes none
+              summary: Attempts to send email fail, and none succeeds
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 240m
         alertname: HephaestusEmailNotSent
@@ -5453,7 +5453,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Hephaestus tries to send email, and the mail server takes none
+              summary: Attempts to send email fail, and none succeeds
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a short mail server outage stays silent once an email leaves again
@@ -5468,7 +5468,27 @@ tests:
         alertname: HephaestusEmailNotSent
         exp_alerts: []
 
-  - name: one address that the mail server rejects stays silent
+  - name: two emails refused hours apart fire on an instance that sends little
+    interval: 1m
+    input_series:
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="rejected"}'
+        values: "0x9 1x240 2x120"
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
+        values: "0x370"
+    alert_rule_test:
+      - eval_time: 200m
+        alertname: HephaestusEmailNotSent
+        exp_alerts: []
+      - eval_time: 300m
+        alertname: HephaestusEmailNotSent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Attempts to send email fail, and none succeeds
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: one email that the mail server rejects stays silent
     interval: 1m
     input_series:
       - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="rejected"}'

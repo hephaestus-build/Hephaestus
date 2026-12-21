@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -51,6 +52,9 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private Emails emails;
@@ -258,16 +262,19 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 "ops@hephaestus.test",
                 instanceAdmin(),
-                // Ends before the next try, so no later test finds this email in the mailbox.
-                Instant.now().plusSeconds(20));
-        assertThat(executor.runNow(emails.request(notice, event, Emails.MAX_ATTEMPTS)))
-                .get()
-                .isInstanceOf(ActionResult.Retry.class);
+                Instant.now().plusSeconds(600));
+        var request = emails.request(notice, event, Emails.MAX_ATTEMPTS);
+        try {
+            assertThat(executor.runNow(request)).get().isInstanceOf(ActionResult.Retry.class);
 
-        status().jsonPath("$.lastEmail.result")
-                .isEqualTo("NOT_SENT")
-                .jsonPath("$.waitingForRetry")
-                .value(Integer.class, waiting -> assertThat(waiting).isPositive());
+            status().jsonPath("$.lastEmail.result")
+                    .isEqualTo("NOT_SENT")
+                    .jsonPath("$.waitingForRetry")
+                    .value(Integer.class, waiting -> assertThat(waiting).isPositive());
+        } finally {
+            // An email that waits would reach the mailbox of a later test.
+            jdbc.update("DELETE FROM agent_action WHERE idempotency_key = ?", request.idempotencyKey());
+        }
     }
 
     @Test

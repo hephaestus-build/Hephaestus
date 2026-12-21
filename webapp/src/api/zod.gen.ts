@@ -2301,9 +2301,11 @@ export const zDeliveredWorkFeedback = z.object({
 	item: zItemRef.optional(),
 });
 
+export const zLastEmailResult = z.enum(["SENT", "UNCONFIRMED", "NOT_SENT"]);
+
 export const zLastEmail = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	result: z.enum(["SENT", "UNCONFIRMED", "NOT_SENT"]),
+	result: zLastEmailResult,
 });
 
 export const zEmailStatus = z.object({

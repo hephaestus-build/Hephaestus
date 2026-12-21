@@ -63,6 +63,7 @@ public class EmailAdminController {
     }
 
     /** What became of the newest email that this instance tried to send. */
+    @Schema(name = "LastEmailResult")
     public enum LastEmailResult {
         /** The mail server accepted it. */
         SENT,

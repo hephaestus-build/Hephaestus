@@ -423,23 +423,26 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     }
 
     /**
-     * The newest attempt of a kind, ended or waiting for its next one. An action that ended without an attempt, or that
-     * was withheld, says nothing about the provider and does not count. The two branches use the indexes on the end time
-     * and on the admitted rows.
+     * The newest attempt of a kind, ended or waiting for its next one. An action that was withheld, that expired on its
+     * first attempt, or that a restore holds or ended says nothing about an attempt at the provider and does not count.
+     * The two branches use the indexes on the end time and on the admitted rows.
      */
     @WorkspaceAgnostic("One instance-wide reading of a kind; it reads no content or identifiers")
     @Query(value = """
             SELECT newest.state AS "state", newest.at AS "at",
                    (SELECT count(*) FROM agent_action
-                     WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0) AS "waitingForRetry"
+                     WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0
+                       AND restore_outcome IS DISTINCT FROM 'PENDING') AS "waitingForRetry"
               FROM ((SELECT state, ended_at AS at FROM agent_action
                       WHERE kind = :kind AND ended_at IS NOT NULL AND attempts > 0
-                        AND (state IN ('DONE', 'UNCERTAIN')
-                          OR stop_reason IN ('REJECTED', 'ATTEMPTS_EXHAUSTED', 'EXPIRED'))
+                        AND (stop_reason IN ('COMPLETED', 'WRITE_UNCONFIRMED', 'LEASE_LOST_AFTER_WRITE', 'REJECTED',
+                                             'ATTEMPTS_EXHAUSTED')
+                          OR (stop_reason = 'EXPIRED' AND attempts > 1))
                       ORDER BY ended_at DESC LIMIT 1)
                     UNION ALL
                     (SELECT state, updated_at AS at FROM agent_action
                       WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0
+                        AND restore_outcome IS DISTINCT FROM 'PENDING'
                       ORDER BY updated_at DESC LIMIT 1)) newest
              ORDER BY newest.at DESC LIMIT 1
             """, nativeQuery = true)

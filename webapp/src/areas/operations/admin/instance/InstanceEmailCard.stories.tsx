@@ -93,6 +93,27 @@ export const LastEmailUnconfirmed = meta.story({
 			},
 		},
 	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not confirmed")).toBeVisible();
+		await expect(canvas.getByText(/Hephaestus does not send it again/u)).toBeVisible();
+	},
+});
+
+export const SwitchedOffAfterAFailure = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			email: {
+				configured: false,
+				lastEmail: { result: "NOT_SENT", at: hoursBefore(2) },
+				waitingForRetry: 1,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/This instance does not send email/u)).toBeVisible();
+		await expect(canvas.getByText("1 email waits for another try.")).toBeVisible();
+	},
 });
 
 export const EmailNotSetUp = meta.story({

@@ -7,7 +7,7 @@ import java.time.Instant;
  *
  * @param state {@code DONE} when the provider confirmed it, {@code UNCERTAIN} when it did not say, {@code ADMITTED} when
  *     the action waits for its next attempt, and otherwise an end without an effect
- * @param at when the attempt or its action ended
+ * @param at when the action ended, or when it last went back to waiting
  * @param waitingForRetry the actions of the kind that wait after a failed attempt
  */
 public record LastAttempt(ActionState state, Instant at, long waitingForRetry) {}

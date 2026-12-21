@@ -7502,11 +7502,15 @@ export const LastEmailSchema = {
 			description: "when the attempt ended",
 		},
 		result: {
-			type: "string",
-			enum: ["SENT", "UNCONFIRMED", "NOT_SENT"],
+			$ref: "#/components/schemas/LastEmailResult",
 		},
 	},
 	required: ["at", "result"],
+} as const;
+
+export const LastEmailResultSchema = {
+	type: "string",
+	enum: ["SENT", "UNCONFIRMED", "NOT_SENT"],
 } as const;
 
 export const LatestReleaseSchema = {

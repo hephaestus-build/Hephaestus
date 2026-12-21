@@ -114,11 +114,11 @@ Other results name their cause:
 | --- | --- |
 | **Sent** | The relay took it. |
 | **Not confirmed** | The relay may have taken it without a confirmation. Hephaestus does not send it again. |
-| **Not sent** | It did not leave the instance. Send a test email to see the cause. |
+| **Not sent** | It did not leave the instance, or the relay refused it. Send a test email to see the cause. |
 
 The card also counts the emails that wait for another try.
-An email tries up to 24 times in about a day, and then it ends.
-The alert [`HephaestusEmailNotSent`](./production-operations-runbook#alert-response) reports email that the relay does not take.
+An email tries up to 24 times in about 17 hours, and then it ends.
+The alert [`HephaestusEmailNotSent`](./production-operations-runbook#alert-response) reports attempts that fail while none succeeds.
 
 [Configuration readiness](./configuration-readiness#email) reports **Action required** while a host is set without a sender address.
 
