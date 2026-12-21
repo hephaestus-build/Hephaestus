@@ -8,7 +8,7 @@ Replay a provider event after you fix the cause that made it a dead letter.
 An event becomes a dead letter in three cases:
 
 - Its parser fails.
-- An unknown failure repeats 10 times.
+- An unknown failure repeats 10 times. A server that stops while it handles the event counts as one such failure.
 - A temporary failure, such as a provider that is down, lasts longer than 6 hours from its first temporary failure (`hephaestus.integration.consumer.poison.transient-window`).
 
 After a provider outage, replay its dead letters when the provider answers again.
@@ -21,7 +21,7 @@ No web app screen lists dead letters. Use the API.
 - For a workspace's events, you need the workspace admin role.
 - For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
 - You need the access token of that account, as [Call the API](./instance-admin#call-the-api) describes.
-- Find the cause in the server log. Read `error.root_type` and the sanitized stack frames of the event's first attempt.
+- Find the cause in the server log. Read `error.root_type` and the sanitized stack frames of the event's first attempt. A record with the `errorClass` `LeaseExpired` has none: find why the servers stopped.
 
 ## List the dead letters
 

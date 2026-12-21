@@ -244,8 +244,20 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
 
+    interface ReapedRow {
+        long getId();
+
+        @Nullable
+        Long getWorkspaceId();
+
+        String getSubject();
+
+        int getAttempt();
+
+        String getState();
+    }
+
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
-    @Modifying
     @Query(value = """
             WITH expired AS (
               SELECT id FROM provider_event WHERE state = 'LEASED' AND leased_until < clock_timestamp()
@@ -256,8 +268,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                    error_class = CASE WHEN failures + 1 >= :maxAttempts THEN 'LeaseExpired' END,
                    available_at = clock_timestamp()
             FROM expired WHERE e.id = expired.id
+            RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.subject AS subject, e.attempt AS attempt,
+                      e.state AS state
             """, nativeQuery = true)
-    int reapExpired(@Param("maxAttempts") int maxAttempts);
+    List<ReapedRow> reapExpired(@Param("maxAttempts") int maxAttempts);
 
     interface LeaseRow {
         String getState();

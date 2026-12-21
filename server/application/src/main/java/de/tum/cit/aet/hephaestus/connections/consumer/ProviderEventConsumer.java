@@ -147,9 +147,10 @@ public class ProviderEventConsumer {
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     public void reap() {
-        int reaped = store.reapExpired(properties.poison().maxAttempts());
-        if (reaped > 0) {
-            log.warn("Took back expired provider event leases: count={}", reaped);
+        var reaped = store.reapExpired(properties.poison().maxAttempts());
+        if (!reaped.isEmpty()) {
+            log.warn("Took back expired provider event leases: count={}", reaped.size());
+            reaped.stream().filter(ProviderEventStore.Reaped::dead).forEach(failures::leaseExpired);
             notifications.queued();
         }
     }

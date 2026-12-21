@@ -14,6 +14,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -152,6 +153,49 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
             assertThat(records.toString())
                     .doesNotContain(CANARY, claimed.event().subject());
         }
+    }
+
+    @Test
+    void shouldReportOnlyTheEventsThatAnExpiredLeaseEnded() {
+        var properties = ProviderEventConsumerPropertiesFixture.defaults();
+        var store = mock(ProviderEventStore.class);
+        String subject = "github.private.repository.message";
+        when(store.reapExpired(properties.poison().maxAttempts()))
+                .thenReturn(List.of(
+                        new ProviderEventStore.Reaped(1L, 41L, subject, 3, false),
+                        new ProviderEventStore.Reaped(2L, 41L, subject, 10, true)));
+        var registry = new SimpleMeterRegistry();
+        var consumer = new ProviderEventConsumer(
+                store,
+                mock(IntegrationMessageDispatcher.class),
+                List.of(),
+                mock(DeliveryInbox.class),
+                new IntegrationPoisonHandler(properties, registry, store, Clock.systemUTC()),
+                EventTraceContexts.none(),
+                EventTraceContexts.messageMeters(),
+                mock(ConnectionActivityRecorder.class),
+                new ProviderEventNotifications(),
+                properties,
+                mock(ApplicationEventPublisher.class),
+                Clock.systemUTC());
+        try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
+            consumer.reap();
+
+            var records = logs.events("integration.message.captured");
+            assertThat(records).hasSize(1);
+            assertThat(records.getFirst())
+                    .containsEntry("integration.event.id", "2")
+                    .containsEntry("integration.scope.id", "41")
+                    .containsEntry("integration.dead_reason", "lease-expired");
+            assertThat(records.toString()).doesNotContain(subject);
+        } finally {
+            consumer.close();
+        }
+        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+                        .tag("kind", "github")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
     }
 
     @ParameterizedTest

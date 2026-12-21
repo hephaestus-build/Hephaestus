@@ -327,7 +327,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(stale.transientSince()).isNotNull();
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", stale.id());
 
-        assertThat(store.reapExpired(5)).isEqualTo(1);
+        assertThat(store.reapExpired(5)).singleElement().satisfies(reaped -> {
+            assertThat(reaped.id()).isEqualTo(stale.id());
+            assertThat(reaped.dead()).isFalse();
+        });
         Claimed current = store.claim(LEASE).orElseThrow();
 
         assertThat(current.transientSince()).isNull();
@@ -339,15 +342,41 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndAnEventThatUsedItsAttemptsAsADeadLetterWhenItsLeaseExpires() {
-        store.store(List.of(arrival("github.?.?.installation", "x-1")));
+        store.store(List.of(
+                arrival("github.?.?.installation", "x-1"), arrival("github.?.?.installation_repositories", "x-2")));
         Claimed claimed = store.claim(LEASE).orElseThrow();
+        assertThat(delivery(claimed)).isEqualTo("x-1");
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", claimed.id());
 
-        assertThat(store.reapExpired(1)).isEqualTo(1);
+        assertThat(store.reapExpired(1))
+                .containsExactly(new ProviderEventStore.Reaped(claimed.id(), null, "github.?.?.installation", 1, true));
 
         assertThat(store.deadLetters(null, 0, 10))
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.errorClass()).isEqualTo("LeaseExpired"));
+        // The ended event holds its scope no longer.
+        assertThat(store.claim(LEASE))
+                .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("x-2"));
+    }
+
+    @Test
+    void shouldRunTheNextEventOfTheScopeWhenAnOutageEndsTheEventBeforeIt() {
+        store.store(List.of(
+                arrival("github.?.?.installation", "w-1"), arrival("github.?.?.installation_repositories", "w-2")));
+        Claimed first = store.claim(LEASE).orElseThrow();
+        poison.handleFailure(first, badGateway());
+        jdbc.update(
+                "UPDATE provider_event SET transient_since = clock_timestamp() - interval '6 hours' WHERE id = ?",
+                first.id());
+        assertThat(store.claim(LEASE)).as("the waiting event holds its scope").isEmpty();
+
+        poison.handleFailure(nextAttempt(first.id()), badGateway());
+
+        assertThat(store.deadLetters(null, 0, 10))
+                .extracting(ProviderEventStore.DeadLetter::id)
+                .containsExactly(first.id());
+        assertThat(store.claim(LEASE))
+                .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("w-2"));
     }
 
     @Test

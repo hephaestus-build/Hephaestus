@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.consumer;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
@@ -24,6 +25,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
@@ -63,6 +65,10 @@ public class IntegrationPoisonHandler {
         this.store = store;
         // The window starts at a database timestamp, so an evaluation's scenario time must not end it.
         this.clock = ControlledClock.operationalClock(clock);
+        // A series that a dead letter creates starts at 1, and increase() reads that first sample as no increase.
+        for (IntegrationKind kind : IntegrationKind.values()) {
+            poisonCounter(kind.name().toLowerCase(Locale.ROOT));
+        }
     }
 
     /** Records the outcome of a failed attempt; a lease that was taken back meanwhile records nothing. */
@@ -83,21 +89,14 @@ public class IntegrationPoisonHandler {
             Throwable diagnostic = diagnosticCause(failure);
             if (store.dead(
                     claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName())) {
-                var captured = log.atError()
-                        .addKeyValue("event.name", "integration.message.captured")
-                        .addKeyValue("integration.dead_reason", reason)
-                        .addKeyValue("integration.operation", "capture-for-replay")
-                        .addKeyValue("integration.event.id", claimed.id())
-                        .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
-                        .addKeyValue("integration.scope.id", claimed.workspaceId())
-                        .addKeyValue("integration.delivery", claimed.attempt())
+                var captured = captured(reason, claimed.id(), claimed.workspaceId(), subject, claimed.attempt())
                         .addKeyValue("error.type", failure.getClass().getName())
                         .addKeyValue("error.root_type", diagnostic.getClass().getName())
                         .addKeyValue("error.stack_trace", diagnosticFrames(diagnostic));
                 String state = sqlState(failure);
                 if (state != null) captured = captured.addKeyValue("db.response.status_code", state);
                 captured.log("Failed event stored for replay");
-                poisonCounter(subject).increment();
+                poisonCounter(kindTag(subject)).increment();
             }
             return;
         }
@@ -106,6 +105,25 @@ public class IntegrationPoisonHandler {
                 kind == FailureKind.UNKNOWN
                         ? ProviderEventStore.RetryKind.UNKNOWN
                         : ProviderEventStore.RetryKind.TRANSIENT);
+    }
+
+    /** Reports an event that the reaper ended: no handler failure reports it, because its server stopped. */
+    void leaseExpired(ProviderEventStore.Reaped event) {
+        captured("lease-expired", event.id(), event.workspaceId(), event.subject(), event.attempt())
+                .log("Event of a stopped server stored for replay");
+        poisonCounter(kindTag(event.subject())).increment();
+    }
+
+    private static LoggingEventBuilder captured(
+            String reason, long eventId, @Nullable Long workspaceId, String subject, int attempt) {
+        return log.atError()
+                .addKeyValue("event.name", "integration.message.captured")
+                .addKeyValue("integration.dead_reason", reason)
+                .addKeyValue("integration.operation", "capture-for-replay")
+                .addKeyValue("integration.event.id", eventId)
+                .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
+                .addKeyValue("integration.scope.id", workspaceId)
+                .addKeyValue("integration.delivery", attempt);
     }
 
     /**
@@ -209,8 +227,7 @@ public class IntegrationPoisonHandler {
                         .register(meterRegistry));
     }
 
-    private Counter poisonCounter(String subject) {
-        String kindTag = kindTag(subject);
+    private Counter poisonCounter(String kindTag) {
         return poisonCounters.computeIfAbsent(
                 kindTag,
                 k -> Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
