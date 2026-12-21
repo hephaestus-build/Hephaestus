@@ -1,12 +1,12 @@
+import type { ReactNode } from "react";
+
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { levelInfo } from "@/components/layout/detail-drawer/level-info";
 import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import { DrawerBody } from "@/components/ui/drawer";
 
-import { AllPracticeGroupsTable, type AllPracticeGroupsTableProps } from "./AllPracticeGroupsTable";
-
-export interface AllPracticeGroupsLevelProps extends AllPracticeGroupsTableProps {
+export interface AllPracticeGroupsLevelProps {
 	/** True when a level sits under this one; the practice profile opens it from the page. */
 	nested?: boolean;
 	/**
@@ -14,13 +14,15 @@ export interface AllPracticeGroupsLevelProps extends AllPracticeGroupsTableProps
 	 * its own kind.
 	 */
 	path: LevelPath;
+	/** The "All practice groups" table, which the route draws from the standings. */
+	children: ReactNode;
 }
 
 /**
  * Every practice group as a level over the practice profile: the "All practice groups" table under its
  * own heading. A row opens its group as the next level, so dismissing the group returns here.
  */
-export function AllPracticeGroupsLevel({ nested, path, ...table }: AllPracticeGroupsLevelProps) {
+export function AllPracticeGroupsLevel({ nested, path, children }: AllPracticeGroupsLevelProps) {
 	return (
 		<>
 			<LevelHeader
@@ -38,9 +40,7 @@ export function AllPracticeGroupsLevel({ nested, path, ...table }: AllPracticeGr
 					),
 				})}
 			/>
-			<DrawerBody className="pt-2">
-				<AllPracticeGroupsTable {...table} />
-			</DrawerBody>
+			<DrawerBody className="pt-2">{children}</DrawerBody>
 		</>
 	);
 }

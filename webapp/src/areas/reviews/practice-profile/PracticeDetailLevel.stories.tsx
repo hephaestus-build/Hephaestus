@@ -29,6 +29,7 @@ import {
 } from "@/stories/practice-detail-story-mock-data";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
+import { type PracticeLevelPartsInput, practiceLevelParts } from "@/stories/practice-level-parts";
 import { packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
@@ -64,15 +65,37 @@ interface LevelState {
 const readyGuidance = {
 	status: "ready",
 	...bundledGuidance,
-} satisfies PracticeDetailLevelProps["guidance"];
+} satisfies PracticeLevelPartsInput["guidance"];
 
-/** The level with the ratings held in story state, where the route keeps them on the server. */
-function RatedLevel(props: PracticeDetailLevelProps) {
+/**
+ * The level with its standing and guidance drawn as the route draws them, and the ratings held in
+ * story state, where the route keeps them on the server.
+ */
+function RatedLevel({
+	guidance,
+	neverApplied,
+	...props
+}: PracticeDetailLevelProps & PracticeLevelPartsInput) {
 	const { ratingProps } = useFeedbackRatings();
-	return <PracticeDetailLevel {...props} ratingProps={ratingProps} />;
+	return (
+		<PracticeDetailLevel
+			{...props}
+			{...practiceLevelParts({
+				practice: props.practice,
+				described: props.described,
+				guidance,
+				neverApplied,
+			})}
+			ratingProps={ratingProps}
+		/>
+	);
 }
 
-const meta = preview.meta({
+/**
+ * The route draws the level's standing and guidance from what it read; the stories take what it
+ * reads, `guidance` and `neverApplied`, and draw them the same way.
+ */
+const meta = preview.type<{ args: PracticeLevelPartsInput }>().meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();

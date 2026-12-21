@@ -2,15 +2,24 @@ import {
 	AllPracticeGroupsTable,
 	type AllPracticeGroupsTableProps,
 } from "@/areas/reviews/practice-profile/AllPracticeGroupsTable";
-import { composeGroupOverview } from "@/areas/reviews/practice-profile/compose-overview";
+import {
+	composeGroupOverview,
+	composeOverview,
+} from "@/areas/reviews/practice-profile/compose-overview";
 import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
-import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
+import {
+	DEFAULT_PRACTICE_GROUP_SORT,
+	sortPracticeGroups,
+} from "@/areas/reviews/vocabulary/practice-group-list-order";
 
 import { detailPractices } from "./practice-detail-story-mock-data";
 import {
+	groups,
+	groupStandings,
 	OVERVIEW_FIXTURE,
 	packagingGroup,
 	packagingStanding,
+	practicesByGroup,
 } from "./practice-profile-story-mock-data";
 
 const noop = () => undefined;
@@ -39,6 +48,27 @@ export function SortedPracticeGroupsTable(props: AllPracticeGroupsTableProps) {
 		<AllPracticeGroupsTable
 			{...props}
 			groups={sortPracticeGroups(props.groups, props.standings, props.sort)}
+		/>
+	);
+}
+
+/**
+ * The "All practice groups" table as the practice profile route draws it into its level: every
+ * fixture group, ordered under the sort.
+ */
+export function PracticeGroupsTableExample(props: Partial<AllPracticeGroupsTableProps>) {
+	return (
+		<SortedPracticeGroupsTable
+			groups={groups}
+			standings={groupStandings}
+			practicesByGroup={practicesByGroup}
+			sentences={composeOverview(OVERVIEW_FIXTURE).groupSentences}
+			sort={DEFAULT_PRACTICE_GROUP_SORT}
+			onSortChange={noop}
+			onOpenGroup={noop}
+			onOpenPractice={noop}
+			state={{ status: "ready" }}
+			{...props}
 		/>
 	);
 }

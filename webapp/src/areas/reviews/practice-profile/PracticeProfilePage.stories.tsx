@@ -5,6 +5,7 @@ import { ASK_HEPHAESTUS_LABEL } from "@/components/brand/HephaestusMark";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
+import { practiceProfilePageParts } from "@/stories/practice-profile-page-parts";
 import {
 	groups,
 	LATEST_REVIEW,
@@ -26,8 +27,11 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		latestReview: LATEST_REVIEW,
-		practices: practiceStandings,
+		...practiceProfilePageParts({
+			latestReview: LATEST_REVIEW,
+			practices: practiceStandings,
+			groups,
+		}),
 		groups,
 		feedbackCards: ALL_FEEDBACK_CARDS,
 		onOpenGroup: fn(),
@@ -37,7 +41,9 @@ const meta = preview.meta({
 		state: { status: "ready" },
 	},
 	argTypes: {
-		latestReview: { control: false },
+		header: { control: false },
+		failedHeader: { control: false },
+		firstRun: { control: false },
 	},
 });
 
@@ -215,8 +221,7 @@ export const CopyOnlyCards = meta.story({
 
 export const ColdStart = meta.story({
 	args: {
-		latestReview: undefined,
-		practices: [],
+		...practiceProfilePageParts({ practices: [], groups }),
 		feedbackCards: [],
 	},
 	play: async ({ canvas }) => {
@@ -234,14 +239,16 @@ export const ColdStart = meta.story({
 
 export const FirstReviewStopped = meta.story({
 	args: {
-		latestReview: undefined,
-		practices: [],
+		...practiceProfilePageParts({
+			practices: [],
+			groups,
+			firstRun: {
+				workspaceName: "Project team",
+				readiness: { blocker: null, events: ["scm.pull_request.opened"] },
+				finishedWithoutObservations: { ...LATEST_REVIEW, status: "FAILED" },
+			},
+		}),
 		feedbackCards: [],
-		firstRun: {
-			workspaceName: "Project team",
-			readiness: { blocker: null, events: ["scm.pull_request.opened"] },
-			finishedWithoutObservations: { ...LATEST_REVIEW, status: "FAILED" },
-		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review failed")).toBeVisible();
@@ -257,16 +264,18 @@ export const FirstReviewStopped = meta.story({
  */
 export const DayOne = meta.story({
 	args: {
-		latestReview: undefined,
-		practices: [],
-		feedbackCards: [],
-		firstRun: {
-			workspaceName: "Intro course",
-			readiness: {
-				blocker: null,
-				events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+		...practiceProfilePageParts({
+			practices: [],
+			groups,
+			firstRun: {
+				workspaceName: "Intro course",
+				readiness: {
+					blocker: null,
+					events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+				},
 			},
-		},
+		}),
+		feedbackCards: [],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No review recorded for your work yet")).toBeVisible();
@@ -277,8 +286,7 @@ export const DayOne = meta.story({
 /** "Resolved and closed" says what would move a card here, rather than repeating the other tabs. */
 export const NothingResolvedYet = meta.story({
 	args: {
-		latestReview: undefined,
-		practices: [],
+		...practiceProfilePageParts({ practices: [], groups }),
 		feedbackCards: [],
 		feedbackTab: "resolved",
 	},
@@ -295,8 +303,7 @@ export const NothingResolvedYet = meta.story({
 /** The card list is a skeleton of two cards, and the tabs carry no counts yet. */
 export const Loading = meta.story({
 	args: {
-		latestReview: undefined,
-		practices: [],
+		...practiceProfilePageParts({ practices: [], groups: [], loading: true }),
 		groups: [],
 		feedbackCards: [],
 		state: { status: "loading" },
@@ -309,8 +316,7 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		latestReview: undefined,
-		practices: [],
+		...practiceProfilePageParts({ practices: [], groups: [] }),
 		groups: [],
 		feedbackCards: [],
 		state: {

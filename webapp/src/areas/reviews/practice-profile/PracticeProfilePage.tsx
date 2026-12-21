@@ -2,8 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import type { GroupRef, PracticeStanding, ProfileReviewRef } from "@/api/types.gen";
-import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
+import type { GroupRef } from "@/api/types.gen";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import type { LoadState } from "@/components/common/panel-state";
 import {
@@ -12,7 +11,6 @@ import {
 	PracticeTabsTrigger,
 } from "@/components/common/practice-tabs";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Section } from "@/components/layout/Section";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
@@ -30,20 +28,20 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { FEEDBACK_TABS, type FeedbackTab, type PracticeTab } from "./feedback-search";
 import { FeedbackEmpty, type FeedbackEmptyProps } from "./FeedbackEmpty";
 import { newestFirst } from "./practice-feedback-cards";
-import {
-	PRACTICE_PROFILE_INTRO,
-	PRACTICE_PROFILE_TITLE,
-	PracticeProfilePageHeader,
-} from "./PracticeProfilePageHeader";
-import { firstRunApplies, ProfileFirstRun, type ProfileFirstRunProps } from "./ProfileFirstRun";
 
 export interface PracticeProfilePageProps {
 	back?: ReactNode;
-	/** The review the header's latest-review chip names; absent before the first review. */
-	latestReview?: ProfileReviewRef;
-	/** Every practice with a standing, for the header's overview ring. */
-	practices: PracticeStanding[];
-	/** The groups a card's group name can open; the header counts them. */
+	/**
+	 * The page's title with where the reader stands and their latest review. The route draws it
+	 * from the standings, which load and fail with the page.
+	 */
+	header: ReactNode;
+	/**
+	 * The page's title alone, with `back`, for a failed load: a count or a review would be a claim
+	 * the failed load cannot make.
+	 */
+	failedHeader: ReactNode;
+	/** The groups a card's group name can open. */
 	groups: GroupRef[];
 	/** The developer's practice feedback, open and resolved alike; the tabs split it by state. */
 	feedbackCards: PracticeFeedbackCardEntry[];
@@ -79,9 +77,9 @@ export interface PracticeProfilePageProps {
 	/**
 	 * What the page says while the reader has no feedback at all: why no review can run, a first
 	 * review under way, or what starts one. Absent where the server's word is not known, such as
-	 * before the overview loads; the plain empty tab speaks then.
+	 * before the overview loads, or where it does not apply; the plain empty tab speaks then.
 	 */
-	firstRun?: Omit<ProfileFirstRunProps, "reviewed">;
+	firstRun?: ReactNode;
 	state: LoadState;
 }
 
@@ -153,8 +151,8 @@ function feedbackCardsByTab(
 
 export function PracticeProfilePage({
 	back,
-	latestReview,
-	practices,
+	header,
+	failedHeader,
 	groups,
 	feedbackCards,
 	copyOnlyCards = NO_COPY_ONLY_CARDS,
@@ -176,23 +174,15 @@ export function PracticeProfilePage({
 		}
 	};
 	const cardsByTab = feedbackCardsByTab(feedbackCards, copyOnlyCards);
-	const reviewed = latestReview !== undefined;
 	const showFirstRun =
-		firstRun !== undefined &&
-		feedbackCards.length === 0 &&
-		copyOnlyCards.length === 0 &&
-		firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview);
+		firstRun !== undefined && feedbackCards.length === 0 && copyOnlyCards.length === 0;
 
 	// The page's title and the alert: the header's "No practices set up yet" and a tab's "No feedback
 	// yet" are claims about the workspace, and a failed load has none to make.
 	if (state.status === "error") {
 		return (
 			<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-				<PageHeader
-					back={back}
-					title={PRACTICE_PROFILE_TITLE}
-					description={PRACTICE_PROFILE_INTRO}
-				/>
+				{failedHeader}
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your practices"
@@ -208,14 +198,7 @@ export function PracticeProfilePage({
 	return (
 		<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
 			{back}
-			<PracticeProfilePageHeader
-				latestReview={latestReview}
-				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
-				counts={countPracticeStandings(practices)}
-				practiceCount={practices.length}
-				groupCount={groups.length}
-				loading={isLoading}
-			/>
+			{header}
 			<Section size="lg" title="Your recurring feedback patterns" info={CARDS_INFO}>
 				<Tabs
 					value={feedbackTab}
@@ -251,11 +234,7 @@ export function PracticeProfilePage({
 									))}
 								{!isLoading &&
 									cardsByTab[tab].length === 0 &&
-									(showFirstRun ? (
-										<ProfileFirstRun {...firstRun} reviewed={reviewed} />
-									) : (
-										<FeedbackEmpty {...EMPTY_TAB[tab]} />
-									))}
+									(showFirstRun ? firstRun : <FeedbackEmpty {...EMPTY_TAB[tab]} />)}
 								{!isLoading &&
 									cardsByTab[tab].map((card) =>
 										isCopyOnly(card) ? (

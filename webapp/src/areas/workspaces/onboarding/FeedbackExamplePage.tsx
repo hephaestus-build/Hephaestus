@@ -1,7 +1,7 @@
 import { ArrowRightIcon, CheckIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
 
-import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
+import type { ResultDetail } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -26,6 +26,8 @@ export interface FeedbackExamplePageProps {
 	viewLink: (view: FeedbackExampleView) => ReactElement;
 	/** A link back to the page the reader came from. */
 	leaveLink: ReactElement;
+	/** One observation of the example's work as a row, open, as the reviews of the work show it. */
+	renderObservation: (result: ResultDetail) => ReactNode;
 }
 
 /**
@@ -39,6 +41,7 @@ export function FeedbackExamplePage({
 	view,
 	viewLink,
 	leaveLink,
+	renderObservation,
 }: FeedbackExamplePageProps) {
 	const at = FEEDBACK_EXAMPLE_VIEWS.indexOf(view);
 	const next = FEEDBACK_EXAMPLE_VIEWS.at(at + 1);
@@ -107,7 +110,7 @@ export function FeedbackExamplePage({
 				>
 					{stepHeading(view, work)}
 				</h2>
-				<StepBody example={example} view={view} />
+				<StepBody example={example} view={view} renderObservation={renderObservation} />
 			</section>
 			<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
 				{next === undefined ? (
@@ -144,7 +147,11 @@ function stepHeading(view: FeedbackExampleView, work: string): string {
 	}
 }
 
-function StepBody({ example, view }: { example: FeedbackExample; view: FeedbackExampleView }) {
+function StepBody({
+	example,
+	view,
+	renderObservation,
+}: Pick<FeedbackExamplePageProps, "example" | "view" | "renderObservation">) {
 	const work = example.work.label;
 	switch (view) {
 		case "card": {
@@ -171,9 +178,7 @@ function StepBody({ example, view }: { example: FeedbackExample; view: FeedbackE
 						</>
 					}
 				>
-					<ResultCard>
-						<ReviewResultRow result={example.found} defaultOpen />
-					</ResultCard>
+					<ResultCard>{renderObservation(example.found)}</ResultCard>
 				</Lead>
 			);
 		}
@@ -187,9 +192,7 @@ function StepBody({ example, view }: { example: FeedbackExample; view: FeedbackE
 						</>
 					}
 				>
-					<ResultCard>
-						<ReviewResultRow result={example.revised} defaultOpen />
-					</ResultCard>
+					<ResultCard>{renderObservation(example.revised)}</ResultCard>
 				</Lead>
 			);
 		}

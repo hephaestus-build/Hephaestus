@@ -3,18 +3,11 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } fr
 
 import type {
 	GroupRef,
-	PracticeGuidanceDto,
 	PracticeStanding,
 	ReviewedPractice,
 	ResultList,
 	ProfileReview,
 } from "@/api/types.gen";
-import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/PracticeGuideMarkdown";
-import {
-	type PracticeGuidanceState,
-	PracticeIntro,
-} from "@/areas/practices/practice-guidance/PracticeIntro";
-import { countWords, guideWords, readTime } from "@/areas/practices/practice-guidance/read-time";
 import {
 	AppliedFacetPills,
 	listFacet,
@@ -28,9 +21,6 @@ import {
 	type ReviewFeedState,
 } from "@/areas/reviews/profile/reviews";
 import { ReviewTimeline } from "@/areas/reviews/profile/ReviewTimeline";
-import { isSettledStanding } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
-import { StandingBadge, TrendNote } from "@/areas/reviews/vocabulary/StandingBadge";
-import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
 import { ArrivalHighlight } from "@/components/common/ArrivalHighlight";
 import { FilterToggle } from "@/components/common/FilterToggle";
 import { FilterToolbar } from "@/components/common/FilterToolbar";
@@ -45,7 +35,6 @@ import { statusFacetOptions } from "@/components/common/status-def";
 import { useNow } from "@/components/common/use-now";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
-import { Section } from "@/components/layout/Section";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
@@ -70,13 +59,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatNumber } from "@/lib/numbers";
-import { problemStatusOf } from "@/lib/problem-detail";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 
 import { DEFAULT_PRACTICE_TAB, PRACTICE_TABS, type PracticeTab } from "./feedback-search";
 import { FeedbackEmpty } from "./FeedbackEmpty";
-import { NoStandingYetBadge } from "./FoldedPractices";
 import {
 	carriesObservation,
 	changedObservationFilter,
@@ -88,7 +75,6 @@ import {
 	shownObservations,
 } from "./observation-filter";
 import { newestFirst } from "./practice-feedback-cards";
-import { NEVER_APPLIED, practiceNoStandingYetReason } from "./practice-folds";
 import { LabelledBlock } from "./practice-profile-blocks";
 import { ALL_TIME, REVIEW_TIMEFRAME_OPTIONS, reviewRangeStart } from "./practice-profile-search";
 import { requestedReviewNote } from "./requested-review-note";
@@ -115,17 +101,24 @@ export interface PracticeDetailLevelProps {
 	group?: GroupRef;
 	/**
 	 * The practice, as the standings carry it: the catalog's words and where the reader stands.
-	 * Absent for a practice with no standing, which the level shows from its words and guidance
-	 * alone.
+	 * Absent for a practice with no standing, which the level shows from `guidanceOnly`.
 	 */
 	practice?: PracticeStanding;
-	/** The name and words of a practice with no standing, from the workspace's catalog. */
-	described?: Pick<ReviewedPractice, "name" | "whyItMatters" | "whatGoodLooksLike">;
+	/** The name of a practice with no standing, from the workspace's catalog. */
+	described?: Pick<ReviewedPractice, "name">;
+	/** Where the reader stands on the practice, beside the level's title. */
+	chips?: ReactNode;
 	/**
-	 * The practice's guidance, which loads on its own after the standing: the picture joins the
-	 * introduction in the Guide tab, and a guide follows it there.
+	 * The Guide tab's content: the introduction, its picture and any guide, which load on their own
+	 * after the standing. Absent where the practice has nothing to explain; the level then has no
+	 * Guide tab.
 	 */
-	guidance: PracticeGuidanceState;
+	guide?: ReactNode;
+	/**
+	 * What the level shows for a practice with no standing and no observation asked for: its
+	 * guidance, or why that cannot be shown yet.
+	 */
+	guidanceOnly?: ReactNode;
 	/**
 	 * The tab asked for, from the route's `practiceTab` search param. Guide on a practice with
 	 * nothing to explain shows the feedback.
@@ -163,22 +156,6 @@ export interface PracticeDetailLevelProps {
 	error?: unknown;
 	onRetry?: () => void;
 	pending: boolean;
-	/** Every observation that counts says that the practice did not apply; the level says so. */
-	neverApplied?: boolean;
-}
-
-type PracticeWords = Pick<PracticeStanding, "whyItMatters" | "whatGoodLooksLike">;
-
-/**
- * Whether the Guide tab has anything to hold: the introduction's words, a picture or a guide, or
- * the sentence of a practice that never applied. Until the guidance answers, the picture may still
- * come.
- */
-function offersGuide(words: PracticeWords, guidance: PracticeGuidanceState, neverApplied: boolean) {
-	if (neverApplied || hasText(words.whyItMatters) || hasText(words.whatGoodLooksLike)) {
-		return true;
-	}
-	return guidance.status !== "ready" || guidance.visual != null || guidance.guide != null;
 }
 
 /**
@@ -195,10 +172,6 @@ function feedbackCardsOf(cards: PracticeFeedbackCardEntry[], practiceSlug: strin
 
 const NO_CARDS: PracticeFeedbackCardEntry[] = [];
 
-const NO_WORDS = { whyItMatters: null, whatGoodLooksLike: null };
-
-const GUIDANCE_ONLY = "This practice offers guidance without automated review.";
-
 export function PracticeDetailLevel({
 	nested,
 	path,
@@ -208,7 +181,9 @@ export function PracticeDetailLevel({
 	group,
 	practice,
 	described,
-	guidance,
+	chips,
+	guide,
+	guidanceOnly,
 	tab,
 	onTabChange,
 	feed = EMPTY_REVIEW_FEED,
@@ -227,7 +202,6 @@ export function PracticeDetailLevel({
 	error,
 	onRetry,
 	pending,
-	neverApplied = false,
 }: PracticeDetailLevelProps) {
 	const reviews =
 		feed.status === "ready" && practice
@@ -263,12 +237,10 @@ export function PracticeDetailLevel({
 				: undefined,
 		feedback: feedbackCount,
 	};
-	const guide = guidance.status === "ready" ? (guidance.guide ?? undefined) : undefined;
-	const words = practice ?? described ?? NO_WORDS;
 	// The Guide tab holds the introduction, its picture and any guide, so the feedback and the
 	// observations each lead their own tab. A practice with none of them has no Guide tab, and a link
 	// to it lands on the feedback.
-	const hasGuide = offersGuide(words, guidance, neverApplied);
+	const hasGuide = guide !== undefined;
 	const tabs = PRACTICE_TABS.filter((candidate) => candidate !== "guide" || hasGuide);
 	const shownTab = tabs.includes(tab) ? tab : DEFAULT_PRACTICE_TAB;
 
@@ -372,48 +344,13 @@ export function PracticeDetailLevel({
 				</TabsContent>
 				{hasGuide && (
 					<TabsContent value="guide" className="min-w-0">
-						<PracticeGuidance
-							words={words}
-							guidance={guidance}
-							guide={guide}
-							neverApplied={neverApplied}
-						/>
+						{guide}
 					</TabsContent>
 				)}
 			</Tabs>
 		);
-	} else if (guidance.status === "ready") {
-		body = (
-			<>
-				<p className="max-w-2xl text-sm">{GUIDANCE_ONLY}</p>
-				<PracticeGuidance words={words} guidance={guidance} guide={guide} neverApplied={false} />
-			</>
-		);
-	} else if (guidance.status === "loading") {
-		body = (
-			<div className="flex max-w-2xl flex-col gap-2" aria-busy="true">
-				<span className="sr-only">Loading this practice…</span>
-				<Skeleton className="h-5 w-full" />
-				<Skeleton className="h-5 w-3/4" />
-			</div>
-		);
-	} else if (problemStatusOf(guidance.error) === 404) {
-		body = (
-			<p className="text-sm text-muted-foreground">
-				We could not find this practice. Check the link, or ask a workspace admin whether this
-				workspace reviews it.
-			</p>
-		);
 	} else {
-		// Any other failure says nothing about whether the practice exists, so it offers the retry.
-		body = (
-			<QueryErrorAlert
-				error={guidance.error}
-				title="We could not load this practice"
-				pending={guidance.pending}
-				onRetry={guidance.onRetry}
-			/>
-		);
+		body = guidanceOnly;
 	}
 
 	return (
@@ -432,104 +369,9 @@ export function PracticeDetailLevel({
 						}
 					/>
 				}
-				chips={practice && <PracticeStandingChips practice={practice} />}
+				chips={chips}
 			/>
 			<DrawerBody className="flex flex-col gap-6 pt-2">{body}</DrawerBody>
-		</>
-	);
-}
-
-/**
- * Where the reader stands on the practice, under the level's title. A practice with no standing yet,
- * whether it never applied, nobody reviewed it or there was nothing to report, reads as its folded row
- * does: one "No standing yet", with why behind it and no trend.
- */
-function PracticeStandingChips({ practice }: { practice: PracticeStanding }) {
-	if (!isSettledStanding(practice.standing)) {
-		// With no standing there is nothing to compare, and the trend chip says so with its sentence.
-		return (
-			<span className="inline-flex flex-wrap items-center gap-x-5 gap-y-2">
-				<NoStandingYetBadge reason={practiceNoStandingYetReason(practice)} />
-				<TrendNote scope="practice" />
-			</span>
-		);
-	}
-	return (
-		<>
-			{/* A little more room between the standing and its trend, so they read as two facts. */}
-			<span className="inline-flex flex-wrap items-center gap-x-5 gap-y-2">
-				<StandingBadge
-					standing={practice.standing}
-					scope="practice"
-					support={practice.trendSupport ?? undefined}
-				/>
-				<TrendNote
-					direction={practice.direction ?? undefined}
-					support={practice.trendSupport ?? undefined}
-					scope="practice"
-				/>
-			</span>
-			<StandingBasisNote basis={practice.basis} />
-		</>
-	);
-}
-
-/**
- * What explains the practice: why it matters with its picture, then its guide. The Guide tab holds
- * it, so it never stands between the tab rail and the feedback or an observation a link opened.
- */
-function PracticeGuidance({
-	words,
-	guidance,
-	guide,
-	neverApplied,
-}: {
-	words: PracticeWords;
-	guidance: PracticeGuidanceState;
-	guide?: PracticeGuidanceDto["guide"];
-	neverApplied: boolean;
-}) {
-	// "At a glance" heads the lead and the picture with its caption; without both a lead and a
-	// picture it is left out, and the caption alone keeps its own label.
-	const visual = guidance.status === "ready" ? (guidance.visual ?? undefined) : undefined;
-	const glance = hasText(words.whyItMatters) || visual !== undefined;
-	// Only the words shown: the lead and the caption, never the picture's own labels.
-	const glanceWords =
-		countWords(words.whyItMatters ?? "") + countWords(words.whatGoodLooksLike ?? "");
-	const intro = <PracticeIntro practice={words} guidance={guidance} />;
-	return (
-		<div className="flex min-w-0 flex-col gap-6">
-			{neverApplied && <p className="max-w-2xl text-sm">{NEVER_APPLIED.description}</p>}
-			{glance ? (
-				<Section
-					size="lg"
-					level={3}
-					title={<TitleWithReadTime title="At a glance" words={glanceWords} />}
-				>
-					{intro}
-				</Section>
-			) : (
-				intro
-			)}
-			{guide && (
-				// `h3`: the guide's own headings are `h4`, and the outline may not skip a level.
-				<Section
-					size="lg"
-					level={3}
-					title={<TitleWithReadTime title="Practice guide" words={guideWords(guide.markdown)} />}
-				>
-					<PracticeGuideMarkdown guide={guide} />
-				</Section>
-			)}
-		</div>
-	);
-}
-
-/** A Guide tab heading with its read time as a muted suffix: "Practice guide · 4 min read". */
-function TitleWithReadTime({ title, words }: { title: string; words: number }) {
-	return (
-		<>
-			{title} <span className="text-sm font-normal text-muted-foreground">· {readTime(words)}</span>
 		</>
 	);
 }
