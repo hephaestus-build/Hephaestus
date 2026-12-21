@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreBarrierDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
@@ -75,7 +76,6 @@ public class RestoreBarrierAdminController {
             Instant liftedAt) {}
 
     public record RestoreHoldRaisedDTO(
-            RestoreBarrierReport.@NonNull State state,
             @NonNull @Schema(implementation = String.class) Instant heldSince,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -98,23 +98,24 @@ public class RestoreBarrierAdminController {
                             schema = @Schema(implementation = RestoreHoldRaisedDTO.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The hold is still up, or the barrier or its sends changed",
+            description = "The hold is still up, or the barrier changed",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
             description = "The audit trail is unavailable, and no new hold started",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public RestoreHoldRaisedDTO hold(@Valid @RequestBody HoldRestoreSendsRequestDTO body) {
-        var raised = checks.hold(body.heldSince(), body.liftedAt(), this::auditHold)
+        var raised = checks.hold(body.heldSince(), body.liftedAt(), hold -> auditHold(body, hold))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.CONFLICT, "The held sends changed. Read the list again."));
-        return new RestoreHoldRaisedDTO(RestoreBarrierReport.State.UP, raised.heldSince(), raised.marked());
+        return new RestoreHoldRaisedDTO(raised.heldSince(), raised.marked());
     }
 
-    private void auditHold(int live) {
+    private void auditHold(HoldRestoreSendsRequestDTO previous, RestoreBarrier.Raised raised) {
         if (!audit.event(AuthEvent.EventType.RESTORE_HOLD_RAISED, AuthEvent.Result.SUCCESS)
                 .actingAccount(CurrentAccount.requireId())
-                .details(mapper.writeValueAsString(Map.of("marked", live)))
+                .details(mapper.writeValueAsString(Map.of(
+                        "heldSince", raised.heldSince().toString(), "marked", raised.marked(), "previous", previous)))
                 .recordNowInCurrentTransaction())
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");

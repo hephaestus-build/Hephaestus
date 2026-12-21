@@ -142,6 +142,10 @@ export const Holding = meta.story({
 		await expect(table).toBeVisible();
 		await expect(canvas.getAllByRole("row")).toHaveLength(6);
 		await expect(canvas.getByRole("cell", { name: "Feedback on the work" })).toBeVisible();
+		const sent = within(table).getByRole("row", { name: /Product feedback issue/u });
+		await expect(
+			within(sent).getByText("It went out, so Hephaestus will not send it again."),
+		).toBeVisible();
 		await expect(canvas.getAllByText("Waiting for its check")).toHaveLength(3);
 		await expect(canvas.getAllByText("Not shown")).toHaveLength(2);
 		await expect(canvas.getByRole("button", { name: STOP })).toBeVisible();

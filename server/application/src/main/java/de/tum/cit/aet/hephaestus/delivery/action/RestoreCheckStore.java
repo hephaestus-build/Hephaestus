@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -37,16 +36,13 @@ public class RestoreCheckStore {
     private final RestoreBarrierRepository barrier;
     private final RestoreBarrier restore;
 
-    /** Locks the lift the admin saw. A failed audit or a different count at the raise rolls back both writes. */
+    /** Locks the lift the admin saw and records the actual marks. A failed audit rolls back the raise. */
     @Transactional
     public RestoreBarrier.Raised hold(
-            Instant heldSince, Instant liftedAt, ActionAdmission admission, IntConsumer audit) {
+            Instant heldSince, Instant liftedAt, ActionAdmission admission, Consumer<RestoreBarrier.Raised> audit) {
         if (barrier.lockIfLifted(heldSince, liftedAt) != 1) throw new BarrierChanged();
-        int live = barrier.countLive();
-        audit.accept(live);
         var raised = restore.raise(admission);
-        // A send can finish or enter the outbox between the count and the mark.
-        if (raised.marked() != live) throw new BarrierChanged();
+        audit.accept(raised);
         return raised;
     }
 
@@ -84,7 +80,7 @@ public class RestoreCheckStore {
         return barrier.countPending(heldSince);
     }
 
-    /** The barrier or its sends changed during an instance admin's request. */
+    /** The barrier changed since the instance admin read it. */
     static final class BarrierChanged extends RuntimeException {
         private static final long serialVersionUID = 1L;
 

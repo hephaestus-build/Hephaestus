@@ -17,13 +17,13 @@ export const RESTORE_OUTCOME_DEFS = {
 		label: "Waiting for its check",
 		icon: HourglassIcon,
 		badgeVariant: "secondary",
-		description: "Hephaestus has not yet asked GitHub, GitLab or Slack whether it went out.",
+		description: "Hephaestus does not yet know whether it went out.",
 	},
 	FOUND: {
 		label: "Already sent",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "It went out before the restore, so it is not sent again.",
+		description: "It went out, so Hephaestus will not send it again.",
 	},
 	LOCATED: {
 		label: "Finishes after the hold",

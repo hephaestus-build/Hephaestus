@@ -8,6 +8,7 @@ import {
 	adminGetInstanceSettingsQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import type { RestoreHoldRaised } from "@/api/types.gen";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -966,7 +967,7 @@ describe("sends held after a restore", () => {
 		const bodies = serveBarrierChange("hold", () => {
 			const heldSince = "2026-12-21T09:00:00.333333Z";
 			pages[""] = { ...heldBarrier([first, second]), heldSince };
-			return HttpResponse.json({ state: "UP", heldSince, marked: 2 });
+			return HttpResponse.json({ heldSince, marked: 2 } satisfies RestoreHoldRaised);
 		});
 		renderRouteAt("/admin/settings");
 

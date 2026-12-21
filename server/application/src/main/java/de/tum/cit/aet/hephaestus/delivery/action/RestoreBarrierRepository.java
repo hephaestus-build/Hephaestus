@@ -28,19 +28,13 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = "SELECT NOT " + RestoreBarrier.DOWN, nativeQuery = true)
     boolean isUp();
 
-    /** A later raise must wait until the audit and the new marks commit together. */
+    /** Locks the barrier row only if it was raised at {@code heldSince} and lifted at {@code liftedAt}. */
     @WorkspaceAgnostic("Locks the instance's one barrier row")
     @Query(value = """
             SELECT count(*) FROM (SELECT 1 FROM restore_barrier
              WHERE id = 1 AND held_since = :heldSince AND lifted_at = :liftedAt FOR UPDATE) b
             """, nativeQuery = true)
     int lockIfLifted(@Param("heldSince") Instant heldSince, @Param("liftedAt") Instant liftedAt);
-
-    String LIVE = "state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')";
-
-    @WorkspaceAgnostic("Counts the live actions of every workspace for the hold audit")
-    @Query(value = "SELECT count(*) FROM agent_action WHERE " + LIVE, nativeQuery = true)
-    int countLive();
 
     /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
     @WorkspaceAgnostic("Writes the instance's one barrier row")
@@ -62,8 +56,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(
             value = """
             WITH locked AS MATERIALIZED (
-              SELECT id FROM agent_action WHERE\s""" + LIVE + """
-               ORDER BY id FOR UPDATE)
+              SELECT id FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,

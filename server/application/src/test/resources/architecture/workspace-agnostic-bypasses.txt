@@ -193,7 +193,6 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.retry(java.util.
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.claim(int, long, java.util.Collection, java.lang.String)
-de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.countLive()
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.countMarked(java.time.Instant, java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.countPending(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.decided(java.util.UUID, java.util.UUID, java.lang.String)

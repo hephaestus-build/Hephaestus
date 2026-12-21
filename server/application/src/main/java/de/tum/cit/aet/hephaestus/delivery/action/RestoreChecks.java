@@ -20,7 +20,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.function.IntConsumer;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,12 +100,14 @@ public class RestoreChecks {
     }
 
     /** Holds live sends again from now. A request without a lift names a barrier that is still up. */
-    public Optional<RestoreBarrier.Raised> hold(Instant heldSince, @Nullable Instant liftedAt, IntConsumer audit) {
+    public Optional<RestoreBarrier.Raised> hold(
+            Instant heldSince, @Nullable Instant liftedAt, Consumer<RestoreBarrier.Raised> audit) {
         if (liftedAt == null) return Optional.empty();
         try {
             var raised = store.hold(heldSince, liftedAt, admission, audit);
             log.atInfo()
                     .addKeyValue("event.name", "restore.hold.raised")
+                    .addKeyValue("restore.held_since", raised.heldSince().toString())
                     .addKeyValue("restore.marked", raised.marked())
                     .log("Restore hold raised");
             return Optional.of(raised);

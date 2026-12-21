@@ -298,7 +298,10 @@ function HeldSendRow({ send }: { send: RestoreSend }) {
 			</TableCell>
 			<TableCell>
 				<div className="flex flex-col items-start gap-1">
-					<StatusBadge def={def} title={def.description} />
+					<StatusBadge def={def} />
+					<span className="max-w-xs text-xs whitespace-normal text-muted-foreground">
+						{def.description}
+					</span>
 					{send.reason !== undefined && (
 						<span className="text-xs text-muted-foreground">{send.reason}</span>
 					)}

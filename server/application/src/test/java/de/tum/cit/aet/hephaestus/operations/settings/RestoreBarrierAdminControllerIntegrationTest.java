@@ -221,40 +221,24 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldAuditBeforeHoldingOnlyLiveSendsAgainAfterAStop() {
+    void shouldCommitTheNewHoldWithAnAuditOfTheSendsItMarked() {
         raise();
         UUID stopped = live(ActionKind.SLACK_JOIN, "PENDING");
         UUID first = live(ActionKind.SLACK_JOIN, "ABSENT");
         UUID second = live(ActionKind.SLACK_JOIN, "ABSENT");
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
         var lifted = get(null, 200);
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        // A successful request must already have written the count when it changes the barrier row.
-        owner.execute("""
-                CREATE FUNCTION test_hold_audited() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'
-                        AND acting_account_id = %d AND result = 'SUCCESS' AND details::jsonb ->> 'marked' = '2')
-                    THEN RAISE EXCEPTION 'missing hold audit'; END IF;
-                    RETURN NEW;
-                END $$;
-                CREATE TRIGGER test_hold_audited BEFORE UPDATE ON restore_barrier
-                    FOR EACH ROW EXECUTE FUNCTION test_hold_audited();
-                """.formatted(adminId));
-        try {
-            hold(lifted)
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.state")
-                    .isEqualTo("UP")
-                    .jsonPath("$.marked")
-                    .isEqualTo(2)
-                    .jsonPath("$.heldSince")
-                    .isEqualTo(heldSince().toString());
-        } finally {
-            owner.execute("DROP TRIGGER test_hold_audited ON restore_barrier; DROP FUNCTION test_hold_audited();");
-        }
+        hold(lifted)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .doesNotHaveJsonPath()
+                .jsonPath("$.marked")
+                .isEqualTo(2)
+                .jsonPath("$.heldSince")
+                .isEqualTo(heldSince().toString());
+
         var held = get(null, 200);
         assertThat(held.state()).isEqualTo(State.UP);
         assertThat(held.liftedAt()).isNull();
@@ -264,7 +248,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .extracting(RestoreSendDTO::id, RestoreSendDTO::outcome)
                 .containsExactlyInAnyOrder(tuple(first, Outcome.PENDING), tuple(second, Outcome.PENDING));
         assertThat(outcome(stopped)).isEqualTo("UNPROVEN");
-        assertThat(holdAudits()).containsExactly("{\"marked\":2}");
+        assertHoldAudit(lifted, held);
 
         hold(lifted).expectStatus().isEqualTo(409).expectBody(Void.class);
         assertThat(get(null, 200)).isEqualTo(held);
@@ -327,14 +311,17 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo(409)
                 .expectBody(Void.class);
         assertThat(holdAudits()).isEmpty();
+        var lifted = get(null, 200);
         hold(Map.of("heldSince", start, "liftedAt", lift), token)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.marked")
                 .isEqualTo(0);
-        assertThat(get(null, 200).state()).isEqualTo(State.UP);
-        assertThat(holdAudits()).containsExactly("{\"marked\":0}");
+        var held = get(null, 200);
+        assertThat(held.state()).isEqualTo(State.UP);
+        assertThat(held.sends().content()).isEmpty();
+        assertHoldAudit(lifted, held);
     }
 
     @Test
@@ -380,34 +367,58 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldLeaveTheLiftAndSendsUnchangedWhenTheAuditInsertFails() {
+    void shouldRollBackTheRaiseAndItsMarksWhenTheAuditInsertFails() {
         raise();
-        live(ActionKind.SLACK_JOIN, "ABSENT");
+        UUID send = live(ActionKind.SLACK_JOIN, "ABSENT");
         jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
         var lifted = get(null, 200);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.execute("""
                 CREATE FUNCTION test_refuse_hold() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN RAISE EXCEPTION 'test refuses the hold audit'; END $$;
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM agent_action WHERE id = '%s' AND restore_outcome = 'PENDING')
+                    THEN RAISE EXCEPTION 'test refuses the hold audit after the mark'; END IF;
+                    RETURN NEW;
+                END $$;
                 CREATE TRIGGER test_refuse_hold BEFORE INSERT ON auth_event
                     FOR EACH ROW WHEN (NEW.acting_account_id = %d AND NEW.event_type = 'RESTORE_HOLD_RAISED')
                     EXECUTE FUNCTION test_refuse_hold();
-                """.formatted(adminId));
+                """.formatted(send, adminId));
         try {
             hold(lifted).expectStatus().isEqualTo(503).expectBody(Void.class);
         } finally {
             owner.execute("DROP TRIGGER test_refuse_hold ON auth_event; DROP FUNCTION test_refuse_hold();");
         }
         assertThat(get(null, 200)).isEqualTo(lifted);
+        assertThat(outcome(send)).isEqualTo("ABSENT");
         assertThat(holdAudits()).isEmpty();
     }
 
-    private List<@Nullable String> holdAudits() {
-        return jdbc.queryForList(
-                "SELECT details FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'"
-                        + " AND acting_account_id = ? AND result = 'SUCCESS'",
-                String.class,
-                adminId);
+    private void assertHoldAudit(RestoreBarrierDTO previous, RestoreBarrierDTO held) {
+        assertThat(holdAudits())
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry(
+                                "held_since",
+                                Objects.requireNonNull(held.heldSince()).toString())
+                        .containsEntry("marked", held.sends().content().size())
+                        .containsEntry(
+                                "previous_held_since",
+                                Objects.requireNonNull(previous.heldSince()).toString())
+                        .containsEntry(
+                                "previous_lifted_at",
+                                Objects.requireNonNull(previous.liftedAt()).toString()));
+    }
+
+    private List<Map<String, @Nullable Object>> holdAudits() {
+        return jdbc.queryForList("""
+                SELECT details::jsonb ->> 'heldSince' AS held_since,
+                       (details::jsonb ->> 'marked')::integer AS marked,
+                       details::jsonb #>> '{previous,heldSince}' AS previous_held_since,
+                       details::jsonb #>> '{previous,liftedAt}' AS previous_lifted_at
+                  FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'
+                   AND acting_account_id = ? AND result = 'SUCCESS'
+                """, adminId);
     }
 
     private static Map<String, @Nullable String> holdRequest(RestoreBarrierDTO barrier) {
