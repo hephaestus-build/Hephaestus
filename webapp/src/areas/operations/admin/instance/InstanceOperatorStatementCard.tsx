@@ -173,7 +173,8 @@ function StatementForm({
 						onChange={(event) => setSupportResources(event.target.value)}
 					/>
 					<FieldDescription>
-						Plain text. Web addresses become links. A workspace can set its own text instead.
+						Plain text. Web addresses become links. Hephaestus includes this text in its reply to
+						Slack direct messages about self-harm. Slack guests and non-members can receive it.
 					</FieldDescription>
 				</Field>
 				<div>

@@ -124,6 +124,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"new words\",\"ts\":\"100.2\",\"edited\":{\"user\":\"U1\",\"ts\":\"100.9\"}}}}"));
 
+        verify(conversationService).supportAfterEdit("T1", "D1", "U1", "100.9", "new words");
         verify(conversationService).handleEdit("T1", "D1", "U1", "100.2", "new words");
     }
 
