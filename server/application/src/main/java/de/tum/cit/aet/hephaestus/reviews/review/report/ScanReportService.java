@@ -296,12 +296,14 @@ public class ScanReportService implements ScanReferenceErasure {
         var practiceReports = new ArrayList<ScanPracticeReportDTO>();
         var comparisons = new HashMap<Long, Comparison>();
         for (var assignment : assigned) {
-            var version = pin(assignment, pins);
+            var version = Objects.requireNonNull(
+                    PracticeVersionFacts.pinned(pins, assignment.getPracticeId(), assignment.getPracticeVersionId()),
+                    "A scan assignment names a pinned version of its practice in this workspace");
             var definition = json.convertValue(version.definition(), PracticeDefinition.class);
             var prior = previous.get(assignment.getPracticeId());
             var comparable = ProblemComparison.comparability(
-                    priorStandard(prior, pins),
-                    standard(assignment, version, definition),
+                    standard(prior, pins),
+                    Objects.requireNonNull(standard(assignment, pins)),
                     prior != null
                             && Boolean.TRUE.equals(prior.getListingComplete())
                             && baseline != null
@@ -359,22 +361,15 @@ public class ScanReportService implements ScanReferenceErasure {
                 0);
     }
 
-    private static PracticeVersionFacts pin(ReviewPractice assignment, Map<Long, PracticeVersionFacts> pins) {
-        return Objects.requireNonNull(
-                PracticeVersionFacts.pinned(pins, assignment.getPracticeId(), assignment.getPracticeVersionId()));
-    }
-
-    private ProblemComparison.@Nullable Standard priorStandard(
+    private ProblemComparison.@Nullable Standard standard(
             @Nullable ReviewPractice assignment, Map<Long, PracticeVersionFacts> pins) {
         if (assignment == null || assignment.getPracticeVersionId() == null || assignment.getMethod() == null)
             return null;
-        var version = pin(assignment, pins);
-        return standard(assignment, version, json.convertValue(version.definition(), PracticeDefinition.class));
-    }
-
-    private ProblemComparison.Standard standard(
-            ReviewPractice assignment, PracticeVersionFacts version, PracticeDefinition definition) {
         var method = Objects.requireNonNull(assignment.getMethod());
+        var version = Objects.requireNonNull(
+                PracticeVersionFacts.pinned(pins, assignment.getPracticeId(), assignment.getPracticeVersionId()),
+                "A scan assignment names a pinned version of its practice in this workspace");
+        var definition = json.convertValue(version.definition(), PracticeDefinition.class);
         // What a practice selects: the files it scans, or for a practice of the repository itself what it reads.
         Object selector = assignment.getLevel() == PracticeLevel.MEMBER
                 ? Objects.requireNonNull(definition.scan())
