@@ -22,11 +22,12 @@ metadata:
 ## 1. See what changed
 
 ```bash
+git fetch origin main
 git status --short
-git diff --name-only HEAD
+git diff origin/main...HEAD --stat
 ```
 
-Nothing staged or modified means nothing to land.
+No uncommitted change and no commit ahead of `origin/main` means nothing to land.
 
 ## 2. Know which CI legs your diff triggers
 
@@ -95,7 +96,9 @@ Changing `db/changelog/` without changing `.changeset/` is always wrong.
 Read the whole diff against the goal of the task.
 Remove what the goal does not need.
 Then do root `AGENTS.md` § Before review on the diff, the docs, and the changeset.
-Give the fresh agent the base and the head, read-only access, and no opinion of your own.
+
+Give the fresh agent the goal, read-only access, and no opinion of your own.
+Its diff is `git diff $(git merge-base origin/main HEAD)`, which also has your uncommitted work. Name each untracked file.
 Check each finding against the code, and fix what is true before you push.
 
 ## 6. Run the tests your diff can break
@@ -132,6 +135,7 @@ git diff --stat                      # uncommitted work
 
 Stage only the paths of this task.
 Changes in the worktree that you did not make belong to the maintainer, so never use `git add -A`.
+If the work is already committed, only push it.
 
 ```bash
 git branch --show-current    # if main, branch first

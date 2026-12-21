@@ -6,6 +6,8 @@ description: |
 allowed-tools:
   - Bash(gh *)
   - Bash(git *)
+  - Bash(vp *)
+  - Bash(./gradlew *)
   - Read
   - Edit
   - Grep
@@ -137,6 +139,9 @@ mutation($threadId: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $threadId, body: $body}) { comment { url } }
 }' -f threadId="<THREAD_ID>" -f body="<REPLY>"
 ```
+
+A review summary or a plain comment has no thread.
+Answer those findings together in one `gh pr comment <n> --body-file <file>`, and name the finding that each answer is about.
 
 Confirm that GitHub returned the comment URL.
 Resolve a thread only after its reply posted.

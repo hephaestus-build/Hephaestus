@@ -24,7 +24,7 @@ Then push once.
 The queue tier holds the numbered integration shards, the database tests, the drills and the browser suites.
 A queue-tier failure first shows as a removal from the merge queue, with a comment that links the failed run.
 Read that run like a pull-request run.
-A same-repository PR leaves the numbered shards and the database tests to its merge group.
+A same-repository PR leaves the numbered shards to its merge group, and also the database tests, unless it changes a migration.
 To reproduce a queue-tier failure on the pull request, add the `ci:full` label, then push or re-run **all** jobs
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 
@@ -39,7 +39,7 @@ If you fix only 2 of 5 failures, you waste a push cycle and a full CI run.
 ```bash
 PAGER=cat gh pr view --json number,statusCheckRollup --jq '{
   pr: .number,
-  failed: [.statusCheckRollup[] | select(.conclusion == "FAILURE") | .name],
+  failed: [.statusCheckRollup[] | select(.conclusion == "FAILURE") | {name, url: .detailsUrl}],
   pending: [.statusCheckRollup[] | select(.status == "IN_PROGRESS" or .status == "QUEUED") | .name]
 }'
 ```
@@ -53,11 +53,13 @@ The `Quality` legs and the `Build / Generated API` job write a table to
 `::error::` annotations. That table is the prescription. Logs are for what it cannot express — a
 test assertion, a type error.
 
+For a removal from the merge queue, take the run ID from the comment instead.
+
 ```bash
 RUN_ID=$(PAGER=cat gh run list --workflow cicd.yml --commit "$(git rev-parse HEAD)" --limit 1 \
-  --json databaseId --jq '.[0].databaseId')    # another workflow failed? Take its run from step 1.
-PAGER=cat gh api "repos/{owner}/{repo}/actions/runs/$RUN_ID/jobs" \
-  --jq '[.jobs[] | select(.conclusion == "failure" and (.name | test("CI Status|all-ci") | not)) | {id, name}]'
+  --json databaseId --jq '.[0].databaseId')    # another workflow failed? Its run ID is in the URL from step 1.
+PAGER=cat gh api --paginate "repos/{owner}/{repo}/actions/runs/$RUN_ID/jobs?per_page=100" \
+  --jq '.jobs[] | select(.conclusion == "failure" and (.name | test("CI Status|all-ci") | not)) | {id, name}'
 ```
 
 Then per failed job id:

@@ -29,7 +29,7 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 ## `src/components/ui/` is our primitive layer
 
 Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
-To write webapp code on UI SDK, here or in an area, use `/ui-sdk-write-code` after the first two Storybook steps of the root guide.
+To write webapp code on UI SDK, here or in an area, first load the two Storybook skills of the root guide, then use `/ui-sdk-write-code`.
 It names the page and the component to start from, and it ends with `/ui-sdk-unslop`.
 Before you open the PR, `/ui-sdk-expert-review` reviews each changed file that imports `@ui-sdk`.
 Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base (ADR 0171, update of 2026-12-15).

@@ -185,7 +185,7 @@ The build takes the per-arch digest from the lifecycle's own report, not from a 
 
 #### Build the Server image locally
 
-Paketo Cloud Native Buildpacks build the image, with Application CDS. There is no `Dockerfile`.
+Paketo Cloud Native Buildpacks build the image, with an AOT cache. There is no `Dockerfile`.
 [ADR 0067](../decisions/0067-the-server-image-builds-with-buildpacks-and-cds.md) has the rationale and the pinning.
 Take the run image that `.github/workflows/cicd.yml` pins. From `server/`:
 
