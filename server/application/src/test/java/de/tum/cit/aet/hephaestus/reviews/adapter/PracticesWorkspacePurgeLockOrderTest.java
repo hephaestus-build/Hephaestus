@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
-import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -25,9 +22,6 @@ class PracticesWorkspacePurgeLockOrderTest {
         var rows = mock(PracticesPrivacyRepository.class);
         var erasure = mock(FeedbackErasure.class);
         var submitted = mock(SubmittedVersions.class);
-        var feedback = List.of(UUID.randomUUID());
-        when(rows.workspaceFeedbackIds(WORKSPACE)).thenReturn(feedback);
-
         new PracticesWorkspacePurgeAdapter(rows, erasure, submitted, mock(TeamRedactionLock.class))
                 .deleteWorkspaceData(WORKSPACE);
 
@@ -35,8 +29,9 @@ class PracticesWorkspacePurgeLockOrderTest {
         order.verify(submitted).lockWorkspace(WORKSPACE);
         order.verify(rows).lockWorkspaceReviews(WORKSPACE);
         order.verify(rows).lockWorkspaceResults(WORKSPACE);
-        order.verify(rows).workspaceFeedbackIds(WORKSPACE);
-        order.verify(erasure).requireAcknowledged(WORKSPACE, feedback);
-        order.verify(rows).deleteWorkspaceFeedback(WORKSPACE);
+        order.verify(erasure).requireWorkspaceAcknowledged(WORKSPACE);
+        order.verify(rows).deleteWorkspaceAdvice(WORKSPACE);
+        order.verify(erasure).deleteWorkspaceFeedback(WORKSPACE);
+        order.verify(rows).deleteWorkspaceResults(WORKSPACE);
     }
 }

@@ -329,11 +329,11 @@ public class GitLabRepositorySync {
                             repo.getNameWithOwner());
                     continue;
                 }
-                Repository beforeRefresh = repo;
                 var refreshed = admission.write(
                         read,
                         () -> projectSyncService
-                                .persistProject(metadata.get(), beforeRefresh.getProvider(), metadataRead)
+                                .persistProject(
+                                        metadata.get(), read.connection().providerId(), metadataRead)
                                 .orElse(null));
                 if (!admission.current(read)) continue;
                 if (refreshed.isEmpty()) {

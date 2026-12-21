@@ -19,10 +19,12 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
 
     /**
      * The beans on the path from the review result list to the feedback reads. FeedbackBasisRead reads results through
-     * ReviewResultQueryService, so a count port that needed FeedbackReadService would close a constructor cycle.
+     * FeedbackViews, which binds them with ReviewResultQueryService, so a count port that needed FeedbackReadService
+     * would close a constructor cycle. The implementation of FeedbackViews is internal to Reviews.
      */
     private static final List<Class<?>> PATH = List.of(
             ReviewResultQueryService.class,
+            reviewsClass("result.FeedbackViewsService"),
             ReviewFeedbackCountsAdapter.class,
             ReviewFeedbackTabCountAdapter.class,
             FeedbackReadService.class,
@@ -44,6 +46,14 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewFeedbackCounts.class);
             assertThat(app).hasSingleBean(ReviewFeedbackTabCount.class);
         });
+    }
+
+    private static Class<?> reviewsClass(String name) {
+        try {
+            return Class.forName("de.tum.cit.aet.hephaestus.reviews." + name);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Every constructor dependency of the path that the path does not provide itself. */

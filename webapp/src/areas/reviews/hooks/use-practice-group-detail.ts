@@ -1,29 +1,14 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useQuery } from "@tanstack/react-query";
 
-import {
-	getPracticeGuidanceOptions,
-	listOwnGroupReviewsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
 import type { PracticeGuidanceDto, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
-import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
-import {
-	EMPTY_REVIEW_FEED,
-	type FeedbackResponseControls,
-	type ReviewFeedState,
-	reviewFeedState,
-} from "@/areas/reviews/profile/reviews";
 import { type PanelState, panelState } from "@/components/common/panel-state";
-import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-
-export const REVIEW_PAGE_SIZE = 10;
 
 export interface PracticeGroupDetailRequest {
 	workspaceSlug: string;
-	/** The open group level. Undefined while the drawer is closed, which keeps every query idle. */
+	/** The open group level. Undefined while the drawer is closed. */
 	groupSlug?: string;
-	/** The open practice level, if any; the feed belongs to it. */
+	/** The open practice level, if any. */
 	practiceSlug?: string;
 	/**
 	 * The developer's practice standings: the ones in the open group are the group's practices, and
@@ -31,8 +16,6 @@ export interface PracticeGroupDetailRequest {
 	 */
 	practiceStandings: PracticeStanding[];
 	reviewedPractices: ReviewedPractice[];
-	/** How far back the open practice's observations reach; absent for every one. */
-	since?: Date;
 }
 
 export interface PracticeGroupDetail {
@@ -47,11 +30,8 @@ export interface PracticeGroupDetail {
 	practice?: PracticeStanding;
 	/** The open practice's name and words when it has no standing to carry them. */
 	described?: ReviewedPractice;
-	feed: ReviewFeedState;
 	/** The open practice's guidance; loading while no practice is open. */
 	guidance: PanelState<PracticeGuidanceDto>;
-	/** Absent when this reader may not respond, which leaves no response controls. */
-	responses?: FeedbackResponseControls;
 }
 
 export function usePracticeGroupDetail({
@@ -60,29 +40,11 @@ export function usePracticeGroupDetail({
 	practiceSlug,
 	practiceStandings,
 	reviewedPractices,
-	since,
 }: PracticeGroupDetailRequest): PracticeGroupDetail {
 	const practice =
 		practiceSlug === undefined
 			? undefined
 			: practiceStandings.find((candidate) => candidate.slug === practiceSlug);
-	const feedGroupSlug = groupSlug ?? practice?.groupSlug ?? undefined;
-	const practiceOpen = practiceSlug !== undefined && feedGroupSlug !== undefined;
-
-	const activityOptions = listOwnGroupReviewsInfiniteOptions({
-		path: { workspaceSlug, groupSlug: feedGroupSlug ?? "" },
-		query: {
-			size: REVIEW_PAGE_SIZE,
-			// The server narrows the pages, so the window holds across every page, not only the loaded.
-			since,
-		},
-	});
-	const activityQuery = useInfiniteQuery({
-		...activityOptions,
-		...offsetPageParams,
-		enabled: practiceOpen,
-	});
-	useQueryReadRefusal(activityOptions.queryKey, activityQuery.isError, activityQuery.error);
 	// Its own request, so the words the standing carries show while the picture is on its way. It
 	// keeps the app's staleTime: the server answers a refetch of an unchanged guidance with a 304.
 	const guidanceQuery = useQuery({
@@ -91,13 +53,8 @@ export function usePracticeGroupDetail({
 		}),
 		enabled: practiceSlug !== undefined,
 	});
-	const responses = useFeedbackResponseWrite(workspaceSlug);
 
 	const practices = practiceStandings.filter((candidate) => candidate.groupSlug === groupSlug);
-	// With the query idle there is nothing in flight to resolve a skeleton, so the feed is settled
-	// and empty rather than pending: the drawer is closed, or the practice belongs to no group.
-	const pausedNextPage = usePausedNextPage(activityOptions.queryKey, activityQuery.fetchStatus);
-	const feed = practiceOpen ? reviewFeedState(activityQuery, pausedNextPage) : EMPTY_REVIEW_FEED;
 	return {
 		practices,
 		practice,
@@ -105,8 +62,6 @@ export function usePracticeGroupDetail({
 			practice === undefined && practiceSlug !== undefined
 				? reviewedPractices.find((candidate) => candidate.slug === practiceSlug)
 				: undefined,
-		feed,
 		guidance: panelState(guidanceQuery, (data) => ({ status: "ready" as const, ...data })),
-		responses,
 	};
 }

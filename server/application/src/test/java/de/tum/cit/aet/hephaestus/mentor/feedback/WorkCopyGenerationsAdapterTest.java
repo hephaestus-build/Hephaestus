@@ -584,4 +584,29 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 workspace.getId(),
                 actionId));
     }
+
+    @Test
+    void adoptsTheFoundPartInTheLaneOfTheAccountThatTheAuthorClaimed() {
+        long claimed = developerId;
+        var identity = prepareForAnUnclaimedAuthor();
+        UUID original = newestAction();
+        String oldLane = lane();
+        String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspace.getId(), "lost copy");
+        var found = new WorkCopyGenerations.FoundPart("summary", "provider-note", null, oldKey, 5, null);
+
+        claimAuthor(claimed, identity);
+
+        assertThat(generations.adoptAfterRestore(workspace.getId(), original, claimed, oldLane, 5, List.of(found)))
+                .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
+        assertThat(lane()).isNotEqualTo(oldLane);
+        assertThat(current()
+                        .getComposition()
+                        .path("restoreProvisional")
+                        .path(children().getFirst().getId().toString())
+                        .path("marker")
+                        .asString())
+                .isEqualTo(DeliveryKeys.workMarker(oldLane, 5, oldKey, "summary"));
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).isZero();
+    }
 }

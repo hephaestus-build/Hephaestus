@@ -409,6 +409,8 @@ class MentorReviewRunner {
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
         // With no stored work, the page's call may use the whole lease.
+        // A claim's calls are exactly CALLS_PER_EPOCH = 4: work, lean, page, lean. A further call in one epoch must
+        // raise it.
         Instant deadline = lease.workKept() ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
         return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
             case null -> submit(lease, review, work, null);
@@ -575,6 +577,8 @@ class MentorReviewRunner {
     private ReviewOutcome withoutHandoff(SealedReviewRef review) {
         var silence = workPlaces.silence(review).orElse(null);
         if (silence == null) return ReviewOutcome.HANDOFF_EXPIRED;
+        // An issue or a pull request review: only its one person's page is decided.
+        if (silence == WorkPlaceCompositions.Silence.NO_WORK_PLACE) return ReviewOutcome.NOT_RUN;
         if (silence == WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR) return ReviewOutcome.NO_LINKED_AUTHOR;
         if (silence == WorkPlaceCompositions.Silence.NOT_ENABLED) return ReviewOutcome.NOT_ENABLED;
         return partial(review) ? ReviewOutcome.REVIEW_PARTIAL : ReviewOutcome.NOTHING_TO_SAY;

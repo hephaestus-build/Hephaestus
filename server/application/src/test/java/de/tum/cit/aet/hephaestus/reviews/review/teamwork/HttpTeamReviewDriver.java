@@ -10,9 +10,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
@@ -42,8 +45,10 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final Map<Long, String> editors = new HashMap<>();
     /** The item of each submission, by its request key. A team has one item in this journey. */
     private final Map<UUID, Long> items = new HashMap<>();
+    /** Each version, in the order of submission. */
+    private final Set<UUID> versions = new LinkedHashSet<>();
     /** The review of each version, by version id. */
-    private final Map<UUID, UUID> reviews = new HashMap<>();
+    private final Map<UUID, UUID> reviews = new LinkedHashMap<>();
 
     private @Nullable UUID team;
     private @Nullable UUID setup;
@@ -169,6 +174,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .returnResult()
                 .getResponseBody());
         items.put(requestKey, submitted.itemId());
+        versions.add(submitted.versionId());
         return submitted.versionId();
     }
 
@@ -299,43 +305,51 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     }
 
     @Override
-    public Served served(long person, UUID version) {
-        var content = new ArrayList<String>();
-        var versionRead = get(person, "/team-projects/" + Objects.requireNonNull(team) + "/versions/" + version);
-        if (versionRead.status() == 200) {
-            var read = Objects.requireNonNull(versionRead.body());
-            read.path("version").path("title").asStringOpt().ifPresent(content::add);
-            for (var snapshot : read.path("snapshots")) {
-                content.add(snapshot.path("document").asString());
-                for (var element : snapshot.path("elements")) {
-                    content.add(element.path("label").asString());
-                    content.add(element.path("text").asString());
-                }
-            }
-        }
-        var reviewRead = get(person, "/reviews/" + Objects.requireNonNull(reviews.get(version)) + "/results");
-        if (reviewRead.status() == 200) {
-            for (var observation : Objects.requireNonNull(reviewRead.body()).path("content")) {
-                content.add(observation.path("summary").asString());
-                for (var anchor : observation.path("anchors"))
-                    anchor.path("label").asStringOpt().ifPresent(content::add);
-            }
-        }
-        return new Served(versionRead.status(), reviewRead.status(), content);
+    public String comparison(long member, UUID review) {
+        return read(session(member), "/reviews/" + review + "/compare")
+                .path("comparison")
+                .asString();
     }
 
-    /** The body only of a read that answered 200. */
-    private record Answer(int status, @Nullable JsonNode body) {}
+    @Override
+    public Map<String, Answer> reads(long person) {
+        String project = "/team-projects/" + Objects.requireNonNull(team);
+        var reads = new LinkedHashMap<String, Answer>();
+        reads.put("versions", answer(session(person), project + "/versions"));
+        reads.put("reviews", answer(session(person), project + "/reviews"));
+        int number = 0;
+        for (UUID version : versions) {
+            String name = "version " + ++number;
+            reads.put(name, answer(session(person), project + "/versions/" + version));
+            UUID review = reviews.get(version);
+            if (review == null) continue;
+            reads.put("review of " + name, answer(session(person), "/reviews/" + review + "/results"));
+            reads.put("comparison of " + name, answer(session(person), "/reviews/" + review + "/compare"));
+            reads.put("discussion of " + name, answer(session(person), "/reviews/" + review + "/discussion"));
+            // Only an editor that the person paired can read there; pairing one now would add a session.
+            String editor = editors.get(person);
+            if (editor != null)
+                reads.put("editor review of " + name, answer(editor, "/host/teams/" + team + "/reviews/" + review));
+        }
+        return reads;
+    }
 
-    /** A read as the person, whatever its status. */
-    private Answer get(long person, String path) {
+    /** A read whatever its status, with every text of its body. */
+    private Answer answer(String token, String path) {
         var result = http.get()
                 .uri(workspace + path)
-                .headers(h -> h.setBearerAuth(session(person)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();
-        int status = result.getStatus().value();
-        return new Answer(status, status == 200 ? Objects.requireNonNull(result.getResponseBody()) : null);
+        var texts = new ArrayList<String>();
+        var body = result.getResponseBody();
+        if (body != null) texts(body, texts);
+        return new Answer(result.getStatus().value(), texts);
+    }
+
+    private static void texts(JsonNode node, List<String> into) {
+        if (node.isString()) into.add(node.asString());
+        for (var child : node) texts(child, into);
     }
 }

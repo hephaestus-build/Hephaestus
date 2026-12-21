@@ -10,6 +10,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -37,6 +39,11 @@ class ProxyStreamUsageTapTest extends BaseUnitTest {
         assertThat(tap.observed()).isNotNull();
         assertThat(tap.finalUsage()).isNull();
         feed(tap, "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":4}}\n\n");
+        assertThat(tap.finalUsage()).isNull();
+        feed(tap, """
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":null}}
+
+                """);
         assertThat(tap.finalUsage()).isNull();
         feed(
                 tap,
@@ -176,6 +183,47 @@ class ProxyStreamUsageTapTest extends BaseUnitTest {
     @Nested
     class ChatCompletions {
 
+        @ParameterizedTest
+        @ValueSource(strings = {"stop", "tool_calls"})
+        void shouldAcceptUsageWhenTheSameChunkHasAFinishReason(String reason) {
+            var tap = completionsTap();
+            feed(tap, """
+                    data: {"choices":[{"index":0,"delta":{},"finish_reason":"%s"}],"usage":{"prompt_tokens":7,"completion_tokens":3}}
+
+                    """.formatted(reason));
+            assertThat(tap.finalUsage()).isEqualTo(new ProxyTokenUsage(7, 3, 0, 0, 0));
+        }
+
+        @Test
+        void shouldAcceptUsageAfterAFinishReasonWithoutPromotingEarlierCounts() {
+            var tap = completionsTap();
+            feed(tap, """
+                    data: {"choices":[{"delta":{"content":"hi"}}],"usage":{"prompt_tokens":7,"completion_tokens":1}}
+
+                    data: {"choices":[{"finish_reason":"stop"}],"usage":null}
+
+                    """);
+            assertThat(tap.observed()).isEqualTo(new ProxyTokenUsage(7, 1, 0, 0, 0));
+            assertThat(tap.finalUsage()).isNull();
+
+            feed(tap, "data: {\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\n");
+            assertThat(tap.finalUsage()).isEqualTo(new ProxyTokenUsage(7, 3, 0, 0, 0));
+        }
+
+        @Test
+        void shouldRequireAnEmptyChoicesArrayWhenNoFinishReasonArrived() {
+            var tap = completionsTap();
+            feed(tap, """
+                    data: {"usage":{"prompt_tokens":7,"completion_tokens":1}}
+
+                    data: {"choices":null,"usage":{"prompt_tokens":7,"completion_tokens":2}}
+
+                    data: [DONE]
+
+                    """);
+            assertThat(tap.finalUsage()).isNull();
+        }
+
         /**
          * The shape a chat-completions stream actually has with {@code stream_options.include_usage}:
          * many delta frames carrying {@code "usage": null}, then one final frame carrying the totals.
@@ -211,11 +259,10 @@ class ProxyStreamUsageTapTest extends BaseUnitTest {
 
             feed(tap, "data: {\"choices\":[],\"usa");
             feed(tap, "ge\":{\"prompt_tokens\":7,\"comple");
+            assertThat(tap.finalUsage()).isNull();
             feed(tap, "tion_tokens\":3}}\n");
 
-            assertThat(tap.observed()).isNotNull();
-            assertThat(tap.observed().billableInputTokens()).isEqualTo(7);
-            assertThat(tap.observed().outputTokens()).isEqualTo(3);
+            assertThat(tap.finalUsage()).isEqualTo(new ProxyTokenUsage(7, 3, 0, 0, 0));
         }
 
         /** The reported figure is cumulative for the whole response, so a repeat must not be billed twice. */
@@ -283,6 +330,31 @@ class ProxyStreamUsageTapTest extends BaseUnitTest {
     @Nested
     class ResponsesProtocol {
 
+        @ParameterizedTest
+        @ValueSource(strings = {"response.completed", "response.incomplete", "response.failed"})
+        void shouldRequireUsageOnTheTerminalEvent(String type) {
+            var tap = new ProxyStreamUsageTap(MAPPER, true);
+            feed(tap, """
+                    data: {"type":"response.in_progress","response":{"usage":{"input_tokens":11,"output_tokens":1}}}
+
+                    data: {"type":"%s","response":{"usage":null}}
+
+                    """.formatted(type));
+            assertThat(tap.observed()).isEqualTo(new ProxyTokenUsage(11, 1, 0, 0, 0));
+            assertThat(tap.finalUsage()).isNull();
+        }
+
+        @Test
+        void shouldKeepFinalUsageWhenAFailedResponseReportsItsTotals() {
+            var tap = new ProxyStreamUsageTap(MAPPER, true);
+            feed(tap, """
+                    data: {"type":"response.failed","response":{"status":"failed","usage":{"input_tokens":11,"output_tokens":4}}}
+
+                    """);
+            assertThat(tap.finalUsage()).isEqualTo(new ProxyTokenUsage(11, 4, 0, 0, 0));
+            assertThat(tap.stopReason()).isEqualTo("failed");
+        }
+
         /**
          * The responses API nests usage under the terminal event's {@code response} envelope, which is
          * why the tap tries both placements.
@@ -317,9 +389,7 @@ class ProxyStreamUsageTapTest extends BaseUnitTest {
                     "data: {\"type\":\"response.incomplete\",\"response\":{\"usage\":{\"input_tokens\":11,"
                             + "\"output_tokens\":4}}}\n\n");
 
-            assertThat(tap.observed()).isNotNull();
-            assertThat(tap.observed().billableInputTokens()).isEqualTo(11);
-            assertThat(tap.observed().outputTokens()).isEqualTo(4);
+            assertThat(tap.finalUsage()).isEqualTo(new ProxyTokenUsage(11, 4, 0, 0, 0));
         }
     }
 }

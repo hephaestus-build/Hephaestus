@@ -18,10 +18,13 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -286,15 +289,38 @@ public class WorkspaceLifecycleService {
                 .toList();
     }
 
-    /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long)}, then the purge. */
+    /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, BooleanSupplier)}, then the purge. */
     public Workspace purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         long workspaceId = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))
                 .getId()));
-        removeAtProvidersBeforePurge(workspaceId);
+        removeAtProvidersBeforePurge(workspaceId, () -> true);
         return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
+    }
+
+    /**
+     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext)} does. The
+     * purge checks again under the workspace lock, so a new installation that reopened the workspace meanwhile keeps it.
+     *
+     * @return whether it erased the workspace
+     */
+    public boolean eraseClosedWorkspace(long workspaceId, Instant now) {
+        BooleanSupplier due = () -> Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
+                .findById(workspaceId)
+                .filter(workspace -> workspace.dueForErasure(now))
+                .isPresent()));
+        if (!due.getAsBoolean()) return false;
+        // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
+        removeAtProvidersBeforePurge(workspaceId, due);
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
+            if (workspace == null || !workspace.dueForErasure(now)) return false;
+            purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+            purge(workspace);
+            return true;
+        }));
     }
 
     /**
@@ -304,7 +330,7 @@ public class WorkspaceLifecycleService {
      * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
      * It does nothing for a purged workspace.
      */
-    private void removeAtProvidersBeforePurge(long workspaceId) {
+    private void removeAtProvidersBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
         boolean pending = Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
                 .findById(workspaceId)
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED)
@@ -314,7 +340,7 @@ public class WorkspaceLifecycleService {
                 })
                 .orElse(false)));
         if (!pending) return;
-        providerRemovals.forEach(removal -> removal.removeBeforePurge(workspaceId));
+        providerRemovals.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
     }
 
     /**
@@ -356,6 +382,44 @@ public class WorkspaceLifecycleService {
                                 + " /workspaces/{workspaceSlug}. This request needs the OWNER"
                                 + " role.");
         };
+    }
+
+    /**
+     * An owner confirms that the closed workspace may be erased {@link Workspace#ERASURE_GRACE} from now, unless the app
+     * is installed again first. A repeated confirmation keeps the first date.
+     *
+     * @throws WorkspaceLifecycleViolationException if the workspace is not closed
+     */
+    @Transactional
+    public Workspace scheduleErasure(WorkspaceContext workspaceContext) {
+        return changeErasure(workspaceContext, workspace -> workspace.scheduleErasure(Instant.now()));
+    }
+
+    /** An owner keeps the closed workspace: its erasure date goes. Without a date, nothing changes. */
+    @Transactional
+    public Workspace cancelErasure(WorkspaceContext workspaceContext) {
+        return changeErasure(workspaceContext, Workspace::cancelErasure);
+    }
+
+    private Workspace changeErasure(WorkspaceContext workspaceContext, Predicate<Workspace> change) {
+        String slug = requireSlug(workspaceContext);
+        Workspace workspace = workspaceRepository
+                .findByWorkspaceSlugForUpdate(slug)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+        Instant previous = workspace.getEraseAfter();
+        if (!change.test(workspace)) return workspace;
+        Workspace saved = workspaceRepository.save(workspace);
+        configAudit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.WORKSPACE_STATUS,
+                saved.getId(),
+                saved.getId(),
+                new WorkspaceAuditSnapshots.ErasureSnapshot(previous),
+                new WorkspaceAuditSnapshots.ErasureSnapshot(saved.getEraseAfter())));
+        log.info(
+                "Changed erasure date of closed workspace: workspaceId={}, eraseAfter={}",
+                saved.getId(),
+                saved.getEraseAfter());
+        return saved;
     }
 
     @Transactional

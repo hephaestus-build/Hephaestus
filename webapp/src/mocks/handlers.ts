@@ -193,6 +193,15 @@ export const handlers = [
 	http.get("*/admin/settings/operator", () =>
 		HttpResponse.json({ notEmployer: false, etag: '"0"' }, { headers: { ETag: '"0"' } }),
 	),
+	// No restore has held sends unless a test says so.
+	http.get("*/admin/restore-barrier", () =>
+		HttpResponse.json({
+			state: "NONE",
+			counts: [],
+			someNotListed: false,
+			sends: { content: [] },
+		}),
+	),
 
 	http.get("*/identity-providers", () => HttpResponse.json(identityProviders)),
 	http.get("*/user/identities", () => HttpResponse.json(linkedIdentities)),

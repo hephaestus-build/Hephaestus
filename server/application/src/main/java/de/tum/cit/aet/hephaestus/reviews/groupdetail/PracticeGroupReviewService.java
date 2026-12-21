@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.groupdetail;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
 import de.tum.cit.aet.hephaestus.reviews.profile.OwnReviewFilter;
 import de.tum.cit.aet.hephaestus.reviews.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDTO;
@@ -18,12 +19,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @ConditionalOnServerRole
 public class PracticeGroupReviewService {
-    private final PracticeGroupService groups;
+    private final ReviewPracticeGroups groups;
     private final PracticeProfileReviewService reviews;
 
     public Page<ProfileReviewDTO> list(
             WorkspaceContext ws, String groupSlug, @Nullable String itemKind, @Nullable Instant since, Pageable page) {
-        groups.getGroup(ws, groupSlug);
+        // A group hidden from the standings still has its reviews; only a missing group is not found.
+        if (!groups.groupExists(ws.id(), groupSlug)) throw new EntityNotFoundException("Practice group", groupSlug);
         return reviews.list(
                 ws,
                 new OwnReviewFilter(itemKind == null ? null : List.of(itemKind), null, groupSlug, null, since, false),

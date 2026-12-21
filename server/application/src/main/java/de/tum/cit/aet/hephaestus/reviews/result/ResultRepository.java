@@ -16,8 +16,10 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 
 @RawObservationAccess
+@NamedInterface(name = "result", propagate = false)
 public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQueries {
     /**
      * Candidates for the exact item's own trace. A request can have no results, and a result about the reader

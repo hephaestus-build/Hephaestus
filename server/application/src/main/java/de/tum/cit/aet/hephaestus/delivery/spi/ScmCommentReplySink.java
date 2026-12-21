@@ -2,20 +2,23 @@ package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.SourceControlContract;
+import org.jspecify.annotations.Nullable;
 
-/**
- * Answers a person's request comment in its own thread, when no feedback answers it: the review kept every result, or
- * the request was refused. One implementation for each SCM kind that publishes request comments.
- */
+/** Reads and writes command answers on one source-control provider. */
 @SourceControlContract
 public interface ScmCommentReplySink {
     IntegrationKind kind();
 
-    /**
-     * Posts {@code text} as plain text, with a link to the work's feedback in Hephaestus. Best effort: a failure is
-     * logged and never fails the caller.
-     *
-     * @param replyAddress the address that the adapter put on the request comment
-     */
-    void reply(long workspaceId, long itemId, String replyAddress, String text);
+    /** Read every page. An incomplete read must throw, because returning absence permits another write. */
+    Target read(long workspaceId, String address, String command, String marker);
+
+    /** The immutable provider destination and, if already posted, the id of our answer. */
+    record Target(
+            String subject,
+            @Nullable String thread,
+            boolean commandPresent,
+            @Nullable String receipt) {}
+
+    /** Post to the target that was read and return the provider's id. A missing receipt is an unknown outcome. */
+    String reply(long workspaceId, long itemId, Target target, String text, String marker);
 }

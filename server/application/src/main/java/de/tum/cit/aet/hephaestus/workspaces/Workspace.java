@@ -22,6 +22,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
@@ -147,6 +148,16 @@ public class Workspace {
     /** When GitHub reported the uninstall of the installation that the workspace used. It holds the workspace paused. */
     @Setter(AccessLevel.NONE)
     private @Nullable Instant closingAt;
+
+    /** How long a closed workspace stays after an owner confirms its erasure. */
+    public static final Duration ERASURE_GRACE = Duration.ofDays(30);
+
+    /**
+     * From this time on, the closed workspace is erased unless the app is installed again first. Only an owner's
+     * confirmation sets it.
+     */
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant eraseAfter;
 
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
@@ -315,8 +326,37 @@ public class Workspace {
     public boolean reopen() {
         if (closingAt == null) return false;
         closingAt = null;
+        eraseAfter = null;
         activateIfUnpaused();
         return true;
+    }
+
+    /**
+     * An owner confirms that the closed workspace may be erased {@link #ERASURE_GRACE} later. A repeated confirmation
+     * keeps the first date. Returns whether this call set the date.
+     */
+    public boolean scheduleErasure(Instant now) {
+        if (closingAt == null)
+            throw new WorkspaceLifecycleViolationException(
+                    "Only a closed workspace can be erased this way. Delete it in its settings instead.");
+        if (eraseAfter != null) return false;
+        eraseAfter = now.plus(ERASURE_GRACE);
+        return true;
+    }
+
+    /** An owner keeps the closed workspace after all. Returns whether an erasure date was set. */
+    public boolean cancelErasure() {
+        if (eraseAfter == null) return false;
+        eraseAfter = null;
+        return true;
+    }
+
+    /** Whether the closed workspace has reached its erasure date. */
+    public boolean dueForErasure(Instant now) {
+        return status == WorkspaceStatus.SUSPENDED
+                && closingAt != null
+                && eraseAfter != null
+                && !eraseAfter.isAfter(now);
     }
 
     private boolean activateIfUnpaused() {
@@ -331,6 +371,7 @@ public class Workspace {
         pausedByAdminAt = null;
         pausedByProviderAt = null;
         closingAt = null;
+        eraseAfter = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 

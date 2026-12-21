@@ -3,13 +3,18 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
+import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Component;
@@ -18,7 +23,6 @@ import org.springframework.stereotype.Component;
 @Component
 @OutboundEgressGateway
 @ConditionalOnBean(GitLabGraphQlClientProvider.class)
-@Slf4j
 public class GitLabCommentReplySink implements ScmCommentReplySink {
     private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(10);
     private static final Pattern ADDRESS =
@@ -47,39 +51,69 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
         return IntegrationKind.GITLAB;
     }
 
+    private static final String NOTES = """
+            query CommandReplies($id: MergeRequestID!, $after: String) {
+                currentUser { id }
+                mergeRequest(id: $id) {
+                    notes(first: 100, after: $after) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes { id body discussion { id } author { id } }
+                    }
+                }
+            }
+            """;
+
     @Override
-    public void reply(long workspaceId, long itemId, String replyAddress, String text) {
-        var parts = ADDRESS.matcher(replyAddress);
-        if (!parts.matches()) {
-            log.warn("No GitLab thread to answer a request comment in: workspaceId={}, itemId={}", workspaceId, itemId);
-            return;
-        }
-        try {
-            String body = formatter.requestAnswer(workspaceId, itemId, text);
-            egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
-            var response = gitLab.forScope(workspaceId)
-                    .documentName("CreateMergeRequestDiscussionReply")
-                    .variable("noteableId", parts.group(1))
-                    .variable("discussionId", parts.group(2))
-                    .variable("body", body)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
-            if (response == null
-                    || !response.isValid()
-                    || !response.getErrors().isEmpty()
-                    || response.field("createNote.note.id").getValue() == null)
-                log.warn(
-                        "GitLab did not post the answer to a request comment: workspaceId={}, itemId={}",
-                        workspaceId,
-                        itemId);
-        } catch (OutboundEgressSuppressedException suppressed) {
-            log.debug("Silent Mode suppressed the answer to a request comment: workspaceId={}", workspaceId);
-        } catch (RuntimeException failure) {
-            log.warn(
-                    "Could not answer a request comment: workspaceId={}, itemId={}, error={}",
-                    workspaceId,
-                    itemId,
-                    failure.getClass().getSimpleName());
-        }
+    public Target read(long workspaceId, String address, String command, String marker) {
+        var parts = ADDRESS.matcher(address);
+        if (!parts.matches()) throw new IllegalArgumentException("Invalid merge request discussion");
+        var client = gitLab.forScope(workspaceId);
+        String subject = parts.group(1);
+        String thread = parts.group(2);
+        long commandId = Long.parseLong(command);
+        var read = new ReplyRead(marker);
+        WorkMarkerPages.pages(
+                after -> {
+                    var response = WorkMarkerPages.request(client, NOTES, Map.of("id", subject), "after", after);
+                    var viewer = WorkMarkerPages.string(WorkMarkerPages.graphField(response, "currentUser"), "id");
+                    var page = WorkMarkerPages.graphField(response, "mergeRequest.notes");
+                    if (!(page.get("nodes") instanceof List<?> notes)) throw new ReadFailure("incomplete-page");
+                    for (var value : notes) {
+                        if (!(value instanceof Map<?, ?> note)) throw new ReadFailure("incomplete-page");
+                        if (!thread.equals(WorkMarkerPages.string(WorkMarkerPages.field(note, "discussion"), "id")))
+                            continue;
+                        String id = WorkMarkerPages.string(note, "id");
+                        var author = note.get("author") instanceof Map<?, ?> user ? user.get("id") : null;
+                        read.accept(
+                                GitLabDiscussionNotes.identifies(id, commandId),
+                                id,
+                                WorkMarkerPages.body(note),
+                                author == null ? null : viewer.equals(author));
+                    }
+                    return page;
+                },
+                "hasNextPage",
+                "endCursor",
+                ignored -> {});
+        return read.target(subject, thread);
+    }
+
+    @Override
+    public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
+        String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
+        egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
+        var response = gitLab.forScope(workspaceId)
+                .documentName("CreateMergeRequestDiscussionReply")
+                .variable("noteableId", target.subject())
+                .variable("discussionId", Objects.requireNonNull(target.thread()))
+                .variable("body", body)
+                .execute()
+                .block(GRAPHQL_TIMEOUT);
+        if (response == null
+                || !response.isValid()
+                || !response.getErrors().isEmpty()
+                || !(response.field("createNote.note.id").getValue() instanceof String id)
+                || id.isBlank()) throw new ReadFailure("missing-reply-receipt");
+        return id;
     }
 }

@@ -1,6 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ownFeedbackRows } from "@/stories/feedback-rows";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
 
@@ -26,6 +27,7 @@ const meta = preview.meta({
 		skeletonRows: 3,
 		emptyTitle: "No reviews yet",
 		emptyDescription: "Reviews appear here once your work has been reviewed.",
+		renderFeedback: ownFeedbackRows(),
 	},
 });
 

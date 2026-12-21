@@ -12,6 +12,10 @@ PostgreSQL's mounts its volume. Mutual TLS binds that server to the backup certi
 {{- $_ := required "postgresql.backup.s3.bucket is required" $backup.s3.bucket }}
 {{- $_ := required "postgresql.backup.s3.endpoint is required" $backup.s3.endpoint }}
 {{- $_ := required "postgresql.backup.s3.region is required" $backup.s3.region }}
+{{- if and $backup.restore.enabled (kindIs "invalid" $backup.readOnly) }}
+{{- fail "postgresql.backup.restore.enabled needs postgresql.backup.readOnly: true for an isolated restore drill on a clone, so that it writes nothing to the backups that it restores from; false to recover the installation that owns them (docs/admin/backup-restore.mdx § Restore)" }}
+{{- end }}
+{{- $writes := eq (include "hephaestus.backupWrites" .) "true" }}
 {{- $name := include "hephaestus.name" (dict "root" . "component" "postgresql-backup") }}
 {{- $postgresql := include "hephaestus.name" (dict "root" . "component" "postgresql") }}
 apiVersion: v1
@@ -50,7 +54,7 @@ data:
     pg1-host-key-file=/etc/pgbackrest/tls/backup.key
     pg1-host-ca-file=/etc/pgbackrest/tls/ca.crt
     pg1-path={{ include "hephaestus.postgresqlDataDirectory" . }}
-{{- if ne (include "hephaestus.restoring" .) "true" }}
+{{- if and $writes (ne (include "hephaestus.restoring" .) "true") }}
 ---
 # Creates the repository's stanza once per release, so that the WAL archive works from the start and
 # not from the first scheduled backup. The command is idempotent. After an upgrade to a new PostgreSQL major,
@@ -161,6 +165,7 @@ spec:
             name: {{ $name }}
         {{- include "hephaestus.backup.caVolume" . | nindent 8 }}
 {{- end }}
+{{- if $writes }}
 {{- range $type, $schedule := dict "full" $backup.schedule.full "diff" $backup.schedule.differential }}
 ---
 apiVersion: batch/v1
@@ -219,6 +224,7 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "hephaestus.name" (dict "root" . "component" "server") }}
     namespace: {{ .Release.Namespace }}
+{{- end }}
 ---
 # The backup Jobs reach PostgreSQL for pgBackRest and to publish the recovery point. They also reach the repository.
 apiVersion: networking.k8s.io/v1
@@ -241,4 +247,6 @@ spec:
         - port: 5432
           protocol: TCP
     {{- include "hephaestus.policy.backupEgress" . | nindent 4 }}
+{{- else if $backup.readOnly }}
+{{- fail "postgresql.backup.readOnly needs postgresql.backup.enabled: the clone reads the backup repository" }}
 {{- end }}

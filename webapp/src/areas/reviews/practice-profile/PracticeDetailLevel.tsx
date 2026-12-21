@@ -1,29 +1,7 @@
-import { SearchIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type {
-	GroupRef,
-	PracticeStanding,
-	ReviewedPractice,
-	ResultList,
-	ProfileReview,
-} from "@/api/types.gen";
-import {
-	AppliedFacetPills,
-	listFacet,
-} from "@/areas/reviews/admin/practice-reviews/AppliedFacetPills";
-import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
-import { ReviewFeed, ReviewFeedSkeleton } from "@/areas/reviews/profile/ReviewFeed";
-import {
-	EMPTY_REVIEW_FEED,
-	type FeedbackResponseControls,
-	type ReviewEntry,
-	type ReviewFeedState,
-} from "@/areas/reviews/profile/reviews";
-import { ReviewTimeline } from "@/areas/reviews/profile/ReviewTimeline";
+import type { GroupRef, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
 import { ArrivalHighlight } from "@/components/common/ArrivalHighlight";
-import { FilterToggle } from "@/components/common/FilterToggle";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
 import {
 	PracticeTabsList,
 	PracticeTabsRail,
@@ -31,14 +9,11 @@ import {
 	PracticeTabsTrigger,
 } from "@/components/common/practice-tabs";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { statusFacetOptions } from "@/components/common/status-def";
-import { useNow } from "@/components/common/use-now";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
 import { LabelledBlock } from "@/components/layout/LabelledBlock";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	type FeedbackRatingProps,
 	PracticeFeedbackCard,
@@ -49,35 +24,12 @@ import {
 import { PracticeTitlePill } from "@/components/practice-vocabulary/PracticePill";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
-import {
-	InputGroup,
-	InputGroupAddon,
-	InputGroupButton,
-	InputGroupInput,
-} from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { formatNumber } from "@/lib/numbers";
-import { nonEmpty } from "@/lib/search-params";
-import { hasText } from "@/lib/text";
 
 import { DEFAULT_PRACTICE_TAB, PRACTICE_TABS, type PracticeTab } from "./feedback-search";
 import { FeedbackEmpty } from "./FeedbackEmpty";
-import {
-	carriesObservation,
-	changedObservationFilter,
-	hasObservationFilter,
-	hasOwnObservationFilter,
-	type ObservationFilter,
-	openOnArrival,
-	type SelectedObservationState,
-	shownObservations,
-} from "./observation-filter";
 import { newestFirst } from "./practice-feedback-cards";
-import { ALL_TIME, REVIEW_TIMEFRAME_OPTIONS, reviewRangeStart } from "./practice-profile-search";
-import { requestedReviewNote } from "./requested-review-note";
 
 const TAB_LABELS: Record<PracticeTab, string> = {
 	feedback: "Feedback",
@@ -125,14 +77,13 @@ export interface PracticeDetailLevelProps {
 	 */
 	tab: PracticeTab;
 	onTabChange?: (tab: PracticeTab) => void;
-	feed?: ReviewFeedState;
-	renderObservation?: (result: ResultList) => ReactNode;
-	/** The Observations tab's filter, from the route's search; see `observation-filter.ts`. */
-	observationFilter?: ObservationFilter;
-	/** Writes the filter; without it the tab shows no filter bar. */
-	onObservationFilterChange?: (filter: ObservationFilter) => void;
-	/** The observation a link asked for, read on its own while its review's page may not be loaded. */
-	selectedObservation?: SelectedObservationState;
+	/** The Observations tab, which the route draws from the review history. */
+	observations: PracticeObservationsTab;
+	/**
+	 * The span the level shows, which narrows the Feedback tab's cards and the Observations tab
+	 * alike. Without it the level shows every card and offers no timeframe.
+	 */
+	timeframe?: PracticeTimeframe;
 	/** The developer's practice feedback; the level shows the cards written about this practice. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
 	/**
@@ -148,14 +99,35 @@ export interface PracticeDetailLevelProps {
 	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
-	/** How many rows the feed draws while its first page loads. */
-	skeletonRows: number;
-	/** The reader's responses to their feedback, from the route; without them none can be given. */
-	responses?: FeedbackResponseControls;
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
 	pending: boolean;
+}
+
+/** The practice level's Observations tab, as the route draws it. */
+export interface PracticeObservationsTab {
+	/** The tab's panel: the practice's observations in one history. */
+	content: ReactNode;
+	/** The number beside the tab's name; absent while the history cannot be counted exactly. */
+	count?: number;
+	/** What the tab shows while the level loads. */
+	skeleton: ReactNode;
+	/**
+	 * A link asked for one observation: the level shows its tabs for it, also for a practice with no
+	 * standing.
+	 */
+	asked: boolean;
+}
+
+/** The span the practice level shows, as the route draws and reads it. */
+export interface PracticeTimeframe {
+	/** The control right of the tabs, on the Feedback and Observations tabs. */
+	control: ReactNode;
+	/** Where the span starts; absent for all time. */
+	since?: Date;
+	/** Widens the span to all time: the way back where it hid every card. */
+	onShowAllTime: () => void;
 }
 
 /**
@@ -186,55 +158,29 @@ export function PracticeDetailLevel({
 	guidanceOnly,
 	tab,
 	onTabChange,
-	feed = EMPTY_REVIEW_FEED,
-	renderObservation,
-	observationFilter = NO_FILTER,
-	onObservationFilterChange,
-	selectedObservation,
+	observations,
+	timeframe,
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
 	renderCopyWhileClosed,
 	onOpenObservation,
-	skeletonRows,
-	responses,
 	loading,
 	error,
 	onRetry,
 	pending,
 }: PracticeDetailLevelProps) {
-	const reviews =
-		feed.status === "ready" && practice
-			? feed.reviews
-					.map((review) => ({
-						...review,
-						results: review.results.filter((result) => result.practiceSlug === practice.slug),
-					}))
-					.filter((review) => review.results.length > 0)
-			: [];
-	const now = useNow();
 	const keptCard = useKeptCard(markedFeedbackId);
 	const feedback = withinTimeframe(
 		practice ? feedbackCardsOf(feedbackCards, practice.slug) : { open: undefined, resolved: [] },
-		observationFilter.since === undefined
-			? undefined
-			: reviewRangeStart(now, observationFilter.since),
+		timeframe?.since,
 		keptCard,
 	);
 	const feedbackCount = (feedback.open ? 1 : 0) + feedback.resolved.length;
 	// Each tab counts what it shows, its filters and the timeframe applied, so the number beside a
-	// tab's name is the one count. Feedback arrives whole; paged results cannot supply an exact count.
+	// tab's name is the one count. Feedback arrives whole; the Observations tab brings its own count.
 	const counts: Partial<Record<PracticeTab, number>> = {
-		results:
-			feed.status === "ready" && !feed.hasMore
-				? observationCount(
-						shownObservations(
-							reviews,
-							observationFilter,
-							selectedObservation?.status === "ready" ? selectedObservation.result : undefined,
-						),
-					)
-				: undefined,
+		results: observations.count,
 		feedback: feedbackCount,
 	};
 	// The Guide tab holds the introduction, its picture and any guide, so the feedback and the
@@ -251,7 +197,7 @@ export function PracticeDetailLevel({
 			<div className="flex flex-col gap-4">
 				<PracticeTabsSkeleton tabs={tabs.length} />
 				{shownTab === "results" ? (
-					<ReviewFeedSkeleton rows={skeletonRows} />
+					observations.skeleton
 				) : (
 					<div className="flex flex-col gap-2.5" aria-busy="true">
 						<span className="sr-only">Loading feedback…</span>
@@ -273,8 +219,7 @@ export function PracticeDetailLevel({
 				onRetry={onRetry}
 			/>
 		);
-	} else if (practice || observationFilter.observationId !== undefined) {
-		const requestedNote = practice ? requestedReviewNote(practice, reviews) : undefined;
+	} else if (practice || observations.asked) {
 		body = (
 			<Tabs
 				value={shownTab}
@@ -297,27 +242,14 @@ export function PracticeDetailLevel({
 					{/* Right of the tabs, the span the level shows: it narrows the Feedback tab's cards and the
 					    Observations tab alike, as the reviews list's timeframe narrows its list. The Guide tab
 					    does not change over time, so it shows no timeframe. */}
-					{onObservationFilterChange !== undefined && shownTab !== "guide" && (
-						<div className="pb-1.5">
-							<FilterToggle
-								label="Timeframe"
-								options={REVIEW_TIMEFRAME_OPTIONS}
-								value={observationFilter.since ?? ALL_TIME}
-								onChange={(next) =>
-									onObservationFilterChange(
-										changedObservationFilter(observationFilter, {
-											since: next === ALL_TIME ? undefined : next,
-										}),
-									)
-								}
-							/>
-						</div>
+					{timeframe !== undefined && shownTab !== "guide" && (
+						<div className="pb-1.5">{timeframe.control}</div>
 					)}
 				</PracticeTabsRail>
 				<TabsContent value="feedback" className="min-w-0">
 					<PracticeFeedbackSection
 						feedback={feedback}
-						onShowAllTime={showAllTimeOf(feedback, observationFilter, onObservationFilterChange)}
+						onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
 						ratingProps={ratingProps}
 						renderCopy={renderCopy}
 						renderCopyWhileClosed={renderCopyWhileClosed}
@@ -328,19 +260,7 @@ export function PracticeDetailLevel({
 					/>
 				</TabsContent>
 				<TabsContent value="results" className="min-w-0">
-					<div className="flex min-w-0 flex-col gap-4">
-						{hasText(requestedNote) && <p className="max-w-2xl text-sm">{requestedNote}</p>}
-						<ObservationHistory
-							feed={feed}
-							reviews={reviews}
-							filter={observationFilter}
-							onFilterChange={onObservationFilterChange}
-							selected={selectedObservation}
-							renderObservation={renderObservation}
-							skeletonRows={skeletonRows}
-							responses={responses}
-						/>
-					</div>
+					{observations.content}
 				</TabsContent>
 				{hasGuide && (
 					<TabsContent value="guide" className="min-w-0">
@@ -481,207 +401,6 @@ function PracticeFeedbackSection({
 	);
 }
 
-function observationCount(reviews: readonly ReviewEntry[]): number {
-	return reviews.reduce((count, review) => count + review.results.length, 0);
-}
-
-const NO_FILTER: ObservationFilter = {};
-
-function observationsShownText(count: number): string {
-	return `${formatNumber(count)} ${count === 1 ? "observation" : "observations"} shown.`;
-}
-
-function emptyDescriptionOf(filtered: boolean, ownFiltered: boolean): string {
-	if (ownFiltered) {
-		return "Clear the filters to see every observation of this practice in this timeframe.";
-	}
-	if (filtered) {
-		return "None falls in this timeframe. Choose a longer one to see earlier observations.";
-	}
-	return "They appear after Hephaestus reviews your work.";
-}
-
-const OUTCOME_OPTIONS = statusFacetOptions(OUTCOME_DEFS);
-
-/**
- * The practice's observations in one history, narrowed by the filter bar over it. A link to one
- * observation sets the filter to its work and opens that observation; when its review's page is not
- * loaded yet, the observation joins the history in its place by time, read on its own. Which row
- * opens on arrival is `openOnArrival`'s rule, and only its.
- */
-function ObservationHistory({
-	feed,
-	reviews,
-	filter,
-	onFilterChange,
-	selected,
-	renderObservation,
-	skeletonRows,
-	responses,
-}: {
-	feed: ReviewFeedState;
-	reviews: ProfileReview[];
-	filter: ObservationFilter;
-	onFilterChange?: (filter: ObservationFilter) => void;
-	selected?: SelectedObservationState;
-	renderObservation?: (result: ResultList) => ReactNode;
-	skeletonRows: number;
-	responses?: FeedbackResponseControls;
-}) {
-	const queryId = useId();
-	const asked = filter.observationId;
-	const askedLoaded = asked !== undefined && carriesObservation(reviews, asked);
-	// The asked observation is read on its own only while no loaded page carries it.
-	const pending = asked !== undefined && !askedLoaded ? selected : undefined;
-	const shown = shownObservations(
-		reviews,
-		filter,
-		pending?.status === "ready" ? pending.result : undefined,
-	);
-	const openId = openOnArrival(shown, asked);
-	const filtered = hasObservationFilter(filter) || asked !== undefined;
-	// Reset and its clear-the-filters twin let go of the tab's own filters only; the timeframe has
-	// its own control in the tab row.
-	const ownFiltered = hasOwnObservationFilter(filter) || asked !== undefined;
-	const clearOwn = () => onFilterChange?.({ since: filter.since });
-	const askedAlone = pending?.status === "ready" && feed.status !== "ready" && shown.length > 0;
-	const undecided =
-		pending !== undefined &&
-		pending.status !== "ready" &&
-		feed.status === "ready" &&
-		!feed.hasMore &&
-		shown.length === 0;
-	// The Outcome facet of a review's table, as a chip: the same control on both levels.
-	const outcomeFacet = listFacet("Outcome", OUTCOME_OPTIONS, filter.outcome, (values) =>
-		onFilterChange?.(changedObservationFilter(filter, { outcome: nonEmpty(values) })),
-	);
-	const showBar =
-		onFilterChange !== undefined && (filtered || (feed.status === "ready" && reviews.length > 0));
-	return (
-		<>
-			{showBar && (
-				<>
-					<FilterToolbar hasFilter={ownFiltered} onReset={clearOwn}>
-						{/* The search field of a filter's popover, as the reviews lists' chips open it: a
-						    magnifier in a soft gray field. The browser's own clear button is tinted by the
-						    platform; this one is the foreground, as every other control's icon is. */}
-						<Label htmlFor={queryId} className="sr-only">
-							Search observations
-						</Label>
-						<InputGroup variant="soft" className="w-72 max-w-full">
-							<InputGroupAddon>
-								<SearchIcon className="size-4 shrink-0 opacity-50" aria-hidden />
-							</InputGroupAddon>
-							<InputGroupInput
-								id={queryId}
-								type="search"
-								value={filter.query ?? ""}
-								maxLength={REVIEW_FILTER_MAX_LENGTH}
-								placeholder="Search words or work, such as #15"
-								className="[&::-webkit-search-cancel-button]:appearance-none"
-								onChange={(event) =>
-									onFilterChange(
-										changedObservationFilter(filter, {
-											query: event.target.value === "" ? undefined : event.target.value,
-										}),
-									)
-								}
-							/>
-							{hasText(filter.query) && (
-								<InputGroupAddon align="inline-end">
-									<InputGroupButton
-										size="icon-xs"
-										aria-label="Clear search"
-										onClick={() =>
-											onFilterChange(changedObservationFilter(filter, { query: undefined }))
-										}
-									>
-										<XIcon aria-hidden />
-									</InputGroupButton>
-								</InputGroupAddon>
-							)}
-						</InputGroup>
-						{outcomeFacet.control}
-					</FilterToolbar>
-					<AppliedFacetPills pills={outcomeFacet.pills} />
-				</>
-			)}
-			{/* The tab's own number shows the count; a screen reader still hears it change. */}
-			<p role="status" aria-live="polite" className="sr-only">
-				{filtered && feed.status === "ready" && !feed.hasMore
-					? observationsShownText(observationCount(shown))
-					: ""}
-			</p>
-			{pending?.status === "loading" && (
-				<div aria-busy="true" className="flex flex-col gap-2">
-					<span className="sr-only">Loading the observation you opened…</span>
-					<Skeleton className="h-16 w-full" />
-				</div>
-			)}
-			{pending?.status === "error" && (
-				<QueryErrorAlert
-					error={pending.error}
-					title="We could not load this observation"
-					pending={pending.pending}
-					onRetry={pending.onRetry}
-				/>
-			)}
-			{pending?.status === "elsewhere" && (
-				<p className="text-sm">
-					This observation does not belong to this practice. Open it from its review.
-				</p>
-			)}
-			{/* The observation a link asked for, read on its own, stands while the rest of the history
-			    still loads or failed: the feed's own placeholder or error follows it. */}
-			{askedAlone && (
-				<ReviewTimeline
-					reviews={shown}
-					responses={responses}
-					renderObservation={renderObservation}
-					showPracticeName={false}
-					openOnArrival={(result) => result.id === openId}
-					selectedResultId={asked}
-					marksSearchMatches={hasText(filter.query)}
-				/>
-			)}
-			{/* While the asked observation is still on its way, or could not be read, an empty history
-			    proves nothing about the filter: no "No observations match" beside it. */}
-			{!undecided && (
-				<ReviewFeed
-					feed={feed}
-					reviews={shown}
-					skeletonRows={skeletonRows}
-					responses={responses}
-					renderObservation={renderObservation}
-					showPracticeName={false}
-					openOnArrival={(result) => result.id === openId}
-					// The one a link asked for wears the accent's bar: the current selection. So does every
-					// observation the search found.
-					selectedResultId={asked}
-					marksSearchMatches={hasText(filter.query)}
-					emptyTitle={filtered ? "No observations match your filters" : "No observations yet"}
-					emptyDescription={emptyDescriptionOf(filtered, ownFiltered)}
-					emptyAction={
-						filtered && onFilterChange !== undefined ? (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={
-									ownFiltered
-										? clearOwn
-										: () => onFilterChange(changedObservationFilter(filter, { since: undefined }))
-								}
-							>
-								{ownFiltered ? "Clear filters" : "Show all time"}
-							</Button>
-						) : undefined
-					}
-				/>
-			)}
-		</>
-	);
-}
-
 /**
  * The card a link from an observation asked for: scrolled into view on each arrival, and crossed
  * once by the new card's highlight sheen (`ArrivalHighlight`), then it reads as a card like the others.
@@ -758,18 +477,6 @@ function withinTimeframe(
 
 /** The cards the timeframe keeps, and whether it hid every card the practice has. */
 type TimeframedFeedback = ReturnType<typeof feedbackCardsOf> & { hiddenByTime: boolean };
-
-/** The way back to every card, where the timeframe hid them all and the reader may change it. */
-function showAllTimeOf(
-	feedback: TimeframedFeedback,
-	filter: ObservationFilter,
-	onFilterChange: ((filter: ObservationFilter) => void) | undefined,
-): (() => void) | undefined {
-	if (!feedback.hiddenByTime || onFilterChange === undefined) {
-		return undefined;
-	}
-	return () => onFilterChange(changedObservationFilter(filter, { since: undefined }));
-}
 
 /**
  * The Feedback tab with no card to show: "No feedback yet", or, where the timeframe hid every card,

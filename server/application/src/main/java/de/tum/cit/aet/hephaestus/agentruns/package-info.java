@@ -15,6 +15,7 @@
             "accounts::person-data",
             "platform::errors",
             "platform::evaluation",
+            "platform::image",
             "platform::logging",
             "platform::persistence",
             "platform::runtime",

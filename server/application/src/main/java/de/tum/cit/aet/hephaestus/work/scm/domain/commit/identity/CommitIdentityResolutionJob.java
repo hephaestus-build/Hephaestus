@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -235,7 +234,7 @@ public class CommitIdentityResolutionJob {
                     .filter(credential -> credential.kind().name().equals(repository.getProviderType())
                             && repository
                                     .getServerUrl()
-                                    .equals(SourceProviderNamespaces.configuredUrl(credential.config())))
+                                    .equals(credential.config().configuredUrl()))
                     .map(credential -> {
                         var generation =
                                 new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration());

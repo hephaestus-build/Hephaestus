@@ -43,6 +43,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -64,6 +65,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "result", propagate = false)
 public class ResultSourceAuthorization implements ResultProofAccess {
     private final ProductItemQuery items;
     private final ReviewItemRepository assignments;
@@ -180,6 +182,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     }
 
     /** One row's {@link #custody}, and whether {@link #authorized} admits it. */
+    @NamedInterface(name = "result", propagate = false)
     public record Check(HistoryCustody custody, boolean permitted) {}
 
     /**

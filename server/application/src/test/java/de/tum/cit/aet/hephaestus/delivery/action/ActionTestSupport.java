@@ -48,7 +48,9 @@ public final class ActionTestSupport {
 
     /** Raises the restore barrier as a restore does, admitting the actions that the test-owned adapter decodes. */
     public static Instant raiseBarrier(ApplicationContext context, ActionAdapter replacement) {
-        return context.getBean(RestoreBarrier.class).raise(ActionAdmission.of(adapters(context, replacement)));
+        return context.getBean(RestoreBarrier.class)
+                .raise(ActionAdmission.of(adapters(context, replacement)))
+                .heldSince();
     }
 
     private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -25,6 +26,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
@@ -51,6 +54,9 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private ReviewIntegrationData.Scenario scenario;
     private final List<UUID> ids = new ArrayList<>();
@@ -143,6 +149,52 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         for (int index = 2; index < 8; index++) ids.add(recordedFeedback(scenario, index));
     }
 
+    /**
+     * Only feedback that rests on migrated history carries the earlier-reviews label. Feedback without a basis counts no
+     * result and shows no text, and it costs the list no other read.
+     */
+    @Test
+    void shouldLabelMigratedSupportAndReadAnEmptyBasisWithTheSameStatements() {
+        long workspaceId = scenario.workspace().getId();
+        var migrated = ids.getFirst();
+        migrate(basisResult(migrated));
+        var before = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32)));
+        var unbound = feedbackOn(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(50)));
+
+        var after = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32)));
+
+        for (var page : List.of(before.value(), after.value())) {
+            assertThat(row(page, migrated).unverifiedHistory()).isTrue();
+            assertThat(row(page, ids.getLast()).unverifiedHistory()).isFalse();
+        }
+        assertThat(row(after.value(), unbound)).satisfies(row -> {
+            assertThat(row.resultCount()).isZero();
+            assertThat(row.unverifiedHistory()).isFalse();
+            assertThat(row.bodyPreview()).isNull();
+            assertThat(row.textHidden()).isTrue();
+        });
+        assertThat(after.cost().statements())
+                .as("before=%s, after=%s", before.cost(), after.cost())
+                .isEqualTo(before.cost().statements());
+    }
+
+    private UUID basisResult(UUID feedbackId) {
+        return jdbc.sql("SELECT result_id FROM feedback_basis WHERE feedback_id = :feedback")
+                .param("feedback", feedbackId)
+                .query(UUID.class)
+                .single();
+    }
+
+    /** Only migration writes migrated history; the fixture rewrites the result with the guards off for one transaction. */
+    private void migrate(UUID resultId) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL session_replication_role = replica").update();
+            jdbc.sql("UPDATE result SET evidence_version = 0 WHERE id = :id")
+                    .param("id", resultId)
+                    .update();
+        });
+    }
+
     @Test
     void shouldKeepTotalsOnAnEmptyPage() {
         var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(99, 2));
@@ -186,6 +238,21 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
 
     private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
         var result = data.result(data.onOtherWork(owner), ResultOutcome.NOT_MET, AT.plusSeconds(index));
+        var id = feedbackOn(result);
+        jdbc.sql("""
+            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            VALUES(:id,:ws,:feedback,:result,:developer,0)
+            """)
+                .param("id", UUID.randomUUID())
+                .param("ws", result.getWorkspaceId())
+                .param("feedback", id)
+                .param("result", result.getId())
+                .param("developer", result.getDeveloperId())
+                .update();
+        return id;
+    }
+
+    private UUID feedbackOn(Result result) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
@@ -197,16 +264,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .param("item", result.getItemId())
                 .param("developer", result.getDeveloperId())
                 .param("at", Timestamp.from(result.getRecordedAt()))
-                .update();
-        jdbc.sql("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:result,:developer,0)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", result.getWorkspaceId())
-                .param("feedback", id)
-                .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
                 .update();
         return id;
     }

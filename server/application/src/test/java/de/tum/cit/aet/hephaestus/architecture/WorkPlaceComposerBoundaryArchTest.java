@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
@@ -113,7 +114,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             "ComposerTranscriptPartRepository");
 
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
-                    BASE_PACKAGE + ".[mentor.conversation|operations.conversation]..",
+                    BASE_PACKAGE + ".mentor.conversation..",
                     BASE_PACKAGE + ".agentruns.conversation..",
                     BASE_PACKAGE + ".[accounts|accounts.adapter..|accounts.spi..]",
                     BASE_PACKAGE + ".delivery.notification..",
@@ -141,6 +142,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.spi.";
 
     private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
+    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".delivery.adapter.";
 
     private static final String SLACK = BASE_PACKAGE + ".mentor.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
@@ -187,6 +189,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     SummaryWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
+            new Door(ReviewCommandReplies.class.getName(), Set.of("reply"), Set.of()),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
@@ -204,6 +207,8 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
      * queues one of these actions names its kind, so no other class can queue it.
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
+            "REVIEW_COMMAND_REPLY",
+            Set.of(CORE_ACTION + "ActionRequest", DELIVERY_ADAPTER + "ReviewCommandReplyAdapter"),
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "ActionRequest",
@@ -253,6 +258,10 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
                     PRACTICES_REVIEW + "ReviewCommandListener",
+                    Set.of("ReviewCommandReplies.reply"),
+                    "the answer to a review command that judged nothing"),
+            new StatusText(
+                    DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
                     Set.of("ScmCommentReplySink.reply"),
                     "the answer to a review command that judged nothing"),
             new StatusText(

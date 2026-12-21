@@ -9,16 +9,13 @@ import {
 	expectReachableInlineLinks,
 } from "@/stories/reflow";
 
-import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
+import { ItemReviewsExample } from "@/stories/feedback-rows";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
 
 import { ItemFeedbackPage } from "./ItemFeedbackPage";
-import type { ReviewFeedState } from "./reviews";
 
-function Answerable(props: ComponentProps<typeof ItemFeedbackPage>) {
-	const responses = useStoryFeedbackResponses();
-	return <ItemFeedbackPage {...props} responses={responses} />;
-}
+/** The reviews the route reads, which it draws into the page. */
+type ReviewFeedState = ComponentProps<typeof ItemReviewsExample>["feed"];
 
 const readyFeed = {
 	status: "ready",
@@ -28,12 +25,27 @@ const readyFeed = {
 	onLoadMore: fn(),
 } satisfies ReviewFeedState;
 
+const failedFeed = {
+	status: "error",
+	pending: false,
+	error: { status: 500, detail: "The review history is temporarily unavailable." },
+	onRetry: fn(),
+} satisfies ReviewFeedState;
+
+/** The reviews and the work they are of, as the route reads them: the reader may answer. */
 const meta = preview.meta({
 	component: ItemFeedbackPage,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
-	args: { feed: readyFeed },
-	render: (args) => <Answerable {...args} />,
+	args: {
+		item: detailReviews[0]?.review.item,
+		answerable: true,
+		reviews: <ItemReviewsExample feed={readyFeed} answerable />,
+	},
+	argTypes: {
+		// A drawn element, which no control can produce.
+		reviews: { control: false },
+	},
 });
 
 export const Default = meta.story({
@@ -75,7 +87,11 @@ export const WithProfileLink = meta.story({
 });
 
 export const NoReadableResults = meta.story({
-	args: { feed: { ...readyFeed, reviews: [] } },
+	args: {
+		item: undefined,
+		answerable: false,
+		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} answerable />,
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no feedback on this work")).toBeVisible();
 		canvas.getByText(/only they can answer it here/u);
@@ -88,7 +104,10 @@ export const NoReadableResults = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { feed: { status: "loading" } },
+	args: {
+		item: undefined,
+		reviews: <ItemReviewsExample feed={{ status: "loading" }} answerable />,
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading reviews…");
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
@@ -97,25 +116,18 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		feed: {
-			status: "error",
-			pending: false,
-			error: { status: 500, detail: "The review history is temporarily unavailable." },
-			onRetry: fn(),
-		},
+		item: undefined,
+		reviews: <ItemReviewsExample feed={failedFeed} answerable />,
 	},
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load reviews")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		if (args.feed.status !== "error") {
-			throw new Error("This story is the error branch");
-		}
-		await expect(args.feed.onRetry).toHaveBeenCalledOnce();
+		await expect(failedFeed.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
 export const ReadOnly = meta.story({
-	render: (args) => <ItemFeedbackPage {...args} />,
+	args: { answerable: false, reviews: <ItemReviewsExample feed={readyFeed} /> },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
 		await expect(canvas.queryByRole("group")).toBeNull();

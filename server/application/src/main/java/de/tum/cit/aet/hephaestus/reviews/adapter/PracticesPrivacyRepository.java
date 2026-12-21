@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -37,43 +36,9 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             nativeQuery = true)
     List<UUID> documentResultIds(long ws);
 
-    @Query(
-            value = "SELECT DISTINCT f.id FROM feedback f JOIN feedback_basis b ON b.feedback_id=f.id AND"
-                    + " b.workspace_id=f.workspace_id WHERE f.workspace_id=:ws AND b.result_id=ANY(CAST(:ids AS"
-                    + " uuid[]))",
-            nativeQuery = true)
-    List<UUID> feedbackForResults(long ws, UUID[] ids);
-
-    /** A conversation copy of feedback: the turn that claimed it and the answer that a receipt bound, where known. */
-    interface ChatCopy {
-        @Nullable
-        UUID getTurn();
-
-        @Nullable
-        UUID getEntry();
-    }
-
-    @Query(
-            value = "SELECT c.conversation_turn_id AS turn, c.conversation_entry_id AS entry FROM feedback_copy c"
-                    + " WHERE c.workspace_id=:ws AND c.feedback_id=ANY(CAST(:feedback AS uuid[])) AND c.kind='CHAT_TURN'"
-                    + " AND (c.conversation_turn_id IS NOT NULL OR c.conversation_entry_id IS NOT NULL)",
-            nativeQuery = true)
-    List<ChatCopy> chatCopiesOf(long ws, UUID[] feedback);
-
-    @Modifying
-    @Query(
-            value = "DELETE FROM feedback f WHERE f.workspace_id=:ws AND EXISTS(SELECT 1 FROM feedback_basis b WHERE"
-                    + " b.workspace_id=f.workspace_id AND b.feedback_id=f.id AND b.result_id=ANY(CAST(:ids AS"
-                    + " uuid[])))",
-            nativeQuery = true)
-    int deleteFeedbackForResults(long ws, UUID[] ids);
-
     @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     int deleteResults(long ws, UUID[] ids);
-
-    @Query(value = "SELECT id FROM feedback WHERE workspace_id=:ws ORDER BY id", nativeQuery = true)
-    List<UUID> workspaceFeedbackIds(long ws);
 
     /** Locks the workspace's reviews in id order, the order result retention takes them in. */
     @Query(value = "SELECT id FROM review WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
@@ -100,10 +65,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Modifying
     @Query(value = "DELETE FROM team_advice WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceTeamAdvice(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM feedback WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceFeedback(long ws);
 
     @Modifying
     @Query(value = "DELETE FROM growth_point WHERE workspace_id=:ws", nativeQuery = true)
@@ -133,27 +94,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Modifying
     @Query(value = "DELETE FROM review_setup WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceSetups(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM practice_version WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceVersions(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM practice WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspacePractices(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM practice_group WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceGroups(long ws);
-
-    @Modifying
-    @Query(value = "DELETE FROM workspace_practice_repository WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspacePracticeRepository(long ws);
-
-    @WorkspaceAgnostic("Transaction-local deferral permits deletion of mutually referenced practice/version rows")
-    @Modifying
-    @Query(value = "SET CONSTRAINTS ALL DEFERRED", nativeQuery = true)
-    void deferConstraints();
 
     @WorkspaceAgnostic("Locks attribution parents for two globally locked, verified accounts during absorption")
     @Query(

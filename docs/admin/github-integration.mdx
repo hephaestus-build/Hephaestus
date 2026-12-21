@@ -171,7 +171,20 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 Uninstall the App on GitHub to remove its access.
 Hephaestus then closes the workspace that uses that installation.
 A closed workspace is suspended and keeps all its data.
-To remove the data, a workspace owner deletes the workspace.
+To remove the data, a workspace owner deletes the workspace, or sets it to be erased in 30 days.
+
+Each day at 04:15 server time, Hephaestus erases each closed workspace whose date has passed.
+It first asks GitHub with the App's credentials.
+Each installation that the workspace used must be deleted.
+The organization must also have no installation of the App.
+Hephaestus finds the organization by its GitHub id, so a new login does not change the result.
+Otherwise the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after two days ([alert response](./production-operations-runbook#alert-response)).
+
+:::caution[CAUTION: Keep the same GitHub App]
+Do not set the credentials of a different GitHub App while a closed workspace has an erasure date.
+The new App cannot see the installations of the old App.
+Thus, Hephaestus reads them as deleted and erases the workspace at its date.
+:::
 
 An installation of the App on the same organization reopens a closed workspace.
 A closed workspace of a personal account does not reopen: a new installation on that account makes a new workspace.

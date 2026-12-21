@@ -14,40 +14,34 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** A person who asks for a review by a comment always gets an answer on the work. */
 class ReviewCommandListenerTest extends BaseUnitTest {
     private static final String ADDRESS = "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc";
 
     private final ReviewRequestService requests = mock(ReviewRequestService.class);
-    private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
+    private final ReviewCommandReplies sink = mock(ReviewCommandReplies.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewItemRepository memberships = mock(ReviewItemRepository.class);
-    private final ReviewCommandListener listener =
-            new ReviewCommandListener(requests, List.of(sink), reviews, memberships);
-
-    @BeforeEach
-    void gitLab() {
-        lenient().when(sink.kind()).thenReturn(IntegrationKind.GITLAB);
-    }
+    private final ReviewCommandListener listener = new ReviewCommandListener(requests, sink, reviews, memberships);
 
     private static BotCommandReceivedEvent command(@Nullable String address) {
         return new BotCommandReceivedEvent(IntegrationKind.GITLAB, 11L, 22L, 1L, 33L, 44L, address);
@@ -63,6 +57,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
                         11L,
                         22L,
                         ADDRESS,
@@ -80,7 +76,14 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         listener.on(command(ADDRESS));
 
-        verify(sink).reply(11L, 22L, ADDRESS, "Hephaestus did not start a review: it does not review work by bots.");
+        verify(sink)
+                .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus did not start a review: it does not review work by bots.");
     }
 
     @Test
@@ -95,6 +98,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
                         11L,
                         22L,
                         ADDRESS,
@@ -112,6 +117,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
                         11L,
                         22L,
                         ADDRESS,
@@ -128,6 +135,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
                         11L,
                         22L,
                         ADDRESS,
@@ -136,23 +145,21 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
     @Test
     void shouldNameAPullRequestAndAGitHubAccountWhenTheCommandCameFromGitHub() {
-        var gitHub = mock(ScmCommentReplySink.class);
-        when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
-        var listening = new ReviewCommandListener(requests, List.of(sink, gitHub), reviews, memberships);
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new AccessForbiddenException("not linked"));
 
-        listening.on(new BotCommandReceivedEvent(IntegrationKind.GITHUB, 11L, 22L, 1L, 33L, 44L, "acme/widgets#7"));
+        listener.on(new BotCommandReceivedEvent(IntegrationKind.GITHUB, 11L, 22L, 1L, 33L, 44L, "acme/widgets#7"));
 
-        verify(gitHub)
+        verify(sink)
                 .reply(
+                        IntegrationKind.GITHUB,
+                        "44",
                         11L,
                         22L,
                         "acme/widgets#7",
                         "Hephaestus did not start a review: only the author or an assignee of this pull request, or a"
                                 + " workspace admin, can ask for a review, and only from a GitHub account that is linked"
                                 + " to their Hephaestus account.");
-        verify(sink, never()).reply(anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -164,6 +171,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
                         11L,
                         22L,
                         ADDRESS,
@@ -180,6 +189,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
                         eq(11L),
                         eq(22L),
                         eq(ADDRESS),
@@ -195,7 +206,14 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         listener.on(command(ADDRESS));
 
-        verify(sink).reply(eq(11L), eq(22L), eq(ADDRESS), startsWith("Hephaestus did not start a review: only the"));
+        verify(sink)
+                .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
+                        eq(11L),
+                        eq(22L),
+                        eq(ADDRESS),
+                        startsWith("Hephaestus did not start a review: only the"));
     }
 
     @Test
@@ -212,7 +230,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         any(),
                         any(),
                         eq(new ReviewRequest.CommentAnswer(IntegrationKind.GITLAB, 44L, ADDRESS)));
-        verify(sink, never()).reply(anyLong(), anyLong(), anyString(), anyString());
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -224,7 +242,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         listener.on(command(ADDRESS));
 
-        verify(sink, never()).reply(anyLong(), anyLong(), anyString(), anyString());
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -235,6 +253,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         verify(sink)
                 .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
                         eq(11L),
                         eq(22L),
                         eq(ADDRESS),
@@ -245,38 +265,67 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     void shouldSayItCouldNotReviewWhenAPracticeWasWithheldAndNoneMeasured() {
         listener.on(ended(requested(true, ReviewStatus.PARTIAL), 0, 2, 1));
 
-        verify(sink).reply(eq(11L), eq(22L), eq(ADDRESS), startsWith("Hephaestus could not review this merge request"));
+        verify(sink)
+                .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
+                        eq(11L),
+                        eq(22L),
+                        eq(ADDRESS),
+                        startsWith("Hephaestus could not review this merge request"));
     }
 
     @Test
     void shouldSayItCouldNotReviewWhenTheReviewEndedWithNothing() {
         listener.on(ended(requested(true, ReviewStatus.FAILED), 0, 0, 0));
 
-        verify(sink).reply(eq(11L), eq(22L), eq(ADDRESS), startsWith("Hephaestus could not review this merge request"));
+        verify(sink)
+                .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
+                        eq(11L),
+                        eq(22L),
+                        eq(ADDRESS),
+                        startsWith("Hephaestus could not review this merge request"));
     }
 
     @Test
     void shouldNotAnswerAReviewThatMeasuredAnything() {
         listener.on(ended(requested(true, ReviewStatus.COMPLETE), 1, 2, 0));
 
-        verify(sink, never()).reply(anyLong(), anyLong(), anyString(), anyString());
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test
     void shouldNotAnswerAReviewThatNoCommentRequested() {
         listener.on(ended(requested(false, ReviewStatus.COMPLETE), 0, 3, 0));
 
-        verify(sink, never()).reply(anyLong(), anyLong(), anyString(), anyString());
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldNotGuessWhichCommandAnEarlierReviewAnswered() {
+        var review = requested(true, ReviewStatus.COMPLETE);
+        ((ObjectNode) review.getChecks().path("commentAnswer")).remove("commentId");
+
+        listener.on(ended(review, 0, 3, 0));
+
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
     }
 
     private Review requested(boolean byComment, ReviewStatus status) {
         var checks = new JsonMapper().createObjectNode();
-        if (byComment) checks.putObject("commentAnswer").put("kind", "GITLAB").put("address", ADDRESS);
+        if (byComment)
+            checks.putObject("commentAnswer")
+                    .put("kind", "GITLAB")
+                    .put("commentId", 44L)
+                    .put("address", ADDRESS);
         var review = Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(11L)
                 .itemId(22L)
                 .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
                 .status(status)
                 .checks(checks)
                 .build();

@@ -345,6 +345,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
     int resolveErased(long workspaceId, String[] prefixes);
 
+    @WorkspaceAgnostic("A claim moves every action of the unclaimed account, whatever its workspace")
+    @Modifying
+    @Query(value = """
+            WITH locked AS MATERIALIZED (
+              SELECT id FROM agent_action WHERE subject_account_id = :unclaimed ORDER BY id FOR UPDATE)
+            UPDATE agent_action AS moved SET subject_account_id = :claimed
+            FROM locked WHERE moved.id = locked.id""", nativeQuery = true)
+    int absorbAccount(long claimed, long unclaimed);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
@@ -560,13 +569,32 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int beginWrite(@Param("id") UUID id, @Param("epoch") long epoch, @Param("margin") long marginSeconds);
 
-    /** Ends the attempt's action. The epoch alone fences it: a late but confirmed result is still the truth. */
+    /**
+     * Only a confirmed write can settle a pending restore check. The barrier itself can cause a cancellation, so
+     * every other end returns the action to the check and refunds the attempt, as a deferral does. The epoch alone
+     * fences the result: a late confirmation still counts and retires any check token.
+     */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
     @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action SET state = :state, stop_reason = :reason, readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref),
-                     ended_at = clock_timestamp(), payload = NULL, leased_until = NULL, updated_at = clock_timestamp()
-               WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
+            WITH attempt AS (
+              SELECT id AS action_id, restore_outcome = 'PENDING' AND CAST(:state AS text) <> 'DONE' AS held
+                FROM agent_action WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' FOR UPDATE),
+            ended AS (
+              UPDATE agent_action
+                 SET state = CASE WHEN held THEN 'ADMITTED' ELSE :state END,
+                     stop_reason = CASE WHEN held THEN NULL ELSE :reason END,
+                     ended_at = CASE WHEN held THEN NULL ELSE clock_timestamp() END,
+                     payload = CASE WHEN held THEN payload END,
+                     attempts = CASE WHEN held THEN attempts - 1 ELSE attempts END,
+                     write_started_at = CASE WHEN held THEN NULL ELSE write_started_at END,
+                     readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref),
+                     restore_outcome = CASE WHEN held THEN 'PENDING' WHEN restore_outcome = 'PENDING' THEN 'FOUND'
+                       ELSE restore_outcome END,
+                     check_after = CASE WHEN held THEN clock_timestamp() END,
+                     check_leased_until = CASE WHEN held THEN check_leased_until END,
+                     check_token = CASE WHEN held THEN check_token END,
+                     leased_until = NULL, updated_at = clock_timestamp()
+                FROM attempt WHERE id = action_id
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> end(
@@ -576,22 +604,34 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("reason") String reason,
             @Param("ref") @Nullable String readbackRef);
 
+    /** A last retry or reread yields to a pending check just like an unconfirmed end in {@link #end}. */
+    String RETRY_ATTEMPT = """
+            WITH attempt AS (
+              SELECT id AS action_id,
+                     attempts >= max_attempts AND restore_outcome = 'PENDING' AS held,
+                     attempts >= max_attempts AND restore_outcome IS DISTINCT FROM 'PENDING' AS exhausted
+                FROM agent_action WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' FOR UPDATE),
+            ended AS (
+              UPDATE agent_action
+                 SET attempts = CASE WHEN held THEN attempts - 1 ELSE attempts END,
+                     check_after = CASE WHEN held THEN clock_timestamp() ELSE check_after END,
+                     ended_at = CASE WHEN exhausted THEN clock_timestamp() END,
+                     payload = CASE WHEN exhausted THEN NULL ELSE payload END,
+                     updated_at = clock_timestamp(),
+            """;
+
     /**
      * Admits the action again after a proven retry, or ends it at its last attempt. A retry clears the write fence:
      * the provider proved it holds nothing.
      */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action
-                 SET state = CASE WHEN attempts >= max_attempts THEN 'FAILED' ELSE 'ADMITTED' END,
-                     stop_reason = CASE WHEN attempts >= max_attempts THEN 'ATTEMPTS_EXHAUSTED' END,
-                     ended_at = CASE WHEN attempts >= max_attempts THEN clock_timestamp() END,
-                     payload = CASE WHEN attempts >= max_attempts THEN NULL ELSE payload END,
-                     write_started_at = CASE WHEN attempts >= max_attempts THEN write_started_at END,
+    @Query(value = RETRY_ATTEMPT + """
+                     state = CASE WHEN exhausted THEN 'FAILED' ELSE 'ADMITTED' END,
+                     stop_reason = CASE WHEN exhausted THEN 'ATTEMPTS_EXHAUSTED' END,
+                     write_started_at = CASE WHEN exhausted THEN write_started_at END,
                      next_attempt_at = clock_timestamp() + make_interval(secs => :after),
-                     leased_until = NULL, updated_at = clock_timestamp()
-               WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
+                     leased_until = NULL
+                FROM attempt WHERE id = action_id
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> retry(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
@@ -601,19 +641,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * the provider back before it writes again.
      */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action
-                 SET state = CASE WHEN attempts >= max_attempts THEN 'UNCERTAIN' ELSE state END,
-                     stop_reason = CASE WHEN attempts >= max_attempts THEN 'WRITE_UNCONFIRMED' END,
-                     ended_at = CASE WHEN attempts >= max_attempts THEN clock_timestamp() END,
-                     payload = CASE WHEN attempts >= max_attempts THEN NULL ELSE payload END,
+    @Query(value = RETRY_ATTEMPT + """
+                     state = CASE WHEN held THEN 'ADMITTED' WHEN exhausted THEN 'UNCERTAIN' ELSE state END,
+                     stop_reason = CASE WHEN exhausted THEN 'WRITE_UNCONFIRMED' END,
+                     write_started_at = CASE WHEN held THEN NULL ELSE write_started_at END,
                      leased_until = CASE WHEN attempts >= max_attempts THEN NULL
                        ELSE clock_timestamp() + make_interval(secs => :after) END,
-                     next_attempt_at = CASE WHEN attempts >= max_attempts THEN next_attempt_at
-                       ELSE clock_timestamp() + make_interval(secs => :after) END,
-                     updated_at = clock_timestamp()
-               WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
+                     next_attempt_at = CASE WHEN exhausted THEN next_attempt_at
+                       ELSE clock_timestamp() + make_interval(secs => :after) END
+                FROM attempt WHERE id = action_id
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> reread(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);

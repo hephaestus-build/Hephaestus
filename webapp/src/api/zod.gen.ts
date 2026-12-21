@@ -16,6 +16,11 @@ export const zAccountStatus = z.string();
 
 export const zAccountType = z.enum(["ORG", "USER"]);
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zActionKind = z.string();
+
 export const zActivityBreakdown = z.object({
 	approvals: z
 		.int()
@@ -269,6 +274,7 @@ export const zAuthEventEventType = z.enum([
 	"WORKSPACE_DELETION",
 	"PROVIDER_RESOURCE_RELEASE",
 	"PRACTICE_REPOSITORY_CHANGE",
+	"WORKSPACE_LLM_CONNECTION_CHANGE",
 	"LLM_CONNECTION_CREATED",
 	"LLM_CONNECTION_UPDATED",
 	"LLM_CONNECTION_DELETED",
@@ -282,6 +288,8 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_UPDATED",
 	"LOGIN_PROVIDER_DELETED",
 	"SILENT_MODE_CHANGED",
+	"RESTORE_CHECKS_STOPPED",
+	"RESTORE_HOLD_RAISED",
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_ACTIVITY_CHANGED",
@@ -1632,6 +1640,11 @@ export const zGroupRef = z.object({
 });
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
+
+export const zHoldRestoreSendsRequest = z.object({
+	heldSince: z.string(),
+	liftedAt: z.string().optional(),
+});
 
 /**
  * The review, with the item of the team that a host opens it under.
@@ -4477,6 +4490,27 @@ export const zResourceCounts = z.object({
 });
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zRestoreBarrierState = z.string();
+
+export const zRestoreChecksStopped = z.object({
+	stillPending: z.int(),
+	stopped: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zRestoreHoldRaised = z.object({
+	heldSince: z.string(),
+	marked: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
  * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
  * and whether they dismissed the notice for this restore.
  */
@@ -4484,6 +4518,46 @@ export const zRestoreNotice = z.object({
 	dismissed: z.boolean(),
 	restorePoint: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zRestoreOutcome = z.string();
+
+export const zRestoreOutcomeCount = z.object({
+	outcome: zRestoreOutcome,
+	sends: z.int(),
+});
+
+/**
+ * One send that the barrier marked. A personal workspace shows no slug: its slug can name its person.
+ */
+export const zRestoreSend = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	kind: zActionKind,
+	outcome: zRestoreOutcome,
+	reason: z.string().optional(),
+	workspaceSlug: z.string().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoRestoreSend = z.object({
+	content: z.array(zRestoreSend),
+	nextCursor: z.string().optional(),
+});
+
+export const zRestoreBarrier = z.object({
+	counts: z.array(zRestoreOutcomeCount),
+	heldSince: z.string().optional(),
+	liftCounts: z.array(zRestoreOutcomeCount).optional(),
+	liftedAt: z.string().optional(),
+	sends: zCursorPageDtoRestoreSend,
+	someNotListed: z.boolean(),
+	state: zRestoreBarrierState,
 });
 
 export const zResultCoverage = z.object({
@@ -4585,6 +4659,28 @@ export const zReviewBatchPauseReason = z.enum([
 	"PAUSED_BY_ADMIN",
 ]);
 
+export const zReviewBatchSkipReason = z.enum([
+	"BOT_AUTHOR",
+	"BOT_REVIEWER",
+	"GATE_WITHHELD",
+	"ITEM_INELIGIBLE",
+	"ITEM_NOT_VISIBLE",
+	"NO_ACTIVE_PRACTICE",
+	"OUT_OF_REVIEW_SCOPE",
+	"PRACTICES_DISABLED",
+	"REF_UNSUPPORTED",
+	"REQUEST_CONFLICT",
+	"SOURCE_UNAVAILABLE",
+]);
+
+export const zReviewBatchSkipCount = z.object({
+	count: z
+		.int()
+		.gte(1)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reason: zReviewBatchSkipReason,
+});
+
 export const zReviewBatchStatus = z.enum([
 	"AWAITING_CONFIRMATION",
 	"RUNNING",
@@ -4617,6 +4713,7 @@ export const zReviewBatch = z.object({
 	requestedBy: zAccountRef.nullable(),
 	reviewIds: z.array(z.uuid()),
 	scheduleId: z.uuid().nullable(),
+	skipReasonCounts: z.array(zReviewBatchSkipCount),
 	skippedCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -6353,6 +6450,10 @@ export const zStateBasis = zClaimBasis.and(
 		type: z.literal("state"),
 	}),
 );
+
+export const zStopRestoreChecksRequest = z.object({
+	heldSince: z.string(),
+});
 
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
@@ -8905,6 +9006,7 @@ export const zWorkspace = z.object({
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
 	kind: z.string().optional(),
 	practiceReviewEventEnabled: z.boolean(),
@@ -8928,6 +9030,7 @@ export const zWorkspaceListItem = z.object({
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
 	linkHosts: z.array(z.string()),
 	practicesEnabled: z.boolean(),

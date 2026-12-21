@@ -34,6 +34,17 @@ public class RestoreCheckStore {
             int checks) {}
 
     private final RestoreBarrierRepository barrier;
+    private final RestoreBarrier restore;
+
+    /** Locks the lift the admin saw and records the actual marks. A failed audit rolls back the raise. */
+    @Transactional
+    public RestoreBarrier.Raised hold(
+            Instant heldSince, Instant liftedAt, ActionAdmission admission, Consumer<RestoreBarrier.Raised> audit) {
+        if (barrier.lockIfLifted(heldSince, liftedAt) != 1) throw new BarrierChanged();
+        var raised = restore.raise(admission);
+        audit.accept(raised);
+        return raised;
+    }
 
     /** Lifts the barrier when nothing is pending; true when this call lifted it. */
     @Transactional
@@ -51,6 +62,44 @@ public class RestoreCheckStore {
     @Transactional
     public Optional<ActionStore.Settled> suppress(UUID id, Consumer<ActionEnded> onEnd) {
         return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, onEnd);
+    }
+
+    /** Whether the barrier raised at {@code heldSince} still holds now. Not read-only: the read takes a row lock. */
+    @Transactional
+    public boolean holds(Instant heldSince) {
+        return barrier.lockIfHolds(heldSince) == 1;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> findPendingChecks(Instant heldSince) {
+        return barrier.findPendingChecks(heldSince, RestoreBarrier.CHECK);
+    }
+
+    @Transactional(readOnly = true)
+    public long countPending(Instant heldSince) {
+        return barrier.countPending(heldSince);
+    }
+
+    /** The barrier changed since the instance admin read it. */
+    static final class BarrierChanged extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        BarrierChanged() {
+            super("The restore barrier changed", null, false, false);
+        }
+    }
+
+    /**
+     * Ends one pending check of the barrier raised at {@code heldSince} as unproven, for an instance admin who stops
+     * the checks. It takes no check token, so a check that runs now records nothing. {@code onEnd} runs in this
+     * transaction.
+     *
+     * @throws BarrierChanged if that barrier no longer holds; nothing ends then
+     */
+    @Transactional
+    public Optional<ActionStore.Settled> stop(UUID id, Instant heldSince, Consumer<ActionEnded> onEnd) {
+        if (barrier.lockIfHolds(heldSince) != 1) throw new BarrierChanged();
+        return ended(barrier.endUnproven(id, "UNPROVEN", null, RestoreChecks.STOPPED), false, onEnd);
     }
 
     /** Records a completed target read for the barrier named by the check, in its settle transaction. */

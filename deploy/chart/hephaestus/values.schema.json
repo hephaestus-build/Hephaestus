@@ -674,6 +674,9 @@
 						"externallyManaged": {
 							"type": "boolean"
 						},
+						"readOnly": {
+							"type": ["boolean", "null"]
+						},
 						"clientTlsSecret": {
 							"$ref": "#/definitions/name"
 						},

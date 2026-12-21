@@ -16,6 +16,10 @@ import org.springframework.data.repository.query.Param;
 /**
  * The statements of the restore barrier: its one row, and the check state of each action that a restore left live. A
  * check never changes the epoch, attempts or write fence. A found or unprovable effect ends the action.
+ *
+ * <p>No check starts or ends an action while an attempt holds it under a live lease, by the executor's lease rule
+ * ({@link AgentActionRepository#holds}). A confirmed write settles the check ({@link AgentActionRepository#end}).
+ * Otherwise the check waits until the attempt releases its lease or the lease runs out.
  */
 interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
@@ -23,6 +27,14 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Reads the instance's one barrier row")
     @Query(value = "SELECT NOT " + RestoreBarrier.DOWN, nativeQuery = true)
     boolean isUp();
+
+    /** Locks the barrier row only if it was raised at {@code heldSince} and lifted at {@code liftedAt}. */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since = :heldSince AND lifted_at = :liftedAt FOR UPDATE) b
+            """, nativeQuery = true)
+    int lockIfLifted(@Param("heldSince") Instant heldSince, @Param("liftedAt") Instant liftedAt);
 
     /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
     @WorkspaceAgnostic("Writes the instance's one barrier row")
@@ -36,19 +48,22 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     /**
      * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
-     * decoding test is NULL, not false, so it counts as undecodable explicitly.
+     * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
+     * claim does that moves the actions of an account, so the two never wait for each other in a cycle.
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(
             value = """
+            WITH locked AS MATERIALIZED (
+              SELECT id FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
                    check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) AND kind NOT IN (:repeat) THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
-             WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+             FROM locked WHERE agent_action.id = locked.id
             """,
             nativeQuery = true)
     int mark(
@@ -84,13 +99,110 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int lift();
 
-    /** Up to {@code limit} live actions of a suppressed kind that wait for the barrier to end them. */
+    /**
+     * Up to {@code limit} live actions of a suppressed kind that wait for the barrier to end them. An action under a
+     * live lease waits until the attempt releases the lease or it runs out.
+     */
     @WorkspaceAgnostic("The barrier ends the suppressed actions of every workspace")
     @Query(value = """
             SELECT id FROM agent_action
-             WHERE restore_outcome = 'PENDING' AND kind IN (:suppress) ORDER BY id LIMIT :limit
+             WHERE restore_outcome = 'PENDING' AND kind IN (:suppress)
+               AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
+             ORDER BY id LIMIT :limit
             """, nativeQuery = true)
     List<UUID> findSuppressible(@Param("suppress") Collection<String> suppressKinds, @Param("limit") int limit);
+
+    /**
+     * Whether the barrier raised at {@code heldSince} still holds. The share lock keeps it so until the transaction
+     * ends: a raise or a lift waits for it.
+     */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since = :heldSince AND lifted_at IS NULL FOR SHARE) b
+            """, nativeQuery = true)
+    int lockIfHolds(@Param("heldSince") Instant heldSince);
+
+    /** Every action of a checked kind that waits for its check, for an instance admin who stops the checks. */
+    @WorkspaceAgnostic("An instance admin stops the checks of every workspace")
+    @Query(value = """
+            SELECT id FROM agent_action
+             WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince AND kind IN (:check) ORDER BY id
+            """, nativeQuery = true)
+    List<UUID> findPendingChecks(@Param("heldSince") Instant heldSince, @Param("check") Collection<String> checkKinds);
+
+    @WorkspaceAgnostic("Counts the pending actions of every workspace")
+    @Query(
+            value =
+                    "SELECT count(*) FROM agent_action WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince",
+            nativeQuery = true)
+    long countPending(@Param("heldSince") Instant heldSince);
+
+    interface BarrierRow {
+        @Nullable
+        Instant getHeldSince();
+
+        @Nullable
+        Instant getLiftedAt();
+
+        @Nullable
+        String getLiftCounts();
+    }
+
+    @WorkspaceAgnostic("Reads the instance's one barrier row")
+    @Query(value = """
+            SELECT held_since AS "heldSince", lifted_at AS "liftedAt", lift_counts::text AS "liftCounts"
+              FROM restore_barrier WHERE id = 1
+            """, nativeQuery = true)
+    Optional<BarrierRow> findBarrier();
+
+    interface OutcomeCount {
+        String getOutcome();
+
+        long getSends();
+    }
+
+    /** The actions that the barrier marked, by outcome, of the kinds that this build knows. */
+    @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
+    @Query(value = """
+            SELECT restore_outcome AS "outcome", count(*) AS "sends" FROM agent_action
+             WHERE restore_barrier_at = :heldSince AND kind IN (:kinds) GROUP BY restore_outcome
+            """, nativeQuery = true)
+    List<OutcomeCount> countMarked(@Param("heldSince") Instant heldSince, @Param("kinds") Collection<String> kinds);
+
+    interface MarkedRow {
+        UUID getId();
+
+        String getKind();
+
+        String getOutcome();
+
+        @Nullable
+        String getReason();
+
+        Instant getCreatedAt();
+
+        @Nullable
+        Long getWorkspaceId();
+    }
+
+    /** One page of the actions that the barrier marked, oldest first, after the position a client handed back. */
+    @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
+    @Query(value = """
+            SELECT id AS "id", kind AS "kind", restore_outcome AS "outcome", restore_reason AS "reason",
+                   created_at AS "createdAt", workspace_id AS "workspaceId"
+              FROM agent_action
+             WHERE restore_barrier_at = :heldSince AND kind IN (:kinds)
+               AND (CAST(:afterAt AS timestamptz) IS NULL
+                 OR (created_at, id) > (CAST(:afterAt AS timestamptz), CAST(:afterId AS uuid)))
+             ORDER BY created_at, id LIMIT :limit
+            """, nativeQuery = true)
+    List<MarkedRow> findMarked(
+            @Param("heldSince") Instant heldSince,
+            @Param("kinds") Collection<String> kinds,
+            @Param("afterAt") @Nullable Instant afterAt,
+            @Param("afterId") @Nullable UUID afterId,
+            @Param("limit") int limit);
 
     /** Ends one live action whose effect no provider can prove. It is never sent again. */
     @WorkspaceAgnostic("Ends one action by its id")
@@ -152,7 +264,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     /**
      * Takes up to {@code limit} due checks under a check lease. A check reads only, so it ignores lanes: two actions of
      * one lane can be checked at once, and an action that holds its lane holds no check. It starts no check while a
-     * migration runs, as no claim does ({@link MaintenanceBarrier}).
+     * migration runs, as no claim does ({@link MaintenanceBarrier}), nor while an attempt holds the action under a live
+     * lease: a read could race the attempt's write.
      */
     @WorkspaceAgnostic("The barrier checks the actions of every workspace")
     @Query(value = """
@@ -160,6 +273,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
               SELECT d.id FROM agent_action d
                WHERE d.restore_outcome = 'PENDING' AND d.kind IN (:check) AND d.check_after <= clock_timestamp()
                  AND (d.check_leased_until IS NULL OR d.check_leased_until <= clock_timestamp())
+                 AND (d.state <> 'EXECUTING' OR d.leased_until <= clock_timestamp())
                  AND\s""" + MaintenanceBarrier.LIFTED + """
                  AND\s""" + AgentActionRepository.DECODABLE + """
                ORDER BY d.check_after, d.id

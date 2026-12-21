@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 public record ResultFeedFilterParams(
@@ -22,7 +22,7 @@ public record ResultFeedFilterParams(
         @Nullable Integer page,
         @Nullable Integer size) {
     public Pageable pageable() {
-        return QueryFilterSupport.pageable(page, size, 20);
+        return PageRequest.of(page == null ? 0 : page, size == null ? 20 : size);
     }
 
     public ResultFeedQuery toQuery() {

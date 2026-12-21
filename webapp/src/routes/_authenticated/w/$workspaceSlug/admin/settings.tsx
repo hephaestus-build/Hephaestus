@@ -6,6 +6,7 @@ import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-worksp
 import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
 
 import { updateStatusMutation } from "@/api/@tanstack/react-query.gen";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
@@ -13,6 +14,7 @@ import { WorkspacePasskeyPolicySection } from "@/areas/workspaces/admin/settings
 import { WorkspaceSettingsPage } from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
+import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
@@ -85,6 +87,7 @@ function AdminSettings() {
 				workspaceName={workspace.displayName}
 				github={workspace.providerType === "GITHUB"}
 				closed={workspace.closingAt != null}
+				eraseAfter={workspace.eraseAfter ?? undefined}
 			/>
 		);
 	}
@@ -96,14 +99,19 @@ function SuspendedSettings({
 	workspaceName,
 	github,
 	closed,
+	eraseAfter,
 }: {
 	workspaceSlug: string;
 	workspaceName: string;
 	github: boolean;
 	closed: boolean;
+	eraseAfter?: Date;
 }) {
 	const queryClient = useQueryClient();
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug);
+	const { confirmation: erasureConfirmation, ...erasure } =
+		useClosedWorkspaceErasure(workspaceSlug);
+	const owner = dangerZone.ownerCheck.status === "known" && dangerZone.ownerCheck.owner;
 	const resume = useMutation({
 		...updateStatusMutation(),
 		onSuccess: async () => {
@@ -125,7 +133,10 @@ function SuspendedSettings({
 					onResume={() => {
 						resume.mutate({ path: { workspaceSlug }, body: { status: "ACTIVE" } });
 					}}
+					eraseAfter={eraseAfter}
+					erasure={owner ? erasure : undefined}
 				/>
+				<ConfirmAccessDialog {...erasureConfirmation} />
 				<WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />
 			</div>
 		</PageLayout>

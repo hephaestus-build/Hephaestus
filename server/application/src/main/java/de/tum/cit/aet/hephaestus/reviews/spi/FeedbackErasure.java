@@ -30,4 +30,18 @@ public interface FeedbackErasure {
      * while the answer equals the limit. It refuses to run without a transaction.
      */
     int eraseExpired(long workspaceId, Instant cutoff, int limit);
+
+    /**
+     * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, and returns the
+     * rows deleted. It locks and checks their copies as {@link #requireAcknowledged} does, runs {@link
+     * #beforeResultsDeleted}, and, unless {@code cause} is {@link AdviceStaleCause#RETENTION}, redacts the answers that
+     * showed the feedback in a conversation. It refuses to run without a transaction.
+     */
+    int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause);
+
+    /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */
+    void requireWorkspaceAcknowledged(long workspaceId);
+
+    /** Deletes all feedback of the workspace and returns the rows deleted. It refuses to run without a transaction. */
+    int deleteWorkspaceFeedback(long workspaceId);
 }

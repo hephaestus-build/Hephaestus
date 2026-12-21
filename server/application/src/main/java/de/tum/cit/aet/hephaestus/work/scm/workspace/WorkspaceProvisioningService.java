@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubAuthenticatedUserDTO;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabTokenUserResponse;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -69,7 +69,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
-    private final SourceProviderNamespaces sourceNamespaces;
+    private final IdentityProviderLookup.Registration sourceNamespaces;
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
     private final ConnectionService connectionService;
@@ -92,7 +92,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             UserRepository userRepository,
             ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
-            SourceProviderNamespaces sourceNamespaces,
+            IdentityProviderLookup.Registration sourceNamespaces,
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
             ConnectionService connectionService,
@@ -130,7 +130,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 .clientConnector(WebClientConnectors.systemDns())
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
     }
 

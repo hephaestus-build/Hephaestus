@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderPersonLookup;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.List;
 import java.util.Set;

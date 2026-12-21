@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { EvidenceCitation, ResultDetail } from "@/api/types.gen";
 import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
+import { observationFeedbackRows } from "@/stories/feedback-rows";
 import { detailResult, listedResult } from "@/stories/practice-detail-story-mock-data";
 
 import { ReviewResultRow, type ReviewResultRowProps } from "./ReviewResultRow";
@@ -182,6 +183,7 @@ describe("ReviewResultRow", () => {
 
 	it("lists each piece of a result's feedback with where it went, and offers no response there", () => {
 		renderOpen({
+			renderFeedback: observationFeedbackRows(),
 			result: {
 				...detailResult,
 				feedback: [

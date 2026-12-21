@@ -1609,6 +1609,8 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 					port: S3_PORT,
 					privateCa: true,
 				},
+				// The drill recovers the installation that owns the backups, so it keeps writing to them.
+				readOnly: false,
 				restore,
 			},
 		},

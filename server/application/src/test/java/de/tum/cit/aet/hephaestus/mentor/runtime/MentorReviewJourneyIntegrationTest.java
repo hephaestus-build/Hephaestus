@@ -36,6 +36,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
@@ -157,6 +160,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private static final String RECORD = "context/pull-request.md";
+    private static final String METADATA = "context/metadata.json";
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
     private static final String MODEL = "scripted-model";
@@ -168,6 +172,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticePageFeedbackService practicePage;
+
+    @Autowired
+    private FeedbackDecisionService decisions;
 
     @Autowired
     private PersonDataService personData;
@@ -560,6 +567,131 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback(review)).hasSize(1);
             assertThat(workCalls()).hasSize(2);
         }
+    }
+
+    /**
+     * GitHub publishes the comment and its answer never arrives. The send never submits a second time: it reads the
+     * pull request back, finds the comment, and settles on it.
+     */
+    @Test
+    void shouldFindItsOwnCommentWhenGitHubsAnswerToTheSubmissionIsLost() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            model = this::raise;
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            assertThat(runner.run(review.developerId())).isOne();
+            UUID raised = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
+            github.loseNextAnswer("SubmitFeedbackReview", review.repository(), review.pullRequestNumber());
+
+            drain();
+
+            assertThat(posts(review)).as("GitHub published the comment").hasSize(1);
+            assertThat(owner.queryForList(
+                            "SELECT state FROM feedback WHERE review_id = ? AND destination = 'ON_WORK'",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("UNCONFIRMED");
+            assertThat(copy(review, raised)).isEqualTo("WRITE_STARTED null");
+
+            String lane = ActionTestSupport.laneOf(jdbc, review.workspaceId(), "feedback:" + raised + ":")
+                    .orElseThrow();
+            ActionTestSupport.due(jdbc, lane);
+            ActionTestSupport.runLane(executor, jdbc, lane);
+
+            assertThat(posts(review)).as("no second submission").hasSize(1);
+            assertThat(copy(review, raised))
+                    .isEqualTo("POSTED " + posts(review).getFirst().id());
+            assertThat(feedback(review)).singleElement().satisfies(row -> {
+                assertThat(row.state()).isEqualTo("DELIVERED");
+                assertThat(row.stopReason()).isNull();
+            });
+            assertThat(workCalls()).as("a lost answer costs no model call").hasSize(1);
+        }
+    }
+
+    /**
+     * One comment through its life on GitHub, written by the Mentor alone. The author pushes a new version, and the
+     * Mentor corrects its own comment in place; the author then withdraws that feedback and restores it. The pull
+     * request keeps the one comment, and each step changes its text.
+     */
+    @Test
+    void shouldKeepOneCommentThroughANewVersionAWithdrawalAndARestore() {
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(first);
+            model = this::raise;
+            assertThat(intake.admit(first.developerId(), 20)).isOne();
+            assertThat(runner.run(first.developerId())).isOne();
+            drain();
+            UUID earlier = FeedbackIds.onWork(first.workspaceId(), first.reviewId(), first.developerId());
+            assertThat(posts(first))
+                    .singleElement()
+                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+            String comment = posts(first).getFirst().id();
+
+            push(first, "c".repeat(40));
+            try (var second = again(first)) {
+                assertThat(second.itemVersion()).isNotEqualTo(first.itemVersion());
+                sealedWithAFinding(second);
+                model = prompt -> correct(prompt, earlier, WORK_NOTE);
+                assertThat(intake.admit(second.developerId(), 20)).isOne();
+                assertThat(runner.run(second.developerId())).isOne();
+                assertThat(requests(second)).containsExactly("ANSWERED REVIEWED SUBMITTED");
+                drain();
+
+                UUID latest = FeedbackIds.onWork(second.workspaceId(), second.reviewId(), second.developerId());
+                assertOnlyComment(second, comment, WORK_NOTE, SUMMARY);
+                assertThat(copy(second, latest)).isEqualTo("POSTED " + comment);
+                assertThat(feedback(first))
+                        .singleElement()
+                        .satisfies(row -> assertThat(row.state()).isEqualTo("REPLACED"));
+
+                decide(second, latest, FeedbackDecisionAction.WITHDRAW);
+                assertOnlyComment(second, comment, "This feedback was withdrawn.", WORK_NOTE);
+                assertThat(copy(second, latest)).isEqualTo("RETRACTED " + comment);
+
+                decide(second, latest, FeedbackDecisionAction.RESTORE);
+                assertOnlyComment(second, comment, WORK_NOTE, "This feedback was withdrawn.");
+                assertThat(copy(second, latest)).isEqualTo("POSTED " + comment);
+                assertThat(workCalls()).as("one work call for each version").hasSize(2);
+            }
+        }
+    }
+
+    /** The author pushes: GitHub shows the new head, and the webhook told this server. */
+    private void push(ClaimedReview review, String head) {
+        github.head(review.repository(), review.pullRequestNumber(), head);
+        assertThat(owner.update(
+                        "UPDATE issue SET head_ref_oid = ? WHERE id = ?",
+                        head,
+                        review.item().sourceId()))
+                .isOne();
+    }
+
+    /** The author's own decision about feedback on the work, and the send that it queues. */
+    private void decide(ClaimedReview review, UUID feedback, FeedbackDecisionAction action) {
+        decisions.decide(
+                review.workspaceId(),
+                feedback,
+                review.developerId(),
+                new FeedbackDecisionInput(action, null, "Decided by the author."));
+        drain();
+    }
+
+    private void assertOnlyComment(ClaimedReview review, String id, String shown, String gone) {
+        assertThat(posts(review)).singleElement().satisfies(comment -> {
+            assertThat(comment.id()).isEqualTo(id);
+            assertThat(comment.body()).contains(PostedText.of(shown)).doesNotContain(PostedText.of(gone));
+        });
+    }
+
+    /** The state and the provider reference of the feedback's one copy. */
+    private @Nullable String copy(ClaimedReview review, UUID feedback) {
+        return owner.queryForObject(
+                "SELECT state || ' ' || coalesce(external_ref, 'null') FROM feedback_copy"
+                        + " WHERE workspace_id = ? AND feedback_id = ?",
+                String.class,
+                review.workspaceId(),
+                feedback);
     }
 
     /**
@@ -1703,6 +1835,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 developerId);
         var job = jobs.findById(pending.jobId()).orElseThrow();
         byte[] record = ("# Retry the invoice export\n\n" + QUOTE + "\n").getBytes(StandardCharsets.UTF_8);
+        // The composer knows the reviewed work by this file's URL: earlier feedback on the same URL can be edited.
+        byte[] metadata = mapper.writeValueAsBytes(mapper.createObjectNode()
+                .put("pr_url", "https://github.com/" + repository + "/pull/" + number)
+                .put("pr_number", number)
+                .put("repository_full_name", repository));
         files.beginPersonCapture(job);
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
@@ -1710,9 +1847,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         assertThat(assignments.load(job).stream().flatMap(assignment -> history.previousResults(assignment).stream()))
                 .as("results of earlier reviews of the same work")
                 .hasSize(previous);
-        var captured = capture(record);
+        var captured = capture(record, metadata);
         var capturedFiles = new TreeMap<String, byte[]>();
         capturedFiles.put(RECORD, record);
+        capturedFiles.put(METADATA, metadata);
         capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
         var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
         job.setCapture(captured);
@@ -1749,12 +1887,15 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 pending);
     }
 
-    /** What the worker's capture recorded: the pull request record, staged and citable as one text. */
-    private ObjectNode capture(byte[] record) {
+    /** What the worker's capture recorded: the pull request record, citable as one text, and its metadata. */
+    private ObjectNode capture(byte[] record, byte[] metadata) {
         String sha256 = ProvenanceDigest.sha256Hex(record);
         var capture = EvidenceSnapshotFixtures.snapshot(mapper);
         var source = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.core", null);
         EvidenceSnapshotFixtures.file(capture, source, RECORD, sha256).put("bytes", record.length);
+        EvidenceSnapshotFixtures.file(capture, source, METADATA, ProvenanceDigest.sha256Hex(metadata))
+                .put("mediaType", "application/json")
+                .put("bytes", metadata.length);
         capture.withObject("manifest")
                 .withArray("citableTexts")
                 .addObject()
@@ -1886,6 +2027,21 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var basedOn = summary.putArray("basedOn");
         resultIds.forEach(basedOn::add);
         summary.put("body", body);
+        return new ReviewModelCalls.Answer.Called(answer.toString(), MODEL);
+    }
+
+    /** The model raises every NOT_MET result by correcting the comment of {@code target}, which the prompt offers. */
+    private ReviewModelCalls.Answer correct(WorkPlaceCompositions.Prompt prompt, UUID target, String body) {
+        var offered = new ArrayList<String>();
+        mapper.readTree(prompt.toolParameters())
+                .path("properties")
+                .path("editOf")
+                .path("enum")
+                .forEach(id -> offered.add(id.asString()));
+        assertThat(offered).containsExactly(target.toString());
+        var raised = (ReviewModelCalls.Answer.Called) raise(prompt, body);
+        var answer = (ObjectNode) mapper.readTree(raised.arguments());
+        answer.put("editOf", target.toString());
         return new ReviewModelCalls.Answer.Called(answer.toString(), MODEL);
     }
 

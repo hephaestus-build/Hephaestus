@@ -5,6 +5,7 @@ import preview from "#.storybook/preview";
 import type { ItemRef, ProfileReview, ResultList } from "@/api/types.gen";
 import { Timeline } from "@/components/ui/timeline";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
+import { ownFeedbackRows } from "@/stories/feedback-rows";
 import {
 	detailFeedback,
 	detailResult,
@@ -21,7 +22,7 @@ import { ReviewCard } from "./ReviewCard";
 
 function Answerable(props: ComponentProps<typeof ReviewCard>) {
 	const responses = useStoryFeedbackResponses();
-	return <ReviewCard {...props} responses={responses} />;
+	return <ReviewCard {...props} renderFeedback={ownFeedbackRows(responses)} />;
 }
 
 const pullRequest902: ItemRef = pullRequest(902);
@@ -65,7 +66,7 @@ const meta = preview.meta({
 	component: ReviewCard,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
-	args: { review },
+	args: { review, renderFeedback: ownFeedbackRows() },
 	render: (args) => <Answerable {...args} />,
 	decorators: [
 		(Story) => (
@@ -99,6 +100,16 @@ export const ReadOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Your feedback" })).toBeVisible();
 		await expect(canvas.queryByRole("group")).toBeNull();
+	},
+});
+
+/** A caller that draws no feedback rows: the card lists no feedback. */
+export const WithoutFeedbackRows = meta.story({
+	args: { renderFeedback: undefined },
+	render: (args) => <ReviewCard {...args} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The workspace trade-off is documented")).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
 });
 

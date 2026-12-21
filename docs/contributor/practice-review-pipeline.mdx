@@ -329,6 +329,23 @@ All scan assignments are developerless.
 Backfills record evidence without delivering feedback.
 The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
 
+### Scheduled reviews and backfills
+
+A scheduled review batch or a backfill saves its target list before it offers work for review.
+Each offer checks the current review scope and practices.
+If the request skips a target, the batch adds one to the total and one to its [skip reason](./practice-review-glossary#review-batch-skip-reasons).
+The counts and the cursor change in the same row update.
+A pause or a deferral leaves the cursor at the last target that the batch processed.
+The batch starts from that cursor after a restart.
+
+A person's AI choice is private, so a skip for `MEMBER_AI_DECLINED` counts as `NO_ACTIVE_PRACTICE`.
+The batch row keeps only that count.
+See [What staff read of a private reason](#what-staff-read-of-a-private-reason).
+
+Batches from earlier releases keep their totals.
+Those totals can include skips with no recorded reason.
+The API sends a list of reasons and counts together with the total.
+
 ### Source change and repair
 
 GitHub and GitLab adapters preserve provider-specific snapshot coalescing and deletion behavior.
@@ -466,7 +483,7 @@ A staff read replaces it with a reason that also has other causes:
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
-| `MEMBER_AI_DECLINED` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
+| `MEMBER_AI_DECLINED` of an event or a batch skip | `NO_ACTIVE_PRACTICE` | Item traces, review events and review batch skip counts |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
 
 A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
@@ -1440,11 +1457,17 @@ The seal chooses in this order:
    A backfill records `BACKFILL`, whatever its work is, except a scan, which records `SCAN` because a scan never reaches this rule. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`.
 4. `LEGACY` while the gate is closed or the workspace does not select the mentor.
 5. `LEGACY` for every route without a cutover.
-6. `WORK_PLACE` when no author practice names one linked person.
-7. `MENTOR` when the author qualifies, else `WORK_PLACE` with the reason.
+6. `MENTOR` when the practices name one linked person and that person qualifies.
+   The person is the author of the work. For a pull request review, the person is its reviewer.
+7. For a pull or merge request, `WORK_PLACE` with the reason.
+   For an issue or a pull request review, `OBSERVATIONS` with the reason. An issue takes no comment. A pull request review's practices are about its reviewer.
+   Preparation refuses feedback on the work when its practice is not about the author (`PUBLIC_SUBJECT_INELIGIBLE`).
 
-A route without a cutover is an issue, a pull request review, or a practice about another role.
+A route without a cutover is a practice about another role, such as the person who merged or an assignee.
 [ADR 0160, amendment of 2026-12-14](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) gives the route of each kind.
+
+For an issue or a pull request review, the mentor writes only that person's private feedback.
+The seal writes no work-place handoff, so the runner makes no work call and the work outcome is `NOT_RUN`.
 
 The author qualifies when all of these are true at seal:
 

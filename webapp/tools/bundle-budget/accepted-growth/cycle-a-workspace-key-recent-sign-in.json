@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"growthBytes": 5114,
+			"acceptedBy": "branch cycle-a/workspace-key-recent-sign-in",
+			"reason": "Adding or changing a provider key now asks the workspace admin to confirm access first, with the confirm-access dialog on this page. Only workspace admins load this page."
+		}
+	]
+}

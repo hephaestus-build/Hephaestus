@@ -45,6 +45,11 @@ export type AccountStatus = string;
 export type AccountType = "ORG" | "USER";
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ActionKind = string;
+
+/**
  * How often one kind of activity happened on a piece of work
  */
 export type ActivityAction = {
@@ -429,6 +434,7 @@ export type AuthEventEventType =
 	| "WORKSPACE_DELETION"
 	| "PROVIDER_RESOURCE_RELEASE"
 	| "PRACTICE_REPOSITORY_CHANGE"
+	| "WORKSPACE_LLM_CONNECTION_CHANGE"
 	| "LLM_CONNECTION_CREATED"
 	| "LLM_CONNECTION_UPDATED"
 	| "LLM_CONNECTION_DELETED"
@@ -442,6 +448,8 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_UPDATED"
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
+	| "RESTORE_CHECKS_STOPPED"
+	| "RESTORE_HOLD_RAISED"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
@@ -2169,6 +2177,17 @@ export type CursorPageDtoPublicActivityWork = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoRestoreSend = {
+	content: Array<RestoreSend>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoReviewResult = {
 	content: Array<ReviewResult>;
 	/**
@@ -3140,6 +3159,17 @@ export type GroupRef = {
 };
 
 export type GuidanceSource = "RULE_BASED";
+
+export type HoldRestoreSendsRequest = {
+	/**
+	 * The heldSince string as read
+	 */
+	heldSince: string;
+	/**
+	 * The liftedAt string as read, or null while held
+	 */
+	liftedAt?: string;
+};
 
 export type HostCoverage = Omit<ResultCoverage, "source"> & {
 	complete?: boolean;
@@ -7106,6 +7136,43 @@ export type ResourceCounts = {
 	total: number;
 };
 
+export type RestoreBarrier = {
+	counts: Array<RestoreOutcomeCount>;
+	/**
+	 * When the barrier was raised, to the microsecond. It names the barrier: send it back as read. A date type that keeps milliseconds only changes it.
+	 */
+	heldSince?: string;
+	/**
+	 * The counts when the barrier lifted
+	 */
+	liftCounts?: Array<RestoreOutcomeCount>;
+	/**
+	 * When the barrier lifted, to the microsecond. Send it back as read.
+	 */
+	liftedAt?: string;
+	sends: CursorPageDtoRestoreSend;
+	/**
+	 * Some sends that the barrier counted at its lift are no longer listed
+	 */
+	someNotListed: boolean;
+	state: RestoreBarrierState;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type RestoreBarrierState = string;
+
+export type RestoreChecksStopped = {
+	stillPending: number;
+	stopped: number;
+};
+
+export type RestoreHoldRaised = {
+	heldSince: string;
+	marked: number;
+};
+
 /**
  * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
  * and whether they dismissed the notice for this restore.
@@ -7114,6 +7181,31 @@ export type RestoreNotice = {
 	dismissed: boolean;
 	restorePoint: Date;
 	restoredAt: Date;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type RestoreOutcome = string;
+
+export type RestoreOutcomeCount = {
+	outcome: RestoreOutcome;
+	sends: number;
+};
+
+/**
+ * One send that the barrier marked. A personal workspace shows no slug: its slug can name its person.
+ */
+export type RestoreSend = {
+	createdAt: Date;
+	id: string;
+	kind: ActionKind;
+	outcome: RestoreOutcome;
+	/**
+	 * Why the check ended, such as checks-stopped. Free text: show it, do not match on it.
+	 */
+	reason?: string;
+	workspaceSlug?: string;
 };
 
 export type ResultCoverage = {
@@ -7320,6 +7412,10 @@ export type ReviewBatch = {
 	requestedBy: AccountRef | null;
 	reviewIds: Array<string>;
 	scheduleId: string | null;
+	/**
+	 * Skipped targets by batch skip reason. Older skips may have no recorded reason.
+	 */
+	skipReasonCounts: Array<ReviewBatchSkipCount>;
 	skippedCount: number;
 	startedAt: Date | null;
 	status: ReviewBatchStatus;
@@ -7336,6 +7432,24 @@ export type ReviewBatchPauseReason =
 	| "REVIEW_MODEL_UNBOUND"
 	| "WORKSPACE_UNAVAILABLE"
 	| "PAUSED_BY_ADMIN";
+
+export type ReviewBatchSkipCount = {
+	count: number;
+	reason: ReviewBatchSkipReason;
+};
+
+export type ReviewBatchSkipReason =
+	| "BOT_AUTHOR"
+	| "BOT_REVIEWER"
+	| "GATE_WITHHELD"
+	| "ITEM_INELIGIBLE"
+	| "ITEM_NOT_VISIBLE"
+	| "NO_ACTIVE_PRACTICE"
+	| "OUT_OF_REVIEW_SCOPE"
+	| "PRACTICES_DISABLED"
+	| "REF_UNSUPPORTED"
+	| "REQUEST_CONFLICT"
+	| "SOURCE_UNAVAILABLE";
 
 export type ReviewBatchStatus =
 	| "AWAITING_CONFIRMATION"
@@ -8933,6 +9047,13 @@ export type StateDimension = {
 	label: string;
 	name: string;
 	values: Array<Value>;
+};
+
+export type StopRestoreChecksRequest = {
+	/**
+	 * The heldSince of the barrier whose checks to stop, unchanged as read
+	 */
+	heldSince: string;
 };
 
 /**
@@ -10985,6 +11106,10 @@ export type Workspace = {
 	 */
 	displayName: string;
 	/**
+	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
+	 */
+	eraseAfter?: Date;
+	/**
 	 * Unique identifier of the workspace
 	 */
 	id: number;
@@ -11113,6 +11238,10 @@ export type WorkspaceListItem = {
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
+	/**
+	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
+	 */
+	eraseAfter?: Date;
 	/**
 	 * Unique identifier of the workspace
 	 */
@@ -14638,6 +14767,118 @@ export type RecordResearchRemovalsResponses = {
 
 export type RecordResearchRemovalsResponse =
 	RecordResearchRemovalsResponses[keyof RecordResearchRemovalsResponses];
+
+export type AdminGetRestoreBarrierData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/restore-barrier";
+};
+
+export type AdminGetRestoreBarrierErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetRestoreBarrierError =
+	AdminGetRestoreBarrierErrors[keyof AdminGetRestoreBarrierErrors];
+
+export type AdminGetRestoreBarrierResponses = {
+	/**
+	 * OK
+	 */
+	200: RestoreBarrier;
+};
+
+export type AdminGetRestoreBarrierResponse =
+	AdminGetRestoreBarrierResponses[keyof AdminGetRestoreBarrierResponses];
+
+export type AdminHoldRestoreSendsData = {
+	body: HoldRestoreSendsRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/restore-barrier/hold";
+};
+
+export type AdminHoldRestoreSendsErrors = {
+	/**
+	 * The hold is still up, or the barrier changed
+	 */
+	409: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and no new hold started
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminHoldRestoreSendsError =
+	AdminHoldRestoreSendsErrors[keyof AdminHoldRestoreSendsErrors];
+
+export type AdminHoldRestoreSendsResponses = {
+	/**
+	 * The new hold and the count of marked sends
+	 */
+	200: RestoreHoldRaised;
+};
+
+export type AdminHoldRestoreSendsResponse =
+	AdminHoldRestoreSendsResponses[keyof AdminHoldRestoreSendsResponses];
+
+export type AdminStopRestoreChecksData = {
+	body: StopRestoreChecksRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/restore-barrier/stop-checks";
+};
+
+export type AdminStopRestoreChecksErrors = {
+	/**
+	 * The named barrier is lifted, or a later restore raised a new one
+	 */
+	409: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and no check ended
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminStopRestoreChecksError =
+	AdminStopRestoreChecksErrors[keyof AdminStopRestoreChecksErrors];
+
+export type AdminStopRestoreChecksResponses = {
+	/**
+	 * OK
+	 */
+	200: RestoreChecksStopped;
+};
+
+export type AdminStopRestoreChecksResponse =
+	AdminStopRestoreChecksResponses[keyof AdminStopRestoreChecksResponses];
 
 export type AdminGetInstanceSettingsData = {
 	body?: never;
@@ -28697,6 +28938,82 @@ export type UpdateStatusResponses = {
 };
 
 export type UpdateStatusResponse = UpdateStatusResponses[keyof UpdateStatusResponses];
+
+export type CancelErasureData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/status/erasure";
+};
+
+export type CancelErasureErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CancelErasureError = CancelErasureErrors[keyof CancelErasureErrors];
+
+export type CancelErasureResponses = {
+	/**
+	 * Erasure cancelled, or no erasure date was set
+	 */
+	200: Workspace;
+};
+
+export type CancelErasureResponse = CancelErasureResponses[keyof CancelErasureResponses];
+
+export type ScheduleErasureData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/status/erasure";
+};
+
+export type ScheduleErasureErrors = {
+	/**
+	 * The caller has not signed in recently (problem type step-up-required), or is not an owner
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace is not closed
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ScheduleErasureError = ScheduleErasureErrors[keyof ScheduleErasureErrors];
+
+export type ScheduleErasureResponses = {
+	/**
+	 * Erasure date set
+	 */
+	200: Workspace;
+};
+
+export type ScheduleErasureResponse = ScheduleErasureResponses[keyof ScheduleErasureResponses];
 
 export type GetWorkspaceSupportResourcesData = {
 	body?: never;

@@ -6,7 +6,7 @@ de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver.tick | Active scans need a per
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | The retention alert needs a deadline sample between deletion passes.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.
-de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionSweeper.sweep | Support shares must expire even when nobody reads them.
+de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper.sweep | Support shares must expire even when nobody reads them.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The pass processes due mentor work for both accounts and teams.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | The runner claims due review attempts when slots become available.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting.sample | Each server must measure stalled work even when its review pass is off. Scrapes must not query the database.

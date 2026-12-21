@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
-import de.tum.cit.aet.hephaestus.practices.PracticeService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +38,8 @@ public class ReviewHealthService {
     private final ReviewQueueService queue;
     private final ReviewTimingService timing;
     private final PracticeReviewSettingsService settings;
-    private final PracticeService practices;
+    private final ReviewPracticeQueries practices;
+    private final FeedbackModeQuery feedbackModes;
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
 
     @Transactional(readOnly = true)
@@ -67,12 +68,10 @@ public class ReviewHealthService {
                     new DeliveryEvidenceDTO(config.deliveryStatus()),
                     "get_review_settings"));
         }
-        var inUse = practices.listPractices(context, null).stream()
-                .filter(practice -> practice.getState() == PracticeState.ACTIVE)
-                .toList();
+        var inUse = practices.inUse(workspaceId).stream().map(PracticeFacts::id).toList();
+        var modes = feedbackModes.effectiveModes(workspaceId, inUse);
         long off = inUse.stream()
-                .filter(practice -> FeedbackModeResolver.effectiveModeOf(practice, config.defaultFeedbackMode())
-                        == FeedbackMode.OFF)
+                .filter(id -> modes.getOrDefault(id, FeedbackMode.OFF) == FeedbackMode.OFF)
                 .count();
         if (!inUse.isEmpty() && off == inUse.size()) {
             problems.add(new Problem(

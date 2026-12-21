@@ -1,0 +1,11 @@
+package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
+
+import java.util.List;
+import java.util.Set;
+
+/** Opaque native mirror ids used only by the owning provider's privacy contributors. */
+public interface ProviderPersonLookup {
+    Set<String> providerTypes();
+
+    List<Long> mirrorIds(PersonIdentity identity);
+}
