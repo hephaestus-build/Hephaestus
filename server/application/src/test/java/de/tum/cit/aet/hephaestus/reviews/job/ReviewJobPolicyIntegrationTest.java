@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
@@ -83,6 +85,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -304,9 +307,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * P2 rows 3 and 3b: the claim reads the workspace's team mentor setting as it is now. While it is on, team work is
-     * claimed. Once an admin turns it off, the next job is cancelled with the team reason, and it stays cancelled when the
-     * setting is turned on again.
+     * P2 rows 3 and 3b check the current team mentor setting. While it is on, the claim accepts team work.
+     * When an admin turns it off, the next job is cancelled with the team reason.
+     * The job stays cancelled if the admin turns the setting on again.
      */
     @Test
     void shouldClaimTeamWorkWhileTheTeamMentorIsOnAndCancelTheNextJobOnceItIsOff() {
@@ -330,8 +333,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * #5527 row 9: a team audience review of other work, with a developer who declined AI, is refused for the team rule:
-     * the team reason never shows one member's choice.
+     * #5527 row 9 covers a team audience review of other work where a developer declined AI.
+     * The team rule refuses the review without revealing a member's choice.
      */
     @Test
     void shouldRefuseATeamAudienceJobForTheTeamRuleBeforeItsDevelopersChoice() {
@@ -345,7 +348,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
     }
 
-    /** #5527 row 2: an admitted composition of team work is claimed only to withhold, with the team cause, never NO_AI. */
+    /** #5527 row 2 claims an admitted team composition only to withhold with the team cause, never NO_AI. */
     @Test
     void shouldWithholdAnAdmittedCompositionOfTeamWorkWithTheTeamCause() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
@@ -1021,13 +1024,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return claimLeased(jobs.findById(job.getId()).orElseThrow()).orElseThrow();
     }
 
-    /** Ends the composing claim handed on for a provider failure, after its newest failed call was {@code latestFailure}. */
+    /** Ends the composition claim after a provider failure with {@code latestFailure} as the last failure. */
     private boolean handOn(
             ReviewJobClaimService.ClaimResult claim, ModelCallFailure latestFailure, SimpleMeterRegistry metrics) {
         return handOn(claim, latestFailure, metrics, true);
     }
 
-    /** @param providerFailure whether the server closed the attempt for a provider failure, not another passing cause */
+    /** @param providerFailure whether a provider failure caused the server to close the attempt */
     private boolean handOn(
             ReviewJobClaimService.ClaimResult claim,
             ModelCallFailure latestFailure,
@@ -1487,8 +1490,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository) {
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
+        return claimService(repository, (workspaceId, route) -> LlmBudgetBlockReason.NONE);
+    }
+
+    private ReviewJobClaimService claimService(ReviewJobRepository repository, RunModelBudgets budgets) {
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
@@ -2448,6 +2453,48 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             return decision.forFunding(route == null ? null : route.funding());
         });
         return budgets;
+    }
+
+    @ParameterizedTest
+    @EnumSource(UsageFundingSource.class)
+    void shouldHoldThenCancelAnOldJobWhenNobodyChoseItsBudget(UsageFundingSource funding) {
+        var slot = binding(DataHandlingTier.IN_HOUSE);
+        var job = queued(slot);
+        var target = new ModelTarget(funding, 8L, 9L, job.getWorkspaceId());
+        var route = new ModelRoute(
+                job.getWorkspaceId(),
+                Objects.requireNonNull(slot.getId()),
+                funding,
+                slot.getDataHandlingTier(),
+                target);
+        doReturn(Optional.of(route)).when(policy).route(any(ReviewJob.class), any());
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(job.getWorkspaceId(), route)).thenReturn(LlmBudgetBlockReason.NOT_CHOSEN);
+        var claims = claimService(jobs, budgets);
+        String explanation = funding == UsageFundingSource.INSTANCE
+                ? "Nobody has chosen a monthly budget for this workspace's shared AI models. "
+                        + "An instance admin chooses an amount or No limit under AI usage."
+                : "Nobody has chosen a monthly cap for this workspace's own AI provider. "
+                        + "A workspace admin chooses an amount or No limit under AI usage.";
+
+        try (var logs = new LogCapture(ReviewJobClaimService.class)) {
+            assertThat(claimLeased(job, claims)).isEmpty();
+            assertThat(logs.messagesAtLeast(Level.INFO))
+                    .contains("Holding claim — " + explanation + " jobId=" + job.getId() + ", workspaceId="
+                            + job.getWorkspaceId() + ", retryIn=PT1H");
+        }
+        var held = jobs.findById(job.getId()).orElseThrow();
+        assertThat(held.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(held.getHoldReason()).isEqualTo(AgentRunHold.BUDGET.name());
+        assertThat(held.spentAttempts()).isZero();
+
+        submitted(job, "8 days", "1 second");
+        assertThat(claimLeased(job, claims)).isEmpty();
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.BUDGET_EXHAUSTED);
+        assertThat(cancelled.getErrorMessage())
+                .isEqualTo("Cancelled. This job is more than 7 days old. " + explanation);
     }
 
     @Test
