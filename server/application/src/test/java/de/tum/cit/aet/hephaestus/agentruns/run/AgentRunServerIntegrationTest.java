@@ -306,6 +306,38 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldAServerRunOnlyUnderItsOwnerLockAndASandboxRunWithoutOne() {
+        AgentRunRef server = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:held",
+                Instant.now().plus(Duration.ofHours(2)));
+        AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:held", null)));
+        Instant serverAvailable = availableAt(server.id());
+
+        handler.locked = false;
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> runs.hold(server, AgentRunHold.BUDGET, Duration.ofHours(1))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(column(server.id(), "hold_reason")).isNull();
+        assertThat(availableAt(server.id())).isEqualTo(serverAvailable);
+
+        Boolean sandboxHeld =
+                transactions.execute(status -> runs.hold(sandbox, AgentRunHold.BUDGET, Duration.ofHours(1)));
+        assertThat(sandboxHeld).as("a sandbox run needs no owner lock").isTrue();
+        assertThat(column(sandbox.id(), "hold_reason")).isEqualTo("BUDGET");
+        assertThat(availableAt(sandbox.id())).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+
+        handler.locked = true;
+        Boolean serverHeld =
+                transactions.execute(status -> runs.hold(server, AgentRunHold.BUDGET, Duration.ofHours(1)));
+        assertThat(serverHeld).isTrue();
+        assertThat(column(server.id(), "hold_reason")).isEqualTo("BUDGET");
+        assertThat(availableAt(server.id())).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+    }
+
+    @Test
     void shouldRetireOrForgetAServerRunOnlyUnderItsOwnerLock() {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
         AgentRunRef retired =
@@ -473,6 +505,12 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     private Instant deadline(UUID runId) {
         return Objects.requireNonNull(
                         jdbc.queryForObject("SELECT deadline FROM agent_run WHERE id = ?", Timestamp.class, runId))
+                .toInstant();
+    }
+
+    private Instant availableAt(UUID runId) {
+        return Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT available_at FROM agent_run WHERE id = ?", Timestamp.class, runId))
                 .toInstant();
     }
 
