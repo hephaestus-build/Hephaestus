@@ -298,6 +298,50 @@ describe("source-control credential recovery", () => {
 		await screen.findByText("The token expiry is not available yet.");
 	});
 
+	it.each(["GITHUB", "GITLAB"] as const)(
+		"retires the old %s warning after replacement even if the refresh fails, then shows a new refusal",
+		async (kind) => {
+			const { entry, detail, workspace } = mockConnection(kind);
+			entry.credentialsUnreadableSince = undefined;
+			entry.attentionProblem = "CREDENTIAL_REVOKED";
+			detail.attentionProblem = "CREDENTIAL_REVOKED";
+			detail.tokenExpiresAt = "2026-12-05";
+			detail.tokenExpiryCheckedAt = "2026-09-30T03:00:00Z";
+			const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+				status: 200,
+				body: [entry],
+			});
+			const metadata = serveScmRead("*/workspaces/acme/connections/7", {
+				status: 200,
+				body: detail,
+			});
+			server.use(
+				http.patch("*/workspaces/acme/token", () => {
+					catalog.answer({ status: 503 });
+					metadata.answer({ status: 503 });
+					return HttpResponse.json(workspace);
+				}),
+			);
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+			const warning = `${entry.displayName} no longer accepts this token`;
+			await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
+			const user = userEvent.setup();
+			await user.type(screen.getByLabelText("New personal access token"), "replacement-token");
+			await user.click(screen.getByRole("button", { name: "Replace token" }));
+			const key: QueryKey = {
+				GITHUB: getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }),
+				GITLAB: readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }),
+			}[kind];
+			await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
+			expect(screen.queryByText(warning)).toBeNull();
+			expect(screen.queryByText("The token expires on 5 December 2026.")).toBeNull();
+			catalog.answer({ status: 200, body: [entry] });
+			metadata.answer({ status: 200, body: detail });
+			await reread(queryClient, key);
+			await screen.findByText(warning);
+		},
+	);
+
 	it("shows a GitHub refusal on first load without a detail read and withdraws it on denial", async () => {
 		const { entry } = mockConnection("GITHUB");
 		const refused = zIntegrationCatalogEntry.parse({

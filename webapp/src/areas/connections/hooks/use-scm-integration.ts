@@ -61,6 +61,12 @@ function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
 	return entry?.kind === "GITLAB" && entry.connectionState === "UNINSTALLED";
 }
 
+function afterTokenReplacement(problem: IntegrationCatalogEntry["attentionProblem"]) {
+	return problem === "CREDENTIAL_REVOKED" || problem === "CREDENTIAL_EXPIRING"
+		? undefined
+		: problem;
+}
+
 function useScmCredentialMetadata(
 	workspaceSlug: string,
 	entry: IntegrationCatalogEntry | undefined,
@@ -261,7 +267,38 @@ export function useScmIntegration(
 	const replaceToken = useMutation({
 		...updateTokenMutation(),
 		gcTime: 0,
-		onSuccess: async () => {
+		onMutate: () => ({
+			entry,
+			catalogKey: catalogQueryOptions.queryKey,
+			detailKey: metadata.queryKey,
+			detail: queryClient.getQueryData(metadata.queryKey),
+		}),
+		onSuccess: async (_stored, _variables, before) => {
+			// A failed refresh keeps cached data. Retire only facts about the replaced token.
+			// A newer read or a denied lookup may already have replaced the cache entry.
+			const { entry: previous, catalogKey, detailKey, detail } = before;
+			if (previous && queryClient.getQueryData(catalogKey)?.includes(previous) === true) {
+				queryClient.setQueryData(catalogKey, (entries) =>
+					entries?.map((row) =>
+						row === previous
+							? {
+									...row,
+									credentialsUnreadableSince: undefined,
+									attentionProblem: afterTokenReplacement(row.attentionProblem),
+								}
+							: row,
+					),
+				);
+			}
+			if (previous?.kind === "GITLAB" && detail && queryClient.getQueryData(detailKey) === detail) {
+				queryClient.setQueryData(detailKey, {
+					...detail,
+					credentialsUnreadableSince: undefined,
+					attentionProblem: afterTokenReplacement(detail.attentionProblem),
+					tokenExpiresAt: undefined,
+					tokenExpiryCheckedAt: undefined,
+				});
+			}
 			await invalidateConnection();
 			sync.invalidateSyncActivity();
 			toast.success("Personal access token replaced");
