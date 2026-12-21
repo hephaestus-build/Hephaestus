@@ -131,6 +131,47 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
+    void shouldHideAnActiveLinkedProfileInAWorkspaceWithoutItsSource() {
+        var owner = persistUser("linked-owner");
+        var connected = createWorkspace("identity-source", "Source", "source", AccountType.ORG, owner);
+        createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
+        connectActivitySource(connected, owner.getProvider());
+        long providerId = Objects.requireNonNull(owner.getProvider().getId());
+        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));
+        long accountId = accountId(owner);
+        String token = "mock-jwt-user-sub-" + accountId;
+
+        client.get()
+                .uri("/workspaces/identity-source/members/me")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.account.id")
+                .isEqualTo(Long.toString(accountId))
+                .jsonPath("$.account.identities[0].login")
+                .isEqualTo(owner.getLogin())
+                .jsonPath("$.account.avatarUrl")
+                .isEqualTo(Objects.requireNonNull(owner.getAvatarUrl()));
+
+        client.get()
+                .uri("/workspaces/identity-hidden/members/me")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.account.id")
+                .isEqualTo(Long.toString(accountId))
+                .jsonPath("$.account.identities.length()")
+                .isEqualTo(0)
+                .jsonPath("$.account.avatarUrl")
+                .doesNotExist();
+        assertThat(identities.findActiveByAccountId(accountId)).hasSize(1);
+    }
+
+    @Test
     void shouldKeepTheAccountMembershipWhenLoginsCollideOrItsProviderLinkIsDisabled() {
         persistUser("shared-login");
         var provider = ensureGitLabProvider();
