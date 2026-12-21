@@ -37,7 +37,7 @@ import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 
 void test("workflow and docs edits run their static checks without complete suites or builds", async () => {
 	const selected = pushTasks([".github/workflows/cicd.yml", "docs/contributor/ci-cd.mdx"]);
-	assert.equal(selected.length, 18);
+	assert.equal(selected.length, 19);
 	for (const owner of [
 		"gate:agents-lint",
 		"gate:scripts-typecheck",
@@ -49,6 +49,7 @@ void test("workflow and docs edits run their static checks without complete suit
 		"gate:adr-confirmation",
 		"gate:no-legacy",
 		"gate:docs-addresses",
+		"gate:public-contract",
 	]) {
 		assert.ok(selected.includes(owner));
 	}
@@ -960,8 +961,8 @@ void test("a migration fragment selects the changeset checks, and the first line
 	assert.deepEqual(pushScopes([".migration/durable-compose-claim.md"]), ["changesets", "docs"]);
 	assert.equal(pushScopeReason(docsDrift), "scopes agents, changesets, docs");
 	assert.match(
-		pushScopeReason([...docsDrift, "README.md"]),
-		/^all scopes \(.*\), because README\.md selects them$/u,
+		pushScopeReason([...docsDrift, "MIGRATION.md"]),
+		/^all scopes \(.*\), because MIGRATION\.md selects them$/u,
 	);
 	assert.match(pushScopeReason(undefined), /because no merge base was found$/u);
 });

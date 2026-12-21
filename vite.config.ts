@@ -565,6 +565,7 @@ export default defineConfig({
 				"gate:prose",
 				"gate:no-legacy",
 				"gate:docs-addresses",
+				"gate:public-contract",
 			]),
 			// The pagination policy reads only server/openapi.yaml, which selects this scope.
 			"affected:server": group([
@@ -574,6 +575,7 @@ export default defineConfig({
 				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",
+				"gate:public-contract",
 			]),
 			"affected:webapp": group([
 				...webappGates,
@@ -587,6 +589,7 @@ export default defineConfig({
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
+				"gate:public-contract",
 			]),
 
 			// The credential-free builds and suites that verification adds to quality

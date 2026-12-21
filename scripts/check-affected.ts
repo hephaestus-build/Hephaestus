@@ -103,6 +103,20 @@ const serverInputsOfTheTooling = [
 	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
 ];
 
+// Text outside `docs/` that only the docs scope checks. `CHANGELOG.md` and `MIGRATION.md` are not in it:
+// the release and upgrade checks read them.
+const textCheckedWithDocs = new Set([
+	"CODE_OF_CONDUCT.md",
+	"CONTRIBUTING.md",
+	"FOUNDATIONS.md",
+	"README.md",
+	"SECURITY.md",
+	"webapp/README.md",
+]);
+
+// The UI text lint of the web app and the extension reads it through `webapp/tools/oxlint/`.
+const PROSE_WORDS = ".vale/words.json";
+
 export function isReleaseNote(file: string): boolean {
 	return /^\.changeset\/(?!README\.md$)[^/]+\.md$/u.test(file);
 }
@@ -110,6 +124,27 @@ export function isReleaseNote(file: string): boolean {
 /** A migration-guide fragment: `gate:changesets` checks it with its changeset, and `gate:docs-pages` checks its upgrade page. */
 export function isMigrationFragment(file: string): boolean {
 	return /^\.migration\/(?!README\.md$)[^/]+\.md$/u.test(file);
+}
+
+/** The scopes of documentation text and of the prose lists, or none for any other file. */
+function scopesOfText(file: string): Scope[] {
+	if (serverDocs.has(file)) {
+		return ["docs", "server"];
+	}
+	if (file.startsWith("docs/images/readme/")) {
+		return ["docs", "webapp"];
+	}
+	if (file.startsWith("docs/") || textCheckedWithDocs.has(file)) {
+		return ["docs"];
+	}
+	if (file === PROSE_WORDS) {
+		return ["agents", "docs", "extension", "webapp"];
+	}
+	// The docs scope runs the prose gate. The agents scope checks the format of these files and tests the tool pin.
+	if (file.startsWith(".vale/") || file === ".vale.ini") {
+		return ["agents", "docs"];
+	}
+	return [];
 }
 
 export function scopesFor(paths: string[]): Scope[] {
@@ -122,19 +157,18 @@ export function scopesFor(paths: string[]): Scope[] {
 	}
 	const scopes = new Set<Scope>();
 	for (const file of paths) {
-		if (/^(?:ios|android)\//u.test(file)) {
+		const textScopes = scopesOfText(file);
+		if (textScopes.length > 0) {
+			for (const scope of textScopes) {
+				scopes.add(scope);
+			}
+		} else if (/^(?:ios|android)\//u.test(file)) {
 			scopes.add("apps");
 		} else if (isMigrationFragment(file)) {
 			scopes.add("changesets");
 			scopes.add("docs");
 		} else if (isReleaseNote(file)) {
 			scopes.add("changesets");
-		} else if (serverDocs.has(file)) {
-			scopes.add("docs");
-			scopes.add("server");
-		} else if (file.startsWith("docs/images/readme/")) {
-			scopes.add("docs");
-			scopes.add("webapp");
 		} else if (file === SHARED_THEME_TOKENS) {
 			scopes.add("docs");
 			scopes.add("extension");
@@ -170,8 +204,6 @@ export function scopesFor(paths: string[]): Scope[] {
 			if (figmaInputsOfTheWebapp.has(file)) {
 				scopes.add("webapp");
 			}
-		} else if (file.startsWith("docs/")) {
-			scopes.add("docs");
 		} else {
 			return ["full"];
 		}

@@ -357,6 +357,36 @@ await test("a change to the personal-data map selects the server tests that veri
 await test("selects documentation changes", () => {
 	assert.deepEqual(scopesFor(["docs/contributor/example.mdx"]), ["docs"]);
 	assert.deepEqual(scopesFor(["docs/images/readme/example.png"]), ["docs", "webapp"]);
+	for (const file of ["CONTRIBUTING.md", "FOUNDATIONS.md", "README.md", "webapp/README.md"]) {
+		assert.deepEqual(scopesFor([file]), ["docs"], file);
+	}
+	// The release and upgrade checks read these.
+	assert.deepEqual(scopesFor(["CHANGELOG.md"]), ["full"]);
+	assert.deepEqual(scopesFor(["MIGRATION.md"]), ["full"]);
+});
+
+await test("a prose list selects the scopes that read it, without the server", () => {
+	for (const file of [
+		".vale/enforced-paths.json",
+		".vale/product-copy-allowlist.json",
+		".vale/styles/STE/Semicolons.yml",
+		".vale/toolchain.json",
+		".vale.ini",
+	]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "docs"], file);
+	}
+	// The UI text lint loads the word list.
+	assert.ok(
+		readFileSync(path.join(webappRoot, "tools/oxlint/rules/ui-text-voice.ts"), "utf8").includes(
+			"scripts/lib/ste-words.ts",
+		),
+	);
+	assert.deepEqual(scopesFor([".vale/words.json"]), ["agents", "docs", "extension", "webapp"]);
+	const newPage = pushTasks([".vale/enforced-paths.json", "docs/contributor/example.mdx"]);
+	assert.ok(newPage.includes("gate:prose") && newPage.includes("gate:config-format"));
+	for (const task of ["check:push:server", "verification:webapp-build"]) {
+		assert.ok(!newPage.includes(task), task);
+	}
 });
 
 await test("maps scopes to the documented commands", () => {
