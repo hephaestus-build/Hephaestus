@@ -7,7 +7,8 @@ page_type: how-to
 A database restore to a recovery point loses what happened between that point and the restore.
 The provider deliveries of that interval were in the provider event inbox, so the restored database does not have them.
 Feedback that Hephaestus posted in that interval stays on the provider, but the restored database has no record of it.
-Use this procedure after each restore of a live instance.
+Use this procedure only if the release that made the backup raises the restore barrier during recovery.
+For an older backup, follow the guide for its release, as [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
 
 ## Before you start
 

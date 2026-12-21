@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797865411198-1" author="hephaestus">
-        <comment>A recovery can reuse check results only from its own active hold. The database clocks before and after a restore can differ.</comment>
+        <comment>Only an active hold for the same recovery point can keep its check results.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-ALTER TABLE restore_barrier ADD COLUMN IF NOT EXISTS raised_for_restore TIMESTAMPTZ;
-COMMENT ON COLUMN restore_barrier.raised_for_restore IS
-  'The instance_settings.restored_at of the recovery that raised this barrier; null for a hold that an admin raised.';
+ALTER TABLE restore_barrier ADD COLUMN IF NOT EXISTS raised_for_restore_point TIMESTAMPTZ;
+COMMENT ON COLUMN restore_barrier.raised_for_restore_point IS
+  'The instance_settings.restore_point of the recovery that raised this barrier; null for a hold that an admin raised.';
 ]]></sql>
         <rollback><sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-ALTER TABLE restore_barrier DROP COLUMN raised_for_restore;
+ALTER TABLE restore_barrier DROP COLUMN raised_for_restore_point;
 ]]></sql></rollback>
     </changeSet>
 </databaseChangeLog>

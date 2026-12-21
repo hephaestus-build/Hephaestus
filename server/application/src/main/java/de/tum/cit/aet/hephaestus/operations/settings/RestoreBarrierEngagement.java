@@ -36,8 +36,9 @@ public final class RestoreBarrierEngagement implements SmartLifecycle {
     public void start() {
         transactions.executeWithoutResult(status -> {
             var instance = settings.get();
-            var restoredAt = Objects.requireNonNull(instance.getRestoredAt(), "Recovery did not record the restore");
-            barrier.raiseForRestore(restoredAt, adapters);
+            var restorePoint =
+                    Objects.requireNonNull(instance.getRestorePoint(), "Recovery did not record the restore point");
+            barrier.raiseForRestore(restorePoint, adapters);
             if (!instance.isSilentModeEngaged()) settings.updateSilentMode(true, "Database restore", null, null);
         });
         running = true;

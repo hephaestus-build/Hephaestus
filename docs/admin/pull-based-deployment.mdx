@@ -442,7 +442,10 @@ Set `namespace` to its namespace.
    Run `helm rollback "$release" "$phase_1_revision" --namespace "$namespace" --wait`.
    That revision runs the source release with every role stopped.
 6. If you took a final logical archive, [restore that archive on the host](./upgrade#restore-the-final-logical-archive).
-   Otherwise, restore the final backup with steps 1 to 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+
+   For a repository backup, check whether the source release raises the restore barrier during recovery.
+   If it does not, follow the recovery procedure at the source release's tag for the rest of the cutover.
+   If it does, restore the final backup with steps 1 to 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
    Step 1 limits the public address.
    Steps 6 and 7 migrate the restored database with every server stopped, and then reapply the erasures.
    Write the manifest of step 7 also when no erasure followed the backup.
@@ -507,7 +510,9 @@ Set `channel` to the `HEPHAESTUS_CHANNEL` of the host.
    - **Go forward.** Promote a commit that has the entry. If `main` reverted the change, merge it again first.
      After a failed index rebuild, that commit must also repair the cause.
    - **Return to the earlier commit.** This needs a backup from before the interrupted upgrade.
-     Restore it with [Recover the live installation](./backup-restore#recover-the-live-installation) and the chart of the earlier commit.
+     Use the chart of the earlier commit.
+     If that commit raises the restore barrier during recovery, follow [Recover the live installation](./backup-restore#recover-the-live-installation).
+     Otherwise, use the restore guide at that commit.
      Then promote that commit with **allow-rollback** and **freeze**, and go to step 7.
      Without **freeze**, the next successful build of `main` applies the change to the restored database again.
      Clear **freeze** only when `main` has a repair or a revert.

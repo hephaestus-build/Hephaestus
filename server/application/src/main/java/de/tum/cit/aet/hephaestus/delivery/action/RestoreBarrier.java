@@ -45,17 +45,17 @@ public class RestoreBarrier implements RestoreBarrierQuery {
     public record Raised(Instant heldSince, int marked) {}
 
     /**
-     * Only the active hold raised for this recovery can keep its check results. The clocks of the original
-     * and restored databases can differ.
+     * Only an active hold for the same recovery point can keep its check results. Different recoveries can
+     * record the same completion time.
      */
     @Transactional
-    public void raiseForRestore(Instant restoredAt, List<ActionAdapter> adapters) {
+    public void raiseForRestore(Instant restorePoint, List<ActionAdapter> adapters) {
         var row = barrier.findBarrier().orElse(null);
         if (row != null
                 && row.getHeldSince() != null
                 && row.getLiftedAt() == null
-                && restoredAt.equals(row.getRaisedForRestore())) return;
-        raiseAndMark(ActionAdmission.of(adapters), restoredAt);
+                && restorePoint.equals(row.getRaisedForRestorePoint())) return;
+        raiseAndMark(ActionAdmission.of(adapters), restorePoint);
     }
 
     /**
@@ -71,8 +71,8 @@ public class RestoreBarrier implements RestoreBarrierQuery {
         return raiseAndMark(admission, null);
     }
 
-    private Raised raiseAndMark(ActionAdmission admission, @Nullable Instant raisedForRestore) {
-        Instant heldSince = barrier.raise(raisedForRestore);
+    private Raised raiseAndMark(ActionAdmission admission, @Nullable Instant raisedForRestorePoint) {
+        Instant heldSince = barrier.raise(raisedForRestorePoint);
         return new Raised(heldSince, barrier.mark(heldSince, REPEAT, admission.json()));
     }
 

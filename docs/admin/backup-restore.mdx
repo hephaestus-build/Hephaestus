@@ -367,6 +367,12 @@ Rehearse a restore on a copy of the instance before you need one.
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
 
+In the [changelog](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md), find **the recovery profile raises the restore barrier**.
+The version heading above that entry identifies the first release that raises the barrier during recovery.
+If an earlier release made the backup, use `docs/admin/backup-restore.mdx` at that release's tag.
+Steps 7 to 9 here and [Reconcile provider writes after a restore](./reconcile-after-restore) do not apply to that backup.
+Keep external egress closed until the guide for that release tells you to open it.
+
 A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
 
@@ -431,16 +437,16 @@ An account that you create after the restore sees no banner.
    Use the command from step 5 to run these read-only queries.
 
    ```sql
-   SELECT silent_mode_engaged, restore_point, restored_at
+   SELECT silent_mode_engaged, restore_point
    FROM instance_settings WHERE id = 1;
 
-   SELECT held_since, lifted_at, raised_for_restore
+   SELECT held_since, lifted_at, raised_for_restore_point
    FROM restore_barrier WHERE id = 1;
    ```
 
    Each query must return one row.
-   Check that `silent_mode_engaged` is `t` and `restore_point` matches the recovery point in the manifest.
-   Both `restored_at` and `raised_for_restore` must have the same non-null value.
+   Check that `silent_mode_engaged` is `t`.
+   Both `restore_point` and `raised_for_restore_point` must match the recovery point in the manifest.
    Verify that the hold is active. The `held_since` value must be present and `lifted_at` must be null.
    If a check fails, keep the servers stopped.
    Correct the cause and repeat step 7.

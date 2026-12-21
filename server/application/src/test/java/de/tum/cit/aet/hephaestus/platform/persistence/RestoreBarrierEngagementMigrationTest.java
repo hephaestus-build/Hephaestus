@@ -30,10 +30,11 @@ class RestoreBarrierEngagementMigrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
             assertThat(PracticeMigrationFixture.column(
-                            database, "SELECT raised_for_restore IS NULL FROM restore_barrier WHERE id = 1"))
+                            database, "SELECT raised_for_restore_point IS NULL FROM restore_barrier WHERE id = 1"))
                     .containsExactly("t");
             PracticeMigrationFixture.execute(
-                    database, "UPDATE restore_barrier SET raised_for_restore = held_since WHERE id = 1");
+                    database,
+                    "UPDATE restore_barrier SET raised_for_restore_point = '2026-01-01T00:00:00Z' WHERE id = 1");
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
 
@@ -43,7 +44,8 @@ class RestoreBarrierEngagementMigrationTest {
                     """)).containsExactly("t");
             assertThat(PracticeMigrationFixture.column(database, """
                     SELECT column_name FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'restore_barrier' AND column_name = 'raised_for_restore'
+                    WHERE table_schema = 'public' AND table_name = 'restore_barrier'
+                      AND column_name = 'raised_for_restore_point'
                     """)).isEmpty();
         }
     }
