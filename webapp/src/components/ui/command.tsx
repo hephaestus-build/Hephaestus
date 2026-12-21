@@ -38,7 +38,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
  * **Use it** to find a page or run an action by name.
- * **Not for** choosing a form value. Use Combobox.
+ * **Not for** choosing a form value. Use `Select`, with `SelectInput` for a long list.
  *
  * **Do** give each action a unique value and a short verb or page name.
  * **Don't** register a shortcut twice. CommandShortcut only displays the keys.
