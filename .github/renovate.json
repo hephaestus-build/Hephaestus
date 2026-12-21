@@ -203,6 +203,27 @@
 			"allowedVersions": "11.x"
 		},
 		{
+			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["pnpm-workspace.overrides"],
+			"matchDepNames": ["cross-spawn@>=7.0.0 <7.1.1"],
+			"allowedVersions": "7.x"
+		},
+		{
+			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["pnpm-workspace.overrides"],
+			"matchDepNames": ["glob@>=9.0.0 <14.0.2"],
+			"allowedVersions": "14.x"
+		},
+		{
+			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["pnpm-workspace.overrides"],
+			"matchDepNames": ["postcss-selector-parser@<6.1.5"],
+			"allowedVersions": "6.x"
+		},
+		{
 			"description": "The stable API generator consumes the TypeScript 6 compiler API",
 			"matchManagers": ["npm"],
 			"matchFileNames": ["scripts/api-generator/package.json"],
@@ -342,10 +363,13 @@
 			"groupName": "OpenSSF Scorecard"
 		},
 		{
-			"description": "A new advisory snapshot is its own pull request, with no release-age wait, and carries the fix or exception for each finding it adds (ADR 0190)",
+			"description": "A new advisory snapshot is its own pull request, with no release-age wait and no limit, and carries the fix or exception for each finding it adds (ADR 0190)",
 			"matchFileNames": ["security/advisory-database.json"],
 			"groupName": "advisory snapshot",
 			"minimumReleaseAge": "0 days",
+			"prConcurrentLimit": 0,
+			"branchConcurrentLimit": 0,
+			"prHourlyLimit": 0,
 			"prBodyNotes": [
 				"This snapshot judges the whole tree and every image again. Add a fix or an exception for each finding that it reports to this pull request: [Advisory snapshot](https://docs.hephaestus.build/contributor/vulnerability-remediation#advisory-snapshot)."
 			]
@@ -600,7 +624,7 @@
 	},
 	"ignorePaths": ["**/node_modules/**", "**/target/**", "**/dist/**", "**/build/**"],
 	"rebaseWhen": "conflicted",
-	"prConcurrentLimit": 2,
+	"prConcurrentLimit": 4,
 	"branchConcurrentLimit": 4,
 	"prHourlyLimit": 2,
 	"osvVulnerabilityAlerts": true

@@ -248,7 +248,7 @@ void test("Renovate creates bounded update PRs without a manual dispatch queue",
 	assert.ok(isRecord(config.lockFileMaintenance));
 	assert.deepEqual(config.lockFileMaintenance.schedule, config.schedule);
 	assert.equal(config.prHourlyLimit, 2);
-	assert.equal(config.prConcurrentLimit, 2);
+	assert.equal(config.prConcurrentLimit, 4);
 	assert.equal(config.branchConcurrentLimit, 4);
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
@@ -288,7 +288,7 @@ void test("compatibility overrides receive same-major fixes without restricting 
 	const { overrides } = workspace;
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
-	for (const name of ["js-yaml", "uuid"]) {
+	for (const name of ["cross-spawn", "glob", "js-yaml", "postcss-selector-parser", "uuid"]) {
 		const selectors = Object.keys(overrides).filter(
 			(selector) => selector === name || selector.startsWith(`${name}@`),
 		);
@@ -433,6 +433,10 @@ void test("the advisory snapshot moves alone, at once and only to new digests of
 	assert.equal(digest.groupName, "advisory snapshot");
 	assert.equal(rules.filter((rule) => rule.groupName === "advisory snapshot").length, 1);
 	assert.notEqual(digest.enabled, false);
+	// Red pull requests that fill the limits do not hold the snapshot.
+	for (const limit of ["prConcurrentLimit", "branchConcurrentLimit", "prHourlyLimit"]) {
+		assert.equal(digest[limit], 0, limit);
+	}
 	for (const updateType of ["major", "minor", "patch"]) {
 		assert.equal(effective(updateType).enabled, false, updateType);
 	}
