@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class FeedbackModeQueryService implements FeedbackModeQuery {
+public class FeedbackModeQueryAdapter implements FeedbackModeQuery {
     private final PracticeRepository practices;
     private final WorkspaceReviewDefaultsProvider defaults;
 

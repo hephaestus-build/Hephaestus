@@ -53,22 +53,6 @@ const RENAMED = new Map([
 	["conversation", "mentor"],
 	["teams", "workspaces"],
 ]);
-/** The stories and tests of the shared base that still show words which moved to one area. */
-const SINCE_MOVE = [
-	"base>ai-models:status-def.test>model-purpose-defs",
-	"base>practices:StatusBadge.stories>practice-edited-in-defs",
-	"base>practices:StatusBadge.stories>profile-visibility-defs",
-	"base>practices:StatusBadge.stories>review-batch-status-defs",
-	"base>practices:group-visuals.test>group-icons",
-	"base>reviews:LevelHeader.stories>StandingBadge",
-	"base>reviews:LevelHeader.stories>StandingSummaryBox",
-	"base>reviews:PracticeFeedbackCard.stories>CopyOnTheWork",
-	"base>reviews:PracticeFeedbackCard.stories>copy-commands",
-	"base>reviews:StatusBadge.stories>delivery-state-defs",
-	"base>reviews:StatusBadge.stories>standing-basis-defs",
-	"base>reviews:StatusBadge.stories>withholding-defs",
-	"base>reviews:open-enum-registries.test>delivery-state-defs",
-];
 /** The words moved to the module that they imported, so these are no debt. */
 const GONE = new Set([
 	"base>reviews:RecordTable>review-groups",
@@ -87,9 +71,9 @@ const inNewNames = (text: string) =>
 const idInNewNames = (id: string) => id.replace(/^[^:]+/u, (areas) => inNewNames(areas));
 
 /**
- * The debt list of the area check as the move leaves it: with the new area names, without what the move settles,
- * and with `SINCE_MOVE`. The check reads the base's list through this too, so nothing else can be added to it.
- * A list that has the new names already stays as it is, so the move adds its entries once.
+ * The debt list of the area check as the move leaves it: with the new area names and without what the move
+ * settles. The check reads the base's list through this too, so nothing else can be added to it.
+ * A list that has the new names already stays as it is.
  */
 export function inAreaDebt(text: string): string {
 	const debts = asArray(parseJson(text), "area debt");
@@ -111,22 +95,8 @@ export function inAreaDebt(text: string): string {
 			};
 		})
 		.filter(({ id }) => !GONE.has(id));
-	const known = new Set(kept.map(({ id }) => id));
-	const added = SINCE_MOVE.filter((id) => !known.has(id)).map((id) => {
-		const {
-			area = "",
-			from = "",
-			to = "",
-		} = /^base>(?<area>[\w-]+):(?<from>.+)>(?<to>.+)$/u.exec(id)?.groups ?? {};
-		return {
-			id,
-			owner: "base",
-			reason: `Since the move: a story or test of the shared base uses ${to} from ${area}.`,
-			removeWhen: `By 2026-12-27, ${from} no longer uses ${to}.`,
-		};
-	});
 	return JSON.stringify(
-		[...kept, ...added].toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+		kept.toSorted((a, b) => (a.id < b.id ? -1 : 1)),
 		null,
 		"\t",
 	);

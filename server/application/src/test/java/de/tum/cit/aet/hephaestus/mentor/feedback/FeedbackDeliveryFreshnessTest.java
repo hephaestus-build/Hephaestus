@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -69,7 +69,7 @@ class FeedbackDeliveryFreshnessTest {
 
     @Test
     void shouldReportMarkRestorationsWaitingForWorkAndClearTheGaugeOnFailure() {
-        var gauge = registry.get(PracticeMetrics.FEEDBACK_MARK_RESTORE_WAITING).gauge();
+        var gauge = registry.get(FeedbackMetrics.FEEDBACK_MARK_RESTORE_WAITING).gauge();
         assertThat(gauge.value()).isNaN();
         when(feedback.countAwaitingMarkRestoration(FeedbackMarkListener.AWAITING_WORK))
                 .thenReturn(2L)
@@ -85,10 +85,10 @@ class FeedbackDeliveryFreshnessTest {
     }
 
     private double attempts() {
-        return registry.get(PracticeMetrics.FEEDBACK_SEND_ATTEMPTS).gauge().value();
+        return registry.get(FeedbackMetrics.FEEDBACK_SEND_ATTEMPTS).gauge().value();
     }
 
     private double oldest() {
-        return registry.get(PracticeMetrics.FEEDBACK_OLDEST_WAITING).gauge().value();
+        return registry.get(FeedbackMetrics.FEEDBACK_OLDEST_WAITING).gauge().value();
     }
 }

@@ -245,6 +245,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         return new MentorAttempts(
                 attemptRows,
                 copies,
+                workspaceLocks,
                 fence,
                 owners,
                 mock(MentorAuthorization.class),

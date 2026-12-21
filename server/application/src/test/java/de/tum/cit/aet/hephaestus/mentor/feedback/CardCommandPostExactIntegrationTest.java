@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -25,7 +27,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -86,6 +87,9 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
 
     @MockitoSpyBean
     Clock clock;
+
+    @MockitoSpyBean
+    HistoryCustodyQuery historyCustody;
 
     /**
      * Evidence authorization has its own tests. The fixture's result has no capture custody, so the real policy admits
@@ -500,7 +504,7 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
     }
 
     private double count(String outcome) {
-        return meters.counter(PracticeMetrics.CARD_COMMANDS, "command", "post_exact", "outcome", outcome)
+        return meters.counter(FeedbackMetrics.CARD_COMMANDS, "command", "post_exact", "outcome", outcome)
                 .count();
     }
 }

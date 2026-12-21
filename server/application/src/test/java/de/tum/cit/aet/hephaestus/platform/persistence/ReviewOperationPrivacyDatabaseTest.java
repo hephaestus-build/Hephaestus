@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Set;
@@ -58,7 +58,7 @@ class ReviewOperationPrivacyDatabaseTest {
                         mock(AccountMembershipWorkspaces.class),
                         mock(ItemIndexService.class),
                         List.of()),
-                mock(ScanReportService.class),
+                mock(ScanReferenceErasure.class),
                 mock(AdviceRedaction.class),
                 mock(FeedbackResultErasure.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),

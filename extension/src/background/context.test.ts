@@ -357,7 +357,11 @@ function ownRow(overrides: Partial<ResultList> = {}): ResultList {
 		practiceName: "Descriptive merge request",
 		practiceSlug: "descriptive-merge-request",
 		outcome: "NOT_MET",
+		outcomeLabel: { code: "practice.outcome.not-met", text: "Not met" },
 		severity: "MAJOR",
+		severityLabel: { code: "practice.severity.major", text: "Major" },
+		currentnessLabel: { code: "practice.currentness.current", text: "Current" },
+		originLabel: { code: "review.origin.event", text: "Event" },
 		summary: "The description never says why.",
 		problems: [
 			{
@@ -459,7 +463,9 @@ describe("the reader's own results on the tab's item", () => {
 				practiceSlug: "descriptive-merge-request",
 				summary: "The description never says why.",
 				outcome: "NOT_MET",
+				outcomeLabel: { code: "practice.outcome.not-met", text: "Not met" },
 				severity: "MAJOR",
+				severityLabel: { code: "practice.severity.major", text: "Major" },
 				currentness: "CURRENT",
 				unverifiableReason: undefined,
 				capturedAt: "2026-09-26T10:55:00Z",

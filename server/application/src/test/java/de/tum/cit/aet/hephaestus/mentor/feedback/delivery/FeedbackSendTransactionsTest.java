@@ -41,7 +41,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
@@ -78,7 +78,7 @@ class FeedbackSendTransactionsTest {
             new FeedbackOutcomes(
                     new SimpleMeterRegistry(),
                     parents,
-                    mock(ReviewRepository.class),
+                    mock(FeedbackReviews.class),
                     mock(FeedbackDecisionRepository.class)),
             copies,
             actions,

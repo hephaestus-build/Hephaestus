@@ -189,7 +189,7 @@ public class GitLabNoteReconciliationService {
         if (localComments.isEmpty() && localDiff.isEmpty() && localThreads.isEmpty()) return new Outcome(0, false, 0);
         try {
             Set<Long> upstream = listNotes(
-                    workspaceId,
+                    read,
                     repository.getNameWithOwner(),
                     parent.getNumber(),
                     parent instanceof PullRequest,
@@ -217,7 +217,7 @@ public class GitLabNoteReconciliationService {
                     .distinct()
                     .toList();
             if (!confirmMissingNotes(
-                    workspaceId,
+                    read,
                     repository.getNameWithOwner(),
                     parent.getNumber(),
                     parent instanceof PullRequest,
@@ -273,12 +273,13 @@ public class GitLabNoteReconciliationService {
     }
 
     private @Nullable Set<Long> listNotes(
-            long workspaceId,
+            GitLabProjectAdmission.ProjectRead read,
             String projectPath,
             int iid,
             boolean mergeRequest,
             GitLabSyncReports.Cancellation cancellation) {
         var handle = cancellation.handle();
+        long workspaceId = read.connection().workspaceId();
         Set<Long> ids = new HashSet<>();
         Long total = null;
         String token = tokens.getAccessToken(workspaceId);
@@ -289,7 +290,7 @@ public class GitLabNoteReconciliationService {
         for (int page = 1; page <= GitLabSyncConstants.MAX_PAGINATION_PAGES; page++) {
             if (cancellation.stopsHere() || Thread.currentThread().isInterrupted()) return null;
             var response = client.get()
-                    .uri(url + "?per_page=100&page={page}&order_by=created_at&sort=asc", projectPath, iid, page)
+                    .uri(url + "?per_page=100&page={page}&order_by=created_at&sort=asc", read.nativeId(), iid, page)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
                     .retrieve()
@@ -330,12 +331,13 @@ public class GitLabNoteReconciliationService {
     }
 
     private boolean confirmMissingNotes(
-            long workspaceId,
+            GitLabProjectAdmission.ProjectRead read,
             String projectPath,
             int iid,
             boolean mergeRequest,
             List<Long> nativeIds,
             GitLabSyncReports.Cancellation cancellation) {
+        long workspaceId = read.connection().workspaceId();
         var handle = cancellation.handle();
         String token = tokens.getAccessToken(workspaceId);
         String url = tokens.resolveServerUrl(workspaceId)
@@ -348,7 +350,7 @@ public class GitLabNoteReconciliationService {
                     || cancellation.stopsHere()
                     || Thread.currentThread().isInterrupted()) return false;
             Boolean missing = client.get()
-                    .uri(url, projectPath, iid, nativeId)
+                    .uri(url, read.nativeId(), iid, nativeId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
                     .retrieve()

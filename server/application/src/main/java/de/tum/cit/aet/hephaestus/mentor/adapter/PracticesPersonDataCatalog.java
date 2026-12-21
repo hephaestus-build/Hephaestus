@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -205,7 +205,7 @@ public class PracticesPersonDataCatalog
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
     private final PersonBindings bindings;
-    private final ScanReportService reports;
+    private final ScanReferenceErasure reports;
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;

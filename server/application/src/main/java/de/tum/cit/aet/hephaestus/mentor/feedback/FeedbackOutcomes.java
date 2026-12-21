@@ -5,11 +5,11 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallback
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -59,7 +59,7 @@ public class FeedbackOutcomes {
 
     private final MeterRegistry registry;
     private final FeedbackRepository feedback;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
     private final FeedbackDecisionRepository decisions;
 
     /**
@@ -69,7 +69,7 @@ public class FeedbackOutcomes {
     public FeedbackOutcomes(
             MeterRegistry registry,
             FeedbackRepository feedback,
-            ReviewRepository reviews,
+            FeedbackReviews reviews,
             FeedbackDecisionRepository decisions) {
         this.registry = registry;
         this.feedback = feedback;
@@ -143,15 +143,15 @@ public class FeedbackOutcomes {
                 && !feedback.hasOtherPostedFeedback(row.getWorkspaceId(), row.getReviewId(), row.getId())) {
             // Read in the delivery's transaction: after the commit there is no transaction to read in. The reads are
             // by key, once for each review.
-            var review = reviews.findByIdAndWorkspaceId(row.getReviewId(), row.getWorkspaceId());
+            var review = reviews.timing(row.getWorkspaceId(), row.getReviewId());
             if (review.isPresent()) {
                 boolean approved = decisions
                         .findLatestApproval(row.getWorkspaceId(), row.getId())
                         .map(FeedbackDecision::getAction)
                         .filter(action -> action == FeedbackDecisionAction.APPROVE)
                         .isPresent();
-                Timer timer = firstDelivery(review.get().getOrigin(), approved);
-                Duration waited = Duration.between(review.get().getOrderedAt(), deliveredAt);
+                Timer timer = firstDelivery(review.get().origin(), approved);
+                Duration waited = Duration.between(review.get().orderedAt(), deliveredAt);
                 counts.add(() -> timer.record(waited.isNegative() ? Duration.ZERO : waited));
             }
         }
@@ -172,7 +172,7 @@ public class FeedbackOutcomes {
 
     private Counter settled(FeedbackDestination destination, FeedbackState state, @Nullable FeedbackStopReason reason) {
         return registry.counter(
-                PracticeMetrics.FEEDBACK_SETTLED,
+                FeedbackMetrics.FEEDBACK_SETTLED,
                 "destination",
                 label(destination.name()),
                 "state",
@@ -192,7 +192,7 @@ public class FeedbackOutcomes {
     }
 
     private Timer firstDelivery(ReviewOrigin trigger, boolean approved) {
-        return Timer.builder(PracticeMetrics.REVIEW_FIRST_DELIVERY)
+        return Timer.builder(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
                 .description("From a review's occasion to its first posted copy")
                 .tag("trigger", label(trigger.name()))
                 .tag("approval", approved ? "approved" : "none")

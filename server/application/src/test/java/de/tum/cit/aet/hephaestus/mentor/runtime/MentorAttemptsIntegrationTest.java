@@ -66,7 +66,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -123,6 +126,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorSourceRepository rows;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private MentorAttemptRepository attemptRows;
@@ -202,7 +211,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-    private final long workspace = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+    private long workspace;
     /** Where the asker asks: a DM unless a test asks in a channel, the only place that the Slack store keeps. */
     private String container = "D" + binding;
 
@@ -240,6 +249,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        workspace = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-attempt-" + UUID.randomUUID()))
+                .getId());
         account = linkedAccount();
         authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
@@ -272,7 +284,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** The runtime with this test's ports and request kind rules, on the server's own repositories and fences. */
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
-        return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds, signals, exhausted);
+        return new MentorAttempts(
+                attemptRows, copies, workspaceLocks, fence, owners, authority, evidence, kinds, signals, exhausted);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
@@ -1149,6 +1162,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             var pass = new MentorAttempts(
                     MentorAttemptLeaseWait.watched(MentorAttemptRepository.class, attemptRows, seen),
                     copies,
+                    workspaceLocks,
                     fence,
                     owners,
                     authorization,
@@ -1967,10 +1981,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 """, lease.leaseEpoch(), lease.attemptId());
     }
 
-    /**
-     * What the Slack store writes for a delete that its own ingest admitted. The superuser seeds it with foreign keys
-     * off, so the test needs no workspace row.
-     */
+    /** What the Slack store writes for a delete that its own ingest admitted. */
     private void tombstoneInSlackStore(String message) throws SQLException {
         var administrator = PostgreSQLTestContainer.administrator();
         try (var session = DriverManager.getConnection(

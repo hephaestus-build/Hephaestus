@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -108,6 +109,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private MentorAttemptRepository attemptRows;
@@ -712,6 +716,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         return new MentorAttempts(
                 attemptRows,
                 copies,
+                workspaceLocks,
                 fence,
                 owners,
                 mock(MentorAuthorization.class),

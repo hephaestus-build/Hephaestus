@@ -68,10 +68,3 @@ de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline -> de.tum.ci
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
 de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
 de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-
-# Reviews still holds these meter names in reviews.metrics.PracticeMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadMeters -> de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics

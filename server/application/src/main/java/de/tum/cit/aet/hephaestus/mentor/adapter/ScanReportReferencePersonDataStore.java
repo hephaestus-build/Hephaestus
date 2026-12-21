@@ -2,17 +2,17 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 final class ScanReportReferencePersonDataStore extends CopyingPersonDataStore {
-    private final ScanReportService reports;
+    private final ScanReferenceErasure reports;
 
     ScanReportReferencePersonDataStore(
-            ScanReportService reports,
+            ScanReferenceErasure reports,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
             PersonBindings bindings,

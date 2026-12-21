@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ReusedScanReportItemDTO;
@@ -173,6 +174,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ScanReportService reports;
+
+    @Autowired
+    ScanReferenceErasure erasure;
 
     @Autowired
     ReviewSummaryQueryService summaries;
@@ -1523,6 +1527,43 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 20,
                                 new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                        .content())
+                .isEmpty();
+    }
+
+    /** Personal data erasure reaches the same transactional bean through its port, one workspace at a time. */
+    @Test
+    void erasureThroughThePortRemovesTheSameReferencesOnlyInTheGivenWorkspace() {
+        assertThat(erasure).isSameAs(reports);
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var result = data.result(scenario, scan);
+        var foreign =
+                data.scan(data.scenario(), ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var before = query.report(scan.getWorkspaceId(), scan.getId());
+        var filter = new ScanMembershipQueries.ItemFilter(null, null, null, null, null);
+        var items = reportItems
+                .items(scan.getWorkspaceId(), scan.getId(), null, 20, filter)
+                .content();
+        assertThat(items).isNotEmpty();
+
+        assertThat(erasure.eraseResultReferences(foreign.getWorkspaceId(), List.of(result.getId())))
+                .isZero();
+        assertThat(erasure.eraseResultReferences(scan.getWorkspaceId(), List.of()))
+                .isZero();
+        assertThat(query.report(scan.getWorkspaceId(), scan.getId()).availability())
+                .isEqualTo(before.availability());
+        assertThat(reportItems
+                        .items(scan.getWorkspaceId(), scan.getId(), null, 20, filter)
+                        .content())
+                .hasSameSizeAs(items);
+
+        assertThat(erasure.eraseResultReferences(scan.getWorkspaceId(), List.of(result.getId())))
+                .isOne();
+        var after = query.report(scan.getWorkspaceId(), scan.getId());
+        assertThat(after.recordedCounts()).isEqualTo(before.recordedCounts());
+        assertThat(after.availability().withheldProofPairs()).isOne();
+        assertThat(reportItems
+                        .items(scan.getWorkspaceId(), scan.getId(), null, 20, filter)
                         .content())
                 .isEmpty();
     }

@@ -37,8 +37,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -528,7 +528,7 @@ class FeedbackSendServiceTest {
 
     @Test
     void shouldRegisterEveryProviderAndOutcomeAtZeroWhenTheServerStarts() {
-        assertThat(meters.find(PracticeMetrics.FEEDBACK_READBACK).counters())
+        assertThat(meters.find(FeedbackMetrics.FEEDBACK_READBACK).counters())
                 .extracting(counter -> counter.getId().getTag("provider") + "/"
                         + counter.getId().getTag("outcome"))
                 .containsExactlyInAnyOrder(
@@ -541,7 +541,7 @@ class FeedbackSendServiceTest {
     }
 
     private double readbacks(String outcome) {
-        return meters.counter(PracticeMetrics.FEEDBACK_READBACK, "provider", "github", "outcome", outcome)
+        return meters.counter(FeedbackMetrics.FEEDBACK_READBACK, "provider", "github", "outcome", outcome)
                 .count();
     }
 

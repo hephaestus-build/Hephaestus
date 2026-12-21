@@ -4,14 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignment;
+import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignments;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +27,85 @@ import org.springframework.web.server.ResponseStatusException;
 class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     FeedbackCopyCleanupCustody custody;
+
+    @Autowired
+    ReviewIntegrationData data;
+
+    @Autowired
+    FeedbackCopiedIdentities copiedIdentities;
+
+    @Autowired
+    CopyAssignments assignments;
+
+    @Test
+    void shouldUseOwnThenCitedReceiptsAndOnlyLocalResultsWhenRetentionDeletesTheOwnJob() {
+        var scenario = data.scenario();
+        var own = data.result(scenario, ResultOutcome.MET, AT);
+        var cited = data.result(data.onOtherWork(scenario), ResultOutcome.MET, AT);
+        var other = data.result(data.onOtherWork(scenario), ResultOutcome.MET, AT);
+        var foreign = data.result(data.scenario(), ResultOutcome.MET, AT);
+        var ownJob = receipt(own, "own");
+        receipt(cited, "cited");
+        receipt(foreign, "foreign");
+        copiedByResult(other, "local");
+        copiedByResult(foreign, "foreign");
+        long ws = own.getWorkspaceId();
+        var ids = List.of(cited.getId(), foreign.getId(), own.getId(), cited.getId());
+
+        assertThat(assignments.own(ws, foreign.getReviewId())).isEmpty();
+        assertThat(assignments.cited(ws, List.of(foreign.getId()))).isEmpty();
+        var vouched = copiedIdentities.of(ws, own.getReviewId(), null, ids);
+        assertThat(vouched.complete()).isFalse();
+        assertThat(vouched.people()).containsExactly(person("own"), person("cited"));
+
+        jdbc.update("DELETE FROM review_job WHERE workspace_id=? AND id=?", ws, ownJob);
+        assertThat(assignments.own(ws, own.getReviewId())).containsExactly(new CopyAssignment(null, own.getId()));
+        var fallback = copiedIdentities.of(ws, own.getReviewId(), null, ids);
+        assertThat(fallback.complete()).isFalse();
+        assertThat(fallback.people()).containsExactly(person("cited"), person("local"));
+
+        var nobody = copiedIdentities.of(ws, own.getReviewId(), List.of(), ids);
+        assertThat(nobody.complete()).isTrue();
+        assertThat(nobody.people()).isEmpty();
+    }
+
+    private static PersonCopyIdentity person(String subject) {
+        return new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+    }
+
+    private UUID receipt(Result result, String subject) {
+        var job = data.job(result);
+        jdbc.update(
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                job,
+                result.getWorkspaceId(),
+                result.getId());
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                job,
+                mapper.writeValueAsString(Map.of("dependencies", "COMPLETE", "identities", List.of(person(subject)))));
+        return job;
+    }
+
+    private void copiedByResult(Result result, String subject) {
+        var identity = person(subject);
+        jdbc.update(
+                """
+                INSERT INTO review_item_copied_identity
+                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject)
+                VALUES (?,?,?,?,?,?,?)
+                """,
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                result.getPracticeId(),
+                result.getItemId(),
+                identity.providerType(),
+                identity.providerOrigin(),
+                identity.subject());
+    }
 
     @Test
     void shouldRetainUnknownCopyCustodyUntilAReceiptOrProvedAbsenceExists() {

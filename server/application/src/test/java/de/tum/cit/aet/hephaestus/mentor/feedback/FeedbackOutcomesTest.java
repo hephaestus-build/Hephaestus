@@ -9,11 +9,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -37,7 +36,7 @@ class FeedbackOutcomesTest {
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
-    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackDecisionRepository decisions = mock(FeedbackDecisionRepository.class);
     private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews, decisions);
 
@@ -45,16 +44,13 @@ class FeedbackOutcomesTest {
     void shouldObserveTheReviewsFirstDeliveryFromItsOccasionWhenItsFirstCopyIsPosted() {
         var row = row(FeedbackState.UNCONFIRMED, null);
         when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        when(reviews.findByIdAndWorkspaceId(row.getReviewId(), 1))
-                .thenReturn(Optional.of(Review.builder()
-                        .origin(ReviewOrigin.EVENT)
-                        .orderedAt(ORDERED)
-                        .build()));
+        when(reviews.timing(1, row.getReviewId()))
+                .thenReturn(Optional.of(new FeedbackReviews.Timing(ReviewOrigin.EVENT, ORDERED)));
 
         outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.plus(Duration.ofMinutes(20)));
 
         assertThat(settled("delivered", "none")).isEqualTo(1);
-        Timer delay = registry.get(PracticeMetrics.REVIEW_FIRST_DELIVERY)
+        Timer delay = registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
                 .tags("trigger", "event", "approval", "none")
                 .timer();
         assertThat(delay.count()).isEqualTo(1);
@@ -65,6 +61,27 @@ class FeedbackOutcomesTest {
                         .count())
                 .as("the delivery falls within the 30-minute objective")
                 .isEqualTo(1);
+    }
+
+    @Test
+    void shouldTimeTheFirstDeliveryByTheReviewOriginAndSkipAReviewThatIsGone() {
+        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
+        var scheduled = row(FeedbackState.UNCONFIRMED, null);
+        review(scheduled, ReviewOrigin.SCHEDULE);
+        var gone = row(FeedbackState.UNCONFIRMED, null);
+        when(reviews.timing(1, gone.getReviewId())).thenReturn(Optional.empty());
+
+        outcomes.update(scheduled, FeedbackState.DELIVERED, null, ORDERED.plus(Duration.ofMinutes(3)));
+        outcomes.update(gone, FeedbackState.DELIVERED, null, ORDERED.plus(Duration.ofMinutes(3)));
+
+        assertThat(settled("delivered", "none")).isEqualTo(2);
+        assertThat(registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers())
+                .filteredOn(timer -> timer.count() > 0)
+                .singleElement()
+                .satisfies(timer -> {
+                    assertThat(timer.getId().getTag("trigger")).isEqualTo("schedule");
+                    assertThat(timer.totalTime(TimeUnit.MINUTES)).isEqualTo(3);
+                });
     }
 
     @Test
@@ -172,7 +189,7 @@ class FeedbackOutcomesTest {
                     .allSatisfy(fields -> assertThat(fields).containsEntry("feedback.reason", "not_sent_again"));
         }
         assertThat(settled("withheld", "not_sent_again")).isEqualTo(3);
-        assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED).counters())
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED).counters())
                 .extracting(counter -> counter.getId().getTag("reason"))
                 .doesNotContain("reacted_disagree", "reacted_not_applicable", "composer_withheld");
     }
@@ -191,12 +208,12 @@ class FeedbackOutcomesTest {
         outcomes.created(withheld);
         outcomes.created(row(FeedbackState.READY, null));
 
-        assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED)
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
                         .tags("destination", "conversation", "state", "withheld", "reason", "volume_capped")
                         .counter()
                         .count())
                 .isEqualTo(1);
-        assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED).counters().stream()
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED).counters().stream()
                         .mapToDouble(counter -> counter.count())
                         .sum())
                 .isEqualTo(1);
@@ -217,7 +234,7 @@ class FeedbackOutcomesTest {
 
         assertThat(outcomes.firstRead(row, 7, ORDERED.plusSeconds(5))).isTrue();
 
-        assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED)
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
                         .tags("destination", "practice_page", "state", "delivered", "reason", "none")
                         .counter()
                         .count())
@@ -243,7 +260,7 @@ class FeedbackOutcomesTest {
 
         outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.minusSeconds(5));
 
-        Timer delay = registry.get(PracticeMetrics.REVIEW_FIRST_DELIVERY)
+        Timer delay = registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
                 .tags("trigger", "request", "approval", "approved")
                 .timer();
         assertThat(delay.count()).isEqualTo(1);
@@ -263,7 +280,7 @@ class FeedbackOutcomesTest {
 
         outcomes.expireConversation(row, ORDERED);
 
-        assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED)
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
                         .tags("destination", "conversation", "state", "withheld", "reason", "conversation_expired")
                         .counter()
                         .count())
@@ -271,13 +288,11 @@ class FeedbackOutcomesTest {
     }
 
     private void review(Feedback row, ReviewOrigin origin) {
-        when(reviews.findByIdAndWorkspaceId(row.getReviewId(), 1))
-                .thenReturn(Optional.of(
-                        Review.builder().origin(origin).orderedAt(ORDERED).build()));
+        when(reviews.timing(1, row.getReviewId())).thenReturn(Optional.of(new FeedbackReviews.Timing(origin, ORDERED)));
     }
 
     private long firstDeliveries() {
-        return registry.get(PracticeMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
+        return registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
                 .mapToLong(Timer::count)
                 .sum();
     }
@@ -294,7 +309,7 @@ class FeedbackOutcomesTest {
     }
 
     private double settled(String state, String reason) {
-        return registry.get(PracticeMetrics.FEEDBACK_SETTLED)
+        return registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
                 .tags("destination", "on_work", "state", state, "reason", reason)
                 .counter()
                 .count();

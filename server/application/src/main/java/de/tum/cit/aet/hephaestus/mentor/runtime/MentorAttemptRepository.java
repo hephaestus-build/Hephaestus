@@ -481,11 +481,16 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     int endHeld(@Param("l") AttemptLease lease, @Param("reason") String reason);
 
-    /** The request that an attempt answers, and its kind. It locks nothing; neither value changes after intake. */
+    /**
+     * The request and its workspace, read without locks. A question names its workspace through its source,
+     * a review request on the request itself. Neither changes after intake.
+     */
     @Query(value = """
-            SELECT a.request_id AS request, a.request_version AS version, r.kind AS kind
+            SELECT a.request_id AS request, a.request_version AS version, r.kind AS kind,
+                COALESCE(s.workspace_id, r.workspace_id) AS "workspaceId"
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+            LEFT JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id AND s.owner_kind = 'PERSONAL'
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
                 AND a.id = :attempt
             """, nativeQuery = true)
@@ -533,6 +538,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         int getVersion();
 
         String getKind();
+
+        long getWorkspaceId();
     }
 
     interface LiveLeases {

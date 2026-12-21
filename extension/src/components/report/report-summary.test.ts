@@ -169,6 +169,28 @@ describe("report summary", () => {
 		).toBe("1 comment for you · review failed");
 	});
 
+	it("names the review's status in the server's words when the server labelled it", () => {
+		const partial = trace({
+			status: "PARTIAL",
+			statusLabel: { code: "review.status.partial", text: "Partly reviewed" },
+		});
+		expect(summarize(feedback(1), { trace: partial }).text).toBe(
+			"1 comment for you · reviewed 1 hr. ago · review partly reviewed",
+		);
+		const running = trace({
+			status: "RUNNING",
+			completedAt: undefined,
+			statusLabel: { code: "review.status.running", text: "In progress" },
+		});
+		expect(
+			summarizeReport({
+				state: { ...ready, trace: running },
+				activity: "RUNNING",
+				feedback: { status: "ready", data: feedback(0) },
+			}).text,
+		).toBe("Review in progress · No recorded comments for you");
+	});
+
 	it("dates only a review that finished with results, and names its commit", () => {
 		expect(reviewedAt(ready)).toBe("2026-09-26T11:00:00Z");
 		expect(reviewedVersion(ready)).toBe("4f2a9c1");

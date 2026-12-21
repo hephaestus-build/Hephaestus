@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -217,18 +216,7 @@ public class Review {
 
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */
     public Optional<ReviewRequest.CommentAnswer> command() {
-        var stored = checks.path(COMMENT_ANSWER);
-        var id = stored.path("commentId");
-        if (id.isMissingNode()) return Optional.empty();
-        if (kind != ReviewKind.ITEM
-                || origin != ReviewOrigin.REQUEST
-                || !id.isIntegralNumber()
-                || !id.canConvertToLong()
-                || id.longValue() <= 0) throw new IllegalArgumentException("Invalid review command");
-        return Optional.of(new ReviewRequest.CommentAnswer(
-                IntegrationKind.valueOf(stored.path("kind").asString("")),
-                id.longValue(),
-                stored.path("address").isString() ? stored.path("address").asString() : null));
+        return ReviewCommand.parse(kind, origin, checks.path(COMMENT_ANSWER));
     }
 
     /** Whether the scan's inventory listed every file of its commit. */
