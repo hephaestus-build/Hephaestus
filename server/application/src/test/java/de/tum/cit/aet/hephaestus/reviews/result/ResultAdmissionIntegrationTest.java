@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -83,7 +85,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -235,7 +236,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewPracticeRepository pinnedPractices;
 
     @Autowired
-    ReviewSnapshotQuery snapshots;
+    CompositionRecords compositionRecords;
+
+    @Autowired
+    PublicReviewTimes publicReviewTimes;
 
     @Autowired
     ReviewAssignmentQuery executable;
@@ -1329,29 +1333,24 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldKeepTheFirstPublicAcceptanceOnTheProductReview() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         admit(pending, ResultOutcome.MET);
+        var workspaceId = scenario.workspace().getId();
+        var reviewId = pending.review().getId();
         var acceptedAt = Instant.now();
-        assertThat(assignments.publicReviewed(
-                        scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 1, acceptedAt))
-                .isTrue();
-        var recorded = snapshots
-                .publicReviewedAt(scenario.workspace().getId(), pending.review().getId())
-                .orElseThrow();
-        assertThat(assignments.publicReviewed(
-                        scenario.workspace().getId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        acceptedAt.plusSeconds(60)))
-                .isFalse();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
+                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt, "a".repeat(64)));
+        var recorded =
+                publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId)).get(reviewId);
+        assertThat(recorded).isNotNull();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
+                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt.plusSeconds(60), "b".repeat(64)));
+        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
         admissions.removeRuntime(pending);
-        assertThat(snapshots.publicReviewedAt(
-                        scenario.workspace().getId(), pending.review().getId()))
-                .contains(recorded);
-        assertThat(snapshots.publicReviewedAt(
-                        scenario.workspace().getId() + 1, pending.review().getId()))
+        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
+        assertThat(publicReviewTimes.acceptedAt(workspaceId + 1, List.of(reviewId)))
                 .isEmpty();
-        assertThat(reviews.findById(pending.review().getId()).orElseThrow().getCompletedAt())
-                .isNull();
+        assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isNull();
     }
 
     @Test

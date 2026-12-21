@@ -192,7 +192,7 @@ public class CompositionAdmissions {
                 privateRead == null ? null : FeedbackCompositionService.page(privateRead),
                 privateRead == null ? null : FeedbackCompositionService.conversation(privateRead),
                 privateRead == null ? null : FeedbackCompositionService.privateHistory(privateRead),
-                assignments.publicReviewed(job),
+                composition.publicReviewed(job),
                 new PrivateProgressDTO(
                         progress.decidedResultIds().stream()
                                 .sorted(Comparator.comparing(UUID::toString))
@@ -282,9 +282,7 @@ public class CompositionAdmissions {
             if (!allowed.containsAll(request.basisResultIds())) throw new AdmissionConflictException();
             var anchors = projection.anchors(job, rows);
             if (request.editOf() != null) {
-                var repaired = composition.repair(job, request, rows, context, anchors, publish);
-                jobs.saveAndFlush(job);
-                return repaired;
+                return composition.repair(job, request, rows, context, anchors, publish);
             }
             if (!publish) {
                 composition.check(
@@ -293,18 +291,16 @@ public class CompositionAdmissions {
                         rows,
                         context,
                         anchors,
-                        request.publicComposition() && assignments.publicReviewed(job));
+                        request.publicComposition() && composition.publicReviewed(job));
                 return null;
             }
-            var response = composition.prepare(
+            return composition.prepare(
                     job,
                     request,
                     rows,
                     context,
                     anchors,
-                    request.publicComposition() && assignments.publicReviewed(job));
-            jobs.saveAndFlush(job);
-            return response;
+                    request.publicComposition() && composition.publicReviewed(job));
         });
     }
 
