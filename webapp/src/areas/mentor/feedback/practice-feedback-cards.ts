@@ -1,5 +1,5 @@
 import type { GroupRef, PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
-import { toCopySummary } from "@/areas/reviews/practice-profile/own-copy-on-the-work";
+import { toCopySummary } from "@/areas/mentor/feedback/own-copy-on-the-work";
 import {
 	count,
 	type FeedbackTextSegment,

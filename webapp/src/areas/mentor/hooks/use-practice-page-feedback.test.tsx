@@ -9,7 +9,7 @@ import {
 	nextRating,
 	nextResolution,
 	usePracticePageFeedback,
-} from "@/areas/reviews/hooks/use-practice-page-feedback";
+} from "@/areas/mentor/hooks/use-practice-page-feedback";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
