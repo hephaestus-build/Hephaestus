@@ -377,10 +377,13 @@ Steps 7 to 9 here and [Reconcile provider writes after a restore](./reconcile-af
 
 **Make one exception for sign-in.**
 After replay, keep external egress closed.
-Check the manifest against the restricted incident record and verify in the database that silent mode is on.
-Keep silent mode on and limit access to recovery operators.
+Check the manifest against the restricted incident record.
+Verify in the database that silent mode is on.
+Keep silent mode on.
+Limit access to recovery operators.
 Then allow only sign-in traffic to the login provider.
-Sign in as an instance admin and complete the authenticated reads and admin requests in the tagged guide.
+Sign in as an instance admin.
+Do the authenticated reads and the admin requests that the tagged guide gives before public access opens.
 For a pull-based deployment, include the authenticated read in that procedure.
 Open public access only after these checks pass.
 

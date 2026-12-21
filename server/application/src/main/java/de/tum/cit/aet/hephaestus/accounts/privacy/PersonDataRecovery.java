@@ -62,7 +62,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_PATH,
         MANIFEST_READ,
         MANIFEST_VERSION,
-        RESTORE_POINT_PRECISION,
+        RESTORE_POINT_FORMAT,
         MANIFEST_INVALID,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
@@ -185,6 +185,9 @@ final class PersonDataRecovery implements SmartLifecycle {
                     || tree.path("version").intValue() != PrivacyJournalManifest.VERSION) {
                 throw new IllegalStateException();
             }
+            // A JSON number reads as a double, which rounds a current time to about 0.2 microseconds.
+            reason = FailureReason.RESTORE_POINT_FORMAT;
+            if (tree.path("restorePoint").isNumber()) throw new IllegalStateException();
             reason = FailureReason.MANIFEST_INVALID;
             ObjectReader strict = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -198,7 +201,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             }
             // PostgreSQL keeps microseconds. A finer point would no longer match the manifest after it is stored.
-            reason = FailureReason.RESTORE_POINT_PRECISION;
+            reason = FailureReason.RESTORE_POINT_FORMAT;
             if (!manifest.restorePoint().truncatedTo(ChronoUnit.MICROS).equals(manifest.restorePoint()))
                 throw new IllegalStateException();
             reason = FailureReason.MANIFEST_INVALID;
@@ -265,8 +268,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("event.name", "person_data.recovery.failed")
                     .addKeyValue("person_data.recovery.reason", reason)
                     .log("Erasure recovery blocked startup: {}", reason);
-            String advice = reason == FailureReason.RESTORE_POINT_PRECISION
-                    ? "Give restorePoint to the microsecond at most."
+            String advice = reason == FailureReason.RESTORE_POINT_FORMAT
+                    ? "Give restorePoint as an ISO 8601 time, to the microsecond at most."
                     : "Check the private manifest and erasure receipts.";
             throw new IllegalStateException(
                     "Erasure recovery is incomplete (" + reason + "). Keep all other roles stopped. " + advice);

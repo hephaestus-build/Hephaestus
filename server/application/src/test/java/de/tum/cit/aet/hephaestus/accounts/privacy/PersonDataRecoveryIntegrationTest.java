@@ -176,18 +176,18 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "123.1234567"})
-    void shouldRefuseARestorePointFinerThanAMicrosecond(String point, CapturedOutput output) throws Exception {
+    @ValueSource(strings = {"\"2026-01-01T00:00:00.1234567Z\"", "1767225600.0000001", "1767225600"})
+    void shouldRefuseARestorePointThatIsANumberOrFinerThanAMicrosecond(String point, CapturedOutput output) throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
                 """.formatted(point));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh)
-                    .hasStackTraceContaining("Give restorePoint to the microsecond at most.");
+                    .hasStackTraceContaining("Give restorePoint as an ISO 8601 time, to the microsecond at most.");
             assertThat(processing).isFalse();
         }
-        assertThat(output).contains("RESTORE_POINT_PRECISION");
+        assertThat(output).contains("RESTORE_POINT_FORMAT");
     }
 
     @ParameterizedTest
@@ -249,6 +249,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isAfter(before);
         assertThat(((Timestamp) Objects.requireNonNull(row.get("restore_point"))).toInstant())
                 .isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void shouldAcceptTrailingZerosThatNameTheSameMicrosecond() throws Exception {
+        clearRestore();
+
+        recover(restoreManifest("2026-01-01T00:00:00.1234560Z"), service);
+
+        var point = jdbc.queryForObject("SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class);
+        assertThat(Objects.requireNonNull(point).toInstant()).isEqualTo(Instant.parse("2026-01-01T00:00:00.123456Z"));
     }
 
     /** #4968 case 52: a start after the run completed leaves the recorded restore alone. */
