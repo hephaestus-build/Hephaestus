@@ -38,7 +38,6 @@ public class ActiveConnectionGuard {
     }
 
     /** The workspace of the only ACTIVE connection for {@code instanceKey}. Two of them name no workspace. */
-    @Transactional(readOnly = true)
     public Optional<Long> findOwner(IntegrationKind kind, String instanceKey) {
         if (instanceKey.isBlank()) return Optional.empty();
         List<Long> owners = connections.findWorkspaceIdsByKindAndInstanceKeyAndState(
