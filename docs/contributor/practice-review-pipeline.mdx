@@ -13,7 +13,7 @@ Each row is one stage. The arrow between two rows names what the next stage gets
 Most refusals apply to one practice, one candidate, one destination or one copy. The review goes on with the rest.
 
 Each refusal box starts with the unit that it withholds, and has a dashed border. It records its own reason, and none of them is a claim about the developer's work.
-A run that ends normally is not a refusal: the measuring run ends and hands on to the composing run in one transaction.
+A measuring run that ends normally is not a refusal. The seal has already chosen who writes the feedback ([Feedback producer at seal](#feedback-producer-at-seal)).
 The sections below give the reasons.
 
 ```mermaid
@@ -672,12 +672,12 @@ An example is a retry after a restart lost an attempt whose practices were all w
 The attempt seals what earlier attempts ended, its job completes with no error, and it spends no retry.
 The review then takes its reason from its withheld practices ([Select a review](#select-a-review)).
 
-When the seal takes results that an earlier attempt staged, the attempt hands them on to the run that composes their feedback.
-Staging kept the inputs that this composition reads, so the attempt does not capture the work again.
+The seal can take results that an earlier attempt staged.
+Staging kept the inputs that the mentor reads, so the attempt does not capture the work again.
 Thus, the staged results are sealed also when the work moved on since.
-An attempt whose seal admits only its own results, such as Does not apply, completes without a composition.
+The seal chooses the producer by the same rules for staged results and for the attempt's own results ([Feedback producer at seal](#feedback-producer-at-seal)).
 
-An attempt that stops before it measures also seals what earlier attempts staged and hands it on to composition.
+An attempt that stops before it measures also seals what earlier attempts staged.
 This covers a preparation that no attempt can pass and a workspace over its budget.
 Each open practice gets a withheld membership whose reason follows the cause:
 
@@ -1333,7 +1333,10 @@ Team work takes only `TEAM` or `OBSERVATIONS` ([ADR 0165](https://github.com/hep
 
 The first seal of an item review chooses it and pins it on the review, under the review's write lock.
 Every later seal of the review takes the pin, and the job that seals copies it with its reason.
-The upgrade maps pins from the old composer to `OBSERVATIONS`. A later seal cannot send feedback for those reviews.
+
+The upgrade changes the old composer's pin to `OBSERVATIONS` on each review that sealed or ended. A later seal cannot send feedback for those reviews.
+The upgrade removes the pin from a review that did neither.
+
 A scan does not choose. Its seal records `OBSERVATIONS` with the reason `SCAN` on its job and pins nothing on the review, because an operational review composes nothing.
 
 The seal chooses in this order:

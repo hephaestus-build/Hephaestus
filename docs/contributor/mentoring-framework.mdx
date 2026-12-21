@@ -80,7 +80,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | Part | Status |
 | --- | --- |
 | Practice reviews that record observations with cited evidence | Exists |
-| Feedback on the work, on the Practice profile and in conversation | Exists. The mentor writes the copy on the work, then the private feedback of the person. |
+| Feedback on the work, on the Practice profile and in conversation | Exists. For a pull or merge request, the mentor writes the copy on the work, then the private feedback of the person. For an issue or a pull request review, it writes only the private feedback. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | The mentor runtime that takes over a sealed review (ADR 0158, ADR 0160) | Exists for the reviews of a pull or merge request, an issue and a pull request review. It is on by default. Messages that Hephaestus starts are planned. |
 | Lasting advice on the Practice profile (ADR 0160) | Built, off. Nothing writes it or shows it. |
@@ -122,7 +122,8 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 This flow answers one question: what happens between the work and the person?
 Look at the choice at the seal: it happens once, and it decides who writes.
 
-Today the mentor runtime takes a review of a person's work. It makes one call for the copy on the work and one call for the private feedback.
+Today the mentor runtime takes a review of a person's work. For a pull or merge request, it makes one call for the copy on the work and one call for the private feedback.
+For an issue or a pull request review, it makes only the call for the private feedback.
 Lasting advice and contact are not on yet.
 
 ```mermaid

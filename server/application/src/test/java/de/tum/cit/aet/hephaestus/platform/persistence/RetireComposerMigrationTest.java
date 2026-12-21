@@ -32,7 +32,8 @@ class RetireComposerMigrationTest {
         var copy = UUID.randomUUID();
         var unsealed = UUID.randomUUID();
         var measuring = UUID.randomUUID();
-        PracticeMigrationFixture.execute(database, """
+        PracticeMigrationFixture.execute(
+                database, """
                 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                 VALUES (981711,'composer','Composer','composer','ORG','ACTIVE');
                 INSERT INTO item(id,workspace_id,kind,source_id)
