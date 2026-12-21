@@ -418,8 +418,10 @@ An account that you create after the restore sees no banner.
    The last line prints `t`.
    Check the delivery status, the review triggers and the conversation models of each workspace against the intended live settings.
 6. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
-   If you upgrade to a later release here, use the chart of that release.
-   For a backup from before `v1.0.0-rc.26`, do this step with `v1.0.0-rc.26` first, as the [upgrade path](./compatibility-policy#upgrade-path) requires.
+   If you return to the release that made the backup, use only that release.
+
+   If you change to a later release here, use the chart of that release.
+   If the backup is then from before `v1.0.0-rc.26`, do this step with `v1.0.0-rc.26` first, as the [upgrade path](./compatibility-policy#upgrade-path) requires.
 
    Before any server Pod starts, turn off Hephaestus in numbers, and check that it reads `f`. Run the statements as in step 5:
    `UPDATE instance_settings SET public_usage_allowed = FALSE WHERE id = 1;` and `SELECT public_usage_allowed FROM instance_settings WHERE id = 1;`.

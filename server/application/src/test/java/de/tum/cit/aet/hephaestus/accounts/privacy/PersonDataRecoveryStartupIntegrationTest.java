@@ -18,12 +18,34 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 
-@ActiveProfiles("erasure-recovery")
+/**
+ * Starts the whole server with the profiles that the restore guide sets. The production profile brings its startup
+ * guards, and its required settings carry the names that the chart sets.
+ */
+@ActiveProfiles({"prod", "erasure-recovery"})
+@TestPropertySource(
+        properties = {
+            "DATABASE_URL=postgresql://localhost:5432/test",
+            "DATABASE_USERNAME=test",
+            "DATABASE_PASSWORD=test",
+            "APPLICATION_HOST_URL=https://hephaestus.example.org",
+            "HEPHAESTUS_AUTH_ISSUER=https://hephaestus.example.org",
+            "HEPHAESTUS_AUTH_STATE_COOKIE_KEY=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+            "HEPHAESTUS_TRUSTED_PROXIES=127\\.0\\.0\\.1",
+            "hephaestus.agent.image.reference=ghcr.io/hephaestus-build/agent@sha256:"
+                    + "0000000000000000000000000000000000000000000000000000000000000000",
+            // The test container has no TLS, and the first test context migrates its database.
+            "hephaestus.database.allow-insecure-remote=true",
+            "spring.liquibase.enabled=true",
+            "spring.liquibase.contexts=dev"
+        })
 @Import(PersonDataRecoveryStartupIntegrationTest.Ordering.class)
 class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -31,6 +53,9 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private Observed observed;
+
+    @Autowired
+    private Environment environment;
 
     @DynamicPropertySource
     static void recoveryManifest(DynamicPropertyRegistry registry) throws IOException {
@@ -57,6 +82,7 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldBindTheRecoveryProfileAndCompleteBeforeSchedulersAndConsumersStart() {
+        assertThat(environment.matchesProfiles("prod & erasure-recovery")).isTrue();
         assertThat(recovery.isRunning()).isTrue();
         assertThat(observed.beforeRequests()).isTrue();
         assertThat(observed.beforeSchedulers()).isTrue();
