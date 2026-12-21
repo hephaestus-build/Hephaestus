@@ -152,7 +152,7 @@ public class PracticeReviewOutputController {
             @Valid @RequestBody RemoveResultMarkRequestDTO request) {
         return presentation.mark(
                 ws.id(),
-                marks.removeAsStaff(
+                marks.remove(
                         ws.id(),
                         resultId,
                         markId,

@@ -62,21 +62,9 @@ public class ResultMarkService {
         return mark(workspaceId, resultId, kind, actorId, reason);
     }
 
-    /** A mark removed on a staff route, under the rule of {@link #createAsStaff}. */
-    @Transactional
-    public ResultMark removeAsStaff(long workspaceId, UUID resultId, UUID markId, long actorId, String reason) {
-        requireStaffResult(workspaceId, resultId);
-        return unmark(workspaceId, resultId, markId, actorId, reason);
-    }
-
     @Transactional
     public ResultMark create(long workspaceId, UUID resultId, ResultMarkKind kind, long actorId, String reason) {
         return mark(workspaceId, resultId, kind, actorId, reason);
-    }
-
-    @Transactional
-    public ResultMark remove(long workspaceId, UUID resultId, UUID markId, long actorId, String reason) {
-        return unmark(workspaceId, resultId, markId, actorId, reason);
     }
 
     private ResultMark mark(long workspaceId, UUID resultId, ResultMarkKind kind, long actorId, String reason) {
@@ -101,7 +89,12 @@ public class ResultMarkService {
         return mark;
     }
 
-    private ResultMark unmark(long workspaceId, UUID resultId, UUID markId, long actorId, String reason) {
+    /**
+     * Removes a mark, also from a personal result: a mark that staff set before {@link #createAsStaff} refused one
+     * still withholds feedback, and its removal returns the mark, never the finding.
+     */
+    @Transactional
+    public ResultMark remove(long workspaceId, UUID resultId, UUID markId, long actorId, String reason) {
         String validated = reason(reason);
         requireActor(actorId);
         lockResult(workspaceId, resultId);

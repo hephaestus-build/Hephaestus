@@ -101,7 +101,6 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 .getFirst();
         var mark = data.mark(personal, ResultMarkKind.INCORRECT, developer);
         var feedback = rows.feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "READY", null, false);
-        var before = marks(personal.getId());
         var root = "/practices/reviews/";
         var scope = "reviewId=" + personal.getReviewId();
         assertThat(body("/practices/results?size=100"))
@@ -185,12 +184,18 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
-            mark(HttpMethod.DELETE, personal.getId(), "/" + mark.getId(), Map.of("reason", "Corrected"), reader)
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
         }
-        assertThat(marks(personal.getId())).isEqualTo(before);
+        assertThat(marks(personal.getId())).containsExactly(mark.getId() + ":INCORRECT:true");
+        // A mark set before staff lost the finding still withholds feedback, so staff can take it back.
+        mark(HttpMethod.DELETE, personal.getId(), "/" + mark.getId(), Map.of("reason", "Corrected"))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(mark.getId().toString())
+                .jsonPath("$.removalReason")
+                .isEqualTo("Corrected");
+        assertThat(marks(personal.getId())).containsExactly(mark.getId() + ":INCORRECT:false");
     }
 
     @Test
