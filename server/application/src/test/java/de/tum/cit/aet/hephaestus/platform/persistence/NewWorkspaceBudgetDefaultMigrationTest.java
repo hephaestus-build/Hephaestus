@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.DriverManager;
 import java.util.UUID;
 import liquibase.Liquibase;
@@ -82,7 +83,7 @@ class NewWorkspaceBudgetDefaultMigrationTest {
 
     private static TestDatabase database(String prefix) {
         String name = prefix + UUID.randomUUID().toString().replace("-", "");
-        var database = PostgreSQLTestContainer.createDatabase(name);
+        var database = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         return PostgreSQLTestContainer.asOwner(database);
     }
