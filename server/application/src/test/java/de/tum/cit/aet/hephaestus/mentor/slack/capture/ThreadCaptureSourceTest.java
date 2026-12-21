@@ -132,6 +132,21 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameAnErasedThreadInsteadOfItsConsentWhenItEmptiesAfterPinning() {
+        when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.empty());
+        when(projection.threadReadability(7L, "C1", THREAD_TS))
+                .thenReturn(ThreadProjection.ThreadReadability.NOT_FOUND);
+
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+        var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
+        assertThat(captured.files()).isEmpty();
+        assertThat(captured.stateOverrides())
+                .containsEntry(
+                        ThreadCaptureSource.SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND));
+    }
+
+    @Test
     void shouldCaptureNoBytesAndNameTheErasureWhenARestoreErasedATurnsWords() {
         when(projection.threadReadability(7L, "C1", THREAD_TS))
                 .thenReturn(ThreadProjection.ThreadReadability.WORDS_ERASED);

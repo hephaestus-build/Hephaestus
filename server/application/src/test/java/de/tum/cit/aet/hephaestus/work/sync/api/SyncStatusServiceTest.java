@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminServi
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionSetup;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -510,7 +511,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
         service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null);
         var order = inOrder(syncTargetProvider, githubRunner);
         order.verify(syncTargetProvider).recheckUnavailableRepositories(WORKSPACE_ID);
-        order.verify(githubRunner).reconcile(any(), any(), eq(SyncJobType.RECONCILIATION));
+        order.verify(githubRunner)
+                .reconcile(
+                        eq(new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
+                        any(),
+                        eq(SyncJobType.RECONCILIATION));
     }
 
     @Test

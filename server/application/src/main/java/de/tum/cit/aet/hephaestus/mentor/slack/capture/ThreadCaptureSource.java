@@ -85,16 +85,8 @@ public class ThreadCaptureSource {
                     Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND)));
         }
         var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), sourceId);
-        if (candidate.isEmpty()) {
-            return contribution(
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(SOURCE, new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE)));
-        }
-        if (!candidate.get().getSlackTeamId().equals(integration.instanceKey())) return noProvider();
+        if (candidate.isPresent() && !candidate.get().getSlackTeamId().equals(integration.instanceKey()))
+            return noProvider();
         var row = thread.get();
         var readability =
                 projection.threadReadability(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
@@ -127,6 +119,15 @@ public class ThreadCaptureSource {
                         Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.WORDS_ERASED)));
             }
             case READABLE -> {}
+        }
+        if (candidate.isEmpty()) {
+            return contribution(
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(SOURCE, new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE)));
         }
         var payload = projection.threadPayload(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
         String lastTs = row.getLastTs();
