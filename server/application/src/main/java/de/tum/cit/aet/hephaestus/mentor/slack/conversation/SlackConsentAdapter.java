@@ -53,7 +53,7 @@ class SlackConsentAdapter implements ActionAdapter {
 
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
-        // A started announcement is only read back, or its own text renewed. It is never posted a second time.
+        // A started announcement is read back. The renewal of its text passes its own check.
         if (writeStarted) return true;
         posts.requireWriteAllowed();
         return activation.holdCurrent(
@@ -101,17 +101,24 @@ class SlackConsentAdapter implements ActionAdapter {
 
     private @Nullable ActionResult renewNotice(
             SlackMessageService client, ActionAttempt attempt, SlackConsentAnnouncement request, String ts) {
+        long workspace = Objects.requireNonNull(attempt.workspaceId());
+        var replaced = new AtomicBoolean();
         try {
             client.updateOwnMessage(
-                    Objects.requireNonNull(attempt.workspaceId()),
+                    workspace,
                     request.teamId(),
                     request.channelId(),
                     ts,
                     new SlackMessageService.EphemeralMessage(
                             SlackConsentBlocks.activationNotice(), SlackConsentBlocks.activationFallbackText()),
-                    () -> attempt.fence().beginWrite());
+                    () -> attempt.fence().beginWrite(() -> {
+                        replaced.set(!activation.holdCurrent(workspace, request));
+                        return !replaced.get();
+                    }));
             return null;
         } catch (SlackSendException e) {
+            // The post is confirmed, and an activation that is no longer current enables no channel.
+            if (replaced.get()) return null;
             if ("not_admitted".equals(e.slackError())) return new ActionResult.Abandoned();
             // The next attempt finds the post again and renews it. No second post follows.
             return new ActionResult.Reread(Duration.ofMillis(Math.max(60_000, e.retryAfterMillis())));

@@ -333,7 +333,8 @@ public class ActionExecutor implements SmartLifecycle {
                         boolean begun = store.beginWrite(
                                 claim,
                                 WRITE_MARGIN,
-                                () -> adapter.sourceIsCurrent(claim.workspaceId(), payload, claim.writeStarted()),
+                                () -> adapter.sourceIsCurrent(
+                                        claim.workspaceId(), payload, claim.writeStarted() || fenced.get()),
                                 additionalProof);
                         if (begun) fenced.set(true);
                         return begun;

@@ -326,11 +326,28 @@ class EmailAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAskTheNoticeAgainWhenTheWriteStarts() {
+    void shouldNotSendWhenTheRecipientUnsubscribesBeforeTheWriteStarts() {
+        assertThat(sendWhileTheNoticeChangesTo(EmailNotice.Prepared.withhold(Outcome.UNSUBSCRIBED)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        assertThat(sender.sent()).isEmpty();
+    }
+
+    @Test
+    void shouldSendToTheNewAddressWhenItChangesBeforeTheWriteStarts() throws Exception {
+        var moved = new EmailMessage(
+                EmailKind.TEST_MESSAGE, "new@example.org", "Test email", "plain body", "<p>html body</p>", null);
+
+        assertThat(sendWhileTheNoticeChangesTo(EmailNotice.Prepared.send(moved)))
+                .isInstanceOf(ActionResult.Done.class);
+        assertThat(sender.sent()).hasSize(1);
+        assertThat(sender.sent().getFirst().getRecipients(Message.RecipientType.TO))
+                .containsExactly(new InternetAddress("new@example.org"));
+    }
+
+    /** The notice answers with the message first, and with the change from the check at the start of the write on. */
+    private ActionResult sendWhileTheNoticeChangesTo(EmailNotice.Prepared change) {
         var notice = spy(new DirectEmailNotice());
-        doReturn(EmailNotice.Prepared.send(MESSAGE), EmailNotice.Prepared.withhold(Outcome.UNSUBSCRIBED))
-                .when(notice)
-                .prepare(any());
+        doReturn(EmailNotice.Prepared.send(MESSAGE), change).when(notice).prepare(any());
         var adapter = new EmailAdapter(
                 Optional.of(sender),
                 new EmailProperties("noreply@hephaestus.example", "Hephaestus", null),
@@ -339,9 +356,7 @@ class EmailAdapterTest extends BaseUnitTest {
                 rateLimiter,
                 MAPPER,
                 List.of(notice));
-
-        assertThat(adapter.sourceIsCurrent(null, payload(MESSAGE), false)).isTrue();
-        assertThat(adapter.sourceIsCurrent(null, payload(MESSAGE), false)).isFalse();
+        return execute(adapter, MESSAGE, "email:test:changed");
     }
 
     @Test

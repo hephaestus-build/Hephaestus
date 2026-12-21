@@ -121,17 +121,18 @@ The same transaction first asks the adapter whether the source still permits the
 There is no default answer, so an adapter without a decision does not compile.
 An adapter that needs no check returns true and gives the reason in its comment.
 The attempt reads the provider before this point, so a check at its start does not replace this one.
-If the source has a row, the check locks it until the start commits.
+The check locks the row that can withdraw the write, where the table names one, until the start commits.
 
 | Kind | The write starts only while |
 |---|---|
-| `FILE_ISSUE` | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries |
-| `PUBLISH_REPORT` | the reporter still allows a public issue (the proof of the create; a refusal gets a comment) |
-| `REVIEW_COMMAND_REPLY` | the workspace still monitors the work, through the connection that the reply was queued under |
-| `EMAIL` | the notice still has a recipient who wants it (no lock) |
-| `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one |
+| `FILE_ISSUE` | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
+| `PUBLISH_REPORT` | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
+| `REVIEW_COMMAND_REPLY` | the workspace still monitors the work, through the connection that the reply was queued under (locks the connection) |
+| `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
+| `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
-| `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `RESOLVE_FEEDBACK_THREAD`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
 | `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.

@@ -30,8 +30,9 @@ public interface ActionAdapter {
      *
      * <p>There is no default: an adapter that needs no answer here returns true and says what decides instead.
      *
-     * @param writeStarted whether an earlier write may have reached the provider. An adapter that then only reads back
-     *     behind the fence writes nothing, so it returns true. An adapter that writes again checks as for a first write.
+     * @param writeStarted whether an earlier write of this action may have reached the provider, also one of this
+     *     attempt. An adapter that then only reads back behind the fence returns true. An adapter that proved the
+     *     earlier write absent, and writes again, checks as for a first write.
      */
     boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted);
 
