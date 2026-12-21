@@ -198,9 +198,8 @@ public class ReviewServiceImpl implements ReviewService {
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
-                planner.plan(request, workspace(request), ref, pinned, currentness).gated().stream()
-                        .map(practice -> planner.version(request, practice))
-                        .toList()));
+                planner.plan(request, workspace(request), ref, pinned, currentness)
+                        .gatedVersions()));
         var submittedVersion = pinned.item().kind().isTeamWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
                 currentness,

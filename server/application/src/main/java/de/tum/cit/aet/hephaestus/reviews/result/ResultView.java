@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
 
 public record ResultView(
         ResultFacts result,
-        Practice practice,
-        @Nullable PracticeVersion version,
+        PracticeFacts practice,
+        @Nullable PracticeVersionFacts version,
         Review review,
         ItemRefDTO item,
         SourceFreshness freshness,
@@ -42,14 +42,15 @@ public record ResultView(
 
     public ResultView {
         long workspaceId = result.workspaceId();
-        if (!Objects.equals(practice.getWorkspace().getId(), workspaceId)
+        if (practice.workspaceId() != workspaceId
                 || review.getWorkspaceId() != workspaceId
                 || review.getId().compareTo(result.reviewId()) != 0
                 || !Long.toString(result.itemId()).equals(item.id())
-                || !Long.valueOf(result.practiceId()).equals(practice.getId())
+                || result.practiceId() != practice.id()
                 || (version != null
-                        && (version.getWorkspaceId() != workspaceId
-                                || !Objects.equals(version.getId(), result.practiceVersionId())))) {
+                        && (version.workspaceId() != workspaceId
+                                || version.practiceId() != practice.id()
+                                || !Objects.equals(version.id(), result.practiceVersionId())))) {
             throw new IllegalArgumentException("Result view crosses its stored identity or workspace");
         }
     }

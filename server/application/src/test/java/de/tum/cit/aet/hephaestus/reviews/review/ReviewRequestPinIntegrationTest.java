@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
@@ -275,6 +276,34 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     assertThat(refusal.getBody().getProperties())
                             .containsEntry("label", ReviewRefusal.PRACTICES_NOT_ELIGIBLE.label());
                 });
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                        review.workspace(), review.ref().itemId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldTreatATrialPinOfAnotherPracticeInTheWorkspaceAsMissing() {
+        var review = itemReview();
+        var other = practiceVersions.create(new PracticeVersionService.NewPractice(
+                review.workspace(),
+                "other-trial-practice",
+                review.practice().getKind(),
+                review.definition(),
+                null,
+                0,
+                review.request().requestedById()));
+        var trial = ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(review.practice().getId()))
+                .practiceVersionId(
+                        Objects.requireNonNull(other.getCurrentVersion().getId()))
+                .build();
+
+        assertThatThrownBy(() -> service.request(trial)).isInstanceOf(EntityNotFoundException.class);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();

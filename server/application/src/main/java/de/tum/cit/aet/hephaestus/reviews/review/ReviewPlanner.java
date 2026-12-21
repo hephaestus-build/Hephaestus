@@ -4,12 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -40,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -56,8 +56,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ReviewPlanner {
     private final ReviewRepository reviews;
     private final ReviewItemRepository memberships;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository practiceVersions;
+    private final ReviewPracticeQueries practices;
     private final ProductItemQuery items;
     private final PracticeReviewCoverageService coverage;
     private final ReviewGate gate;
@@ -67,10 +66,10 @@ class ReviewPlanner {
     private final JsonMapper json;
     private final ReviewReadinessEdge readinessEdge;
 
-    /** @param gated every practice that the gate selects for an item review, before its results and readiness */
+    /** @param gatedVersions the versions of all practices that the gate selects for an item review, before its results and readiness */
     record Plan(
             @Nullable Instant occurredAt,
-            List<Practice> gated,
+            List<PracticeVersionFacts> gatedVersions,
             List<SelectedPractice> planned,
             ReviewMethod method,
             ObjectNode checks) {}
@@ -96,8 +95,9 @@ class ReviewPlanner {
             occasions.add(new ItemEventName(fact.getName()));
             occurredAt = fact.getOccurredAt();
         }
-        List<Practice> selected;
-        List<Practice> gated = List.of();
+        List<PracticeFacts> selected;
+        List<PracticeVersionFacts> gatedVersions = List.of();
+        Function<PracticeFacts, PracticeVersionFacts> versionFor;
         if (request.kind() == ReviewKind.SCAN) {
             if (!coverage.admitsRepositoryItem(workspace, ref.itemId()))
                 throw new ReviewRequestRejected(
@@ -105,29 +105,32 @@ class ReviewPlanner {
             if (!items.isScanScope(ref.kind()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_REPOSITORY);
-            selected = practices.findByWorkspaceId(request.workspaceId()).stream()
+            versionFor = PracticeFacts::current;
+            selected = practices.inUse(request.workspaceId()).stream()
                     .filter(p -> {
-                        var d = json.convertValue(p.getCurrentVersion().getDefinition(), PracticeDefinition.class);
+                        var d = json.convertValue(p.current().definition(), PracticeDefinition.class);
                         if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
                         // A practice of the repository itself joins a scan only when a setup names it. A scan from the
                         // Scans page reviews the files, as before (ADR 0167 decision 5).
                         return d.scan() != null
                                 || (request.setupId() != null
-                                        && items.isScanScope(p.getKind())
-                                        && request.practiceIds().contains(p.getId()));
+                                        && items.isScanScope(p.kind())
+                                        && request.practiceIds().contains(p.id()));
                     })
                     .filter(p -> request.practiceIds().isEmpty()
-                            || request.practiceIds().contains(p.getId()))
-                    .sorted(Comparator.comparing(Practice::getId))
+                            || request.practiceIds().contains(p.id()))
+                    .sorted(Comparator.comparingLong(PracticeFacts::id))
                     .toList();
         } else if (request.origin() == ReviewOrigin.TRIAL) {
             // Loaded by its id, as a draft practice is loaded nowhere else; the trial tries the version it names. A
             // practice deleted since the trial named it answers as a practice that never existed.
             long practiceId = request.practiceIds().getFirst();
             var practice = practices
-                    .findById(practiceId)
+                    .forTrial(request.workspaceId(), practiceId)
                     .orElseThrow(() -> new EntityNotFoundException("Practice", practiceId));
-            selected = switch (gate.trial(workspace, pinned, practice, version(request, practice))) {
+            var pin = trialVersion(request, practice);
+            versionFor = ignored -> pin;
+            selected = switch (gate.trial(workspace, pinned, practice, pin)) {
                 case GateDecision.Skip skip -> {
                     var refusal = skip.trialRefusal();
                     throw refusal != null
@@ -137,7 +140,7 @@ class ReviewPlanner {
                 }
                 case GateDecision.Run run -> run.matchedPractices();
             };
-            gated = selected;
+            gatedVersions = List.of(pin);
         } else {
             boolean event = request.origin() == ReviewOrigin.EVENT;
             Set<Long> carried = event
@@ -153,14 +156,15 @@ class ReviewPlanner {
                             skip.eventReason());
                 case GateDecision.Run run -> run.matchedPractices();
             };
-            gated = selected;
+            versionFor = PracticeFacts::current;
+            gatedVersions = selected.stream().map(versionFor).toList();
             if (event) selected = readinessEdge.pending(pinned, occasions, selected, currentness);
         }
         if (selected.isEmpty()
                 || (!request.practiceIds().isEmpty()
                         && (selected.size() != request.practiceIds().size()
                                 || !selected.stream()
-                                        .map(Practice::getId)
+                                        .map(PracticeFacts::id)
                                         .toList()
                                         .containsAll(request.practiceIds()))))
             throw new ReviewRequestRejected(
@@ -171,14 +175,14 @@ class ReviewPlanner {
         // Read once, and only when a selected practice needs the checks settled: the checks its capture will read.
         ItemChecks headChecks = checksOfItem != null
                         && selected.stream()
-                                .anyMatch(p -> needsChecks(definition(version(request, p)), checksOfItem.source()))
+                                .anyMatch(p -> needsChecks(definition(versionFor.apply(p)), checksOfItem.source()))
                 ? checksOfItem.checks(pinned, occasion)
                 : ItemChecks.SETTLED;
         // Read once for every practice: the review scope, the eligible members, the item's repository and its people.
         var itemCoverage = request.kind() == ReviewKind.ITEM ? itemCoverage(workspace, pinned) : null;
         var planned = selected.stream()
                 .map(p -> selection(
-                        p, version(request, p), request.kind(), pinned, itemCoverage, checksSource, headChecks))
+                        p, versionFor.apply(p), request.kind(), pinned, itemCoverage, checksSource, headChecks))
                 .toList();
         refuseWorkThatNoPracticeReviews(planned);
         // A scan lists the files of its commit for its file practices; without one it has nothing to list.
@@ -240,7 +244,7 @@ class ReviewPlanner {
                 throw refusal;
             }
         }
-        return new Plan(occurredAt, gated, planned, method, checks);
+        return new Plan(occurredAt, gatedVersions, planned, method, checks);
     }
 
     /**
@@ -262,8 +266,8 @@ class ReviewPlanner {
         return refusal;
     }
 
-    private PracticeDefinition definition(PracticeVersion version) {
-        return json.convertValue(version.getDefinition(), PracticeDefinition.class);
+    private PracticeDefinition definition(PracticeVersionFacts version) {
+        return json.convertValue(version.definition(), PracticeDefinition.class);
     }
 
     /**
@@ -271,14 +275,15 @@ class ReviewPlanner {
      * another practice or another workspace answers as a practice that does not exist, so the answer tells nothing of
      * where the version is.
      */
-    PracticeVersion version(ReviewRequest request, Practice practice) {
+    private PracticeVersionFacts trialVersion(ReviewRequest request, PracticeFacts practice) {
         var named = request.practiceVersionId();
-        if (named == null) return practice.getCurrentVersion();
-        long id = named;
-        return practiceVersions
-                .findByIdAndWorkspaceId(id, request.workspaceId())
-                .filter(version -> Objects.equals(version.getPractice().getId(), practice.getId()))
-                .orElseThrow(() -> new EntityNotFoundException("Practice", id));
+        if (named == null) return practice.current();
+        var pin = practices.versions(request.workspaceId(), Set.of(named)).get(named);
+        if (pin == null
+                || pin.workspaceId() != request.workspaceId()
+                || pin.practiceId() != practice.id()
+                || pin.id() != named) throw new EntityNotFoundException("Practice", named);
+        return pin;
     }
 
     /** An optional read of the checks never waits: the practice judges without them, as it would with none. */
@@ -299,8 +304,8 @@ class ReviewPlanner {
     }
 
     private SelectedPractice selection(
-            Practice practice,
-            PracticeVersion version,
+            PracticeFacts practice,
+            PracticeVersionFacts version,
             ReviewKind kind,
             ItemSnapshot pinned,
             @Nullable ItemCoverage itemCoverage,
@@ -372,8 +377,8 @@ class ReviewPlanner {
     }
 
     record SelectedPractice(
-            Practice practice,
-            PracticeVersion version,
+            PracticeFacts practice,
+            PracticeVersionFacts version,
             PracticeLevel level,
             List<Long> roles,
             @Nullable String reason) {}

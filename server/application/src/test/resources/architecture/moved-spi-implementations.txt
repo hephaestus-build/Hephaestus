@@ -1,2 +1,0 @@
-# debt: shrink-only
-# AdvancedArchitectureTest checks SPI implementations without exceptions (ADR 0188).

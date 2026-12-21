@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -76,10 +76,10 @@ class ReviewReadinessEdge {
      * they move later. A continuing occasion leaves out every practice whose result is current; a milestone measures
      * them again.
      */
-    List<Practice> pending(
+    List<PracticeFacts> pending(
             ItemSnapshot pinned,
             Set<ItemEventName> occasions,
-            List<Practice> gated,
+            List<PracticeFacts> gated,
             Map<UUID, Currentness> currentness) {
         long workspaceId = pinned.item().workspaceId();
         long itemId = pinned.item().itemId();
@@ -90,8 +90,8 @@ class ReviewReadinessEdge {
             waiting.removeAll(memberships.owedAtVersion(
                     workspaceId, itemId, pinned.version().value(), ReviewWithholdings.CARRIED));
         }
-        var selected = gated.stream().filter(p -> !waiting.contains(p.getId())).toList();
-        var selectedIds = selected.stream().map(Practice::getId).collect(Collectors.toSet());
+        var selected = gated.stream().filter(p -> !waiting.contains(p.id())).toList();
+        var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());
         // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
         // One that never got a job stops holding the window one cap after it started.
         Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap(kind));
@@ -127,7 +127,7 @@ class ReviewReadinessEdge {
                 .map(Result::getPracticeVersionId)
                 .collect(Collectors.toSet());
         var pending = selected.stream()
-                .filter(p -> !current.contains(p.getCurrentVersion().getId()))
+                .filter(p -> !current.contains(p.current().id()))
                 .toList();
         if (pending.isEmpty())
             throw new ReviewRequestRejected(

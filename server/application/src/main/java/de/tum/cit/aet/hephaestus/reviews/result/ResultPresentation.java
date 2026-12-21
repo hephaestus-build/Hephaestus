@@ -51,9 +51,9 @@ public class ResultPresentation {
     private final JsonMapper json;
 
     public String name(ResultView view) {
-        return view.version() == null || view.version().getName() == null
+        return view.version() == null || view.version().name() == null
                 ? "Unknown practice version"
-                : Objects.requireNonNull(view.version().getName());
+                : Objects.requireNonNull(view.version().name());
     }
 
     public Currentness currentness(ResultView view) {
@@ -62,7 +62,7 @@ public class ResultPresentation {
 
     public Freshness freshness(ResultView view) {
         return ResultVisibilityPolicy.freshness(
-                view.result(), view.version(), view.practice().getCurrentVersion(), view.sourceFreshness());
+                view.result(), view.version(), view.practice().current(), view.sourceFreshness());
     }
 
     public @Nullable Instant markedAt(Result result, ResultMarkKind kind) {
@@ -119,7 +119,7 @@ public class ResultPresentation {
                 r.id(),
                 r.reviewId(),
                 v.item(),
-                v.practice().getSlug(),
+                v.practice().slug(),
                 name(v),
                 r.outcome(),
                 r.severity(),
@@ -157,7 +157,7 @@ public class ResultPresentation {
                 r.getId(),
                 r.getReviewId(),
                 v.item(),
-                v.practice().getSlug(),
+                v.practice().slug(),
                 name(v),
                 r.getOutcome(),
                 r.getSeverity(),
@@ -173,7 +173,7 @@ public class ResultPresentation {
                 r.getPracticeVersionId() == null
                         ? null
                         : r.getPracticeVersionId().toString(),
-                v.version() == null ? null : v.version().getNumber(),
+                v.version() == null ? null : v.version().number(),
                 r.getItemVersion(),
                 permitted ? r.getExplanation() : null,
                 evidence(r, permitted),

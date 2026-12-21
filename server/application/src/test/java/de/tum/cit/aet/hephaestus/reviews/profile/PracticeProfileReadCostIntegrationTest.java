@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDT
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -110,9 +109,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeGroupStandingService groupStandings;
-
-    @Autowired
-    PracticeGroupRepository groups;
 
     @Autowired
     PracticePageFeedbackService practicePageFeedback;
@@ -566,8 +562,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     /** Each read's statements, after checking that the read saw the seeded work. */
     private Map<String, Long> costs(int unreadPieces) {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
-        var shown = groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(
-                scenario.workspace().getId());
         Map<String, Long> costs = new LinkedHashMap<>();
         costs.put(
                 "overview",
@@ -588,7 +582,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 "group standings",
                 cost(
                         () -> groupStandings.getGroupStandings(
-                                scenario.workspace().getId(), shown),
+                                scenario.workspace().getId()),
                         read -> assertThat(read)
                                 .singleElement()
                                 .satisfies(group -> assertThat(group.standing())
@@ -640,14 +634,12 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     /** How many times each standing read asks the mirror for the current fingerprints of a piece of work. */
     private Map<String, Long> workReads() {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
-        var shown = groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(
-                scenario.workspace().getId());
         Map<String, Runnable> reads = new LinkedHashMap<>();
         reads.put("overview", () -> overview.getOverview(context));
         reads.put("standings", () -> standings.getStandings(scenario.workspace().getId()));
         reads.put(
                 "group standings",
-                () -> groupStandings.getGroupStandings(scenario.workspace().getId(), shown));
+                () -> groupStandings.getGroupStandings(scenario.workspace().getId()));
         reads.put(
                 "reviews",
                 () -> reviewList.list(
@@ -664,8 +656,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     /** The statements of each read that checks the custody of its whole look-back. */
     private Map<String, Long> receiptCosts() {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
-        var shown = groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(
-                scenario.workspace().getId());
         Map<String, Long> costs = new LinkedHashMap<>();
         costs.put(
                 "overview",
@@ -681,7 +671,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 "group standings",
                 cost(
                         () -> groupStandings.getGroupStandings(
-                                scenario.workspace().getId(), shown),
+                                scenario.workspace().getId()),
                         read -> assertThat(read).hasSize(1)));
         return costs;
     }
