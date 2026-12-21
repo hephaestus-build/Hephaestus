@@ -22,6 +22,7 @@ import {
 	updateTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	ConnectionDetail,
 	GitLabRepositorySelection,
 	GitLabStoppedProject,
 	IntegrationCatalogEntry,
@@ -59,6 +60,20 @@ function workspaceScmProvider(
 
 function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
 	return entry?.kind === "GITLAB" && entry.connectionState === "UNINSTALLED";
+}
+
+function readRefused(state: { status: string; error: unknown } | undefined) {
+	return state?.status === "error" && !queryErrorIsRetryable(state.error);
+}
+
+function sameTokenEvidence(current: ConnectionDetail, previous: ConnectionDetail) {
+	return (
+		current.attentionProblem === previous.attentionProblem &&
+		current.credentialsUnreadableSince?.getTime() ===
+			previous.credentialsUnreadableSince?.getTime() &&
+		current.tokenExpiresAt?.getTime() === previous.tokenExpiresAt?.getTime() &&
+		current.tokenExpiryCheckedAt?.getTime() === previous.tokenExpiryCheckedAt?.getTime()
+	);
 }
 
 function afterTokenReplacement(problem: IntegrationCatalogEntry["attentionProblem"]) {
@@ -257,8 +272,14 @@ export function useScmIntegration(
 	const invalidateConnection = async () =>
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: workspaceQueryOptions.queryKey }),
-			queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey }),
-			queryClient.invalidateQueries({ queryKey: metadata.queryKey }),
+			queryClient.invalidateQueries({
+				queryKey: catalogQueryOptions.queryKey,
+				predicate: (query) => !readRefused(query.state),
+			}),
+			queryClient.invalidateQueries({
+				queryKey: metadata.queryKey,
+				predicate: (query) => !readRefused(query.state),
+			}),
 			queryClient.invalidateQueries({ queryKey: onboardingQueryKey }),
 			// The list carries the workspace's provider, which names the missing part in Get started.
 			queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
@@ -274,13 +295,19 @@ export function useScmIntegration(
 			detail: queryClient.getQueryData(metadata.queryKey),
 		}),
 		onSuccess: async (_stored, _variables, before) => {
-			// A failed refresh keeps cached data. Retire only facts about the replaced token.
-			// A newer read or a denied lookup may already have replaced the cache entry.
+			// A poll can return the same facts with fresh Date objects while the write is pending.
+			// Only retire those facts. A refused read must stay refused until its data is evicted.
 			const { entry: previous, catalogKey, detailKey, detail } = before;
-			if (previous && queryClient.getQueryData(catalogKey)?.includes(previous) === true) {
+			const catalogState = queryClient.getQueryState(catalogKey);
+			const detailState = queryClient.getQueryState(detailKey);
+			if (previous?.connectionId != null && !readRefused(catalogState)) {
 				queryClient.setQueryData(catalogKey, (entries) =>
 					entries?.map((row) =>
-						row === previous
+						row.kind === previous.kind &&
+						row.connectionId === previous.connectionId &&
+						row.connected &&
+						!row.appInstallation &&
+						sameTokenEvidence(row, previous)
 							? {
 									...row,
 									credentialsUnreadableSince: undefined,
@@ -290,11 +317,21 @@ export function useScmIntegration(
 					),
 				);
 			}
-			if (previous?.kind === "GITLAB" && detail && queryClient.getQueryData(detailKey) === detail) {
+			const current = detailState?.data;
+			if (
+				previous?.kind === "GITLAB" &&
+				detail &&
+				current &&
+				!readRefused(catalogState) &&
+				!readRefused(detailState) &&
+				current.id === previous.connectionId &&
+				current.kind === previous.kind &&
+				sameTokenEvidence(current, detail)
+			) {
 				queryClient.setQueryData(detailKey, {
-					...detail,
+					...current,
 					credentialsUnreadableSince: undefined,
-					attentionProblem: afterTokenReplacement(detail.attentionProblem),
+					attentionProblem: afterTokenReplacement(current.attentionProblem),
 					tokenExpiresAt: undefined,
 					tokenExpiryCheckedAt: undefined,
 				});

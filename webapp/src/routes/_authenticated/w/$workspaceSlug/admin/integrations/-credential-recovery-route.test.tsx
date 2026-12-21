@@ -315,10 +315,10 @@ describe("source-control credential recovery", () => {
 				status: 200,
 				body: detail,
 			});
+			const response = deferred();
 			server.use(
-				http.patch("*/workspaces/acme/token", () => {
-					catalog.answer({ status: 503 });
-					metadata.answer({ status: 503 });
+				http.patch("*/workspaces/acme/token", async () => {
+					await response.promise;
 					return HttpResponse.json(workspace);
 				}),
 			);
@@ -332,6 +332,15 @@ describe("source-control credential recovery", () => {
 				GITHUB: getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }),
 				GITLAB: readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }),
 			}[kind];
+			try {
+				await screen.findByRole("button", { name: "Replacing token…" });
+				await reread(queryClient, key);
+				screen.getByText(warning);
+				catalog.answer({ status: 503 });
+				metadata.answer({ status: 503 });
+			} finally {
+				response.resolve();
+			}
 			await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe("error"));
 			expect(screen.queryByText(warning)).toBeNull();
 			expect(screen.queryByText("The token expires on 5 December 2026.")).toBeNull();
@@ -341,6 +350,42 @@ describe("source-control credential recovery", () => {
 			await screen.findByText(warning);
 		},
 	);
+
+	it("keeps a catalog denial in force when a pending token replacement succeeds", async () => {
+		const { entry, workspace } = mockConnection("GITHUB");
+		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+			status: 200,
+			body: [entry],
+		});
+		const response = deferred();
+		server.use(
+			http.patch("*/workspaces/acme/token", async () => {
+				await response.promise;
+				return HttpResponse.json(workspace);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+		const key = getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } });
+		const user = userEvent.setup();
+		await user.type(
+			await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+			"replacement-token",
+		);
+		await user.click(screen.getByRole("button", { name: "Replace token" }));
+		try {
+			await screen.findByRole("button", { name: "Replacing token…" });
+			catalog.answer({ status: 403 });
+			await reread(queryClient, key);
+			catalog.answer({ status: 503 });
+		} finally {
+			response.resolve();
+		}
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+		await screen.findByText("You do not have access to the GitHub connection");
+		expect(queryClient.getQueryData(key)).toBeUndefined();
+		await reread(queryClient, key);
+		expect(screen.queryByLabelText("New personal access token")).toBeNull();
+	});
 
 	it("shows a GitHub refusal on first load without a detail read and withdraws it on denial", async () => {
 		const { entry } = mockConnection("GITHUB");
