@@ -119,11 +119,15 @@ Every missing candidate must also return 404 on a direct note read: offset pages
 total. A successful read or any failed confirmation keeps that parent unchanged.
 
 The listing and the direct reads select the parent by its number, and GitLab can give that number to another item.
+Each listed note must name the native ID of the stored parent in `noteable_id`.
+An empty listing names no parent.
+
 Thus, before it deletes a note or an empty thread, the reconciler also reads the issue or merge request itself.
 It reads the item before the first direct note read and again after the last one.
 Both times, GitLab must return the native ID of the stored parent.
 If the ID differs or the read fails, the reconciler deletes nothing for that parent and counts it as unverified.
 A different ID is also a refusal by `GitLabItemIdentity`.
+One gap remains: the listing is empty, and a GitLab replica that is behind answers both reads of the item.
 
 The reconciler removes deleted review notes with their reply references. It also removes empty mirrored threads.
 Future evidence capture and Hephaestus reads no longer include them. Previously captured review snapshots
@@ -609,7 +613,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   GitHub does not reuse a number, and it moves an issue row to a pull request under another native ID.
   These limits remain:
   - The deletion sweep compares numbers. If it never sees the number absent, the old row stays live.
-    Its notes stay too, and each reconciliation that finds them missing counts the row as unverified.
+    Its notes stay too, and the reconciliation counts the row as unverified.
   - A delayed note for the original item still matches if the sweep missed its deletion.
     A refusal does not record that GitLab gave the number to another item.
     After a purge, a delayed note can create a stub for the original item.

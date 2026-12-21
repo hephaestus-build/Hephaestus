@@ -164,12 +164,7 @@ public class GitLabNoteReconciliationService {
                 : List.<Long>of();
         if (localComments.isEmpty() && localDiff.isEmpty() && localThreads.isEmpty()) return new Outcome(0, false, 0);
         try {
-            Set<Long> upstream = notes.listNotes(
-                    read,
-                    repository.getNameWithOwner(),
-                    parent.getNumber(),
-                    parent instanceof PullRequest,
-                    cancellation);
+            Set<Long> upstream = notes.listNotes(read, repository.getNameWithOwner(), parent, cancellation);
             if (!admission.current(read)) return new Outcome(0, false, 0);
             if (cancellation.stopsHere()) return new Outcome(0, true, 0);
             if (upstream == null) return new Outcome(0, true, 1);
@@ -196,9 +191,8 @@ public class GitLabNoteReconciliationService {
             if (missingNativeIds.isEmpty()
                     && (localThreads.isEmpty() || !threads.existsEmptyByParentId(parent.getId())))
                 return new Outcome(0, false, 0);
-            // The first parent read ends the pass over a replaced parent before a request for each of its notes. Only
-            // the
-            // second proves absence: the number can change hands until the last note read.
+            // The first parent read ends the pass over a replaced parent before a request for each of its notes.
+            // The second covers the note reads: the number can change hands until the last of them.
             if (!notes.confirmParent(read, parent, cancellation)
                     || !notes.confirmMissingNotes(
                             read,

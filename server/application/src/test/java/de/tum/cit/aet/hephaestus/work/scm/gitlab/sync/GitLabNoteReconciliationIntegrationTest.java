@@ -38,9 +38,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -176,7 +176,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         thread.setRootComment(root);
         threads.save(thread);
         var service = service(request -> Mono.just(page(
-                "[{\"id\":5103,\"body\":\"Still here\",\"type\":\"DiffNote\",\"system\":false,\"author\":{\"id\":42}}]",
+                "[{\"id\":5103,\"noteable_id\":4003,\"body\":\"Still here\",\"type\":\"DiffNote\",\"system\":false,\"author\":{\"id\":42}}]",
                 1,
                 1,
                 "")));
@@ -206,7 +206,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         var service = service(request -> {
             if (request.url().getPath().contains("merge_requests")) return Mono.just(page("[]", 0, 1, ""));
             return calls.incrementAndGet() == 1
-                    ? Mono.just(page("[{\"id\":5202}]", 2, 1, "2"))
+                    ? Mono.just(page("[{\"id\":5202,\"noteable_id\":4002}]", 2, 1, "2"))
                     : Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
                             .build());
         });
@@ -270,9 +270,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         var service = service(request -> {
             if (calls.incrementAndGet() == 1) {
                 comment(issue, 5301);
-                return Mono.just(page("[{\"id\":5302}]", 2, 1, "2"));
+                return Mono.just(page("[{\"id\":5302,\"noteable_id\":4002}]", 2, 1, "2"));
             }
-            return Mono.just(page("[{\"id\":5303}]", 3, 2, ""));
+            return Mono.just(page("[{\"id\":5303,\"noteable_id\":4002}]", 3, 2, ""));
         });
         assertThat(service.reconcileParent(workspaceId, repository, issue, null).skipped())
                 .isTrue();
@@ -323,14 +323,28 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(comments.findById(stillPresent.getId())).isPresent();
     }
 
-    /** GitLab gave the number to another item before the pass: its list and each 404 say nothing about the original. */
+    /** GitLab replicas can lag: the list names the new item while the parent reads still return the original. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenTheListingNamesAnotherParent(boolean mergeRequest) {
+        var stored = storedNotes(mergeRequest);
+        var service = service(request -> Mono.just(page("[{\"id\":9101,\"noteable_id\":9100}]", 1, 1, "")));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+        assertRefusedOnceAt(mergeRequest ? "merge_request_note_sweep" : "issue_note_sweep");
+    }
+
+    /** GitLab gave the number to another item without notes: the empty list and each 404 are not about the original. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepEveryNoteAndThreadWhenAnotherItemHoldsTheNumber(boolean mergeRequest) {
         var stored = storedNotes(mergeRequest);
         var noteReads = new AtomicInteger();
         var service = service(
-                request -> Mono.just(page("[{\"id\":9101}]", 1, 1, "")),
+                request -> Mono.just(page("[]", 0, 1, "")),
                 request -> {
                     noteReads.incrementAndGet();
                     return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
@@ -347,23 +361,29 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertRefusedOnceAt(mergeRequest ? "merge_request_note_sweep" : "issue_note_sweep");
     }
 
-    /** The list and the first parent read are about the original; the number changes hands before the last 404. */
+    /** The number changes hands before the last direct note read, so only that 404 is about the new item. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepEveryNoteAndThreadWhenTheNumberChangesHandsDuringConfirmation(boolean mergeRequest) {
         var stored = storedNotes(mergeRequest);
-        var replaced = new AtomicBoolean();
+        List<String> missing = mergeRequest ? List.of("5500", "5501", "5503", "5504") : List.of("5500", "5501");
+        var read = new ArrayList<String>();
         var service = service(
                 request -> Mono.just(page("[]", 0, 1, "")),
                 request -> {
-                    replaced.set(true);
+                    String path = request.url().getPath();
+                    read.add(path.substring(path.lastIndexOf('/') + 1));
                     return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
                 },
-                request -> Mono.just(parent(
-                        "{\"id\":" + (replaced.get() ? 9100 : stored.parent().getNativeId()) + "}")));
+                request -> Mono.just(parent("{\"id\":"
+                        + (read.size() == missing.size()
+                                ? 9100
+                                : stored.parent().getNativeId())
+                        + "}")));
 
         var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
 
+        assertThat(read).containsExactlyInAnyOrderElementsOf(missing);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
         assertRefusedOnceAt(mergeRequest ? "merge_request_note_sweep" : "issue_note_sweep");
@@ -384,6 +404,27 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
         var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
 
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenOnlyTheLastParentReadFails(boolean mergeRequest) {
+        var stored = storedNotes(mergeRequest);
+        var parentReads = new AtomicInteger();
+        var service = service(
+                request -> Mono.just(page("[]", 0, 1, "")),
+                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
+                request -> Mono.just(
+                        parentReads.incrementAndGet() == 1
+                                ? parent("{\"id\":" + stored.parent().getNativeId() + "}")
+                                : ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                                        .build()));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(parentReads).hasValue(2);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
     }
@@ -421,7 +462,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         diffNote(thread(5701), 5702);
         var parentReads = new AtomicInteger();
         var service = service(
-                request -> Mono.just(page("[{\"id\":5702}]", 1, 1, "")),
+                request -> Mono.just(page("[{\"id\":5702,\"noteable_id\":4003}]", 1, 1, "")),
                 request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
                 request -> {
                     parentReads.incrementAndGet();
@@ -456,7 +497,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                         case "/api/v4/projects/4001/issues/1" ->
                             response.body("{\"id\":4002,\"description\":\"" + "a".repeat(1_000_000) + "\"}")
                                     .build();
-                        default -> response.code(404).build();
+                        case "/api/v4/projects/4001/issues/1/notes/5801" ->
+                            response.code(404).build();
+                        default -> response.code(500).build();
                     };
                 }
             });

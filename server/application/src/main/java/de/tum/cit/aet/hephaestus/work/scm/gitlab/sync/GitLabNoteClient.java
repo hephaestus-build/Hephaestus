@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -28,7 +29,8 @@ import reactor.core.publisher.Mono;
 
 /**
  * The REST reads that prove a GitLab note deletion. GitLab selects the parent of each note read by its number, which it
- * can give to another item, so {@link #confirmParent} belongs after the last of them.
+ * can give to another item. The listing names the parent of each note, and {@link #confirmParent} belongs after the last
+ * note read.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -55,19 +57,21 @@ public class GitLabNoteClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Note(long id) {}
+    record Note(
+            long id, @JsonProperty("noteable_id") @Nullable Long parentId) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Parent(@Nullable Long id) {}
 
-    /** @return every note ID, or {@code null} when the listing is not provably complete */
+    /** @return every note ID, or {@code null} when the listing is not provably complete or names another parent */
     @Nullable
     Set<Long> listNotes(
             GitLabProjectAdmission.ProjectRead read,
             String projectPath,
-            int iid,
-            boolean mergeRequest,
+            Issue parent,
             GitLabSyncReports.Cancellation cancellation) {
+        int iid = parent.getNumber();
+        boolean mergeRequest = parent instanceof PullRequest;
         var handle = cancellation.handle();
         long workspaceId = read.connection().workspaceId();
         Set<Long> ids = new HashSet<>();
@@ -113,6 +117,7 @@ public class GitLabNoteClient {
             total = observedTotal;
             for (Note note : response.getBody()) {
                 if (note.id() <= 0 || !ids.add(note.id())) return null;
+                if (note.parentId() == null || replaced(read, parent, note.parentId())) return null;
             }
             if (next.isBlank()) return ids.size() == total ? ids : null;
             if (Integer.parseInt(next) != page + 1 || response.getBody().isEmpty()) return null;
@@ -170,7 +175,8 @@ public class GitLabNoteClient {
 
     /**
      * Whether the number still holds the stored parent. Call it after the last note read: GitLab does not give a native
-     * ID to a second item, so the stored ID at the end proves that every earlier read was about this parent.
+     * ID to a second item, so the stored ID at the end means that the earlier reads were about this parent too. That
+     * holds unless a GitLab replica that is behind answers this read.
      */
     boolean confirmParent(
             GitLabProjectAdmission.ProjectRead read, Issue parent, GitLabSyncReports.Cancellation cancellation) {
@@ -191,13 +197,17 @@ public class GitLabNoteClient {
                 .bodyToMono(Parent.class)
                 .block(properties.graphqlTimeout());
         if (current == null || current.id() == null) return false;
-        return !identity.refuses(
-                mergeRequest
+        return !replaced(read, parent, current.id());
+    }
+
+    private boolean replaced(GitLabProjectAdmission.ProjectRead read, Issue parent, long currentId) {
+        return identity.refuses(
+                parent instanceof PullRequest
                         ? GitLabItemIdentity.Path.MERGE_REQUEST_NOTE_SWEEP
                         : GitLabItemIdentity.Path.ISSUE_NOTE_SWEEP,
                 read.repositoryId(),
                 parent.getNumber(),
                 parent.getNativeId(),
-                current.id());
+                currentId);
     }
 }
