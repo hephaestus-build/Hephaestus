@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -86,6 +88,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ActionExecutor executor;
+
     @BeforeEach
     void allowReplies() {
         jdbc.update("""
@@ -141,6 +146,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
+        // The listener queues the reply; the outbox posts it.
+        ActionTestSupport.drain(executor, jdbc);
 
         assertThat(target.replies().on(target.thread()))
                 .singleElement()
