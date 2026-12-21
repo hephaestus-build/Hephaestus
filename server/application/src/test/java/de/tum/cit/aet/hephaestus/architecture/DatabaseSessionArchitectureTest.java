@@ -47,7 +47,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Path SOURCES = Path.of("src/main/java");
 
-    private static final Path CHART_HELPERS = Path.of("../../deploy/chart/hephaestus/templates/_helpers.tpl");
+    private static final Path CHART_HELPERS = RepositoryFile.of("deploy/chart/hephaestus/templates/_helpers.tpl");
 
     @Test
     void onlyTheListenersOpenASessionOfTheirOwn() {

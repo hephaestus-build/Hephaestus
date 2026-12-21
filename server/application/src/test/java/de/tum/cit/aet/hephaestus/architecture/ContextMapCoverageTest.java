@@ -12,7 +12,7 @@ import org.springframework.modulith.docs.Documenter;
 /** The generated graph and the single relationship table must cover the same application modules. */
 @Tag("architecture")
 class ContextMapCoverageTest {
-    private static final Path GUIDE = Path.of("../../docs/contributor/system-design.mdx");
+    private static final Path GUIDE = RepositoryFile.of("docs/contributor/system-design.mdx");
     private static final Path OUTPUT = Path.of("build/spring-modulith-docs");
     private static final Pattern ROW = Pattern.compile("^\\| `(?<module>[^`]+)` \\|.+$", Pattern.MULTILINE);
 
@@ -40,7 +40,12 @@ class ContextMapCoverageTest {
         var stale = OUTPUT.resolve("obsolete-module.puml");
         Files.writeString(stale, "A module that no longer exists");
         // Documenter's default clean removes stale modules before it writes this run's diagrams and canvases.
-        new Documenter(modules, Documenter.Options.defaults().withOutputFolder(OUTPUT.toString())).writeDocumentation();
+        // writeDocumentation() would also write a module list into build/resources/main, an input of this task.
+        new Documenter(modules, Documenter.Options.defaults().withOutputFolder(OUTPUT.toString()))
+                .writeModulesAsPlantUml()
+                .writeIndividualModulesAsPlantUml()
+                .writeModuleCanvases()
+                .writeAggregatingDocument();
         assertThat(stale).doesNotExist();
         assertThat(OUTPUT.resolve("all-docs.adoc")).isRegularFile();
         try (var paths = Files.list(OUTPUT)) {

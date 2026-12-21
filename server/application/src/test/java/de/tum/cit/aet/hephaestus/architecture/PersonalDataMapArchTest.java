@@ -230,8 +230,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         for (var entry : SECURITY_RETENTION.entrySet()) {
             SecurityRetention retention = entry.getValue();
             assertThat(retention.adr()).startsWith("docs/decisions/").endsWith(".md");
-            assertThat(Files.readString(PersonalDataInventoryArchTest.REPOSITORY_ROOT.resolve(retention.adr())))
-                    .contains("**Status:** Accepted");
+            assertThat(Files.readString(RepositoryFile.of(retention.adr()))).contains("**Status:** Accepted");
             assertThat(retention.purpose()).isNotBlank();
             assertThat(retention.legalBasis()).contains("integrity", "security", "6(1)(f)");
             assertThat(retention.deletionTrigger()).contains("resolves", "admin releases");

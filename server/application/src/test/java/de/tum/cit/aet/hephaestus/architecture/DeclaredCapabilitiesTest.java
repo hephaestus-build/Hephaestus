@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -99,7 +98,7 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldShowEveryDeclarationInTheUserGuide() throws IOException {
-        var guide = Files.readString(Path.of("../../docs/user/integrations.mdx"));
+        var guide = Files.readString(RepositoryFile.of("docs/user/integrations.mdx"));
 
         assertThat(guide)
                 .as("docs/user/integrations.mdx § What each integration can do must hold this table")

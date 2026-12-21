@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.relationship;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.architecture.RepositoryFile;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
@@ -62,7 +62,7 @@ class MentoringFieldDeclarationArchitectureTest {
     }
 
     private static Map<String, MentoringFieldClass> mappedFields() throws IOException {
-        var rows = Files.readString(Path.of("../../docs/admin/dsms/personal-data-map.mdx"))
+        var rows = Files.readString(RepositoryFile.of("docs/admin/dsms/personal-data-map.mdx"))
                 .lines()
                 .dropWhile(line -> !line.equals("## Mentoring telemetry"))
                 .skip(1)

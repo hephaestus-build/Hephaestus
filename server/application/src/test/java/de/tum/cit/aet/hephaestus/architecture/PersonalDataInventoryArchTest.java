@@ -21,9 +21,8 @@ import org.junit.jupiter.api.Test;
 /** Checks the map against the production declarations without starting Spring or a database. */
 @Tag("architecture")
 class PersonalDataInventoryArchTest {
-    static final Path REPOSITORY_ROOT = Path.of("../..");
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    static final Path MAP = REPOSITORY_ROOT.resolve("docs/admin/dsms/personal-data-map.mdx");
+    static final Path MAP = RepositoryFile.of("docs/admin/dsms/personal-data-map.mdx");
 
     private static final Pattern CODE_SPAN = Pattern.compile("`([^`]+)`");
 
@@ -44,7 +43,7 @@ class PersonalDataInventoryArchTest {
     void everyCitedEvidenceFileExists() throws IOException {
         List<String> missing = codeSpans().stream()
                 .filter(span -> span.endsWith(".java"))
-                .filter(span -> !Files.exists(REPOSITORY_ROOT.resolve(span)))
+                .filter(span -> !Files.exists(RepositoryFile.of(span)))
                 .toList();
 
         assertThat(missing).as("Update the missing evidence paths. %s", GUIDE).isEmpty();

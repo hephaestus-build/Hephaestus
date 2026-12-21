@@ -33,7 +33,7 @@ final class ReleaseRatchet {
     }
 
     static void assertEmptyForRelease(String name, Collection<?> entries, Consumer<String> report) {
-        var version = targetVersion(Path.of("../../package.json"), System.getProperty("hephaestus.releaseVersion"));
+        var version = targetVersion(RepositoryFile.of("package.json"), System.getProperty("hephaestus.releaseVersion"));
         assertEmptyForRelease(version, name, entries, report);
     }
 

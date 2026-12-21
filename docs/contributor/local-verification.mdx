@@ -194,6 +194,12 @@ The Java unit and integration tiers remain in CI.
 A docs or instruction change also runs the instruction gate.
 The workflow parser and CI linters remain outside the hook.
 
+Gradle replays a passed architecture tier from the build cache while the inputs of the task are unchanged.
+CI runs the tier on every tree.
+To run it again on your computer, add `--rerun` after the task name.
+An architecture test reads a file outside `server/application` through `RepositoryFile`.
+That class refuses a file that the task does not declare as an input.
+
 For the webapp and the extension, the hook runs the changed test files and the colocated test of each changed source, such as `Dialog.test.tsx` beside `Dialog.tsx`.
 It never runs a complete unit project.
 

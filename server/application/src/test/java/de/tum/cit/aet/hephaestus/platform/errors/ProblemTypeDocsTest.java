@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.platform.errors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.architecture.RepositoryFile;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,7 @@ class ProblemTypeDocsTest {
 
     @Test
     void shouldGiveEveryProblemTypeAHeadingInTheGuide() throws IOException {
-        String guide = Files.readString(Path.of("../../docs/contributor/api-error-handling.mdx"));
+        String guide = Files.readString(RepositoryFile.of("docs/contributor/api-error-handling.mdx"));
 
         assertThat(Stream.of(ProblemType.values()).map(ProblemType::slug))
                 .allSatisfy(slug -> assertThat(guide).contains("\n### " + slug + "\n"));

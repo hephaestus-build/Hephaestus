@@ -284,6 +284,27 @@ val affectedIntegrationTests =
         }
     }
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
+val continuousIntegration = providers.environmentVariable("CI").isPresent
+
+// The files outside this module that the architecture tests read, from the repository root. They
+// are inputs of the task, and RepositoryFile refuses any other, so a cached pass cannot miss one.
+val architectureFiles =
+    listOf(
+        "deploy/chart/hephaestus/templates/_helpers.tpl",
+        "docs/admin/dsms/personal-data-map.mdx",
+        "docs/contributor/api-error-handling.mdx",
+        "docs/contributor/system-design.mdx",
+        "docs/user/integrations.mdx",
+        "package.json",
+    )
+
+/** Passes the security properties by their content: the path differs between checkouts. */
+class SecurityProperties(
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) val properties: File
+) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf("-Djava.security.properties=${properties.absolutePath}")
+}
+
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
 // Stable catalogue case IDs for live checks and their credential-free staging proof.
 val criteriaCases = providers.gradleProperty("criteriaCases")
@@ -450,7 +471,10 @@ tasks.withType<Test>().configureEach {
     // Application.main sets this zone for the whole process. Starting the JVM in it keeps a
     // test that runs main from changing the zone for later classes.
     systemProperty("user.timezone", "Europe/Berlin")
-    systemProperty("hephaestus.test.postgres-image", testPostgresImage.get())
+    // The architecture tier starts no container, so the image must not decide whether it is cached.
+    if (name != "architectureTest") {
+        systemProperty("hephaestus.test.postgres-image", testPostgresImage.get())
+    }
     // The cached test contexts end with the JVM. Spring's exit hook would close each one after
     // Testcontainers has
     // removed PostgreSQL, when CI runs without Ryuk, and each close then waits 10 s for a
@@ -471,9 +495,8 @@ tasks.withType<Test>().configureEach {
     )
     // No cached lookup bypasses OfflineNetwork: each attempt is recorded, and a declared name ends
     // with its class.
-    jvmArgs(
-        "-Djava.security.properties=" +
-            file("src/test/resources/offline-network.security").absolutePath
+    jvmArgumentProviders.add(
+        SecurityProperties(file("src/test/resources/offline-network.security"))
     )
     if (profileTests.get()) {
         jvmArgs(
@@ -488,7 +511,10 @@ tasks.withType<Test>().configureEach {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
-    doNotTrackState("Tests depend on containers, environment and mutable service state")
+    // CI runs the architecture tier on every tree. A profile needs the run, not its result.
+    if (name != "architectureTest" || continuousIntegration || profileTests.get()) {
+        doNotTrackState("Tests depend on containers, environment and mutable service state")
+    }
     extensions.configure<JacocoTaskExtension> { isEnabled = name == "test" }
 }
 
@@ -539,6 +565,31 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         shouldRunAfter(tasks.test)
         // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
         if (tag == "database") timeout.set(Duration.ofMinutes(30))
+        if (tag == "architecture") {
+            // These tests read sources, changelogs and lists from the checkout, not only from the
+            // classpath. The whole module is an input, so a new test there needs no declaration.
+            inputs
+                .files(fileTree(projectDir) { include("*", "config/**", "src/**") })
+                .withPropertyName("moduleFiles")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+                .ignoreEmptyDirectories()
+            inputs
+                .files(architectureFiles.map { "../../$it" })
+                .withPropertyName("repositoryFiles")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+            // application.yml imports this file on a developer's computer, also into a test
+            // context.
+            inputs
+                .files("../.env")
+                .withPropertyName("localSettings")
+                .withPathSensitivity(PathSensitivity.NONE)
+            systemProperty(
+                "hephaestus.test.architecture-files",
+                architectureFiles.joinToString(","),
+            )
+            // ContextMapCoverageTest writes the context map.
+            outputs.dir(layout.buildDirectory.dir("spring-modulith-docs"))
+        }
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
