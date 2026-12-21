@@ -81,7 +81,9 @@ public class TeamReviewController {
     @ApiResponse(responseCode = "200", description = "The review of the version")
     @ApiResponse(
             responseCode = "404",
-            description = "No version of a team project that the caller can ask a review for, or no such review setup",
+            description =
+                    "No version of a team project that the caller can ask a review for, no such review setup, or no"
+                            + " review setup for the team",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

@@ -107,6 +107,25 @@ class TeamReviewRequestServiceTest {
         var earlyBody = ((ErrorResponseException) early).getBody();
         assertThat(lateBody.getStatus()).isEqualTo(earlyBody.getStatus());
         assertThat(lateBody.getTitle()).isEqualTo(earlyBody.getTitle());
-        assertThat(lateBody.getDetail()).isEqualTo(earlyBody.getDetail());
+        assertThat(lateBody.getDetail()).isEqualTo(earlyBody.getDetail()).startsWith("Your team has no review setup");
+    }
+
+    @Test
+    void shouldAnswerASetupThatTheCallerNamedAndThatWasReplacedAfterTheCheckWithThePlainNotFound() {
+        when(requests.request(any(SetupReviewRequest.class)))
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist."));
+
+        var late = catchThrowable(() -> service.request(WORKSPACE, team, ACCOUNT, version, setup));
+        when(setups.findStandingOfTeam(WORKSPACE, team)).thenReturn(List.of());
+        var early = catchThrowable(() -> service.request(WORKSPACE, team, ACCOUNT, version, setup));
+
+        var lateBody = ((ErrorResponseException) late).getBody();
+        var earlyBody = ((ErrorResponseException) early).getBody();
+        assertThat(lateBody.getStatus()).isEqualTo(earlyBody.getStatus()).isEqualTo(404);
+        assertThat(lateBody.getTitle()).isEqualTo(earlyBody.getTitle());
+        assertThat(lateBody.getDetail())
+                .isEqualTo(earlyBody.getDetail())
+                .isEqualTo("There is no version of a team project that you can ask a review for here.");
     }
 }

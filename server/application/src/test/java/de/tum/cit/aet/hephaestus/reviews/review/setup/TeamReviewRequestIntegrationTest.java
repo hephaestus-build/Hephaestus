@@ -403,6 +403,50 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(reviewsOf(elsewhere)).isEmpty();
     }
 
+    /** The web app sends no setup, because no member reads its id. */
+    @Test
+    void shouldReviewUnderTheCurrentSetupOnceWhenNoSetupIsNamed() throws Exception {
+        var version = submit(alice);
+        setup = offered(team, List.of(practice()));
+
+        var click = CompletableFuture.supplyAsync(() -> requestedWithoutSetup(alice, version));
+        var secondClick = CompletableFuture.supplyAsync(() -> requestedWithoutSetup(alice, version));
+
+        UUID review = click.get(30, TimeUnit.SECONDS);
+        assertThat(secondClick.get(30, TimeUnit.SECONDS)).isEqualTo(review);
+        assertThat(requested(bob, version)).isEqualTo(review);
+        assertThat(reviewsOf(version)).containsExactly(review);
+        assertThat(jdbc.queryForObject("SELECT setup_id FROM review WHERE id = ?", UUID.class, review))
+                .isEqualTo(setup);
+    }
+
+    @Test
+    void shouldRefuseEveryoneOutsideTheTeamAlikeWhenNoSetupIsNamed() {
+        var version = submit(alice);
+        long former = member();
+        jdbc.update("DELETE FROM project_team_member WHERE account_id = ?", former);
+        long stranger = member(team("Mugs"));
+
+        var unknown = body(request(alice, team, UUID.randomUUID(), null));
+
+        assertThat(List.of(
+                        body(request(former, team, version.versionId(), null)),
+                        body(request(stranger, team, version.versionId(), null)),
+                        body(request(staff(), team, version.versionId(), null))))
+                .containsOnly(unknown);
+        assertThat(reviewsOf(version)).isEmpty();
+    }
+
+    @Test
+    void shouldTellAMemberThatTheTeamHasNoSetupWhenNoSetupIsNamed() {
+        var version = submit(alice);
+        withdraw(team);
+
+        assertThat(body(request(alice, team, version.versionId(), null)))
+                .isEqualTo("404 Not Found Your team has no review setup now. Ask a workspace admin to offer one.");
+        assertThat(reviewsOf(version)).isEmpty();
+    }
+
     @Test
     void shouldAnswerNotFoundToAnAccountOutsideTheWorkspaceBeforeTheRouteIsReached() {
         var version = submit(alice);
@@ -610,15 +654,25 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 json(request(account, version).expectStatus().isOk()).get("reviewId")));
     }
 
+    private UUID requestedWithoutSetup(long account, Submitted version) {
+        return UUID.fromString(String.valueOf(json(request(account, team, version.versionId(), null)
+                        .expectStatus()
+                        .isOk())
+                .get("reviewId")));
+    }
+
     private WebTestClient.ResponseSpec request(long account, Submitted version) {
         return request(account, team, version.versionId(), setup);
     }
 
-    private WebTestClient.ResponseSpec request(long account, UUID teamId, UUID versionId, UUID setupId) {
+    private WebTestClient.ResponseSpec request(long account, UUID teamId, UUID versionId, @Nullable UUID setupId) {
         return client.post()
                 .uri(REQUEST, course.workspace().getWorkspaceSlug(), teamId)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account))
-                .bodyValue(Map.of("setupId", setupId, "versionId", versionId))
+                .bodyValue(
+                        setupId == null
+                                ? Map.of("versionId", versionId)
+                                : Map.of("setupId", setupId, "versionId", versionId))
                 .exchange();
     }
 

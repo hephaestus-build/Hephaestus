@@ -30,6 +30,7 @@ const meta = preview.meta({
 				state={{ status: "ready", versions: [] }}
 				versionLink={() => <a href="#version" />}
 				reviewLink={() => <a href="#review" />}
+				requestReview={() => <span />}
 				withdraw={() => <span />}
 			/>
 		),
