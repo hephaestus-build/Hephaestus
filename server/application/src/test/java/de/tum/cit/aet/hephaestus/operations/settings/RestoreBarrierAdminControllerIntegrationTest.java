@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -258,6 +260,30 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(audits()).isEmpty();
     }
 
+    /** A browser date keeps milliseconds, so the console sends back the string that it read. */
+    @Test
+    void shouldNameTheBarrierByTheHeldSinceStringAsRead() {
+        jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, '2026-12-01T10:00:00.123456Z')");
+        UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
+        String read = "2026-12-01T10:00:00.123456Z";
+        webTestClient
+                .get()
+                .uri(URI)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.heldSince")
+                .isEqualTo(read);
+
+        stopRaw("2026-12-01T10:00:00.123Z").isEqualTo(409);
+        assertThat(outcome(pending)).isEqualTo("PENDING");
+
+        stopRaw(read).isOk().expectBody().json("{\"stopped\":1,\"stillPending\":0}");
+        assertThat(outcome(pending)).isEqualTo("UNPROVEN");
+    }
+
     @Test
     void shouldEndAStoppedSlackConsentNoticeInItsChannel() {
         raise();
@@ -438,6 +464,17 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectBody(RestoreChecksStoppedDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    /** A stop whose body holds the heldSince string as a client sends it. */
+    private StatusAssertions stopRaw(String heldSince) {
+        return webTestClient
+                .post()
+                .uri(URI + "/stop-checks")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .bodyValue(Map.of("heldSince", heldSince))
+                .exchange()
+                .expectStatus();
     }
 
     private void stopConflict(Instant heldSince) {

@@ -67,7 +67,11 @@ public class RestoreBarrierAdminController {
     }
 
     public record StopRestoreChecksRequestDTO(
-            @NonNull @NotNull @Schema(description = "The heldSince of the barrier whose checks to stop, as read")
+            @NonNull
+            @NotNull
+            @Schema(
+                    implementation = String.class,
+                    description = "The heldSince of the barrier whose checks to stop, unchanged as read")
             Instant heldSince) {}
 
     @PostMapping("/stop-checks")

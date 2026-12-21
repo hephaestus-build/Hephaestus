@@ -81,7 +81,14 @@ public class RestoreBarrierReport {
 
     public record RestoreBarrierDTO(
             @NonNull State state,
-            @Nullable Instant heldSince,
+
+            @Schema(
+                    implementation = String.class,
+                    description = "When the barrier was raised, to the microsecond. It names the barrier: send it"
+                            + " back as read. A date type that keeps milliseconds only changes it.")
+            @Nullable
+            Instant heldSince,
+
             @Nullable Instant liftedAt,
             @NonNull List<RestoreOutcomeCountDTO> counts,
 
