@@ -699,8 +699,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .contains(reset);
 
         if (replaceToken) {
-            assertThat(connections.rotateBearerToken(
-                            scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null), null))
+            assertThat(connections.storePersonalToken(
+                            scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null)))
                     .isPresent();
         } else {
             var previous = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
@@ -763,8 +763,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             when(request.execute()).thenReturn(Mono.defer(() -> {
                 int call = calls.incrementAndGet();
                 if (call == rotateOnRequest) {
-                    assertThat(connections.rotateBearerToken(
-                                    scope, IntegrationKind.GITLAB, new BearerToken("new-test-token", null), null))
+                    assertThat(connections.storePersonalToken(
+                                    scope, IntegrationKind.GITLAB, new BearerToken("new-test-token", null)))
                             .isPresent();
                 }
                 if (call > 1 && used.credentialsGeneration() == old.credentialsGeneration()) {
@@ -877,8 +877,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         resolutions.defer(ids, first.connectionId(), first.credentialsGeneration(), reset);
         if (rotateAlternate) {
             pauses.pause(alternate, second.connectionId(), second.credentialsGeneration(), reset.plusSeconds(60));
-            assertThat(connections.rotateBearerToken(
-                            alternate, IntegrationKind.GITHUB, new BearerToken("healthy-replacement", null), null))
+            assertThat(connections.storePersonalToken(
+                            alternate, IntegrationKind.GITHUB, new BearerToken("healthy-replacement", null)))
                     .isPresent();
         }
         var right = user("right");
@@ -957,8 +957,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var adapter = mock(CommitIdentityProvider.class);
         when(adapter.kind()).thenReturn(IntegrationKind.GITHUB);
         when(adapter.answer(any(), anyLong(), eq(scope), any(), any())).thenAnswer(call -> {
-            assertThat(connections.rotateBearerToken(
-                            scope, IntegrationKind.GITHUB, new BearerToken("paused-replacement", null), null))
+            assertThat(connections.storePersonalToken(
+                            scope, IntegrationKind.GITHUB, new BearerToken("paused-replacement", null)))
                     .isPresent();
             var replacement = activeScm.withToken(scope).orElseThrow();
             var generation = new CredentialGeneration(replacement.connectionId(), replacement.credentialsGeneration());
@@ -1071,8 +1071,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         long alternate = workspace();
         if (change == Change.ROTATED_CREDENTIAL) {
-            assertThat(connections.rotateBearerToken(
-                            scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null), null))
+            assertThat(connections.storePersonalToken(
+                            scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null)))
                     .isPresent();
         } else if (change == Change.NEW_MONITOR) {
             when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(scope, alternate));

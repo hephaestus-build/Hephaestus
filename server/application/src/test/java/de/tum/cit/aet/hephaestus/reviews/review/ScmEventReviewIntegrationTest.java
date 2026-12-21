@@ -4859,11 +4859,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private Prepared prepareForGitLabReadiness() {
         var fixture = fixture(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER);
-        assertThat(connectionService.rotateBearerToken(
+        assertThat(connectionService.storePersonalToken(
                         fixture.workspace().getId(),
                         IntegrationKind.GITLAB,
-                        new BearerToken("test-gitlab-readiness", null),
-                        null))
+                        new BearerToken("test-gitlab-readiness", null)))
                 .isPresent();
         var prepared = prepare(fixture, false, Map.of(), false, List.of(), null);
         Instant nativeVersion = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusMillis(450);

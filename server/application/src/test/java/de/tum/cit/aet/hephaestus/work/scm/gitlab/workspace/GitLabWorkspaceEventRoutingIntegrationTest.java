@@ -2053,8 +2053,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace saved = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository, connectionRepository, WorkspaceTestFixtures.gitLabPatWorkspace(GROUP), SERVER_URL);
         workspace = saved;
-        connectionService.rotateBearerToken(
-                saved.getId(), IntegrationKind.GITLAB, new BearerToken("glpat-test", null), null);
+        connectionService.storePersonalToken(
+                saved.getId(), IntegrationKind.GITLAB, new BearerToken("glpat-test", null));
         connectionService.updateConfig(
                 saved.getId(),
                 IntegrationKind.GITLAB,

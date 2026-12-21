@@ -372,16 +372,22 @@ public class ConnectionService {
                 });
     }
 
-    /**
-     * Replace the credential blob on the workspace's ACTIVE Connection. Empty when no ACTIVE row
-     * exists. A GitHub App connection runs on its installation, not on a stored token, so it refuses
-     * one here, inside the write, rather than in a caller's earlier look at a row that may since have
-     * changed mode. A non-null {@code expected} admits a provider answer only for the credential and
-     * lifecycle that authorized its request.
-     */
+    /** A manual replacement says nothing about whether the provider will accept the new token. */
+    @Transactional
+    public Optional<BearerTokenReplacement> storePersonalToken(
+            long workspaceId, IntegrationKind kind, BearerToken bundle) {
+        return replaceBearerToken(workspaceId, kind, bundle, null);
+    }
+
+    /** Apply a provider-confirmed replacement only to the credential and lifecycle that authorized the call. */
     @Transactional
     public Optional<BearerTokenReplacement> rotateBearerToken(
-            long workspaceId, IntegrationKind kind, BearerToken bundle, @Nullable CredentialFence expected) {
+            long workspaceId, IntegrationKind kind, BearerToken bundle, CredentialFence expected) {
+        return replaceBearerToken(workspaceId, kind, bundle, Objects.requireNonNull(expected));
+    }
+
+    private Optional<BearerTokenReplacement> replaceBearerToken(
+            long workspaceId, IntegrationKind kind, BearerToken bundle, @Nullable CredentialFence confirmed) {
         return connectionRepository.findActive(workspaceId, kind).flatMap(c -> {
             if (c.getConfig() instanceof ConnectionConfig.GitHubAppConfig) {
                 throw new ConnectionModeConflictException("The GitHub connection of workspace "
@@ -393,7 +399,7 @@ public class ConnectionService {
             Objects.requireNonNull(entityManager).refresh(c);
             if (c.getState() != IntegrationState.ACTIVE
                     || c.getConfig() instanceof ConnectionConfig.GitHubAppConfig
-                    || (expected != null && !expected.matches(c))) {
+                    || (confirmed != null && !confirmed.matches(c))) {
                 return Optional.empty();
             }
             boolean replacedExisting = c.hasCredentials();
@@ -401,6 +407,8 @@ public class ConnectionService {
             if (c.getConfig() instanceof ConnectionConfig.GitLabConfig cfg) {
                 c.setConfig(cfg.withTokenMetadata(null));
             }
+            // The synchronous listener may announce recovery only for a provider-confirmed replacement.
+            if (confirmed == null) c.supersedeCredentialProblem();
             eventPublisher.publishEvent(new ConnectionCredentialsReplacedEvent(c.getId(), workspaceId, kind));
             return Optional.of(new BearerTokenReplacement(connectionRepository.save(c), replacedExisting));
         });
