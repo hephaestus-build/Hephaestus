@@ -117,8 +117,9 @@ public class GitLabRepositoryMonitors {
         // Callers may hand in repositories a finished transaction loaded; they are read again here, as stored now.
         List<Long> ids = repositories.stream().map(Repository::getId).toList();
         var stored = repositoryRepository.findMonitorCandidates(ids);
-        var instances = providers.requireByIds(
-                stored.stream().map(RepositoryRepository.MonitorCandidate::providerId).collect(Collectors.toSet()));
+        var instances = providers.requireByIds(stored.stream()
+                .map(RepositoryRepository.MonitorCandidate::providerId)
+                .collect(Collectors.toSet()));
         for (var repository : stored) {
             String path = repository.path();
             var provider = Objects.requireNonNull(instances.get(repository.providerId()));

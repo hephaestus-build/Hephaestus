@@ -59,10 +59,10 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
         when(tokens.accessToken(1L)).thenReturn(Optional.of("test-token"));
         when(providers.findById(4L))
-                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
-                        4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(
-                git, pullRequests, connections, List.of(tokens), repositories, providers);
+                .thenReturn(Optional.of(
+                        new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
+        preparer =
+                new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories, providers);
     }
 
     @Test

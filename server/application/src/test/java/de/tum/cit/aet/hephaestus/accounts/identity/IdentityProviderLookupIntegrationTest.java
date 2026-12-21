@@ -100,8 +100,7 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
         assertThat(lookup.requireByIds(Set.of())).isEmpty();
         providers.deleteById(second);
         providers.flush();
-        assertThatThrownBy(() -> lookup.requireByIds(Set.of(first, second)))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> lookup.requireByIds(Set.of(first, second))).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

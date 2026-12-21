@@ -103,8 +103,8 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
         if (!git.isEnabled()) throw unavailable("Git mirrors are disabled");
         var source = preparer.currentSource(workspaceId, permitted)
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
-        String cloneUrl = GitCloneUrl.of(permitted.serverUrl(), path)
-                .orElseThrow(() -> unavailable("SCM server is unavailable"));
+        String cloneUrl =
+                GitCloneUrl.of(permitted.serverUrl(), path).orElseThrow(() -> unavailable("SCM server is unavailable"));
         String token =
                 source.accessToken(workspaceId).orElseThrow(() -> unavailable("SCM credentials are unavailable"));
         return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, source, token);
@@ -122,7 +122,8 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
             throw refNotFound();
         }
         var review = REVIEW.matcher(ref);
-        if (review.matches() && Objects.equals(review.group(1), reviewPrefix(remote.source().kind()))) {
+        if (review.matches()
+                && Objects.equals(review.group(1), reviewPrefix(remote.source().kind()))) {
             return reviewHead(remote, Integer.parseInt(review.group(2)));
         }
         String branch = git.resolveBranchHead(remote.key(), ref);
@@ -162,8 +163,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
      * works there as in the developer's clone. A commit id needs no name, and a name the checkout already has stays.
      */
     private static void name(Path checkout, String ref, String sha) {
-        if (COMMIT.matcher(ref).matches() || !Repository.isValidRefName(Constants.R_HEADS + ref))
-            return;
+        if (COMMIT.matcher(ref).matches() || !Repository.isValidRefName(Constants.R_HEADS + ref)) return;
         try (var repository = new FileRepositoryBuilder()
                 .setGitDir(checkout.resolve(Constants.DOT_GIT).toFile())
                 .setMustExist(true)

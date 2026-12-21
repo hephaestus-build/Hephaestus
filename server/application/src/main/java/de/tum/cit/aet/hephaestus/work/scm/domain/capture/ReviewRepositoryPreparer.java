@@ -59,7 +59,8 @@ public class ReviewRepositoryPreparer {
         return authorized(pinned, work);
     }
 
-    public record CheckoutRepository(long id, String path, @Nullable String defaultBranch) {}
+    public record CheckoutRepository(
+            long id, String path, @Nullable String defaultBranch) {}
 
     /** Only repositories on this source and origin may use its credential. */
     public record PermittedRepositories(
@@ -81,7 +82,8 @@ public class ReviewRepositoryPreparer {
         var permitted = monitored.stream()
                 .filter(row -> {
                     var provider = Objects.requireNonNull(instances.get(row.getProviderId()));
-                    return provider.kind() == kind && ScmOrigin.of(provider.serverUrl()).equals(origin);
+                    return provider.kind() == kind
+                            && ScmOrigin.of(provider.serverUrl()).equals(origin);
                 })
                 .map(row -> new CheckoutRepository(row.getId(), row.getNameWithOwner(), row.getDefaultBranch()))
                 .toList();

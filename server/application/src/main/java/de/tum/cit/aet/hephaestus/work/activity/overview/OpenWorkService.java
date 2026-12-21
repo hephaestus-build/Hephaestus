@@ -152,7 +152,8 @@ public class OpenWorkService {
                 if (stated != null) {
                     byUser.put(user.getId(), reviewer(user, state(stated)));
                 } else if (!byUser.containsKey(user.getId())
-                        || Objects.requireNonNull(instances.get(request.getProviderId())).type()
+                        || Objects.requireNonNull(instances.get(request.getProviderId()))
+                                        .type()
                                 != IdentityProviderType.GITLAB) {
                     byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
                 }
