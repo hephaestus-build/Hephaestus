@@ -9,6 +9,7 @@ import {
 } from "@/stories/reflow";
 
 import type { ProfileReview } from "@/api/types.gen";
+import { ownFeedbackRows } from "@/stories/feedback-rows";
 import {
 	detailReview,
 	listedResult,
@@ -46,7 +47,7 @@ const meta = preview.meta({
 	component: ReviewTimeline,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
-	args: { reviews },
+	args: { reviews, renderFeedback: ownFeedbackRows() },
 });
 
 export const Default = meta.story({

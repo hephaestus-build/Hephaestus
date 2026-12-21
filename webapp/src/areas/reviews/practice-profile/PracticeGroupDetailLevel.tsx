@@ -35,6 +35,7 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
+import { rendersContent } from "@/lib/react-node";
 import { capitalise, hasText } from "@/lib/text";
 
 import { FoldedPractices, FoldedStandingCell, NoStandingYetBadge } from "./FoldedPractices";
@@ -225,15 +226,15 @@ export function PracticeGroupDetailLevel({
 				)}
 				<SubjectCell
 					badge={
-						label === undefined || label === null ? (
-							<PracticePill name={practice.name} group={rowMark} />
-						) : (
+						rendersContent(label) ? (
 							// The label on the first line of the row, beside the name and level with
 							// the standing, so the two columns open on the same fact.
 							<span className="flex flex-wrap items-center gap-2">
 								<PracticePill name={practice.name} group={rowMark} />
 								{label}
 							</span>
+						) : (
+							<PracticePill name={practice.name} group={rowMark} />
 						)
 					}
 					sentences={sentences}

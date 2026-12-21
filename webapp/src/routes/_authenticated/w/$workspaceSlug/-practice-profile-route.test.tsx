@@ -1337,6 +1337,24 @@ describe("complete practice observations", () => {
 		await waitFor(() => expect(router.state.location.search.observationQuery).toBeUndefined());
 	});
 
+	it("keeps the linked observation open when the reader changes the level's timeframe", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", () =>
+				HttpResponse.json(completeObservation),
+			),
+		);
+		const { router } = renderRouteAtWithRouter(observationPage());
+		await screen.findByRole("searchbox", { name: "Search observations" }, ROUTE_RENDER_WAIT);
+
+		const user = userEvent.setup();
+		await user.click(screen.getByRole("combobox", { name: "Timeframe" }));
+		await user.click(await screen.findByRole("option", { name: "Last 30 days" }));
+
+		await waitFor(() => expect(router.state.location.search.observationSince).toBe("30d"));
+		expect(router.state.location.search.observation).toBe(completeObservation.id);
+		expect(router.state.location.search.practiceTab).toBe("results");
+	});
+
 	it("reads a selected observation for a practice with no standing or group", async () => {
 		const slug = "retained-practice";
 		server.use(
