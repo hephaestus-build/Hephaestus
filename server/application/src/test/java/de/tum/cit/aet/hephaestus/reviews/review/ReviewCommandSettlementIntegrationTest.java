@@ -150,6 +150,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ActionTestSupport.drain(executor, jdbc);
 
         assertThat(target.replies().on(target.thread()))
+                .filteredOn(comment -> !comment.id().equals(target.command()))
                 .singleElement()
                 .satisfies(reply -> assertThat(reply.body())
                         .startsWith("Hephaestus did not start a review: " + reason)
@@ -190,9 +191,14 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);
         String address = isGitHub ? repository + "#1" : "gid://gitlab/MergeRequest/" + item + " " + discussion;
         var event = new BotCommandReceivedEvent(kind, workspace.getId(), item, providerId, author, item, address);
-        return isGitHub
-                ? new ReplyTarget(event, github.threads(), ScriptedGitHub.pullRequest(repository, 1))
-                : new ReplyTarget(event, gitlab.threads(), discussion);
+        // The reply first reads the thread: a command that is gone gets no answer.
+        if (isGitHub) {
+            github.personComment(repository, 1, item, "@hephaestus review");
+            return new ReplyTarget(
+                    event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
+        }
+        gitlab.personNote("gid://gitlab/MergeRequest/" + item, discussion, item, "@hephaestus review");
+        return new ReplyTarget(event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
     }
 
     private UUID publish(BotCommandReceivedEvent event) {
@@ -210,5 +216,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         return jdbc.queryForList("SELECT status FROM event_publication WHERE id=?", String.class, id);
     }
 
-    private record ReplyTarget(BotCommandReceivedEvent event, ScriptedCommentThreads replies, String thread) {}
+    private record ReplyTarget(
+            BotCommandReceivedEvent event, ScriptedCommentThreads replies, String thread, String command) {}
 }
