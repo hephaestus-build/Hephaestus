@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -155,6 +156,36 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(credentialKept(connection))
                 .as("a purged workspace keeps no credential")
                 .isFalse();
+    }
+
+    @Test
+    void shouldKeepTheConnectionsThatTheRemovalHasNotReachedWhenItsReasonEnds() {
+        Workspace workspace = workspace();
+        long firstProject = projectId();
+        long secondProject = projectId();
+        Connection first = gitLabConnection(workspace, Map.of(firstProject, 41L));
+        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L));
+        var asked = new AtomicInteger();
+
+        // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
+        providerRemoval.removeBeforePurge(workspace.getId(), () -> asked.getAndIncrement() == 0);
+
+        assertThat(asked).hasValue(2);
+        assertThat(List.of(stateOf(first), stateOf(second))).containsExactlyInAnyOrder("UNINSTALLED", "ACTIVE");
+        Connection kept = "ACTIVE".equals(stateOf(first)) ? first : second;
+        long keptProject = kept == first ? firstProject : secondProject;
+        assertThat(credentialKept(kept)).isTrue();
+        assertThat(gitlab.get(keptProject)).as("its hook stays at GitLab").isNotEmpty();
+        assertThat(openRemovals(kept)).isEmpty();
+        assertThat(state(workspace)).isEqualTo("ACTIVE");
+    }
+
+    private @Nullable String stateOf(Connection connection) {
+        return jdbc.queryForObject(
+                "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
+                String.class,
+                connection.getWorkspace().getId(),
+                connection.getId());
     }
 
     private Workspace workspace() {
