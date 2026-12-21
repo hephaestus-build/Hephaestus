@@ -626,6 +626,20 @@ erDiagram
         VARCHAR(32) last_reviewed_ts
     }
 
+    SupportShare {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        BIGINT recipient_account_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        UUID turn_id "NOT NULL"
+        VARCHAR(64) text_digest
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+        INTEGER read_count "NOT NULL"
+        TIMESTAMPTZ last_read_at
+    }
+
     TeamAdvice {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -850,6 +864,9 @@ erDiagram
     Account ||--o{ SlackPersonalContextGrant : has
     Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
+    Account ||--o{ SupportShare : account_id
+    Account ||--o{ SupportShare : recipient_account_id
+    Workspace ||--o{ SupportShare : has
     Practice ||--o{ TeamAdvice : has
     TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
     TeamAdvice ||--o{ TeamAdviceRevision : has
