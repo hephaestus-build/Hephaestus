@@ -63,7 +63,7 @@ void test("E2E setup chooses no limit only for an unchosen provider cap", async 
 				return { ownProviderBudgetChoice: choice, instanceBudgetChoice: "NOT_CHOSEN" };
 			}
 			writes.push({ method, path, body });
-			return undefined;
+			return null;
 		}, "test");
 		assert.deepEqual(
 			writes,
