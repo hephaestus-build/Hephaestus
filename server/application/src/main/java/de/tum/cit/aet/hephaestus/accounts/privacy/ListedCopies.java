@@ -54,7 +54,8 @@ final class ListedCopies {
         return listed(registry, replies, selected, request, scope, true);
     }
 
-    private static List<ListedCopy> listed(
+    /** @param listUnresolved whether an unresolved copy is listed, as in {@link #shown}, instead of refusing */
+    static List<ListedCopy> listed(
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,

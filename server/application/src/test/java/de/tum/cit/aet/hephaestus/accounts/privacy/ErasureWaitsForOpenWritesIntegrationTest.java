@@ -1,0 +1,337 @@
+package de.tum.cit.aet.hephaestus.accounts.privacy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * An erasure waits for the transactions that were writing at its admission, and then selects the person's data again
+ * (#6793). A row that such a writer commits late is erased and counted by the request itself. The restricted-identity
+ * sweep never runs here.
+ */
+class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private PersonDataRequestRepository requests;
+
+    @Autowired
+    private AccountDeletion deletion;
+
+    @Autowired
+    private PeopleRegistryService people;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private final long nativeId = nativeId();
+    private TransactionTemplate transactions;
+    private long provider;
+    private long account;
+
+    @BeforeEach
+    void accountWithNoMirrorRow() {
+        transactions = new TransactionTemplate(transactionManager);
+        provider = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Late writer")
+                .requireAccountId();
+        assertThat(profiles()).isZero();
+    }
+
+    @Test
+    void shouldEraseAndCountAFirstProfileWhoseWriterWasOpenAtTheAdmission() throws Exception {
+        var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
+        UUID request = admit();
+        commit(writer);
+        assertThat(profiles()).as("the late row is committed").isEqualTo(1);
+
+        personData.run(request);
+
+        assertComplete(request, "user", 1);
+        assertThat(profiles()).as("the profile no longer names the person").isZero();
+    }
+
+    @Test
+    void shouldEraseAndCountAnItemWhoseWriterWasOpenAtTheAdmission() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long repository = repository();
+        long milestone = nativeId();
+        var writer = HeldTransaction.holdIn(transactions, jdbc, () -> writeMilestone(milestone, repository));
+        UUID request = admit();
+        commit(writer);
+
+        personData.run(request);
+
+        assertComplete(request, "milestone", 1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT creator_id IS NULL AND title='Erased work' FROM milestone WHERE id=?",
+                        Boolean.class,
+                        milestone))
+                .isTrue();
+    }
+
+    /** The second pass reads the recorded bound, as a pass of another server or after a restart does. */
+    @Test
+    void shouldStartNoStepWhileAWriterIsOpenAndIgnoreAWriterThatBeganLater() throws Exception {
+        var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
+        UUID request = admit();
+
+        personData.run(request);
+
+        var waiting = request(request);
+        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(waiting.getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+        assertThat(waiting.getNextCheckAt()).isAfter(waiting.getWaitingSince());
+        assertThat(waiting.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+        assertThat(waiting.getSelectedAgainAt()).isNull();
+
+        var later = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
+        try {
+            personData.run(request);
+            assertThat(request(request).getOpenWritesBound())
+                    .as("a later pass keeps the bound")
+                    .isEqualTo(waiting.getOpenWritesBound());
+            assertThat(request(request).getWaitingSince())
+                    .as("a later pass keeps the start of the wait")
+                    .isEqualTo(waiting.getWaitingSince());
+            commit(writer);
+            personData.run(request);
+            assertComplete(request, "user", 1);
+        } finally {
+            commit(later);
+        }
+    }
+
+    /**
+     * The writer gets its transaction id after the admission got its own, and is still open when the admission commits.
+     * Its id is then above every transaction that ended, so the snapshot's upper limit would not cover it.
+     */
+    @Test
+    void shouldWaitForAWriterThatBeganWhileTheAdmissionWasOpen() throws Exception {
+        var request = new AtomicReference<UUID>();
+        var admission = HeldTransaction.holdIn(transactions, jdbc, () -> request.set(admitInTransaction()));
+        var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
+        commit(admission);
+        UUID admitted = Objects.requireNonNull(request.get());
+
+        personData.run(admitted);
+        assertThat(request(admitted).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+
+        commit(writer);
+        personData.run(admitted);
+        assertComplete(admitted, "user", 1);
+    }
+
+    @Test
+    void shouldNotWaitForATransactionThatOnlyReads() throws Exception {
+        var reads = new TransactionTemplate(transactionManager);
+        reads.setReadOnly(true);
+        reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var reader = HeldTransaction.holdIn(reads, jdbc, this::profiles);
+        try {
+            UUID request = admit();
+            personData.run(request);
+            assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        } finally {
+            commit(reader);
+        }
+    }
+
+    @Test
+    void shouldStopAtTheLimitWithNothingErasedAndFinishAfterAResume() throws Exception {
+        var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
+        UUID request = admit();
+        personData.run(request);
+        jdbc.update(
+                "UPDATE person_data_request SET waiting_since=waiting_since-make_interval(secs=>?) WHERE id=?",
+                PersonDataOpenWrites.LIMIT.toSeconds(),
+                request);
+        double failures =
+                meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).count();
+
+        personData.run(request);
+
+        var stopped = request(request);
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataOpenWrites.NOT_ENDED);
+        assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_restriction WHERE active_request_id=? AND kind='ERASED'",
+                        Long.class,
+                        request))
+                .as("the restriction stays")
+                .isPositive();
+        assertThat(meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).count())
+                .isGreaterThan(failures);
+
+        commit(writer);
+        personData.requestErasure(request, administrator(), false, false);
+        assertThat(request(request).getOpenWritesBound())
+                .as("a resume starts a new wait")
+                .isNull();
+        personData.run(request);
+        assertComplete(request, "user", 1);
+    }
+
+    @Test
+    void shouldSelectAgainWithoutAWaitInARecovery() throws Exception {
+        UUID request = admit();
+        transactions.executeWithoutResult(status -> {
+            // As a restore brings it: the row is there, and its writer read no restriction.
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            writeProfile();
+        });
+        var open = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
+        try {
+            personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
+            assertComplete(request, "user", 1);
+        } finally {
+            commit(open);
+        }
+    }
+
+    private UUID admit() {
+        return Objects.requireNonNull(transactions.execute(status -> admitInTransaction()));
+    }
+
+    /** As an account deletion admits it: with the account in {@code DELETING}. */
+    private UUID admitInTransaction() {
+        UUID request =
+                Objects.requireNonNull(personData.admitAccountErasure(account)).getId();
+        deletion.startErasureOnce(account);
+        return request;
+    }
+
+    private static void commit(HeldTransaction held) throws Exception {
+        held.commitAfter(CompletableFuture.completedFuture(null));
+    }
+
+    private long administrator() {
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+    }
+
+    private PersonDataRequest request(UUID id) {
+        return requests.findById(id).orElseThrow();
+    }
+
+    private void assertComplete(UUID request, String store, int count) {
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT (completed_json::jsonb)->?->>'count' FROM person_data_request WHERE id=?",
+                        String.class,
+                        store,
+                        request))
+                .as("the request's own receipt counts the late row")
+                .isEqualTo(Integer.toString(count));
+    }
+
+    private void writeProfile() {
+        users.upsertUser(
+                nativeId,
+                provider,
+                login(),
+                "Late Writer",
+                "",
+                "",
+                User.Type.USER.name(),
+                "late@example.com",
+                null,
+                null);
+    }
+
+    private void writeMilestone(long id, long repository) {
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "milestone",
+                        Map.of(
+                                "id",
+                                id,
+                                "native_id",
+                                id,
+                                "provider_id",
+                                provider,
+                                "repository_id",
+                                repository,
+                                "title",
+                                "Words of the person",
+                                "creator_id",
+                                Objects.requireNonNull(jdbc.queryForObject(
+                                        "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=?",
+                                        Long.class,
+                                        provider,
+                                        nativeId))));
+    }
+
+    private long profiles() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM \"user\" WHERE provider_id=? AND native_id=? AND login=?",
+                Long.class,
+                provider,
+                nativeId,
+                login()));
+    }
+
+    private String login() {
+        return "late-writer-" + nativeId;
+    }
+
+    private long repository() {
+        long id = nativeId();
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                  html_url,pushed_at,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                """, Long.class, id, provider, "team/open-writes-" + id));
+    }
+
+    private static long nativeId() {
+        return ThreadLocalRandom.current().nextLong(1_000_000_000L, 9_000_000_000L);
+    }
+}

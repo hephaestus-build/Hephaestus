@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797891480000-1" author="hephaestus">
+        <comment>The transaction id that ends an erasure's wait for the writes that were open at its admission.</comment>
+        <addColumn tableName="person_data_request">
+            <column name="open_writes_bound" type="xid8"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797891480000-2" author="hephaestus">
+        <comment>When the erasure selected the person's data again after that wait. Empty for a request of an earlier release, which then waits and selects once.</comment>
+        <addColumn tableName="person_data_request">
+            <column name="selected_again_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797891480000-3" author="hephaestus">
+        <comment>An erasure request can also wait for the writes that were open at its admission. The next change set validates the wider check.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for,
+                ADD CONSTRAINT ck_person_data_request_waiting_for
+                CHECK (waiting_for IN ('SLACK_REPLY_DELETION','MENTOR_RETRACT','OPEN_WRITES')) NOT VALID;
+        </sql>
+        <rollback>
+            SET LOCAL lock_timeout = '5s';
+            UPDATE person_data_request SET waiting_for=NULL,waiting_since=NULL,next_check_at=NULL
+                WHERE waiting_for='OPEN_WRITES';
+            ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for,
+                ADD CONSTRAINT ck_person_data_request_waiting_for
+                CHECK (waiting_for IN ('SLACK_REPLY_DELETION','MENTOR_RETRACT')) NOT VALID;
+        </rollback>
+    </changeSet>
+    <changeSet id="1797891480000-4" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the requests are not locked during the scan.</comment>
+        <sql>ALTER TABLE person_data_request VALIDATE CONSTRAINT ck_person_data_request_waiting_for;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

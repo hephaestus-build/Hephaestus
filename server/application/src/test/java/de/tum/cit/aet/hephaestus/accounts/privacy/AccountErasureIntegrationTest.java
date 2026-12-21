@@ -91,6 +91,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -1249,6 +1250,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
         UUID requestId = previewErasure();
         personData.requestErasure(requestId, erasingAdministrator, false, false);
+        ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
         var purge = HeldTransaction.holdIn(transactions, jdbc, () -> {
             jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspaceId);
             jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
@@ -1542,6 +1544,56 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
                 request);
+        lateCopy(fixture);
+
+        assertThatThrownBy(() -> personData.requestErasure(request, fixture.administratorId(), true, false))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("note-late");
+
+        var listed = personData.get(request);
+        assertThat(listed.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(listed.externalDeliveries())
+                .contains(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-late"));
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+    }
+
+    /**
+     * #6793: a copy that appears after the administrator confirmed the erasure stops it, as one that Resume finds. No
+     * store has run then, and the next confirmation covers the copy.
+     */
+    @Test
+    void shouldStopBeforeTheFirstStepForACopyThatAppearedAfterTheAdmission() {
+        var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
+        // The fixture's own copy is an unresolved write, which no resume could erase.
+        jdbc.update(
+                "UPDATE feedback_copy SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-19'"
+                        + " WHERE feedback_id=?",
+                fixture.feedbackId());
+        var preview = personData.preview(
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        lateCopy(fixture);
+
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(stopped.request().getCompletedJson())
+                .as("no store has a receipt")
+                .isEqualTo("{}");
+        assertThat(stopped.externalDeliveries())
+                .contains(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-late"));
+
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** A posted copy of the fixture's feedback, whose record committed after the preview and the admission. */
+    private void lateCopy(ExternalInspectionFixture fixture) {
         var late = FeedbackIds.copy(fixture.feedbackId(), FeedbackCopyKind.SUMMARY, 1);
         jdbc.update(
                 """
@@ -1554,17 +1606,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 fixture.feedbackId(),
                 late.toString(),
                 FeedbackTestMarkers.copyMarker(late));
-
-        assertThatThrownBy(() -> personData.requestErasure(request, fixture.administratorId(), true, false))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("note-late");
-
-        var listed = personData.get(request);
-        assertThat(listed.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(listed.externalDeliveries())
-                .contains(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-late"));
-        personData.requestErasure(request, fixture.administratorId(), true, false);
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
     }
 
     @Test

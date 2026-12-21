@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStor
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -388,6 +389,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         FROM jsonb_each(selections_json::jsonb))::text
                 WHERE id=?
                 """, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         service.run(request);
         var stopped = service.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -413,6 +415,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 UPDATE person_data_request SET selections_json=jsonb_set(
                     selections_json::jsonb,'{outline_document}','{"rows":[]}'::jsonb)::text WHERE id=?
                 """, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         service.run(request);
         var stopped = service.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
