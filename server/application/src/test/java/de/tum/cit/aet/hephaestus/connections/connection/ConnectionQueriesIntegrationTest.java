@@ -194,7 +194,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(withoutCredential.getId());
         assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.GITHUB))
                 .containsExactly("100");
-        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.SLACK)).isEmpty();
+        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.SLACK))
+                .isEmpty();
         assertThat(session.getStatistics().getEntityCount()).isZero();
     }
 }

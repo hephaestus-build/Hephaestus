@@ -1,10 +1,9 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
-	getConnectionSyncStatusOptions,
 	getConnectionSyncStatusQueryKey,
 	listConnectionSyncJobsOptions,
 	listConnectionSyncJobsQueryKey,
@@ -26,51 +25,11 @@ import type {
 	WorkspaceSyncStatusHeaderProps,
 } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { syncRead, useConnectionSyncStatus } from "./use-connection-sync-status";
 
 const JOBS_PAGE_SIZE = 10;
-
-/**
- * A sync read as its table shows it. A retryable failed refresh keeps the rows this key last read,
- * with the failure beside them. A refusal, or a read that never succeeded, shows no rows.
- */
-function syncRead<TData>(query: UseQueryResult<TData, unknown>) {
-	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
-		const refreshFailure: RefreshFailure = {
-			error: query.error,
-
-			...readRetry(query),
-		};
-		return { data: query.data, isError: false, refreshFailure };
-	}
-	return {
-		data: query.isError ? undefined : query.data,
-		isError: query.isError,
-		refreshFailure: undefined,
-	};
-}
-
-/** The overview and the detail page share one read, including what happens when access changes. */
-export function useConnectionSyncStatus(
-	workspaceSlug: string,
-	connectionId: number | undefined,
-	livePushUnavailable: boolean,
-) {
-	const options = getConnectionSyncStatusOptions({
-		path: { workspaceSlug, connectionId: connectionId ?? -1 },
-	});
-	const statusQuery = useQuery({
-		...options,
-		enabled: connectionId != null,
-		refetchInterval: (query) =>
-			syncPollInterval(query.state.data?.activeJob != null, livePushUnavailable),
-	});
-	useQueryReadRefusal(options.queryKey, statusQuery.isError, statusQuery.error);
-	return { statusQuery, status: connectionId == null ? undefined : syncRead(statusQuery).data };
-}
 
 export interface ConnectionSyncOptions extends Pick<
 	WorkspaceSyncResourcesTableProps,
@@ -200,18 +159,12 @@ export function useConnectionSync({
 		},
 	});
 
-	// Sync and Backfill share one mutation, so the header learns which one is in flight from the
-	// variables rather than from a bare `isPending`. The wire type also admits `INITIAL`, which
-	// `triggerSyncOfType` never sends, so the in-flight value is narrowed back to what it can be.
+	// Sync and Backfill share one mutation. Only show a pending command for its original connection.
 	const isCurrentConnection = (target: TriggerSyncJobData["path"]) =>
 		target.workspaceSlug === workspaceSlug && target.connectionId === connectionId;
-	const pendingTriggerType =
+	const triggeringType =
 		triggerSync.isPending && isCurrentConnection(triggerSync.variables.path)
 			? triggerSync.variables.body.type
-			: undefined;
-	const triggeringType: SyncTriggerType | null =
-		pendingTriggerType === "RECONCILIATION" || pendingTriggerType === "BACKFILL"
-			? pendingTriggerType
 			: null;
 
 	const triggerSyncOfType = (type: SyncTriggerType) => {

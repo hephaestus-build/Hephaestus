@@ -21970,7 +21970,7 @@ export const TriggerSyncJobRequestSchema = {
 	description: "Manual sync trigger request body",
 	properties: {
 		type: {
-			$ref: "#/components/schemas/SyncJobType",
+			type: "string",
 			description: "RECONCILIATION for a full re-sync, BACKFILL for historical data",
 			enum: ["RECONCILIATION", "BACKFILL"],
 		},

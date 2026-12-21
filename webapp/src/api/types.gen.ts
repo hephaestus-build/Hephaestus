@@ -10108,7 +10108,7 @@ export type TriggerSyncJobRequest = {
 	/**
 	 * RECONCILIATION for a full re-sync, BACKFILL for historical data
 	 */
-	type: SyncJobType;
+	type: "RECONCILIATION" | "BACKFILL";
 };
 
 /**

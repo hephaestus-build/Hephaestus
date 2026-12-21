@@ -9,7 +9,12 @@ import {
 } from "lucide-react";
 import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	SyncJob,
+	TriggerSyncJobRequest,
+} from "@/api/types.gen";
 import type { FreshnessTone } from "@/components/common/RelativeTime";
 import { asDate } from "@/lib/dates";
 
@@ -148,7 +153,7 @@ export function stateLabel(state: string): string {
  * The job types an admin can trigger by hand. `INITIAL` is deliberately excluded: the server runs it
  * once when a connection is first established, and no UI offers it as a button.
  */
-export type SyncTriggerType = Extract<keyof typeof JOB_TYPE_LABEL, "RECONCILIATION" | "BACKFILL">;
+export type SyncTriggerType = TriggerSyncJobRequest["type"];
 
 export const JOB_TYPE_LABEL = {
 	INITIAL: "Initial sync",

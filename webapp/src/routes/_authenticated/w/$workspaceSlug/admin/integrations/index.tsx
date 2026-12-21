@@ -11,7 +11,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
-import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync";
+import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
