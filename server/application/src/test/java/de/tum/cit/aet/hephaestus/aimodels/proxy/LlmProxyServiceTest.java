@@ -735,8 +735,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         /**
-         * One call to {@code client} on virtual time: the proxy's idle bound, its deadline timer and its deadline
-         * checks all read the parallel scheduler's clock, which the virtual one replaces.
+         * One call to {@code client} on virtual time: the proxy's idle bound, its deadline timer and its deadline checks
+         * all read the parallel scheduler's clock, which the virtual one replaces.
          * Virtual time moves only when the test advances it, after the proxy reached the point the test waits for, so
          * no chunk is ever late and no bound or deadline passes early, however slowly the test runs.
          */
@@ -834,7 +834,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .build();
         }
 
-        /** What a call of {@code routing} relayed when its provider sent {@code sent}, then went idle. */
+        /** What a call of {@code routing} relayed when its provider sent {@code sent}, then nothing for the idle bound. */
         private MockHttpServletResponse stalledAfter(ProxyRouting routing, String sent) throws Exception {
             try (VirtualCall call =
                     new VirtualCall(streaming(Flux.just(sse(sent)).concatWith(Flux.never())), IDLE_ONLY)) {
@@ -1319,7 +1319,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger, never()).complete(any(), any(), any(), any());
         }
 
-        /** The answer and the counter name the purse of the call's row because the hold checks that purse. */
+        /** The hold judges the purse of the call's row, so the answer and the counter name that purse, not the route's. */
         @Test
         void shouldNameThePurseThatHeldTheCallNotTheRoutes() throws Exception {
             var permit = mock(LlmCallPermits.Permit.class);
@@ -2186,6 +2186,17 @@ class LlmProxyServiceTest extends BaseUnitTest {
         void shouldSettleOnFinalUsageWhenTheStreamEndsNormally(LlmApiProtocol protocol) throws Exception {
             var permit = relay(protocol, reports(protocol).both(), false);
             assertFinalUsage(permit, protocol);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldSettleWhenUsageArrivesWithTheFinishReason(boolean disconnect) throws Exception {
+            var protocol = LlmApiProtocol.OPENAI_COMPLETIONS;
+            var frames = reports(protocol).intermediate() + """
+                    data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":40}}
+
+                    """;
+            assertFinalUsage(relay(protocol, frames, disconnect), protocol);
         }
 
         @Test

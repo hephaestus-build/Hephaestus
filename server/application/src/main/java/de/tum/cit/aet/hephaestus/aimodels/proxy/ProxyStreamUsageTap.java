@@ -31,7 +31,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>Anthropic reports input and cache buckets in message_start and cumulative updates in
  * message_delta. A partial update keeps the other buckets, also when the stream stops early.
  *
- * <p>One request thread feeds the tap and reads the result for a single call.
+ * <p>Not thread-safe: one instance serves one call, whose request thread both feeds it each chunk and reads
+ * {@link #observed()} once the stream has returned.
  */
 final class ProxyStreamUsageTap implements Consumer<byte[]> {
 
@@ -205,7 +206,6 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
             if (!event.isObject()) {
                 return;
             }
-            boolean afterFinish = stopReason != null;
             String reason = ModelStopReason.of(event, protocol);
             if (reason != null) {
                 stopReason = reason;
@@ -244,9 +244,9 @@ final class ProxyStreamUsageTap implements Consumer<byte[]> {
                 if (responsesProtocol) {
                     if (TERMINAL_RESPONSES.contains(event.path("type").asString(""))) finalUsage = parsed;
                 } else {
-                    // include_usage sends an empty choices array. Some providers omit it after a finish reason.
+                    // Some providers send usage with the finish reason instead of a separate usage chunk.
                     JsonNode choices = event.path("choices");
-                    if (afterFinish || (choices.isArray() && choices.isEmpty())) finalUsage = parsed;
+                    if (stopReason != null || (choices.isArray() && choices.isEmpty())) finalUsage = parsed;
                 }
             }
         } catch (RuntimeException e) {

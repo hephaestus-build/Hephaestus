@@ -88,12 +88,12 @@ class LlmProxyService {
     /** How long a conversation call can wait out a provider's refusal, as its person is watching. */
     static final Duration TURN_ABSORB_WINDOW = Duration.ofSeconds(30);
 
-    /** How long other calls can wait. The caller's retries must still leave time to end the attempt. */
+    /** How long any other call can. The caller's own retries come on top, and its failure must end the attempt in time. */
     static final Duration REVIEW_ABSORB_WINDOW = Duration.ofMinutes(2);
 
     private static final String AI_CHOICE_REFUSED = "Your AI choice no longer permits this model in this workspace.";
 
-    /** Names the proxy rule that refused a call so an in-process caller need not parse the refusal text. */
+    /** Names which of the proxy's own rules refused a call, so an in-process caller need not read the refusal's words. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
     /**
@@ -163,9 +163,8 @@ class LlmProxyService {
     }
 
     /**
-     * Serves only streamed model calls from a sandbox. A buffered call sends nothing until its whole answer exists.
-     * The proxy's silence bound would cut a long but working generation.
-     * The capability probe is bounded below that silence limit and calls {@link #serve} directly.
+     * Serves a sandbox's model call. Only a streamed call is served: a call that does not stream sends nothing until
+     * its whole answer exists, so the proxy's silence bound would cut a long but working generation. The capability probe is bounded below that silence limit and calls {@link #serve} directly.
      *
      * @param capture receives a copy of each chunk of a streamed answer, before the client does
      */
@@ -373,7 +372,7 @@ class LlmProxyService {
         }
     }
 
-    /** Sent by {@link #forwardWithinScanBudget} when the call must take its place in line again. */
+    /** Sent by {@link #forwardWithinScanBudget} instead of an answer, when the call must take its place in line again. */
     private static final class AskAgain extends ResponseEntity<Void> {
         AskAgain() {
             super(HttpStatus.TOO_MANY_REQUESTS);
@@ -381,8 +380,8 @@ class LlmProxyService {
     }
 
     /**
-     * Whether a provider's refusal can wait: nothing went to the caller, and the provider's own pause ends in time.
-     * A 503 without {@code Retry-After} may signal an outage. The caller and the breaker must hear it at once.
+     * Whether a provider's refusal can wait: nothing went to the caller, and the provider's own pause ends in time. A 503 without {@code Retry-After} may be an outage, which the caller and the
+     * connection's breaker must hear at once.
      */
     private static boolean absorbs(UpstreamResult upstream, Duration asked, Instant absorbUntil) {
         byte[] body = upstream.body();
@@ -939,7 +938,7 @@ class LlmProxyService {
      *
      * @param bounds the silence the call is cut after; {@code null} for the client's own read bound, whose timeout is a
      *     plain upstream failure
-     * @param reviewProtocol the protocol of a review stream that must send model content within the idle interval
+     * @param reviewProtocol the protocol of a review stream that must start supplying model content within the idle interval
      * @param cancelled completes when the attempt's end cancels the call
      * @param served takes the head of a served response, on the transport's event loop
      */
@@ -955,7 +954,7 @@ class LlmProxyService {
 
     /**
      * One upstream exchange, run on this request thread, which alone writes the servlet response. With a work deadline,
-     * the whole exchange, including the head, body and stream, ends by the deadline. A review's stream may
+     * the whole exchange — waiting for the head, the body, and a stream — ends by the deadline; a review's stream may
      * use all of the attempt's remaining time while its provider keeps sending, and ends on the exchange's
      * {@code bounds} when it goes silent. Every other call of a review also keeps the proxy's own ceiling. A
      * conversation turn has no work deadline: its call ends on its {@code bounds}, when the turn ends, or at the turn
@@ -1147,7 +1146,7 @@ class LlmProxyService {
     }
 
     /**
-     * The policy's refusal of a call, or null if allowed. Team work that no team AI rule permits is answered as
+     * The policy's refusal of a call, or null when it may be sent. Team work that no team AI rule permits is answered as
      * an ended attempt, so every runner stops and stages nothing more ({@code pi-model-failure.ts} reads the text): no
      * member chose it, so it must not read as an AI choice.
      */

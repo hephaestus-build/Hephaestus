@@ -183,6 +183,17 @@ class ProxyStreamUsageTapTest extends BaseUnitTest {
     @Nested
     class ChatCompletions {
 
+        @ParameterizedTest
+        @ValueSource(strings = {"stop", "tool_calls"})
+        void shouldAcceptUsageWhenTheSameChunkHasAFinishReason(String reason) {
+            var tap = completionsTap();
+            feed(tap, """
+                    data: {"choices":[{"index":0,"delta":{},"finish_reason":"%s"}],"usage":{"prompt_tokens":7,"completion_tokens":3}}
+
+                    """.formatted(reason));
+            assertThat(tap.finalUsage()).isEqualTo(new ProxyTokenUsage(7, 3, 0, 0, 0));
+        }
+
         @Test
         void shouldAcceptUsageAfterAFinishReasonWithoutPromotingEarlierCounts() {
             var tap = completionsTap();

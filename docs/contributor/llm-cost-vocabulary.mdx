@@ -252,7 +252,8 @@ If a stream stops after the final usage report, the proxy uses that report.
 Without a final report, the call keeps its upper bound even if the stream ends normally.
 Each protocol identifies the final report differently.
 
-- Chat Completions reports usage in a chunk with an empty `choices` array or in a chunk after a `finish_reason`.
+- For Chat Completions, usage is final if it arrives with or after a `finish_reason`.
+  A usage report in a chunk with an empty `choices` array is also final.
 - The Responses API reports usage in `response.completed`, `response.incomplete`, or `response.failed`.
 - Anthropic Messages reports `output_tokens` in a `message_delta` with a `stop_reason`. The proxy keeps the input and cache counts from earlier events.
 
