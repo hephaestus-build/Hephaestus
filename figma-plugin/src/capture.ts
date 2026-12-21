@@ -5,7 +5,8 @@
  *
  * Only the selected nodes and their children are read. Colour, authors, comments, plugin data and the file are never
  * read: of a fill, only whether it is an image. Of a position, only whether a note's centre lies in a table cell: a
- * note over a table names that cell, and a note on a cell edge, over two tables or off every cell names none.
+ * note over a table names that cell, and a note on a cell edge, over two tables or off every cell names none. A note
+ * that lies over a table and names no cell names that table instead, and the capture counts it as `NOT_PLACED`.
  */
 
 interface Box {
@@ -25,6 +26,27 @@ type ConnectorEnd =
 
 function attachedTo(end: ConnectorEnd | undefined): string | undefined {
 	return end !== undefined && "endpointNodeId" in end ? end.endpointNodeId : undefined;
+}
+
+/** An end placed on the canvas and attached to no node. An end that Figma did not give is not known to be free. */
+function free(end: ConnectorEnd | undefined): boolean {
+	return end !== undefined && !("endpointNodeId" in end);
+}
+
+/** The nodes that a connector's ends name, and which of its ends are attached to nothing. */
+function connectorEnds(node: CaptureNode) {
+	const freeEnds: ("from" | "to")[] = [];
+	if (free(node.connectorStart)) {
+		freeEnds.push("from");
+	}
+	if (free(node.connectorEnd)) {
+		freeEnds.push("to");
+	}
+	return {
+		from: attachedTo(node.connectorStart),
+		to: attachedTo(node.connectorEnd),
+		free: freeEnds,
+	};
 }
 
 /** The node fields the capture reads. Nothing else of a node is read. */
@@ -87,6 +109,11 @@ export type CapturedElement =
 			text: string;
 			/** The table cell under the note's centre. Written only when one cell holds it. */
 			cell?: string;
+			/**
+			 * The captured tables that the note lies over without a cell: its centre is on an edge, or the capture cannot
+			 * place notes on the table. Written only for such a note, which the `NOT_PLACED` limitation counts.
+			 */
+			tables?: string[];
 	  }
 	| {
 			id: string;
@@ -95,13 +122,19 @@ export type CapturedElement =
 			text: string;
 			from: string | null;
 			to: string | null;
+			/**
+			 * The null ends that are attached to nothing. A null end that this list does not name is attached to a node
+			 * outside the document. Written only when an end is free.
+			 */
+			freeEnds?: ("from" | "to")[];
 	  };
 
 /**
  * What the capture left out, by reason or by the kind of node it does not read. A review can say that something is
  * absent from the text only when it names the left-out images, media, embeds and widgets as its limit, and never while
  * anything else is counted: a drawing can be an arrow, and a hidden or unknown node can hold text. A stamp holds
- * neither, and Hephaestus does not count it against the text.
+ * neither, and Hephaestus does not count it against the text. A note that lies over a table in no one cell is
+ * `NOT_PLACED`: its text is sent, but not the row and column that it belongs to.
  */
 const LIMITATION_CODES = [
 	"HIDDEN",
@@ -112,6 +145,7 @@ const LIMITATION_CODES = [
 	"WIDGET",
 	"DRAWING",
 	"STAMP",
+	"NOT_PLACED",
 	"NOT_CAPTURED",
 ] as const;
 export type LimitationCode = (typeof LIMITATION_CODES)[number];
@@ -293,6 +327,11 @@ function gridOf(node: CaptureNode): Grid | null {
 	return columnEdges && rowEdges ? { table: node.id, columns: columnEdges, rows: rowEdges } : null;
 }
 
+/** True when the two boxes share an area. Touching edges share none. */
+function overlaps(a: Box, b: Box): boolean {
+	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 /** The band that holds a coordinate clear of both its edges, or -1. */
 function band(bounds: readonly number[], at: number): number {
 	return bounds.findIndex(
@@ -421,9 +460,15 @@ export function captureSelection(
 	choices: CaptureChoices = {},
 ): SelectionDocument {
 	const elements: CapturedElement[] = [];
-	const ends = new Map<string, { from: string | undefined; to: string | undefined }>();
+	const ends = new Map<
+		string,
+		{ from: string | undefined; to: string | undefined; free: ("from" | "to")[] }
+	>();
 	const grids: Grid[] = [];
+	// Every captured table with a box, also one whose cells the capture cannot place notes on.
+	const tables: { readonly id: string; readonly box: Box }[] = [];
 	const boxes = new Map<string, Box>();
+	const types = new Map<string, string>();
 	const counts: Counts = {};
 
 	// A node that Figma cannot give the capture is left out and counted, and the rest of the selection is still read.
@@ -444,6 +489,9 @@ export function captureSelection(
 		}
 		if (grid !== null) {
 			grids.push(grid);
+		}
+		if (node.absoluteBoundingBox) {
+			tables.push({ id: node.id, box: node.absoluteBoundingBox });
 		}
 	};
 	const read = (node: CaptureNode, parent: string | null) => {
@@ -489,11 +537,9 @@ export function captureSelection(
 			return;
 		}
 		const box = node.absoluteBoundingBox;
-		const end =
-			element.kind === "connector"
-				? { from: attachedTo(node.connectorStart), to: attachedTo(node.connectorEnd) }
-				: undefined;
+		const end = element.kind === "connector" ? connectorEnds(node) : undefined;
 		elements.push(element);
+		types.set(element.id, node.type);
 		if (box) {
 			boxes.set(element.id, box);
 		}
@@ -506,7 +552,7 @@ export function captureSelection(
 	}
 
 	// A connector end names another element only when that element is in this document. An end outside the selection,
-	// left out, or attached to nothing is recorded without content.
+	// left out, or attached to nothing is recorded without content, and an end attached to nothing is named free.
 	const ids = new Set(elements.map((element) => element.id));
 	const inDocument = (id: string | undefined) => (id !== undefined && ids.has(id) ? id : null);
 	for (const element of elements) {
@@ -514,12 +560,23 @@ export function captureSelection(
 		if (element.kind === "connector" && end !== undefined) {
 			element.from = inDocument(end.from);
 			element.to = inDocument(end.to);
+			if (end.free.length > 0) {
+				element.freeEnds = end.free;
+			}
 		}
 		const box = boxes.get(element.id);
 		if ((element.kind === "sticky" || element.kind === "shape" || element.kind === "text") && box) {
 			const cell = cellUnder(box, grids, ids);
 			if (cell !== undefined) {
 				element.cell = cell;
+				continue;
+			}
+			// A note over a table that names no cell is counted, so that a review does not read the cell under it as
+			// empty. A note off every table is in no grid, and nothing is missing.
+			const over = tables.filter((table) => overlaps(box, table.box)).map((table) => table.id);
+			if (over.length > 0) {
+				element.tables = over;
+				omit(counts, "NOT_PLACED", types.get(element.id) ?? "UNKNOWN");
 			}
 		}
 	}

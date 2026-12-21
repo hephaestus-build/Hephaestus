@@ -13,11 +13,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.WorkspaceSplits.Verdict;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
@@ -91,8 +90,7 @@ class PracticesAcrossWorkspaceServiceTest {
     private final ResultRepository results = mock(ResultRepository.class);
     private final CurrentDeveloperLookup currentDeveloper = mock(CurrentDeveloperLookup.class);
     private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
-    private final PracticeRepository practices = mock(PracticeRepository.class);
-    private final PracticeGroupService groups = mock(PracticeGroupService.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
     private final ProfileFeedbackFacts feedback = mock(ProfileFeedbackFacts.class);
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
@@ -100,11 +98,11 @@ class PracticesAcrossWorkspaceServiceTest {
     private final PracticeStandingService standings = new PracticeStandingService(
             views, new JsonMapper(), results, currentDeveloper, visibility, practices, trends, clock);
     private final PracticeGroupStandingService groupStandings =
-            new PracticeGroupStandingService(standings, trends, clock);
+            new PracticeGroupStandingService(standings, trends, clock, practices);
     private final PracticesAcrossWorkspaceService service = new PracticesAcrossWorkspaceService(
             standings,
             groupStandings,
-            groups,
+            practices,
             results,
             suppression,
             currentDeveloper,
@@ -115,20 +113,19 @@ class PracticesAcrossWorkspaceServiceTest {
     private final WorkspaceContext context =
             new WorkspaceContext(1L, "test-ws", "Test", AccountType.ORG, null, Set.of(WorkspaceRole.MEMBER));
 
-    private final PracticeGroup group = group("review-ready-work", 0);
-    private final PracticeGroup peopleOnly = group("people-only", 1);
-    private final Practice reviewed = practice(1, "describe-the-change", group, 0, ReviewedByKind.HEPHAESTUS);
-    private final Practice off = practice(2, "small-changes", group, 1, ReviewedByKind.HEPHAESTUS);
-    private final Practice nobody = practice(3, "pair-on-it", group, 2, ReviewedByKind.NOBODY);
-    private final Practice unreviewed = practice(4, "talk-it-through", peopleOnly, 0, ReviewedByKind.NOBODY);
+    private final PracticeGroupFacts group = group("review-ready-work");
+    private final PracticeGroupFacts peopleOnly = group("people-only");
+    private final PracticeFacts reviewed = practice(1, "describe-the-change", group, 0, ReviewedByKind.HEPHAESTUS);
+    private final PracticeFacts off = practice(2, "small-changes", group, 1, ReviewedByKind.HEPHAESTUS);
+    private final PracticeFacts nobody = practice(3, "pair-on-it", group, 2, ReviewedByKind.NOBODY);
+    private final PracticeFacts unreviewed = practice(4, "talk-it-through", peopleOnly, 0, ReviewedByKind.NOBODY);
 
     @BeforeEach
     void setUp() {
         when(visibility.asOneRead(anyLong(), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
-        off.setFeedbackMode(FeedbackMode.OFF);
-        when(practices.findByWorkspaceId(1L)).thenReturn(List.of(reviewed, off, nobody, unreviewed));
-        when(groups.listGroups(context, true)).thenReturn(List.of(group, peopleOnly));
+        when(practices.inUse(1L)).thenReturn(List.of(reviewed, off, nobody, unreviewed));
+        when(practices.shownGroups(1L)).thenReturn(List.of(group, peopleOnly));
         when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(READER));
         when(results.developersSince(eq(1L), any(Instant.class))).thenAnswer(i -> {
             Instant since = i.getArgument(1);
@@ -173,11 +170,11 @@ class PracticesAcrossWorkspaceServiceTest {
 
         assertThat(overview.groups())
                 .extracting(WorkspaceGroupSplitDTO::groupSlug)
-                .containsExactly(group.getSlug());
+                .containsExactly(group.slug());
         var row = overview.groups().getFirst();
         assertThat(row.practices())
                 .extracting(WorkspacePracticeSplitDTO::practiceSlug)
-                .containsExactly(reviewed.getSlug(), off.getSlug());
+                .containsExactly(reviewed.slug(), off.slug());
         var first = row.practices().getFirst();
         assertThat(first.split().parts())
                 .extracting(WorkspaceSplitPartDTO::standing, WorkspaceSplitPartDTO::people)
@@ -187,8 +184,8 @@ class PracticesAcrossWorkspaceServiceTest {
         assertThat(first.split().people()).isNull();
 
         var profile = standings.getStandingSnapshots(1L, READER, List.of(now)).getFirst();
-        var reviewedProfile = Objects.requireNonNull(profile.practices().get(reviewed.getSlug()));
-        var offProfile = Objects.requireNonNull(profile.practices().get(off.getSlug()));
+        var reviewedProfile = Objects.requireNonNull(profile.practices().get(reviewed.slug()));
+        var offProfile = Objects.requireNonNull(profile.practices().get(off.slug()));
         assertThat(first.yourStanding()).isEqualTo(reviewedProfile.dto().standing());
         var offStanding = offProfile.dto().standing();
         assertThat(StandingScale.isVerdict(offStanding)).isTrue();
@@ -278,7 +275,7 @@ class PracticesAcrossWorkspaceServiceTest {
         assertThat(tiles.peopleWithAStandingInWindow()).hasToString("5");
         var prolific =
                 standings.getStandingSnapshots(1L, PROLIFIC, List.of(now)).getFirst();
-        assertThat(Objects.requireNonNull(prolific.practices().get(reviewed.getSlug()))
+        assertThat(Objects.requireNonNull(prolific.practices().get(reviewed.slug()))
                         .dto()
                         .standing())
                 .isEqualTo(PracticeStanding.NOT_OBSERVED);
@@ -305,9 +302,9 @@ class PracticesAcrossWorkspaceServiceTest {
     /** Which groups the page shows is a display choice: it changes the rows, never who is counted. */
     @Test
     void shouldCountADeveloperWhoseOnlyVerdictSitsInAGroupThePageDoesNotShow() {
-        PracticeGroup hidden = group("hidden-group", 2);
-        Practice hiddenPractice = practice(5, "hidden-practice", hidden, 0, ReviewedByKind.HEPHAESTUS);
-        when(practices.findByWorkspaceId(1L)).thenReturn(List.of(reviewed, off, nobody, unreviewed, hiddenPractice));
+        PracticeGroupFacts hidden = group("hidden-group");
+        PracticeFacts hiddenPractice = practice(5, "hidden-practice", hidden, 0, ReviewedByKind.HEPHAESTUS);
+        when(practices.inUse(1L)).thenReturn(List.of(reviewed, off, nobody, unreviewed, hiddenPractice));
         List<Long> shown = List.of(READER, PROLIFIC, QUIET, STEADY, CAREFUL);
         for (int index = 0; index < shown.size(); index++) {
             result(reviewed, shown.get(index), 40 + index, 5, ResultOutcome.MET);
@@ -328,12 +325,12 @@ class PracticesAcrossWorkspaceServiceTest {
         return rows.stream().map(ResultFacts::id).collect(Collectors.toSet());
     }
 
-    private void result(Practice practice, long developer, long item, int daysAgo, ResultOutcome outcome) {
+    private void result(PracticeFacts practice, long developer, long item, int daysAgo, ResultOutcome outcome) {
         result(practice, developer, item, daysAgo, outcome, null);
     }
 
     private void result(
-            Practice practice,
+            PracticeFacts practice,
             long developer,
             long item,
             int daysAgo,
@@ -343,7 +340,7 @@ class PracticesAcrossWorkspaceServiceTest {
     }
 
     private void result(
-            Practice practice,
+            PracticeFacts practice,
             long developer,
             long item,
             int daysAgo,
@@ -361,8 +358,8 @@ class PracticesAcrossWorkspaceServiceTest {
                 .id(recorded.id())
                 .workspaceId(recorded.workspaceId())
                 .reviewId(recorded.reviewId())
-                .practiceId(practice.getId())
-                .practiceVersionId(practice.getCurrentVersion().getId())
+                .practiceId(practice.id())
+                .practiceVersionId(practice.current().id())
                 .itemId(recorded.itemId())
                 .itemVersion(recorded.itemVersion())
                 .developerId(developer)
@@ -374,22 +371,19 @@ class PracticesAcrossWorkspaceServiceTest {
         data.add(new ResultView(
                 row.facts(),
                 practice,
-                practice.getCurrentVersion(),
+                practice.current(),
                 base.review(),
                 base.item(),
                 ResultTestFixtures.fixedFreshness(Freshness.current(null)),
                 sealedFeedbackMode));
     }
 
-    private static PracticeGroup group(String slug, int position) {
-        var group = new PracticeGroup();
-        group.setSlug(slug);
-        group.setName(slug);
-        group.setPosition(position);
-        return group;
+    private static PracticeGroupFacts group(String slug) {
+        return new PracticeGroupFacts(slug, slug, null, null, null);
     }
 
-    private static Practice practice(long id, String slug, PracticeGroup group, int position, ReviewedByKind by) {
+    private static PracticeFacts practice(
+            long id, String slug, PracticeGroupFacts group, int position, ReviewedByKind by) {
         var definition = DefinitionTestFixtures.definition();
         var practice = ReviewTestData.practice(
                 1,
@@ -408,8 +402,6 @@ class PracticesAcrossWorkspaceServiceTest {
                         definition.lineNotes(),
                         definition.guidance(),
                         null));
-        practice.setGroup(group);
-        practice.setPosition(position);
-        return practice;
+        return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current());
     }
 }

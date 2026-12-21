@@ -1,0 +1,75 @@
+package de.tum.cit.aet.hephaestus.practices.spi;
+
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
+/** Workspace snapshots for review selection and interpretation. Batches omit missing and foreign keys. */
+public interface ReviewPracticeQueries {
+    /** A practice can belong to a group even when the group is hidden from the standings. */
+    record PracticeGroupFacts(
+            String slug,
+            String name,
+            @Nullable String description,
+            @Nullable String icon,
+            @Nullable String color) {}
+
+    /** A pin keeps the definition as recorded, including fields that earlier versions could omit. */
+    record PracticeVersionFacts(
+            long workspaceId,
+            long id,
+            long practiceId,
+            String practiceSlug,
+            int number,
+            @Nullable String name,
+            String reviewDigest,
+            JsonNode definition) {
+        public PracticeVersionFacts {
+            definition = definition.deepCopy();
+        }
+
+        @Override
+        public JsonNode definition() {
+            return definition.deepCopy();
+        }
+    }
+
+    /** Selection and standing need the definition in effect when the practice was read. */
+    record PracticeFacts(
+            long workspaceId,
+            long id,
+            String slug,
+            ItemKind kind,
+            int position,
+            @Nullable PracticeGroupFacts group,
+            PracticeVersionFacts current) {}
+
+    /** Scans and standings consider every practice in use, including those with feedback off. */
+    List<PracticeFacts> inUse(long workspaceId);
+
+    /** An item review can select only practices for its kind. */
+    List<PracticeFacts> inUseForKind(long workspaceId, ItemKind kind);
+
+    /** Results and setup selections need the current definitions of only the practices they name. */
+    Map<Long, PracticeFacts> inUseById(long workspaceId, Set<Long> practiceIds);
+
+    /** Resolve a team's choices without exposing draft practices. */
+    Map<String, Long> idsInUse(long workspaceId, Set<String> slugs);
+
+    /** A trial can name a draft before anyone puts it in use. */
+    Optional<PracticeFacts> forTrial(long workspaceId, long practiceId);
+
+    /** Review pins can refer to an older or tried version, including one owned by a draft. */
+    Map<Long, PracticeVersionFacts> versions(long workspaceId, Set<Long> versionIds);
+
+    /** Earlier standings compare against the last standard in effect by that time, excluding trials. */
+    Map<Long, String> reviewDigestsAt(long workspaceId, Set<Long> practiceIds, Instant at);
+
+    /** Standings follow the workspace's group order, with names breaking position ties. */
+    List<PracticeGroupFacts> shownGroups(long workspaceId);
+}

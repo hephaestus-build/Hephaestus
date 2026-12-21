@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
@@ -74,7 +74,7 @@ public class PracticeStandingService {
     private final ResultRepository results;
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final ResultVisibilityPolicy visibilityPolicy;
-    private final PracticeRepository practiceRepository;
+    private final ReviewPracticeQueries practiceQueries;
     private final PracticeTrendService practiceTrendService;
     private final Clock clock;
 
@@ -232,14 +232,14 @@ public class PracticeStandingService {
         for (Long developerId : developerIds) {
             byDeveloper.put(developerId, snapshot(rows.of(developerId), readable, eligibility, Map.of(), since));
         }
-        Map<String, List<Practice>> practicesByGroup = new LinkedHashMap<>();
+        Map<String, List<PracticeFacts>> practicesByGroup = new LinkedHashMap<>();
         eligibility.practices().stream()
-                .sorted(Comparator.comparingInt(practice -> practice.getPosition()))
+                .sorted(Comparator.comparingInt(PracticeFacts::position))
                 .forEach(practice -> {
-                    PracticeGroup group = practice.getGroup();
+                    PracticeGroupFacts group = practice.group();
                     if (group != null) {
                         practicesByGroup
-                                .computeIfAbsent(group.getSlug(), slug -> new ArrayList<>())
+                                .computeIfAbsent(group.slug(), slug -> new ArrayList<>())
                                 .add(practice);
                     }
                 });
@@ -256,7 +256,7 @@ public class PracticeStandingService {
      * catalog order: the same list whoever asks, so a reader's own evidence never adds or reorders a practice.
      */
     public record WorkspaceStandings(
-            Map<Long, StandingSnapshot> byDeveloper, Map<String, List<Practice>> eligiblePracticesByGroup) {}
+            Map<Long, StandingSnapshot> byDeveloper, Map<String, List<PracticeFacts>> eligiblePracticesByGroup) {}
 
     private List<ResultView> load(Long workspaceId, Collection<Long> developerIds, Instant since, Instant until) {
         // Ended rows load too: the live run a requested review replaced still stands, and verdictless rows
@@ -436,31 +436,31 @@ public class PracticeStandingService {
         Map<String, List<ResultView>> byPractice = new LinkedHashMap<>();
         rows.filter(view -> readable.contains(view.result().id()))
                 .forEach(view -> byPractice
-                        .computeIfAbsent(view.practice().getSlug(), ignored -> new ArrayList<>())
+                        .computeIfAbsent(view.practice().slug(), ignored -> new ArrayList<>())
                         .add(view));
         return byPractice;
     }
 
     private Eligibility eligibility(Long workspaceId) {
-        List<Practice> eligiblePractices = practiceRepository.findByWorkspaceId(workspaceId).stream()
+        List<PracticeFacts> eligiblePractices = practiceQueries.inUse(workspaceId).stream()
                 .filter(practice -> definition(practice).reviewedBy().by() == ReviewedByKind.HEPHAESTUS)
                 .toList();
         Map<String, List<String>> eligiblePracticesByGroup = new LinkedHashMap<>();
-        for (Practice practice : eligiblePractices) {
-            PracticeGroup group = practice.getGroup();
+        for (PracticeFacts practice : eligiblePractices) {
+            PracticeGroupFacts group = practice.group();
             if (group != null) {
                 eligiblePracticesByGroup
-                        .computeIfAbsent(group.getSlug(), slug -> new ArrayList<>())
-                        .add(practice.getSlug());
+                        .computeIfAbsent(group.slug(), slug -> new ArrayList<>())
+                        .add(practice.slug());
             }
         }
         return new Eligibility(eligiblePractices, eligiblePracticesByGroup);
     }
 
-    private record Eligibility(List<Practice> practices, Map<String, List<String>> practicesByGroup) {}
+    private record Eligibility(List<PracticeFacts> practices, Map<String, List<String>> practicesByGroup) {}
 
-    private PracticeDefinition definition(Practice practice) {
-        return json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class);
+    private PracticeDefinition definition(PracticeFacts practice) {
+        return json.convertValue(practice.current().definition(), PracticeDefinition.class);
     }
 
     /**
@@ -491,9 +491,9 @@ public class PracticeStandingService {
                 byPractice(rows.live().stream().filter(view -> !view.result().migratedHistory()), readable.standing());
         int window = practiceTrendService.standingWindow();
         Map<String, PracticeEvidence> reviewedBySlug = new LinkedHashMap<>();
-        for (Practice practice : eligibility.practices()) {
+        for (PracticeFacts practice : eligibility.practices()) {
             reviewedBySlug.put(
-                    practice.getSlug(), PracticeEvidence.classify(current.getOrDefault(practice.getSlug(), List.of())));
+                    practice.slug(), PracticeEvidence.classify(current.getOrDefault(practice.slug(), List.of())));
         }
         // Reading whether a result's sources are current reads its work, so only the results a standing could
         // quote are read, all in one batch. A candidate whose sources changed makes room for the next, read then.
@@ -505,8 +505,8 @@ public class PracticeStandingService {
                 .toList());
 
         List<StandingSnapshot.PracticeStandingSnapshot> standings = new ArrayList<>();
-        for (Practice practice : eligibility.practices()) {
-            String slug = practice.getSlug();
+        for (PracticeFacts practice : eligibility.practices()) {
+            String slug = practice.slug();
             PracticeEvidence reviewed = Objects.requireNonNull(reviewedBySlug.get(slug));
             PracticeEvidence recorded = PracticeEvidence.classify(earlier.getOrDefault(slug, List.of()));
             List<ResultView> liveRuns = live.getOrDefault(slug, List.of());
@@ -577,17 +577,17 @@ public class PracticeStandingService {
     }
 
     // Evidence without a verdict cannot establish a trend direction.
-    private PracticeStandingDTO silentStanding(Practice practice, List<ResultView> withoutVerdict) {
+    private PracticeStandingDTO silentStanding(PracticeFacts practice, List<ResultView> withoutVerdict) {
         boolean exercised = !withoutVerdict.isEmpty();
         boolean doesNotApplyOnly = exercised
                 && withoutVerdict.stream().allMatch(view -> view.result().outcome() == ResultOutcome.DOES_NOT_APPLY);
-        PracticeGroup group = practice.getGroup();
+        PracticeGroupFacts group = practice.group();
         PracticeDefinition definition = definition(practice);
         return new PracticeStandingDTO(
-                practice.getSlug(),
+                practice.slug(),
                 definition.name(),
-                group != null ? group.getSlug() : null,
-                group != null ? group.getName() : null,
+                group != null ? group.slug() : null,
+                group != null ? group.name() : null,
                 definition.guidance().whyItMatters(),
                 definition.guidance().whatGoodLooksLike(),
                 exercised ? PracticeStanding.NO_OPPORTUNITY : PracticeStanding.NOT_OBSERVED,
@@ -600,7 +600,7 @@ public class PracticeStandingService {
     }
 
     private PracticeStandingDTO toStanding(
-            Practice practice,
+            PracticeFacts practice,
             PracticeEvidence evidence,
             PracticeStanding standing,
             @Nullable TrendDirection direction,
@@ -608,13 +608,13 @@ public class PracticeStandingService {
             Set<UUID> quotable,
             Map<UUID, String> deliveredGuidance,
             StandingBasis basis) {
-        PracticeGroup group = practice.getGroup();
+        PracticeGroupFacts group = practice.group();
         PracticeDefinition definition = definition(practice);
         return new PracticeStandingDTO(
-                practice.getSlug(),
+                practice.slug(),
                 definition.name(),
-                group != null ? group.getSlug() : null,
-                group != null ? group.getName() : null,
+                group != null ? group.slug() : null,
+                group != null ? group.name() : null,
                 definition.guidance().whyItMatters(),
                 definition.guidance().whatGoodLooksLike(),
                 standing,

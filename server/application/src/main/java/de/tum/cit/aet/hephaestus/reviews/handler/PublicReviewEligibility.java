@@ -103,6 +103,12 @@ public class PublicReviewEligibility {
 
     /** After destination policy, the plan uses this same per-problem exclusion on the work and in private. */
     public Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> results, Instant asOf) {
+        return answeredProblems(job.getWorkspaceId(), job.getReviewId(), results, asOf);
+    }
+
+    /** {@link #answeredProblems(ReviewJob, List, Instant)} of the review {@code reviewId}. */
+    public Set<UUID> answeredProblems(
+            long workspaceId, UUID reviewId, List<AdmittedResultSnapshot> results, Instant asOf) {
         var candidates = new HashMap<Long, List<UUID>>();
         for (var result : results) {
             Long developer = result.candidate().developerId();
@@ -114,8 +120,8 @@ public class PublicReviewEligibility {
                             .add(id));
         }
         var excluded = new HashSet<UUID>();
-        candidates.forEach((developer, ids) -> excluded.addAll(
-                answeredProblems.answered(job.getWorkspaceId(), developer, ids, asOf, job.getReviewId())));
+        candidates.forEach((developer, ids) ->
+                excluded.addAll(answeredProblems.answered(workspaceId, developer, ids, asOf, reviewId)));
         return Set.copyOf(excluded);
     }
 }

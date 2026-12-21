@@ -299,6 +299,10 @@ export type AdminWorkspaceView = {
 	accountLogin: string;
 	createdAt: string;
 	displayName: string;
+	/**
+	 * Whether the workspace has a current owner. An instance admin appoints one where it has none
+	 */
+	hasOwner: boolean;
 	id: number;
 	/**
 	 * Members the workspace's member list shows. Absent for 1 to 4
@@ -358,6 +362,13 @@ export type AppliesWhenClause = {
 	diffContains?: Array<string>;
 	hasItems?: string;
 	merged?: boolean;
+};
+
+/**
+ * The current member who becomes the owner of a workspace that has none.
+ */
+export type AppointOwnerRequest = {
+	accountId: string;
 };
 
 /**
@@ -2254,6 +2265,7 @@ export type DeliveredWorkFeedbackCopy = {
 	externalUrl?: string;
 	id: string;
 	kind: FeedbackCopyKind;
+	kindLabel?: Label;
 	path?: string;
 	postedAt: string;
 	side?: CitationSide;
@@ -5196,6 +5208,7 @@ export type OwnFeedbackCopyRef = {
 	externalUrl?: string;
 	id: string;
 	kind: FeedbackCopyKind;
+	kindLabel?: Label;
 	postedAt: string;
 };
 
@@ -6230,6 +6243,7 @@ export type ProblemDetail = {
 export type ProblemSummary = {
 	id: string;
 	severity: Severity;
+	severityLabel?: Label;
 	summary: string;
 };
 
@@ -7168,22 +7182,30 @@ export type ResultList = {
 	 */
 	capturedAt?: string;
 	currentness: Currentness;
+	currentnessLabel?: Label;
 	id: string;
 	item: ItemRef;
 	markedIncorrectAt?: string;
 	origin: ReviewOrigin;
+	originLabel?: Label;
 	outcome: ResultOutcome;
+	outcomeLabel?: Label;
 	practiceName: string;
 	practiceSlug: string;
 	problems: Array<ProblemSummary>;
 	recordedAt: string;
 	reviewId: string;
 	severity?: Severity;
+	severityLabel?: Label;
 	summary?: string;
 	/**
 	 * Why an unverifiable observation cannot be checked against the work; absent unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason?: UnverifiableReason;
+	/**
+	 * Absent unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReasonLabel?: Label;
 };
 
 export type ResultMark = {
@@ -7393,6 +7415,7 @@ export type ReviewContext = {
 	canInspectReviewDetails: boolean;
 	item?: ItemRef;
 	reasonDescription?: string;
+	reasonLabel?: Label;
 	requestAllowed: boolean;
 	workspaceId: string;
 	workspaceSlug: string;
@@ -7963,13 +7986,17 @@ export type ReviewRef = {
 	itemVersion?: string;
 	kind: ReviewKind;
 	origin: ReviewOrigin;
+	originLabel?: Label;
 	status: ReviewStatus;
+	statusLabel?: Label;
 };
 
 export type ReviewRequestOutcome = {
 	reason?: ReviewRequestReason;
+	reasonLabel?: Label;
 	reviewId?: string;
 	status: ReviewRequestStatus;
+	statusLabel?: Label;
 };
 
 /**
@@ -22137,6 +22164,10 @@ export type ListMembershipsData = {
 		q?: string;
 		team?: string;
 		/**
+		 * Only current members whose account is active
+		 */
+		active?: boolean;
+		/**
 		 * Zero-based page index (0..N)
 		 */
 		page?: number;
@@ -22283,6 +22314,54 @@ export type GetOwnMembershipResponses = {
 };
 
 export type GetOwnMembershipResponse = GetOwnMembershipResponses[keyof GetOwnMembershipResponses];
+
+export type AppointWorkspaceOwnerData = {
+	body: AppointOwnerRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/members/owner";
+};
+
+export type AppointWorkspaceOwnerErrors = {
+	/**
+	 * The account is not a current member of the workspace, or its account is not active
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller has not signed in recently (problem type step-up-required), or is not an instance admin
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has an owner
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AppointWorkspaceOwnerError =
+	AppointWorkspaceOwnerErrors[keyof AppointWorkspaceOwnerErrors];
+
+export type AppointWorkspaceOwnerResponses = {
+	/**
+	 * The member is the workspace's owner
+	 */
+	204: void;
+};
+
+export type AppointWorkspaceOwnerResponse =
+	AppointWorkspaceOwnerResponses[keyof AppointWorkspaceOwnerResponses];
 
 export type RemoveMemberData = {
 	body?: never;

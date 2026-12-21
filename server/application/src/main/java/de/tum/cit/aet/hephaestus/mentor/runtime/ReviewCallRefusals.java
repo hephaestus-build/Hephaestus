@@ -49,8 +49,88 @@ public final class ReviewCallRefusals {
         counts.increment(count(reason, refusal));
         @Nullable CommitResult result = refusal == null ? null : commit.apply(new Outcome.Failed(refusal));
         // The line names what the commit stored, not what it was asked to store: a lost attempt stores nothing.
-        MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
-        boolean expected = end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
+        MentorAttempt.@Nullable EndReason end = end(result);
+        log(
+                call,
+                reason,
+                end,
+                end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason)),
+                refusal == null
+                        ? "The mentor's review call was refused for a passing reason, which ends no attempt"
+                        : end == null
+                                ? "The mentor's review call was refused, and the commit stored nothing"
+                                : "The mentor's review call was refused; the attempt and its request ended");
+        return result;
+    }
+
+    /**
+     * A refusal of the practice page's call that leaves the work ({@link #leavesTheWork}), final or passing: {@code
+     * keepWork} commits the work's decision now, with the refusal as the page's outcome. No later claim calls for the
+     * page again.
+     */
+    CommitResult page(
+            ReviewModelCalls.Call call,
+            ReviewModelCalls.Answer.Refused answer,
+            Function<ReviewOutcome, CommitResult> keepWork) {
+        var page = pageOutcome(answer);
+        counts.increment(pageCount(page));
+        var result = keepWork.apply(page);
+        MentorAttempt.@Nullable EndReason end = end(result);
+        log(
+                call,
+                answer.reason(),
+                end,
+                end == null || !answer.ended(),
+                end == null
+                        ? "The mentor's practice-page call was refused, and the commit stored nothing"
+                        : "The mentor's practice-page call was refused; the attempt ended without practice-page"
+                                + " feedback");
+        return result;
+    }
+
+    /**
+     * Whether a refusal of the page's call concerns that call alone, so the work's checked feedback still commits: the
+     * budget, the call bound, the time, the gateway's capacity or the provider. The size of the person's private
+     * feedback can cause each of them, and no private signal decides whether the feedback on the work is released (ADR
+     * 0160, amendment of 2026-12-14, item 1). A refusal of the person's AI choice, authority or route, or a lost lease,
+     * is about the whole attempt.
+     */
+    static boolean leavesTheWork(ReviewScope scope, ReviewModelCalls.Answer.Refused answer) {
+        return !answer.ended()
+                || switch (refusal(scope, answer.reason())) {
+                    case LIMITS_CHANGED, PROVIDER_REFUSED -> true;
+                    // The page's time ends before the lease does; the fence's own refusal is a lost lease.
+                    case STALE_ATTEMPT -> answer.reason().equals("WORK_TIME");
+                    default -> false;
+                };
+    }
+
+    /**
+     * The advice outcome of a page call that the gateway refused while the work's feedback was kept. A provider that
+     * refuses a long prompt with a plain 400 cannot be told apart from its other client errors.
+     */
+    static ReviewOutcome pageOutcome(ReviewModelCalls.Answer.Refused answer) {
+        return switch (answer.reason()) {
+            case "BUDGET", "BUDGET_HELD", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
+            case "WORK_TIME", "STATUS_408", "STATUS_504" -> ReviewOutcome.TIMED_OUT;
+            case "CAPACITY", "CALLS_IN_FLIGHT", "CONTEXT_BUSY", "STATUS_429" -> ReviewOutcome.NO_CAPACITY;
+            case "STATUS_413" -> ReviewOutcome.TOO_LONG;
+            // The provider did answer, so this is no outage.
+            case "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE" -> ReviewOutcome.ANSWER_INVALID;
+            default -> answer.ended() ? ReviewOutcome.PROVIDER_REFUSED : ReviewOutcome.PROVIDER_UNAVAILABLE;
+        };
+    }
+
+    private static MentorAttempt.@Nullable EndReason end(@Nullable CommitResult result) {
+        return result instanceof CommitResult.Settled settled ? settled.end() : null;
+    }
+
+    private static void log(
+            ReviewModelCalls.Call call,
+            String reason,
+            MentorAttempt.@Nullable EndReason end,
+            boolean expected,
+            String message) {
         log.atLevel(expected ? Level.INFO : Level.WARN)
                 .addKeyValue("event.name", "mentor.review.call_refused")
                 .addKeyValue("workspace.id", call.review().workspaceId())
@@ -59,13 +139,7 @@ public final class ReviewCallRefusals {
                 .addKeyValue("mentor.attempt.epoch", call.leaseEpoch())
                 .addKeyValue("mentor.call.reason", reason)
                 .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
-                .log(
-                        refusal == null
-                                ? "The mentor's review call was refused for a passing reason, which ends no attempt"
-                                : end == null
-                                        ? "The mentor's review call was refused, and the commit stored nothing"
-                                        : "The mentor's review call was refused; the attempt and its request ended");
-        return result;
+                .log(message);
     }
 
     /**
@@ -91,6 +165,20 @@ public final class ReviewCallRefusals {
             case PROVIDER_REFUSED -> MentorCount.REVIEW_CALL_REFUSED_PROVIDER_REFUSED;
             case PERSON_UNAVAILABLE, OPERATOR_STOPPED, UNBOUNDED, CAPACITY, ANSWER_INVALID, BASIS_CHANGED ->
                 throw new IllegalArgumentException("A review call has no refusal " + refusal.name());
+        };
+    }
+
+    /** The series of a page refusal. {@link #pageOutcome} gives no other outcome than the ones that have one. */
+    private static MentorCount pageCount(ReviewOutcome page) {
+        return switch (page) {
+            case LIMIT_REACHED -> MentorCount.REVIEW_CALL_REFUSED_PAGE_LIMIT_REACHED;
+            case TIMED_OUT -> MentorCount.REVIEW_CALL_REFUSED_PAGE_TIMED_OUT;
+            case NO_CAPACITY -> MentorCount.REVIEW_CALL_REFUSED_PAGE_NO_CAPACITY;
+            case TOO_LONG -> MentorCount.REVIEW_CALL_REFUSED_PAGE_TOO_LONG;
+            case ANSWER_INVALID -> MentorCount.REVIEW_CALL_REFUSED_PAGE_ANSWER_INVALID;
+            case PROVIDER_REFUSED -> MentorCount.REVIEW_CALL_REFUSED_PAGE_PROVIDER_REFUSED;
+            case PROVIDER_UNAVAILABLE -> MentorCount.REVIEW_CALL_REFUSED_PAGE_PROVIDER_UNAVAILABLE;
+            default -> throw new IllegalArgumentException("A page call has no refusal " + page.name());
         };
     }
 }

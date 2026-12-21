@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.spi;
 
-import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * {@code DEFAULT_LIMIT}, GitLab's {@code DEFAULT_RATE_LIMIT}) live behind the
  * {@code getRemaining()/getLimit()} decision APIs and must be structurally unable to reach this record.
  *
- * <p>Not persisted across restarts — a {@code null} at the {@link ConnectionSyncStateProvider} call site
+ * <p>Not persisted across restarts — a {@code null} at the {@code ConnectionSyncStateProvider} call site
  * means "nothing observed since the last restart", which is a first-class, supported display state. It is
  * also the permanently correct state for vendors that cannot report a budget at all: Slack sends no budget
  * headers (per-method tiers only), a healthy Outline emits {@code RateLimit-*} only on a 429, and a

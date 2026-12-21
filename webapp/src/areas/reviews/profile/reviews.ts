@@ -13,6 +13,7 @@ import {
 	infiniteListState,
 	type MorePages,
 } from "@/runtime/tanstack-query/infinite-list";
+import { pageContents } from "@/runtime/tanstack-query/list-pages";
 
 /**
  * What a review's card draws: when the review was and of which work, its observations about the
@@ -42,7 +43,7 @@ export function reviewFeedState(
 	return infiniteListState(
 		query,
 		(pages) => ({
-			reviews: pages.flatMap((page) => page.content ?? []),
+			reviews: pageContents(pages),
 		}),
 		pausedNextPage,
 	);

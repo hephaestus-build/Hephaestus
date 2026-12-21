@@ -2,11 +2,14 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -21,10 +24,10 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-class PublishReportAdapter implements ActionAdapter {
+class PublishReportAdapter implements ActionAdapter, RestoreFollowUp {
 
     private static final String KEY_PREFIX = "publish_report:";
-    private static final int MAX_ATTEMPTS = 5;
+    static final int MAX_ATTEMPTS = 5;
 
     record Payload(UUID feedbackId) {}
 
@@ -67,6 +70,21 @@ class PublishReportAdapter implements ActionAdapter {
     public ActionResult execute(ActionAttempt attempt) {
         return follow.publish(
                 attempt, mapper.treeToValue(attempt.payload(), Payload.class).feedbackId());
+    }
+
+    /** The key ends with when the command was given, as {@link #request} writes it. */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        String key = check.idempotencyKey();
+        return follow.checkPublish(
+                mapper.treeToValue(check.payload(), Payload.class).feedbackId(),
+                Instant.ofEpochMilli(Long.parseLong(key.substring(key.lastIndexOf(':') + 1))));
+    }
+
+    @Override
+    public void apply(ActionCheck check, RestoreFollowUp.Data data) {
+        follow.publishLocated(
+                mapper.treeToValue(check.payload(), Payload.class).feedbackId(), (FollowService.FoundRecipient) data);
     }
 
     /** The key is {@code publish_report:<report>:<requested at>}, as {@link #request} writes it. */

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -37,22 +37,23 @@ class OffPracticeMilestones {
     }
 
     /** The practices that a continuing occasion of {@code kind} leaves out until a milestone. */
-    Set<Long> waitingForAMilestone(long workspaceId, ItemKind kind, Collection<Practice> practices) {
+    Set<Long> waitingForAMilestone(long workspaceId, ItemKind kind, Collection<PracticeFacts> practices) {
         var modes = feedbackModes.effectiveModes(
-                workspaceId, practices.stream().map(Practice::getId).toList());
+                workspaceId, practices.stream().map(PracticeFacts::id).toList());
         var moments = itemOptions.require(kind).events().stream()
                 .filter(event -> event.occasion() != OccasionKind.CONTINUING)
                 .map(ItemEventDefinition::name)
                 .collect(Collectors.toSet());
         return practices.stream()
-                .filter(practice -> modes.getOrDefault(practice.getId(), FeedbackMode.OFF) == FeedbackMode.OFF)
-                .filter(practice -> json
-                        .convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class)
-                        .reviewOn()
-                        .events()
-                        .stream()
-                        .anyMatch(moments::contains))
-                .map(Practice::getId)
+                .filter(practice -> modes.getOrDefault(practice.id(), FeedbackMode.OFF) == FeedbackMode.OFF)
+                .filter(
+                        practice -> json
+                                .convertValue(practice.current().definition(), PracticeDefinition.class)
+                                .reviewOn()
+                                .events()
+                                .stream()
+                                .anyMatch(moments::contains))
+                .map(PracticeFacts::id)
                 .collect(Collectors.toUnmodifiableSet());
     }
 }

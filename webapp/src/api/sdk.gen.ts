@@ -89,6 +89,7 @@ export { adoptPractice } from "./sdk/adoptPractice.gen.js";
 export { allowMyProductFeedbackPublic } from "./sdk/allowMyProductFeedbackPublic.gen.js";
 export { answerFirstAgreement } from "./sdk/answerFirstAgreement.gen.js";
 export { answerPublicActivityOnboarding } from "./sdk/answerPublicActivityOnboarding.gen.js";
+export { appointWorkspaceOwner } from "./sdk/appointWorkspaceOwner.gen.js";
 export { approveHostPairing } from "./sdk/approveHostPairing.gen.js";
 export { approveMcpConsentRequest } from "./sdk/approveMcpConsentRequest.gen.js";
 export { askTeamQuestion } from "./sdk/askTeamQuestion.gen.js";

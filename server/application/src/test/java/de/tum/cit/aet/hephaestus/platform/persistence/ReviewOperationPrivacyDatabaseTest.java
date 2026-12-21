@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedact
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
@@ -61,6 +62,7 @@ class ReviewOperationPrivacyDatabaseTest {
                 mock(ScanReferenceErasure.class),
                 mock(AdviceRedaction.class),
                 mock(FeedbackResultErasure.class),
+                mock(AgentActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class));
         var stores = catalog.contributors().stream()

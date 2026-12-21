@@ -322,17 +322,20 @@ function element(value: unknown, at: string): CapturedElement {
 		case "sticky":
 		case "shape":
 		case "text": {
-			const f = fields(value, at, ["id", "kind", "parent", "text", "cell"]);
+			const f = fields(value, at, ["id", "kind", "parent", "text", "cell", "tables"]);
 			return {
 				id: text(f.id, `${at}.id`),
 				kind,
 				parent: textOrNull(f.parent, `${at}.parent`),
 				text: text(f.text, `${at}.text`),
 				cell: optional(f.cell, `${at}.cell`, text),
+				tables: optional(f.tables, `${at}.tables`, (entries, entriesAt) =>
+					list(entries, entriesAt, text),
+				),
 			};
 		}
 		case "connector": {
-			const f = fields(value, at, ["id", "kind", "parent", "text", "from", "to"]);
+			const f = fields(value, at, ["id", "kind", "parent", "text", "from", "to", "freeEnds"]);
 			return {
 				id: text(f.id, `${at}.id`),
 				kind,
@@ -340,6 +343,14 @@ function element(value: unknown, at: string): CapturedElement {
 				text: text(f.text, `${at}.text`),
 				from: textOrNull(f.from, `${at}.from`),
 				to: textOrNull(f.to, `${at}.to`),
+				freeEnds: optional(f.freeEnds, `${at}.freeEnds`, (entries, entriesAt) =>
+					list(entries, entriesAt, (entry, entryAt) => {
+						if (entry !== "from" && entry !== "to") {
+							throw new Error(`${entryAt}: not a connector end`);
+						}
+						return entry;
+					}),
+				),
 			};
 		}
 		default: {
@@ -358,6 +369,7 @@ const LIMITATIONS: Readonly<Record<LimitationCode, true>> = {
 	WIDGET: true,
 	DRAWING: true,
 	STAMP: true,
+	NOT_PLACED: true,
 	NOT_CAPTURED: true,
 };
 

@@ -122,7 +122,8 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
     @Query(
             value = "SELECT s.snapshot_key AS \"snapshotKey\", s.role AS \"role\","
                     + " CAST(s.limitations AS text) AS \"limitations\","
-                    + " e.text AS \"text\", e.first_line AS \"firstLine\", e.last_line AS \"lastLine\""
+                    + " e.element_id AS \"elementId\", e.text AS \"text\", e.first_line AS \"firstLine\","
+                    + " e.last_line AS \"lastLine\""
                     + " FROM team_item_version v"
                     + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
                     + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
@@ -138,12 +139,44 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("kind") String kind,
             @Param("versionId") UUID versionId);
 
+    /**
+     * The document of the version's main snapshot and the normalizer that read it, while the version is available as
+     * {@link #findAvailableSequence} reads it. Empty for a snapshot without a normalized document.
+     */
+    @Query(
+            value = "SELECT s.normalizer_id AS \"normalizerId\", s.normalizer_version AS \"normalizerVersion\","
+                    + " COALESCE(s.normalized, s.content) AS \"document\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.kind = :kind AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+                    + " AND s.role = 'MAIN' AND s.normalizer_id IS NOT NULL AND s.normalizer_version IS NOT NULL",
+            nativeQuery = true)
+    Optional<MainDocument> findAvailableMainDocument(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("kind") String kind,
+            @Param("versionId") UUID versionId);
+
+    interface MainDocument {
+        String getNormalizerId();
+
+        int getNormalizerVersion();
+
+        byte[] getDocument();
+    }
+
     interface SnapshotLine {
         String getSnapshotKey();
 
         String getRole();
 
         String getLimitations();
+
+        @Nullable
+        String getElementId();
 
         @Nullable
         String getText();

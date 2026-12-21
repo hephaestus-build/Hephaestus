@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.PracticesAcrossWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.PracticesAcrossWorkspaceTilesDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
@@ -52,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PracticesAcrossWorkspaceService {
     private final PracticeStandingService standings;
     private final PracticeGroupStandingService groupStandings;
-    private final PracticeGroupService practiceGroups;
+    private final ReviewPracticeQueries practiceGroups;
     private final ResultRepository results;
     private final PersonProcessingSuppression suppression;
     private final CurrentDeveloperLookup currentDeveloper;
@@ -74,37 +74,37 @@ public class PracticesAcrossWorkspaceService {
                 standings.getCurrentWorkspaceStandings(workspaceId, members.read());
         // A group with no practice review is admitted for has nothing to split. No verdict in it can vote, so
         // leaving it out changes no one's standing.
-        List<PracticeGroup> groups = practiceGroups.listGroups(context, true).stream()
+        List<PracticeGroupFacts> groups = practiceGroups.shownGroups(workspaceId).stream()
                 .filter(group -> !read.eligiblePracticesByGroup()
-                        .getOrDefault(group.getSlug(), List.of())
+                        .getOrDefault(group.slug(), List.of())
                         .isEmpty())
                 .toList();
         Cohort current = cohort(groups, members, read.byDeveloper());
         StandingSnapshot yours = current.snapshotOf(members.reader());
 
         List<WorkspaceGroupSplitDTO> rows = new ArrayList<>();
-        for (PracticeGroup group : groups) {
+        for (PracticeGroupFacts group : groups) {
             List<WorkspacePracticeSplitDTO> practiceSplits = new ArrayList<>();
-            for (Practice practice : read.eligiblePracticesByGroup().getOrDefault(group.getSlug(), List.of())) {
+            for (PracticeFacts practice : read.eligiblePracticesByGroup().getOrDefault(group.slug(), List.of())) {
                 practiceSplits.add(new WorkspacePracticeSplitDTO(
-                        practice.getSlug(),
-                        Objects.requireNonNull(practice.getCurrentVersion().getName()),
-                        current.readerCounted() ? standingIn(yours, practice.getSlug()) : null,
-                        current.readerCounted() ? basisIn(yours, practice.getSlug()) : null,
+                        practice.slug(),
+                        Objects.requireNonNull(practice.current().name()),
+                        current.readerCounted() ? standingIn(yours, practice.slug()) : null,
+                        current.readerCounted() ? basisIn(yours, practice.slug()) : null,
                         WorkspaceSplits.shown(WorkspaceSplits.split(current.withAStanding().stream()
-                                .map(developer -> standingIn(current.snapshotOf(developer), practice.getSlug()))
+                                .map(developer -> standingIn(current.snapshotOf(developer), practice.slug()))
                                 .toList()))));
             }
-            PracticeGroupStandingDTO yourGroup = current.groupStandingOf(members.reader(), group.getSlug());
+            PracticeGroupStandingDTO yourGroup = current.groupStandingOf(members.reader(), group.slug());
             rows.add(new WorkspaceGroupSplitDTO(
-                    group.getSlug(),
-                    group.getName(),
-                    group.getIcon(),
-                    group.getColor(),
+                    group.slug(),
+                    group.name(),
+                    group.icon(),
+                    group.color(),
                     current.readerCounted() && yourGroup != null ? yourGroup.standing() : null,
                     current.readerCounted() && yourGroup != null ? yourGroup.basis() : null,
                     WorkspaceSplits.shown(WorkspaceSplits.split(current.withAStanding().stream()
-                            .map(developer -> groupStanding(current.groupStandingOf(developer, group.getSlug())))
+                            .map(developer -> groupStanding(current.groupStandingOf(developer, group.slug())))
                             .toList())),
                     practiceSplits));
         }
@@ -131,7 +131,7 @@ public class PracticesAcrossWorkspaceService {
         Instant since = window.since(clock.instant());
         Members members = members(workspaceId, since);
         Cohort inWindow = cohort(
-                practiceGroups.listGroups(context, true),
+                practiceGroups.shownGroups(workspaceId),
                 members,
                 standings
                         .getWorkspaceStandings(workspaceId, members.read(), since)
@@ -219,7 +219,7 @@ public class PracticesAcrossWorkspaceService {
         }
     }
 
-    private Cohort cohort(List<PracticeGroup> groups, Members members, Map<Long, StandingSnapshot> snapshots) {
+    private Cohort cohort(List<PracticeGroupFacts> groups, Members members, Map<Long, StandingSnapshot> snapshots) {
         Map<Long, Map<String, PracticeGroupStandingDTO>> byDeveloper = new HashMap<>();
         snapshots.forEach((developer, snapshot) -> byDeveloper.put(
                 developer,

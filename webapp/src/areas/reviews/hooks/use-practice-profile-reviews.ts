@@ -8,7 +8,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { ProfileReviewDetail, ReviewRef } from "@/api/types.gen";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { PRACTICE_PROFILE_POLL_MS } from "@/areas/reviews/hooks/use-practice-profile-overview";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import {
 	PROFILE_REVIEWS_PAGE_SIZE,
@@ -16,18 +15,22 @@ import {
 	reviewRangeStart,
 	type ReviewTimeframe,
 } from "@/areas/reviews/practice-profile/practice-profile-search";
-import {
-	EMPTY_REVIEW_FEED,
-	type ReviewFeedState,
-	reviewFeedState,
-} from "@/areas/reviews/profile/reviews";
+import type { ProfileReviewListState } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import { useNow } from "@/components/common/use-now";
 import type { ReviewStatus } from "@/components/practice-vocabulary/review-status-defs";
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
-import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
+import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
+
+const CLOSED_REVIEW_LIST = {
+	status: "ready",
+	reviews: [],
+	hasMore: false,
+	isLoadingMore: false,
+	onLoadMore: () => undefined,
+} satisfies ProfileReviewListState;
 
 interface ProfileReviewsRequest {
 	workspaceSlug: string;
@@ -77,7 +80,7 @@ export function usePracticeProfileReviews({
 		...listOptions,
 		...offsetPageParams,
 		enabled: listOpen,
-		refetchInterval: PRACTICE_PROFILE_POLL_MS,
+		refetchInterval: BACKGROUND_POLL_MS,
 	});
 	useQueryReadRefusal(listOptions.queryKey, reviewsQuery.isError, reviewsQuery.error);
 	const reviewOptions = getOwnReviewOptions({
@@ -93,9 +96,9 @@ export function usePracticeProfileReviews({
 	const active = isActive(reviewQuery.data?.review);
 
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsQuery.fetchStatus);
-	const list: ReviewFeedState = listOpen
-		? reviewFeedState(reviewsQuery, pausedNextPage)
-		: EMPTY_REVIEW_FEED;
+	const list: ProfileReviewListState = listOpen
+		? infiniteListState(reviewsQuery, (pages) => ({ reviews: pageContents(pages) }), pausedNextPage)
+		: CLOSED_REVIEW_LIST;
 	// Refresh the slower-polled list when an open review ends so its final results appear.
 	useInvalidateOnSettle(reviewId, active, [
 		listOwnReviewsInfiniteQueryKey({ path: { workspaceSlug } }),

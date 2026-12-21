@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +39,9 @@ public class CleanupRecords {
                     Objects.requireNonNull(filing.getRepository()),
                     filing.getRepositoryId(),
                     filing.getInstallationId(),
-                    filing.getFeedbackId(),
+                    // A published issue carries its own promotion marker; the report's marker would find its old
+                    // private issue.
+                    filing.issueMarker(),
                     filing.getIssueNumber(),
                     filing.publicRoute(),
                     filing.getFirstAttemptAt() == null ? now.minusSeconds(3600) : filing.getFirstAttemptAt(),
@@ -49,24 +52,29 @@ public class CleanupRecords {
         }
     }
 
-    /** A promotion that froze its recipient may have created a public issue, so that issue needs its own record. */
+    /**
+     * A promotion that froze its recipient may have created a public issue, so that issue needs its own record. An
+     * attempt before this release created it under the report's earlier marker, so that marker gets a record too. Each
+     * record whose issue was never created ends without a step.
+     */
     private void keepPromotion(ProductFeedbackFiling filing, Instant now) {
         String repository = filing.getPromotionRepository();
         Long repositoryId = filing.getPromotionRepositoryId();
         Long installationId = filing.getPromotionInstallationId();
         Instant requested = filing.getPublishRequestedAt();
-        if (repository == null || repositoryId == null || installationId == null || requested == null) return;
-        var record = new ProductFeedbackCleanup(
-                repository,
-                repositoryId,
-                installationId,
-                IssueRenderer.promotionMarker(filing.getFeedbackId()),
-                null,
-                true,
-                requested.minusSeconds(60),
-                now);
-        // The /publish action may still be writing; reconcile only after its lease has passed.
-        keep(record, AFTER_A_WRITE);
+        // A promotion needs the private issue that it publishes from, so a filing without one created nothing.
+        if (repository == null
+                || repositoryId == null
+                || installationId == null
+                || requested == null
+                || filing.getIssueNodeId() == null) return;
+        for (UUID marker :
+                List.of(filing.promotionMarker(), IssueRenderer.earlierPromotionMarker(filing.getFeedbackId()))) {
+            var record = new ProductFeedbackCleanup(
+                    repository, repositoryId, installationId, marker, null, true, requested.minusSeconds(60), now);
+            // The /publish action may still be writing; reconcile only after its lease has passed.
+            keep(record, AFTER_A_WRITE);
+        }
     }
 
     /** The private issue that a promotion closed still holds the report's text. */

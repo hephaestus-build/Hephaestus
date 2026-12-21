@@ -260,10 +260,7 @@ class MyReportsService {
                     Objects.requireNonNull(filing.getIssueNodeId()),
                     Objects.requireNonNull(filing.getIssueUrl()),
                     privateRepository,
-                    // A published report's issue carries the promotion marker; its old private issue, the report's.
-                    filing.getPredecessorIssueNumber() == null
-                            ? id.toString()
-                            : IssueRenderer.promotionMarker(id).toString());
+                    filing.issueMarker().toString());
         }));
         var from =
                 issues.repository(target.from()).orElseThrow(() -> conflict("The public repository is unreachable."));

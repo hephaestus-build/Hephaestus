@@ -127,6 +127,16 @@ public class FeedbackCopy {
     @Column(name = "external_url", nullable = true, columnDefinition = "TEXT")
     private @Nullable String externalUrl;
 
+    /**
+     * The comment that this copy's write edits, stored when the write starts. The provider may have applied the edit or
+     * not, so the comment holds the old or the new words. {@link #externalRef} stays empty until a read proves the edit.
+     */
+    @Column(name = "edited_ref", nullable = true, columnDefinition = "TEXT")
+    private @Nullable String editedRef;
+
+    @Column(name = "edited_url", nullable = true, columnDefinition = "TEXT")
+    private @Nullable String editedUrl;
+
     /** The Hephaestus turn whose attempt claimed this conversation copy ({@code show_feedback}). */
     @Column(name = "conversation_turn_id", nullable = true, columnDefinition = "UUID")
     private @Nullable UUID conversationTurnId;

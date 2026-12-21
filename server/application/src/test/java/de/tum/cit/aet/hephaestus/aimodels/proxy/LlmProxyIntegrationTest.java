@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedba
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
@@ -72,9 +73,11 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -550,9 +553,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
-            when(fence.send(eq(attempt), eq(2L), eq(ModelCatalog.WORKSPACE), eq(model), eq(connection), any()))
+            when(fence.send(
+                            eq(attempt),
+                            eq(2L),
+                            eq(FrozenRoute.workspace(workspace.getId(), ModelCatalog.WORKSPACE, model, connection)),
+                            eq(ReviewModelCalls.Session.WORK_PLACE),
+                            any()))
                     .thenAnswer(call -> {
-                        call.<Runnable>getArgument(5).run();
+                        call.<Runnable>getArgument(4).run();
                         return MentorDispatchFence.Admission.SENT;
                     })
                     .thenReturn(MentorDispatchFence.Admission.ENDED);
@@ -578,7 +586,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace.getId(),
                     new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
                     Instant.now().plusSeconds(60),
-                    64L);
+                    64L,
+                    ReviewModelCalls.Session.WORK_PLACE.name());
             byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
 
@@ -762,7 +771,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .claimSubject(AgentRunRef.INSTANCE_SCOPE, subject.key(), Set.of(AgentRunKind.DRAFT_REPORT))
                             .orElseThrow();
                 }));
-                var proxy = proxyService(guardedClient(), mock(LlmBudgetService.class), admittingPermits());
+                var proxy = proxyService(guardedClient(), uncapped(), admittingPermits());
                 var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
                 request.setRemoteAddr("127.0.0.1");
                 request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
@@ -1373,10 +1382,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 meterRegistry,
                 modelResolver);
         var service = proxyService(
-                guardedClient(),
-                mock(LlmBudgetService.class),
-                capacity,
-                new ConversationCallProperties(Duration.ofMinutes(5), silence));
+                guardedClient(), uncapped(), capacity, new ConversationCallProperties(Duration.ofMinutes(5), silence));
         var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
         request.setRemoteAddr("127.0.0.1");
         request.addHeader("Authorization", "Bearer " + tokenFor(job, workLeft));
@@ -1579,7 +1585,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 usageRecorder,
                 agentRuns,
                 CallOwnerFixtures.owners(beans),
-                new ProxyBudgetGate(mock(LlmBudgetService.class)),
+                new ProxyBudgetGate(uncapped()),
                 objectMapper,
                 meterRegistry,
                 mock(PersonalCallChecks.class),
@@ -1661,7 +1667,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     // The worker role is off here; supply the ledger's production transaction boundary explicitly.
 
     private LlmProxyService proxyService(WebClient client) {
-        return proxyService(client, mock(LlmBudgetService.class), admittingPermits());
+        return proxyService(client, uncapped(), admittingPermits());
     }
 
     // One dollar, at the one dollar per million input tokens that reviewJob freezes.
@@ -1712,6 +1718,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** A shared-model cap of {@code usd}, against what the workspace's ended calls cost when it is read. */
     private LlmBudgetService capOf(String usd) {
         var budget = mock(LlmBudgetService.class);
+        BigDecimal cap = new BigDecimal(usd);
         long workspaceId = workspace.getId();
         when(budget.headroom(workspaceId))
                 .thenAnswer(read -> new LlmBudgetHeadroom(
@@ -1720,11 +1727,29 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         + " AND pricing_state = 'PRICED' AND funding_source = 'INSTANCE'",
                                 BigDecimal.class,
                                 workspaceId)),
-                        new BigDecimal(usd),
+                        cap,
                         false,
                         null,
                         null,
                         false));
+        // The hold of the real ledger path: the call's bound must fit under the cap beside what ended calls cost.
+        when(budget.hold(eq(workspaceId), any(), any(), any())).thenAnswer(hold -> {
+            BigDecimal bound = hold.getArgument(3);
+            if (bound == null) return LlmBudgetHold.UNBOUNDED;
+            BigDecimal spent = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(cost_usd), 0) FROM llm_usage_event WHERE workspace_id = ?"
+                            + " AND pricing_state = 'PRICED' AND funding_source = 'INSTANCE'",
+                    BigDecimal.class,
+                    workspaceId));
+            return spent.add(bound).compareTo(cap) <= 0 ? LlmBudgetHold.FITS : LlmBudgetHold.EXHAUSTED;
+        });
+        return budget;
+    }
+
+    /** A budget service for a workspace without caps: every hold fits, as {@code hold} answers without a cap. */
+    private static LlmBudgetService uncapped() {
+        var budget = mock(LlmBudgetService.class);
+        when(budget.hold(anyLong(), any(), any(), any())).thenReturn(LlmBudgetHold.FITS);
         return budget;
     }
 

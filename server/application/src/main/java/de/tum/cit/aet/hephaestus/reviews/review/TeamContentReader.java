@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates.SubmittedReview;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -13,6 +14,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "review", propagate = false)
 public class TeamContentReader {
     private final TeamReaders readers;
     private final ReviewRepository reviews;

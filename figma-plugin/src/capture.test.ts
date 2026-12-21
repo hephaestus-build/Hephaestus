@@ -85,6 +85,54 @@ await test("captureSelection: writes the section, the table with every cell, the
 	});
 });
 
+await test("captureSelection: tells a connector end attached to nothing from one attached outside the document", () => {
+	const document = captureSelection([
+		{ id: "3:1", type: "STICKY", text: { characters: "Start" } },
+		{
+			id: "3:2",
+			type: "CONNECTOR",
+			text: { characters: "" },
+			connectorStart: { endpointNodeId: "3:1" },
+			connectorEnd: { position: { x: 10, y: 20 } },
+		},
+		{
+			id: "3:3",
+			type: "CONNECTOR",
+			text: { characters: "" },
+			connectorStart: { position: { x: 0, y: 0 } },
+			connectorEnd: { endpointNodeId: "9:9" },
+		},
+		{
+			id: "3:4",
+			type: "CONNECTOR",
+			text: { characters: "" },
+			connectorStart: { endpointNodeId: "9:8" },
+			connectorEnd: { endpointNodeId: "3:1" },
+		},
+	]);
+	assert.deepStrictEqual(document.elements.slice(1), [
+		{
+			id: "3:2",
+			kind: "connector",
+			parent: null,
+			text: "",
+			from: "3:1",
+			to: null,
+			freeEnds: ["to"],
+		},
+		{
+			id: "3:3",
+			kind: "connector",
+			parent: null,
+			text: "",
+			from: null,
+			to: null,
+			freeEnds: ["from"],
+		},
+		{ id: "3:4", kind: "connector", parent: null, text: "", from: null, to: "3:1" },
+	]);
+});
+
 await test("captureSelection: marks headers only where the member confirmed them", () => {
 	const document = captureSelection([journey()], {
 		headers: new Map([["1:2", { row: true, column: false }]]),
@@ -403,6 +451,47 @@ await test("captureSelection: a note's text places nothing, even when it reads l
 	);
 });
 
+await test("captureSelection: counts a note over a table in no one cell as NOT_PLACED and names the table", () => {
+	const unsized: CaptureNode = {
+		...grid("8:2", 1000),
+		cellAt: () => ({ text: { characters: "" } }),
+	};
+	const document = captureSelection([
+		grid("8:1"),
+		unsized,
+		noteAt("in", 250, 75),
+		noteAt("edge", 100, 25),
+		// The centre is off the table, and the note still covers part of it.
+		noteAt("overhang", 305, 25),
+		noteAt("unsized", 1050, 25),
+		// Touching the table's edge is not lying over it.
+		noteAt("touching", 310, 25),
+		noteAt("off", 350, 25),
+		{
+			id: "shape",
+			type: "SHAPE_WITH_TEXT",
+			text: { characters: "on an edge" },
+			absoluteBoundingBox: { x: 90, y: 40, width: 20, height: 20 },
+		},
+	]);
+	const overTables = Object.fromEntries(
+		document.elements.flatMap((element) =>
+			"tables" in element && element.tables !== undefined ? [[element.id, element.tables]] : [],
+		),
+	);
+	assert.deepStrictEqual(overTables, {
+		edge: ["8:1"],
+		overhang: ["8:1"],
+		unsized: ["8:2"],
+		shape: ["8:1"],
+	});
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "NOT_PLACED", count: 4, nodeTypes: { STICKY: 3, SHAPE_WITH_TEXT: 1 } },
+	]);
+	assert.equal(placed(document).in, "8:1/1/2", "a placed note names its cell and no table");
+	assert.ok(!document.elements.some((element) => element.id === "in" && "tables" in element));
+});
+
 await test("captureSelection: calls cellAt on its table, as Figma requires, in a table inside a frame in a section", () => {
 	const table: CaptureNode = {
 		...grid("8:5"),
@@ -534,6 +623,20 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 		mirrored: undefined,
 		"full-turn": "9:5/0/1",
 	});
+	assert.deepStrictEqual(
+		document.elements.flatMap((element) =>
+			"tables" in element && element.tables !== undefined ? [[element.id, element.tables]] : [],
+		),
+		[
+			["both", ["9:1", "9:2"]],
+			["left-out", ["9:1"]],
+			["unsized", ["9:3"]],
+			["rotated", ["9:4"]],
+			["half-turn", ["9:6"]],
+			["mirrored", ["9:7"]],
+		],
+		"each unplaced note names every table it lies over",
+	);
 });
 
 await test("captureSelection: counts only direct child types inside a hidden section", () => {

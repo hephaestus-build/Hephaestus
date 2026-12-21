@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
@@ -50,6 +51,7 @@ public class ReviewContextService {
     private ReviewContextDTO context(long workspaceId, ItemRef item) {
         var account = SecurityUtils.getCurrentAccountId().orElseThrow();
         boolean allowed = requests.mayRequest(workspaceId, items.pin(item, null), account);
+        var refusal = allowed ? null : PracticeLabels.requestNotAllowed();
         return new ReviewContextDTO(
                 Long.toString(workspaceId),
                 workspaces.findById(workspaceId).orElseThrow().slug(),
@@ -57,6 +59,7 @@ public class ReviewContextService {
                 allowed,
                 // The review details are staff reads of personal records, which elevation does not open.
                 access.isAdminWithoutElevation(),
-                allowed ? null : "Only the author or an assignee, or a workspace admin, can request this review.");
+                refusal == null ? null : refusal.text(),
+                refusal);
     }
 }

@@ -240,7 +240,7 @@ public class FeedbackSendQueue {
         return PREFIX + feedbackId;
     }
 
-    private static String ownerPrefix(UUID feedbackId) {
+    static String ownerPrefix(UUID feedbackId) {
         return lane(feedbackId) + ":";
     }
 

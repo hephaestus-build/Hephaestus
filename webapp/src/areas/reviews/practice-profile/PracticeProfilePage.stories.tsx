@@ -17,7 +17,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
 import { withProvider } from "@/stories/decorators";
-import { DEFAULT_FEEDBACK_TAB } from "./practice-profile-search";
+import { DEFAULT_FEEDBACK_TAB } from "./feedback-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
 
 const meta = preview.meta({

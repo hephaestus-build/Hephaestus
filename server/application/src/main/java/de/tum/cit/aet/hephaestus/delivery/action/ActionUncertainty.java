@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,10 @@ class ActionUncertainty {
 
     boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
         return actions.resolveUncertainty(workspaceId, id, resolution.name()) == 1;
+    }
+
+    int resolveErased(long workspaceId, Collection<String> prefixes) {
+        return prefixes.isEmpty() ? 0 : actions.resolveErased(workspaceId, prefixes.toArray(String[]::new));
     }
 
     record BlockedWorkLanes(long lanes, long oldestSeconds) {}

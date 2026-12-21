@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
@@ -47,23 +48,25 @@ public class PracticeGroupStandingService {
     private final PracticeStandingService practiceStandingService;
     private final PracticeTrendService practiceTrendService;
     private final Clock clock;
+    private final ReviewPracticeQueries practiceQueries;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public List<PracticeGroupStandingDTO> getGroupStandings(Long workspaceId, List<PracticeGroup> groups) {
-        return summarize(groups, practiceStandingService.getStandingSnapshot(workspaceId));
+    public List<PracticeGroupStandingDTO> getGroupStandings(long workspaceId) {
+        return summarize(
+                practiceQueries.shownGroups(workspaceId), practiceStandingService.getStandingSnapshot(workspaceId));
     }
 
     public List<PracticeGroupStandingDTO> summarize(
-            List<PracticeGroup> groups, PracticeStandingService.StandingSnapshot snapshot) {
+            List<PracticeGroupFacts> groups, PracticeStandingService.StandingSnapshot snapshot) {
         Map<String, List<PracticeStandingDTO>> cardsByGroup = cardsByGroup(snapshot.dtos());
         Map<String, GroupStandingInput> inputsByGroup = groupInputs(snapshot);
         return groups.stream()
                 .map(group -> toGroupStanding(
                         group,
-                        cardsByGroup.getOrDefault(group.getSlug(), List.of()),
+                        cardsByGroup.getOrDefault(group.slug(), List.of()),
                         snapshot.practices(),
-                        Set.copyOf(snapshot.eligiblePracticesByGroup().getOrDefault(group.getSlug(), List.of())),
-                        inputsByGroup.getOrDefault(group.getSlug(), GroupStandingInput.NONE)))
+                        Set.copyOf(snapshot.eligiblePracticesByGroup().getOrDefault(group.slug(), List.of())),
+                        inputsByGroup.getOrDefault(group.slug(), GroupStandingInput.NONE)))
                 .toList();
     }
 
@@ -80,7 +83,7 @@ public class PracticeGroupStandingService {
     }
 
     private static PracticeGroupStandingDTO toGroupStanding(
-            PracticeGroup group,
+            PracticeGroupFacts group,
             List<PracticeStandingDTO> cards,
             Map<String, PracticeStandingSnapshot> practices,
             Set<String> eligiblePracticeSlugs,
@@ -97,11 +100,11 @@ public class PracticeGroupStandingService {
         GuidanceSource guidanceSource = hasDisplayableData ? GuidanceSource.RULE_BASED : null;
 
         return new PracticeGroupStandingDTO(
-                group.getSlug(),
-                group.getName(),
-                group.getDescription(),
-                group.getIcon(),
-                group.getColor(),
+                group.slug(),
+                group.name(),
+                group.description(),
+                group.icon(),
+                group.color(),
                 standing,
                 guidance,
                 guidanceSource,

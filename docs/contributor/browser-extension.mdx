@@ -22,7 +22,7 @@ effect. [The user guide](/user/browser-extension) is the product description and
 | Report frame (`inline.html`)        | extension origin, framed by the provider page   | the current view                                        | read about its own tab's work. Ask for the confirmation window. Link to the web app |
 | Confirmation window (`action.html`) | extension origin, top-level, not web-accessible | one pending action's preview                            | confirm or discard the one intent bound to its tab                                  |
 | Options page                        | extension origin, unframeable                   | settings view                                           | instance URL, sign-in, per-origin grants, sign-out                                  |
-| Hephaestus web app                  | configured web origin, new top-level tab        | its own web session                                     | approve or reject feedback. Everything else about a review                          |
+| Hephaestus web app                  | configured web origin, new top-level tab        | its own web session                                     | everything else about a review                                                      |
 
 ### The worker owns every credential
 
@@ -259,10 +259,18 @@ The flow is in `docs/auth-architecture.md`.
 
 ### Shared vocabulary
 
-Labels and icons come from the webapp's registries under
-`webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
+The server sends a label beside some review codes.
+The extension shows the label text for the outcome and severity of a result and for the status of a review.
+It also shows the label text for the reason why the server refused a review request.
+A server older than these labels sends none.
+Then the extension shows the word from the webapp's registries.
+Icons, tones, descriptions and the currentness note always come from the registries.
+
+The registries are under `webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
 extension's own generated client, which is generated from the same spec, so the registries type-check
-in both trees. There is no second copy of a label.
+in both trees. There is no second copy of a label in the extension.
+The server's labels come from `server/application/src/main/resources/copy/mentoring.en.json`.
+When you change one of these words, change it in the catalog and in the registry in the same pull request.
 
 ## Develop locally
 

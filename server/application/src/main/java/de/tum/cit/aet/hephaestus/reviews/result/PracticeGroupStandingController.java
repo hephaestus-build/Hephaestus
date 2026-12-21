@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -29,7 +27,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 public class PracticeGroupStandingController {
 
-    private final PracticeGroupService practiceGroupService;
     private final PracticeGroupStandingService practiceGroupStandingService;
 
     @GetMapping
@@ -43,7 +40,6 @@ public class PracticeGroupStandingController {
             description = "Practice group standings returned",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = PracticeGroupStandingDTO.class))))
     public ResponseEntity<List<PracticeGroupStandingDTO>> listPracticeGroupStandings(WorkspaceContext context) {
-        List<PracticeGroup> groups = practiceGroupService.listGroups(context, true);
-        return ResponseEntity.ok(practiceGroupStandingService.getGroupStandings(context.id(), groups));
+        return ResponseEntity.ok(practiceGroupStandingService.getGroupStandings(context.id()));
     }
 }

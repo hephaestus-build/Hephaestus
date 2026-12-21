@@ -692,10 +692,10 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var foreign = data.scenario();
         var ids = List.of(practiceId, foreign.practice().getId());
         assertThat(historicalVersions.findAt(workspace, ids, edge))
-                .extracting(v -> v.getId())
+                .extracting(v -> v.id())
                 .containsExactly(originalId);
         assertThat(historicalVersions.findAt(workspace, ids, Instant.now()))
-                .extracting(v -> v.getId())
+                .extracting(v -> v.id())
                 .containsExactly(appended.getId());
     }
 

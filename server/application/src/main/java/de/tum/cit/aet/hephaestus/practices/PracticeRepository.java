@@ -34,7 +34,13 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    List<Practice> findByWorkspaceIdAndSlugIn(Long workspaceId, Collection<String> slugs);
+    record SlugId(String slug, long id) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$SlugId(p.slug, p.id)
+        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.state = :state AND p.slug IN :slugs
+        """)
+    List<SlugId> idsBySlug(long workspaceId, Collection<String> slugs, PracticeState state);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     List<Practice> findByWorkspaceIdAndGroupIdOrderByPositionAsc(Long workspaceId, Long groupId);

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -27,6 +28,7 @@ public class FeedbackResultErasure {
     private final ResultRepository results;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
+    private final AgentActions actions;
 
     /** Locks every result that the step reads, before it looks for their feedback. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -49,6 +51,7 @@ public class FeedbackResultErasure {
                 if (mayBeOutside(copy))
                     throw new PersonDataSelectionIncomplete("Feedback composed after the erasure was admitted has a"
                             + " copy outside Hephaestus that the erasure's selection does not name.");
+        ErasedFeedbackWrites.release(actions, workspaceId, citing);
         return feedback.deleteByWorkspaceIdAndIds(workspaceId, citing.toArray(UUID[]::new));
     }
 

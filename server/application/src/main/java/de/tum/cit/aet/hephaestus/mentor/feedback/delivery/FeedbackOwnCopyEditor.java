@@ -89,6 +89,9 @@ public class FeedbackOwnCopyEditor {
                         workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.LINEAGE_CLOSED);
                 continue;
             }
+            var comment = new FeedbackSendTransactions.EditedComment(prior.nativeRef(), prior.url());
+            if (started && copy.getEditedRef() == null)
+                transactions.nameEditedComment(workspace, feedbackId, owner, copy.getId(), comment);
             var readAt = clock.instant();
             var marker = started ? Objects.requireNonNull(copy.getWriteMarker()) : prior.marker();
             var observed = read(reader, target, copy, prior, marker);
@@ -107,7 +110,7 @@ public class FeedbackOwnCopyEditor {
                 transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
-            if (!writes.begin(() -> transactions.fence(workspace, feedbackId, owner, List.of(copy.getId()), List.of())))
+            if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
                 continue;
             var update = update(attempt, target, copy, prior);
             if (!copy.getId().equals(update.copyId())

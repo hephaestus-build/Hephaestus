@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The one spelling of "not the content of a {@code TEAM} review", for every route, job and export that exists today
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
  * <p>Where two reviews meet (reuse, the previous result, history, the baseline), the rule is the team boundary instead,
  * written inline: {@code a.audience_team_id IS NOT DISTINCT FROM b.audience_team_id}.
  */
+@NamedInterface(name = "review", propagate = false)
 public final class TeamAudience {
 
     /** Native SQL, after a review alias: {@code "q." + REVIEW}. */

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The feedback counts that the review pages show. The mentor owns feedback and the rule of which states a developer may
@@ -14,6 +15,7 @@ import java.util.UUID;
  * {@link TeamAudience#FEEDBACK_AVAILABLE}, through {@link TeamContent#endedReview} and {@link TeamContent#endedResult},
  * so they take nothing from {@code content} but its ended reviews.
  */
+@NamedInterface(name = "review", propagate = false)
 public interface ReviewFeedbackCounts {
     /**
      * The available feedback of each review, per state. On the member routes, only the

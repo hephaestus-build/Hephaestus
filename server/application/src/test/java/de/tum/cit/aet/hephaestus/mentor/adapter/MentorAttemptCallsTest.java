@@ -13,10 +13,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -29,8 +31,8 @@ class MentorAttemptCallsTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
     private static final long CONNECTION = 11L;
     private static final long MODEL = 12L;
-    private static final CallAttempt ATTEMPT =
-            new CallAttempt(CallSource.MENTOR, UUID.randomUUID(), 4, null, WORKSPACE);
+    private static final CallAttempt ATTEMPT = new CallAttempt(
+            CallSource.MENTOR, UUID.randomUUID(), 4, null, WORKSPACE, ReviewModelCalls.Session.PRACTICE_PAGE.name());
 
     private final MentorDispatchFence fence = mock(MentorDispatchFence.class);
     private final MentorAttemptCalls calls = new MentorAttemptCalls(
@@ -42,17 +44,39 @@ class MentorAttemptCallsTest extends BaseUnitTest {
             mock(ReviewSnapshotQuery.class),
             mock(RunModelUsage.class));
 
+    /** The fence checks again what the call's session read, so the call names its session to it. */
     @ParameterizedTest
     @CsvSource({"SENT, SENT", "BUSY, BUSY", "ENDED, ENDED"})
-    void shouldSendInsideTheFenceOfItsOwnLeaseAndModel(Admission admission, Sent expected) {
+    void shouldSendInsideTheFenceOfItsOwnLeaseModelAndSession(Admission admission, Sent expected) {
         Runnable send = () -> {};
-        when(fence.send(ATTEMPT.id(), 4L, ModelCatalog.INSTANCE, MODEL, CONNECTION, send))
+        when(fence.send(
+                        ATTEMPT.id(),
+                        4L,
+                        FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, MODEL, CONNECTION),
+                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        send))
                 .thenReturn(admission);
 
         assertThat(calls.send(
                         ATTEMPT, new ModelTarget(UsageFundingSource.INSTANCE, CONNECTION, MODEL, WORKSPACE), send))
                 .isEqualTo(expected);
-        verify(fence).send(ATTEMPT.id(), 4L, ModelCatalog.INSTANCE, MODEL, CONNECTION, send);
+        verify(fence)
+                .send(
+                        ATTEMPT.id(),
+                        4L,
+                        FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, MODEL, CONNECTION),
+                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        send);
+    }
+
+    @Test
+    void shouldSendNothingForACallThatNamesNoSession() {
+        var unnamed = new CallAttempt(CallSource.MENTOR, ATTEMPT.id(), 4, null, WORKSPACE);
+
+        assertThat(calls.send(
+                        unnamed, new ModelTarget(UsageFundingSource.INSTANCE, CONNECTION, MODEL, WORKSPACE), () -> {}))
+                .isEqualTo(Sent.ENDED);
+        verifyNoInteractions(fence);
     }
 
     @Test

@@ -82,12 +82,12 @@ public class ProxyAccounting {
      */
     ProxyRefusal budgetRefusal(ProxyRouting routing) {
         return routing.attempt().sourceType() == UsageSourceType.MENTOR_ATTEMPT
-                        && !budgetGate.refusesOnceSettled(routing, null)
+                        && !budgetGate.refusesOnceSettled(routing)
                 ? ProxyRefusal.BUDGET_HELD
                 : ProxyRefusal.BUDGET;
     }
 
-    /** A call whose upper bound did not fit under its payer's monthly cap ({@link ProxyBudgetGate#refusesHold}). */
+    /** A call whose upper bound did not fit under its payer's monthly cap ({@link ProxyBudgetGate#holdRefusal}). */
     public void budgetHeld(ProxyRouting routing) {
         budgetBlocked(true, UsageFundingSource.capTag(routing.connectionScope()));
     }

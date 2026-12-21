@@ -257,6 +257,63 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /**
+     * The sends of another developer's feedback stay when a person's erasure deletes that feedback. An uncertain send
+     * would then hold its work for good (#6460).
+     */
+    @Test
+    void shouldReleaseTheWorkOfAnotherDevelopersFeedbackThatItDeletes() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID naming = feedback();
+        composedFrom(naming, SUBJECT);
+        UUID kept = feedback();
+        composedFrom(kept);
+        UUID released = uncertainSend(naming);
+        UUID held = uncertainSend(kept);
+        var person = person();
+        var frozen = select(person);
+        UUID late = feedback();
+        composedFrom(late, SUBJECT);
+        UUID lateSend = uncertainSend(late);
+
+        eraseInOrder(frozen, person);
+
+        assertThat(feedbackIsKept(naming)).isFalse();
+        assertThat(resolution(released)).isEqualTo("ERASED");
+        assertThat(feedbackIsKept(late)).isFalse();
+        assertThat(resolution(lateSend))
+                .as("the result step deletes the feedback that the selection does not name")
+                .isEqualTo("ERASED");
+        assertThat(feedbackIsKept(kept)).isTrue();
+        assertThat(resolution(held))
+                .as("its feedback stays, so a check can prove it")
+                .isNull();
+    }
+
+    /** The ended send of a feedback whose write nothing proved yet; it holds the work for later sends. */
+    private UUID uncertainSend(UUID feedback) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                  stop_reason, subject_account_id, attempts, max_attempts, write_started_at, next_attempt_at, ended_at,
+                  created_at, updated_at)
+                VALUES (?, ?, 'DELIVER_FEEDBACK', 'work-target:' || ? || ':gitlab:1#1', 'feedback:' || ? || ':1:POST',
+                  'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), now())
+                """,
+                id,
+                result.getWorkspaceId(),
+                result.getWorkspaceId(),
+                feedback.toString(),
+                result.getDeveloperId());
+        return id;
+    }
+
+    private @Nullable String resolution(UUID action) {
+        return jdbc.queryForObject(
+                "SELECT uncertainty_resolution FROM agent_action WHERE id = ?", String.class, action);
+    }
+
     @Test
     void shouldDeleteFeedbackWithACompleteRecordWhenItsResultCopiedThePerson() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");

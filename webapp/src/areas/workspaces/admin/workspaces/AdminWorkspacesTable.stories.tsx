@@ -14,6 +14,7 @@ const activeWorkspace: AdminWorkspaceView = {
 	accountLogin: "aet-org",
 	providerType: "GITHUB",
 	ownerLogin: "octocat",
+	hasOwner: true,
 	memberCount: 42,
 	createdAt: new Date("2026-01-15T00:00:00Z"),
 };
@@ -25,6 +26,7 @@ const suspendedWorkspace: AdminWorkspaceView = {
 	status: "SUSPENDED",
 	accountLogin: "ase/ios",
 	providerType: "GITLAB",
+	hasOwner: true,
 	// An instance admin cannot open a suspended workspace's member list, so 1 to 4 members are withheld.
 	memberCount: undefined,
 	createdAt: new Date("2026-03-01T00:00:00Z"),
@@ -37,6 +39,7 @@ const deletedWorkspace: AdminWorkspaceView = {
 	status: "PURGED",
 	accountLogin: "old-course",
 	providerType: "GITHUB",
+	hasOwner: false,
 	memberCount: 0,
 	createdAt: new Date("2025-10-01T00:00:00Z"),
 };

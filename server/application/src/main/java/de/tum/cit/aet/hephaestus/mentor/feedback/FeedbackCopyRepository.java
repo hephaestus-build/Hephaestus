@@ -38,10 +38,11 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     /**
      * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#requireAcknowledged} in SQL. A
-     * settled conversation copy is resolved, as a posted one is (#5449).
+     * settled conversation copy is resolved, as a posted one is (#5449). So is an edit that names its comment.
      */
     String UNRESOLVED = " " + """
-        (c.posted_at IS NULL AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
+        (c.posted_at IS NULL AND c.edited_ref IS NULL
+         AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
          AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
          AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL))
         """;
@@ -126,9 +127,14 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     List<UUID> writeFencedFeedbackIds(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
 
+    /**
+     * Starts the write of a planned copy. An edit names the comment that it changes; a new comment has no place until
+     * its receipt, so it clears the place of an earlier edit.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = COALESCE(write_started_at,:startedAt), stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN'
+        UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = COALESCE(write_started_at,:startedAt), stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN',
+               edited_ref = CAST(:editedRef AS text), edited_url = CAST(:editedUrl AS text)
          WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
            AND state = 'PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
            AND external_ref IS NULL AND posted_at IS NULL AND write_key IS NOT NULL
@@ -137,7 +143,23 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("workspaceId") long workspaceId,
             @Param("feedbackId") UUID feedbackId,
             @Param("copyId") UUID copyId,
-            @Param("startedAt") Instant startedAt);
+            @Param("startedAt") Instant startedAt,
+            @Param("editedRef") @Nullable String editedRef,
+            @Param("editedUrl") @Nullable String editedUrl);
+
+    /** Names the comment of a started edit that has no place yet, as {@link #beginWrite} does from the start. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET edited_ref = :editedRef, edited_url = CAST(:editedUrl AS text)
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
+           AND state = 'WRITE_STARTED' AND edited_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int nameEditedComment(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("editedRef") String editedRef,
+            @Param("editedUrl") @Nullable String editedUrl);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

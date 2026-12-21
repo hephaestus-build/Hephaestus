@@ -454,12 +454,13 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
     /**
      * A mentor attempt has no review job: its call is budgeted on the review its attempt answers, and is served while
-     * the epoch's calls stay within twice the two calls that its runner makes: the first and the lean one after a cut.
+     * the epoch's calls stay within the four that its runner can make: the work's, the practice page's, and a lean one
+     * for each after a cut.
      */
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
         ordinaryReview();
-        mentorAnswers(1L, MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.CALLS_PER_EPOCH - 1);
+        mentorAnswers(1L, 3);
 
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
@@ -477,9 +478,9 @@ class AttemptCallGuardTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAMentorCallPastTwiceTheCallsOfItsEpoch() {
+    void shouldRefuseTheFifthCallOfAPersonsEpoch() {
         ordinaryReview();
-        mentorAnswers(1L, MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.CALLS_PER_EPOCH);
+        mentorAnswers(1L, 4);
 
         assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {

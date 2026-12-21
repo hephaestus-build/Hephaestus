@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
@@ -56,6 +59,7 @@ public class MembershipController {
     private final MembershipService workspaceMembershipService;
     private final AccountReferenceService accounts;
     private final MembershipReviewSelection selections;
+    private final OwnerAppointmentService ownerAppointments;
 
     @GetMapping("/me")
     @Operation(operationId = "getOwnMembership", summary = "Get your workspace membership")
@@ -96,8 +100,11 @@ public class MembershipController {
             WorkspaceContext context,
             @RequestParam(required = false) @Nullable String q,
             @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable Long team,
+            @Parameter(description = "Only current members whose account is active")
+                    @RequestParam(defaultValue = "false")
+                    boolean active,
             @ParameterObject @PageableDefault(size = 50, sort = "joinedAt") Pageable pageable) {
-        var page = workspaceMembershipService.listMembers(context.id(), q, team, pageable);
+        var page = workspaceMembershipService.listMembers(context.id(), q, team, active, pageable);
         var accountIds = page.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();
@@ -133,6 +140,38 @@ public class MembershipController {
         Membership membership =
                 workspaceMembershipService.assignRole(context.id(), accountId(request.accountId()), request.role());
         return ResponseEntity.ok(toDTO(context.id(), membership, membership.getRole()));
+    }
+
+    @PostMapping("/owner")
+    @Operation(
+            operationId = "appointWorkspaceOwner",
+            summary = "Appoint the owner of a workspace that has none",
+            description = "For an instance admin. Makes a current member with an active account the workspace's owner,"
+                    + " where an erasure or an account deletion removed the last owner.")
+    @ApiResponse(responseCode = "204", description = "The member is the workspace's owner")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The account is not a current member of the workspace, or its account is not active",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The workspace has an owner",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The caller has not signed in recently (problem type step-up-required), or is not an"
+                    + " instance admin",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @RequireInstanceAdmin
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
+    @RequiresRecentSignIn(refusal = "WORKSPACE_OWNER_CHANGE")
+    public ResponseEntity<Void> appointOwner(
+            WorkspaceContext context, @Valid @RequestBody AppointOwnerRequestDTO request) {
+        // Only instance-admin authority makes this change. The filter elevates only an instance admin who is not a
+        // member, so the route marks the audit row itself for one who is.
+        WorkspaceElevationContext.set(context.id());
+        ownerAppointments.appoint(context.id(), accountId(request.accountId()));
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{accountId}/hidden")

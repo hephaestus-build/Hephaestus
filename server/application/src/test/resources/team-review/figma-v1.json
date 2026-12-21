@@ -114,7 +114,8 @@
       "parent": "10:1",
       "text": "",
       "from": "10:4",
-      "to": null
+      "to": null,
+      "freeEnds": ["to"]
     },
     {
       "id": "10:9",

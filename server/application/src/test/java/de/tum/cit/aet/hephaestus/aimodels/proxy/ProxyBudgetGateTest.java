@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -27,7 +29,7 @@ import org.mockito.Mock;
 
 /**
  * The ledger has a row for each model call, and a call's cost lands when the call ends. The gate refuses a call once the
- * month's ended calls reach the cap of the purse that pays it.
+ * month's ended calls reach the cap of the purse that pays it, and opens a call only while the purse holds its bound.
  */
 class ProxyBudgetGateTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("508d958c-100e-594f-8b4e-6d5c60e59470");
@@ -69,28 +71,6 @@ class ProxyBudgetGateTest extends BaseUnitTest {
                 attempt(),
                 Instant.now().plusSeconds(60),
                 null);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true,true", "false,false"})
-    void shouldRefuseAnUnboundedProbeBeforeItCanPoisonACappedPurse(boolean capped, boolean blocked) {
-        when(budgetService.headroom(WORKSPACE_ID))
-                .thenReturn(
-                        capped
-                                ? new LlmBudgetHeadroom(null, null, false, BigDecimal.ZERO, ONE_DOLLAR, false)
-                                : LlmBudgetHeadroom.UNCAPPED);
-        var probe = new ProxyRouting(
-                "model-capability-probe",
-                "openai-completions",
-                "",
-                UsageFundingSource.WORKSPACE,
-                7L,
-                8L,
-                WORKSPACE_ID,
-                new ProxyRouting.BilledAttempt(UsageSourceType.PROBE, UUID.randomUUID(), 0, null),
-                Instant.now().plusSeconds(15),
-                64L);
-        assertThat(gate.refusesHold(probe, null)).isEqualTo(blocked);
     }
 
     @Nested
@@ -190,52 +170,73 @@ class ProxyBudgetGateTest extends BaseUnitTest {
     }
 
     @Nested
-    @DisplayName("the hold: a call opens only while its own upper bound fits under its purse's cap")
+    @DisplayName("the hold: a call opens only while its purse holds its upper bound")
     class TheHold {
 
-        @ParameterizedTest
-        @CsvSource({
-            "0.90, 0.10, false",
-            "0.90, 0.100001, true",
-            "0.99, 0.00, false",
-            "1.00, 0.00, true",
-            "0.00, 1.00, false",
-            "0.00, 1.01, true"
-        })
-        void shouldRefuseACallWhoseBoundTakesTheSpendPastTheCap(String spentUsd, String boundUsd, boolean refused) {
-            when(budgetService.headroom(WORKSPACE_ID)).thenReturn(instanceCapOfOneDollar(spentUsd));
-
-            assertThat(gate.refusesHold(routing(UsageFundingSource.INSTANCE), new BigDecimal(boundUsd)))
-                    .isEqualTo(refused);
-        }
-
-        /** The cached verdict can be five seconds old; the hold reads the spend again, with every call opened since. */
+        /** The cached verdict can be five seconds old; the hold reads the ledger again, under the workspace's lock. */
         @Test
-        void shouldReadTheSpendAgainForTheHold() {
-            when(budgetService.headroom(WORKSPACE_ID))
-                    .thenReturn(instanceCapOfOneDollar("0.10"), instanceCapOfOneDollar("0.95"));
+        void shouldAskTheLedgersHoldForTheCallsPurseAndBoundNotTheCachedVerdict() {
+            when(budgetService.headroom(WORKSPACE_ID)).thenReturn(instanceCapOfOneDollar("0.10"));
             assertThat(gate.isBlocked(routing(UsageFundingSource.INSTANCE))).isFalse();
+            var bound = new BigDecimal("0.10");
+            when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.INSTANCE, bound))
+                    .thenReturn(LlmBudgetHold.EXHAUSTED);
 
-            assertThat(gate.refusesHold(routing(UsageFundingSource.INSTANCE), new BigDecimal("0.10")))
-                    .isTrue();
+            assertThat(gate.holdRefusal(routing(UsageFundingSource.INSTANCE), bound))
+                    .isEqualTo(ProxyRefusal.BUDGET);
         }
 
         @Test
-        void shouldHoldOnlyThePursePayingForTheCall() {
-            when(budgetService.headroom(WORKSPACE_ID)).thenReturn(workspaceCapOfOneDollar("0.99"));
+        void shouldOpenACallThatItsPurseHolds() {
+            when(budgetService.hold(WORKSPACE_ID, UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, null))
+                    .thenReturn(LlmBudgetHold.FITS);
 
-            assertThat(gate.refusesHold(routing(UsageFundingSource.INSTANCE), new BigDecimal("0.50")))
-                    .isFalse();
-            assertThat(gate.refusesHold(routing(UsageFundingSource.WORKSPACE), new BigDecimal("0.50")))
-                    .isTrue();
+            assertThat(gate.holdRefusal(routing(UsageFundingSource.WORKSPACE), null))
+                    .isNull();
         }
 
-        /** A call without a bound keeps the verdict's rule: its row makes the purse unverifiable once it is open. */
         @Test
-        void shouldPassACallWithoutABound() {
-            assertThat(gate.refusesHold(routing(UsageFundingSource.INSTANCE), null))
-                    .isFalse();
-            verify(budgetService, times(0)).headroom(WORKSPACE_ID);
+        void shouldNeverHoldARouteWithoutAWorkspace() {
+            ProxyRouting noWorkspace = new ProxyRouting(
+                    "job:legacy",
+                    "openai-completions",
+                    "https://frozen.example.com/v1",
+                    null,
+                    null,
+                    null,
+                    null,
+                    attempt(),
+                    Instant.now().plusSeconds(60),
+                    null);
+
+            assertThat(gate.holdRefusal(noWorkspace, BigDecimal.ONE)).isNull();
+            verifyNoInteractions(budgetService);
+        }
+
+        /**
+         * The mentor ends its request on BUDGET and asks again on the next claim on BUDGET_HELD. A sandbox's run ends on
+         * either, so its calls keep BUDGET. An unverifiable month and an unbounded call are final for everyone.
+         */
+        @ParameterizedTest(name = "{0} of a {1} call: {2}")
+        @CsvSource(
+                nullValues = "OPENS",
+                value = {
+                    "FITS, MENTOR_ATTEMPT, OPENS",
+                    "FITS, REVIEW_JOB, OPENS",
+                    "HELD_BY_OPEN_CALLS, MENTOR_ATTEMPT, BUDGET_HELD",
+                    "HELD_BY_OPEN_CALLS, REVIEW_JOB, BUDGET",
+                    "HELD_BY_OPEN_CALLS, CONVERSATION_TURN, BUDGET",
+                    "HELD_BY_OPEN_CALLS, PROBE, BUDGET",
+                    "UNVERIFIABLE, MENTOR_ATTEMPT, BUDGET",
+                    "UNVERIFIABLE, REVIEW_JOB, BUDGET",
+                    "EXHAUSTED, MENTOR_ATTEMPT, BUDGET",
+                    "EXHAUSTED, REVIEW_JOB, BUDGET",
+                    "UNBOUNDED, MENTOR_ATTEMPT, BUDGET",
+                    "UNBOUNDED, PROBE, BUDGET"
+                })
+        void shouldAnswerEachVerdictWithItsRefusal(
+                LlmBudgetHold hold, UsageSourceType source, @Nullable ProxyRefusal refusal) {
+            assertThat(ProxyBudgetGate.refusal(hold, source)).isEqualTo(refusal);
         }
     }
 

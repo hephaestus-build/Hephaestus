@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -42,6 +43,25 @@ public final class FeedbackDraftBuilder {
             List<AdmittedResultSnapshot> admitted,
             List<ResultHistoryEntry> historical,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
+        return build(
+                new Source(
+                        job.getId(),
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        job.getInput().itemId(),
+                        SealedAdmissions.composerModel(job)),
+                request,
+                admitted,
+                historical,
+                anchors);
+    }
+
+    public static List<FeedbackDraft> build(
+            Source job,
+            FeedbackPackage request,
+            List<AdmittedResultSnapshot> admitted,
+            List<ResultHistoryEntry> historical,
+            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
         var allowedResults = Set.copyOf(request.basisResultIds());
         @Nullable String publicationContext = request.publicComposition() ? request.publicationContext() : null;
         var byId = admitted.stream().collect(Collectors.toMap(AdmittedResultSnapshot::id, Function.identity()));
@@ -56,7 +76,7 @@ public final class FeedbackDraftBuilder {
                 log.info(
                         "Refused composed {} feedback of review job {}: {} in {}",
                         piece.destination(),
-                        job.getId(),
+                        job.jobId(),
                         refusal.rule(),
                         refusal.field());
                 throw new FeedbackTextRefusedException(
@@ -91,15 +111,13 @@ public final class FeedbackDraftBuilder {
                 throw new AdmissionConflictException();
             UUID first = support.getFirst().id();
             UUID id = piece.withheldReason() != null
-                    ? FeedbackIds.withheld(
-                            job.getWorkspaceId(), job.getReviewId(), developer, piece.destination(), first)
+                    ? FeedbackIds.withheld(job.workspaceId(), job.reviewId(), developer, piece.destination(), first)
                     : switch (piece.destination()) {
-                        case ON_WORK -> FeedbackIds.onWork(job.getWorkspaceId(), job.getReviewId(), developer);
+                        case ON_WORK -> FeedbackIds.onWork(job.workspaceId(), job.reviewId(), developer);
                         case PRACTICE_PAGE ->
-                            FeedbackIds.practicePage(job.getWorkspaceId(), job.getReviewId(), developer, first);
+                            FeedbackIds.practicePage(job.workspaceId(), job.reviewId(), developer, first);
                         case CONVERSATION ->
-                            FeedbackIds.conversation(
-                                    job.getWorkspaceId(), job.getReviewId(), developer, piece.resultIds());
+                            FeedbackIds.conversation(job.workspaceId(), job.reviewId(), developer, piece.resultIds());
                     };
             var trace = piece.trace()
                     .withPublicationContext(
@@ -167,11 +185,9 @@ public final class FeedbackDraftBuilder {
             if (drafts.stream().anyMatch(draft -> draft.id().equals(id))) throw new AdmissionConflictException();
             drafts.add(new FeedbackDraft(
                     id,
-                    job.getWorkspaceId(),
-                    job.getReviewId(),
-                    piece.destination() == FeedbackDestination.PRACTICE_PAGE
-                            ? null
-                            : job.getInput().itemId(),
+                    job.workspaceId(),
+                    job.reviewId(),
+                    piece.destination() == FeedbackDestination.PRACTICE_PAGE ? null : job.itemId(),
                     developer,
                     piece.destination(),
                     piece.withheldReason() == null ? FeedbackState.READY : FeedbackState.WITHHELD,
@@ -187,20 +203,25 @@ public final class FeedbackDraftBuilder {
                                     piece.page().title(),
                                     piece.page().body(),
                                     piece.page().nextStep()),
-                    composerModel(job),
+                    job.composerModel(),
                     null,
                     null));
         }
         return List.copyOf(drafts);
     }
 
-    /** The model that the job froze at admission, which the composer runs on ({@code ConfigSnapshot#model()}). */
-    private static @Nullable String composerModel(ReviewJob job) {
-        var snapshot = job.getConfigSnapshot();
-        if (snapshot == null) return null;
-        var model = snapshot.path("model").path("upstreamModelId");
-        return model.isString() && !model.asString().isBlank() ? model.asString() : null;
-    }
+    /**
+     * The sealed job that the drafts come from, as values.
+     *
+     * @param itemId the reviewed item, which every draft but a practice page's names
+     * @param composerModel the model that the job froze at admission ({@link SealedAdmissions#composerModel})
+     */
+    public record Source(
+            UUID jobId,
+            long workspaceId,
+            UUID reviewId,
+            long itemId,
+            @Nullable String composerModel) {}
 
     private static FeedbackCopyInput copy(
             UUID feedbackId,

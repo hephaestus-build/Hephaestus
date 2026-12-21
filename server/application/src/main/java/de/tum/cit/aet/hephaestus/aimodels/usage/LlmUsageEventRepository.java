@@ -576,6 +576,52 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     /**
+     * Serializes the budget holds of one workspace until the transaction ends ({@link LlmBudgetService#hold}). Taken
+     * last, after every row lock of the call's path, and held only for the spend read and the insert of the call's row.
+     */
+    @Query(value = """
+        SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('llm-purse:' || CAST(:workspaceId AS text), 0))
+        """, nativeQuery = true)
+    int lockPurse(@Param("workspaceId") long workspaceId);
+
+    /**
+     * What a hold compares with each cap, in one statement: the spend of each purse ({@link #SPEND}), the part of it that
+     * open calls hold ({@link #openBounds}), and whether a row of unknown cost ({@link #UNKNOWN}) leaves it unverifiable.
+     */
+    @Query(
+            value = "SELECT COALESCE(SUM(" + SPEND
+                    + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0) AS instanceUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'INSTANCE'"
+                    + " AND e.call_state = 'OPEN'), 0) AS instanceOpenUsd,"
+                    + " COALESCE(BOOL_OR(" + UNKNOWN + ") FILTER (WHERE e.funding_source = 'INSTANCE'), false)"
+                    + " AS instanceUnknown,"
+                    + " COALESCE(SUM(" + SPEND + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), 0)"
+                    + " AS ownProviderUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'WORKSPACE'"
+                    + " AND e.call_state = 'OPEN'), 0) AS ownProviderOpenUsd,"
+                    + " COALESCE(BOOL_OR(" + UNKNOWN + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), false)"
+                    + " AS ownProviderUnknown"
+                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.occurred_at >= :from"
+                    + " AND e.occurred_at < :to",
+            nativeQuery = true)
+    PurseSpend purseSpend(@Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
+
+    /** One row of {@link #purseSpend}. */
+    interface PurseSpend {
+        BigDecimal getInstanceUsd();
+
+        BigDecimal getInstanceOpenUsd();
+
+        boolean getInstanceUnknown();
+
+        BigDecimal getOwnProviderUsd();
+
+        BigDecimal getOwnProviderOpenUsd();
+
+        boolean getOwnProviderUnknown();
+    }
+
+    /**
      * The measured instance-funded cost of a month ({@link #CONFIRMED}), without the bound of any open or unmeasured
      * call: what the budget alert compares with the cap.
      */

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -85,9 +86,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     /** The first step that the product cannot do for each capture, and what its failure says. */
     static Stream<Arguments> firstMissingSteps() {
         return Stream.of(
-                // The team reads version 1 as captured, but no driver call checks yet what outsiders can read.
-                Arguments.of(
-                        Captures.figma(), Step.NOBODY_OUTSIDE_THE_TEAM_SEES_ANY_OF_IT, "This step has no code yet"),
+                // Nobody outside the team reads the review, but no driver call withdraws a version yet.
+                Arguments.of(Captures.figma(), Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, "This step has no code yet"),
                 // The only editor that submits is the Figma plugin, and it captures no model.
                 Arguments.of(
                         Captures.apollon(),
@@ -137,14 +137,17 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                 host,
                 runtime,
                 course.workspace().getWorkspaceSlug(),
-                person("journey-staff", WorkspaceRole.ADMIN),
-                List.of(person("journey-first", WorkspaceRole.MEMBER), person("journey-second", WorkspaceRole.MEMBER)));
+                person(course.workspace(), "journey-staff", WorkspaceRole.ADMIN),
+                List.of(
+                        person(course.workspace(), "journey-first", WorkspaceRole.MEMBER),
+                        person(course.workspace(), "journey-second", WorkspaceRole.MEMBER)),
+                person(data.scenario().workspace(), "journey-outsider", WorkspaceRole.MEMBER));
     }
 
-    /** The app session of a new person of the workspace. */
-    private String person(String name, WorkspaceRole role) {
+    /** The app session of a new person of {@code workspace}. */
+    private String person(Workspace workspace, String name, WorkspaceRole role) {
         String session = host.signIn(name);
-        memberships.createMembership(course.workspace(), McpAuthorizationFlow.accountId(session), role);
+        memberships.createMembership(workspace, McpAuthorizationFlow.accountId(session), role);
         return session;
     }
 
@@ -212,7 +215,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         var outsider = step(Step.NOBODY_OUTSIDE_THE_TEAM_SEES_ANY_OF_IT, () -> {
             var other = product.outsider();
             assertThat(product.statusFor(other, review)).isEqualTo(404);
-            assertThat(product.staffList()).doesNotContain(review);
+            // Staff outside the team see a review's operational status only, never its content.
+            assertThat(product.statusFor(product.staff(), review)).isEqualTo(404);
             product.leave(team, second);
             assertThat(product.statusFor(second, review)).isEqualTo(404);
             return other;

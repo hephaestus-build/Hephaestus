@@ -14,7 +14,7 @@ import type {
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, Problem } from "./host-session.ts";
 import { isolated } from "./isolated.ts";
-import { createReviewFlow, newRequestKey, type ReviewedNode } from "./review-flow.ts";
+import { createReviewFlow, NEW_WORK, newRequestKey, type ReviewedNode } from "./review-flow.ts";
 import { textElements } from "./review-view.ts";
 
 const team: HostTeam = {
@@ -169,15 +169,20 @@ function setup() {
 
 type Harness = ReturnType<typeof setup>;
 
-async function ready(h: Harness, teams: HostTeam[] = [team]) {
+/** Connects with the teams and shows the preview. With one team, the member then saves the work as `saveAs`, unless false. */
+async function ready(h: Harness, teams: HostTeam[] = [team], saveAs: string | false = NEW_WORK) {
 	h.flow.setTeams(teams);
 	if (teams.length === 1) {
 		await setImmediate();
+		if (saveAs !== false) {
+			h.flow.chooseTarget(saveAs);
+		}
 	}
 	h.flow.setPreview(preview);
 }
 
-async function choose(h: Harness, which: HostTeam) {
+/** Chooses the team, and then saves the work as `saveAs`, unless false. */
+async function choose(h: Harness, which: HostTeam, saveAs: string | false = NEW_WORK) {
 	const value = h.flow
 		.view()
 		.teams.find(({ label }) => label.startsWith(isolated(which.teamName)))?.value;
@@ -186,6 +191,9 @@ async function choose(h: Harness, which: HostTeam) {
 	}
 	h.flow.chooseTeam(value);
 	await setImmediate();
+	if (saveAs !== false) {
+		h.flow.chooseTarget(saveAs);
+	}
 }
 
 const decode = (body: HostSubmitRequest) => Buffer.from(body.document, "base64").toString("utf8");
@@ -223,22 +231,55 @@ await test("one team is selected, several are never guessed, and a file never pi
 
 await test("the member chooses where the work goes, and an item is never chosen for them", async () => {
 	const h = setup();
-	await ready(h);
-	const view = h.flow.view();
-	assert.equal(view.target, "new");
+	await ready(h, [team], false);
+	let view = h.flow.view();
+	assert.equal(view.target, "");
 	assert.deepEqual(
 		view.targets.map(({ label }) => label),
 		[
+			"Choose where the work goes",
 			"New work",
 			`New version of ${isolated("Retro board")} (version 3, ${sentAt})`,
 			`New version of Untitled work (version 1, ${sentAt})`,
 		],
 	);
+	assert.equal(view.canSubmit, false);
+	assert.match(view.destination, / Choose where the work goes first\.$/u);
+	await h.flow.submit();
+	assert.equal(h.session.submitVersion.mock.callCount(), 0);
+	h.flow.chooseTarget("new");
+	view = h.flow.view();
+	assert.equal(view.canSubmit, true);
+	assert.equal(view.targets[0]?.label, "New work");
 	await h.flow.submit();
 	assert.equal(h.submitted()[0]?.itemId, undefined);
 	h.flow.chooseTarget("8");
 	await h.flow.submit();
 	assert.equal(h.submitted()[1]?.itemId, 8);
+});
+
+await test("a team without earlier work starts at New work, and each team change asks again", async () => {
+	const h = setup();
+	h.session.getTeam.mock.mockImplementation(async (chosen) =>
+		ok(detail(chosen === other ? [design] : [board])),
+	);
+	await ready(h, [team, other]);
+	await choose(h, other, false);
+	let view = h.flow.view();
+	assert.equal(view.target, "new");
+	assert.deepEqual(
+		view.targets.map(({ label }) => label),
+		["New work"],
+	);
+	assert.equal(view.canSubmit, true);
+	await choose(h, team, false);
+	assert.equal(h.flow.view().target, "");
+	h.flow.chooseTarget("7");
+	await choose(h, other, false);
+	await choose(h, team, false);
+	view = h.flow.view();
+	assert.equal(view.target, "");
+	assert.equal(view.canSubmit, false);
 });
 
 await test("the submission is exactly the previewed document, then its review is requested", async () => {
@@ -452,7 +493,8 @@ await test("work waits until the member can see the items, and after a failed re
 	assert.equal(h.flow.view().canSubmit, true);
 	assert.equal(h.flow.view().retry, true);
 	await h.flow.retry();
-	assert.equal(h.flow.view().targets.length, 3);
+	assert.equal(h.flow.view().target, "");
+	assert.equal(h.flow.view().targets.length, 4);
 	assert.equal(h.flow.view().message, "");
 
 	const refusedToo = setup();

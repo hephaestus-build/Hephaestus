@@ -27,9 +27,9 @@ import {
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 
+import { FEEDBACK_TABS, type FeedbackTab, type PracticeTab } from "./feedback-search";
+import { FeedbackEmpty, type FeedbackEmptyProps } from "./FeedbackEmpty";
 import { newestFirst } from "./practice-feedback-cards";
-import { FeedbackEmpty, type FeedbackEmptyProps } from "./practice-profile-blocks";
-import { FEEDBACK_TABS, type FeedbackTab, type PracticeTab } from "./practice-profile-search";
 import {
 	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusedException;
@@ -105,6 +106,66 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     }
 
     /**
+     * The board holds what the document says and no more: a connector end the document names as attached to nothing is
+     * free, and a null end it does not name stays outside the board.
+     */
+    @Test
+    void shouldReadTheBoardAsTypedRecordsWhenTheDocumentIsTheFixture() throws IOException {
+        var board = indexer.board(fixture().getBytes(StandardCharsets.UTF_8)).orElseThrow();
+
+        assertThat(board.elements())
+                .hasSize(16)
+                .startsWith(
+                        new SnapshotBoard.Section("10:1", null, "Refill journey"),
+                        new SnapshotBoard.Table("10:2", "10:1", 3, 3, true, true),
+                        new SnapshotBoard.Cell("10:2/0/0", "10:2", 0, 0, "Phase"))
+                .contains(
+                        new SnapshotBoard.Cell("10:2/2/1", "10:2", 2, 1, ""),
+                        new SnapshotBoard.Note(
+                                "10:3", "sticky", "10:1", "Kiosk staff refill cups\nwithout a queue", null, List.of()),
+                        new SnapshotBoard.Note("10:4", "shape", "10:1", "Deposit machine", null, List.of()),
+                        new SnapshotBoard.Connector(
+                                "10:5",
+                                "10:1",
+                                "returns cup to",
+                                new SnapshotBoard.End(SnapshotBoard.EndKind.ELEMENT, "10:3"),
+                                new SnapshotBoard.End(SnapshotBoard.EndKind.ELEMENT, "10:4")),
+                        new SnapshotBoard.Connector(
+                                "10:6",
+                                "10:1",
+                                "",
+                                new SnapshotBoard.End(SnapshotBoard.EndKind.ELEMENT, "10:4"),
+                                new SnapshotBoard.End(SnapshotBoard.EndKind.FREE, null)))
+                .endsWith(new SnapshotBoard.Note("10:9", "text", "10:1", "", null, List.of()));
+        assertThat(board.limitations())
+                .containsExactly(
+                        new SnapshotIndex.Limitation("HIDDEN", 1), new SnapshotIndex.Limitation("NOT_CAPTURED", 1));
+
+        var older = indexer.board(changed(fixture(), ",\n      \"freeEnds\": [\"to\"]", "")
+                        .getBytes(StandardCharsets.UTF_8))
+                .orElseThrow();
+        assertThat(older.elements())
+                .filteredOn(node -> node.id().equals("10:6"))
+                .singleElement()
+                .isEqualTo(new SnapshotBoard.Connector(
+                        "10:6",
+                        "10:1",
+                        "",
+                        new SnapshotBoard.End(SnapshotBoard.EndKind.ELEMENT, "10:4"),
+                        new SnapshotBoard.End(SnapshotBoard.EndKind.OUTSIDE, null)));
+    }
+
+    /** A note over a table in no one cell names the table, and so does its board record. */
+    @Test
+    void shouldNameTheTablesUnderANoteInNoOneCellOnTheBoard() throws IOException {
+        var board = indexer.board(notPlaced("[\"10:2\"]", 1).getBytes(StandardCharsets.UTF_8))
+                .orElseThrow();
+
+        assertThat(board.elements())
+                .contains(new SnapshotBoard.Note("10:4", "shape", "10:1", "Deposit machine", null, List.of("10:2")));
+    }
+
+    /**
      * The plugin names each kind of node it does not read. A stamp holds no text and no relation, so the index keeps
      * no limitation for it; every other kind stays, with its count.
      */
@@ -166,6 +227,38 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     private static String changed(String document, String target, String replacement) {
         assertThat(document).contains(target);
         return document.replace(target, replacement);
+    }
+
+    /** The fixture with the shape over the table in no one cell, and the limitation that counts it. */
+    private static String notPlaced(String tables, int count) throws IOException {
+        return changed(
+                changed(
+                        fixture(),
+                        "\"text\": \"Deposit machine\"",
+                        "\"text\": \"Deposit machine\", \"tables\": " + tables),
+                "\"limitations\": [",
+                "\"limitations\": [{\"code\": \"NOT_PLACED\", \"count\": " + count
+                        + ", \"nodeTypes\": {\"SHAPE_WITH_TEXT\": " + count + "}},");
+    }
+
+    /**
+     * A note over a table in no one cell keeps its own lines, and the index keeps the limitation that counts it: no cell
+     * of that table can be read as holding no note.
+     */
+    @Test
+    void shouldKeepTheNotPlacedLimitationWhenANoteLiesOverATableInNoOneCell() throws IOException {
+        var index = indexer.index(notPlaced("[\"10:2\"]", 1).getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:4") || e.id().equals("10:2/2/1"))
+                .containsExactly(
+                        element("10:2/2/1", "figma.cell", "Wider impact × Use", "10:2", "Wider impact × Use: (empty)"),
+                        element("10:4", "figma.shape", "Shape", "10:1", "Shape: Deposit machine"));
+        assertThat(index.limitations())
+                .containsExactly(
+                        new SnapshotIndex.Limitation("NOT_PLACED", 1),
+                        new SnapshotIndex.Limitation("HIDDEN", 1),
+                        new SnapshotIndex.Limitation("NOT_CAPTURED", 1));
     }
 
     /** A note over a table names the cell under it, and an empty cell says how many notes sit on it. */
@@ -585,6 +678,39 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 "\"text\": \"Deposit machine\", \"cell\": null"),
                         SnapshotRefusal.MALFORMED),
                 Arguments.of(
+                        "a note over a table without the limitation that counts it",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"tables\": [\"10:2\"]"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a count of notes over a table that names none",
+                        notPlaced("[\"10:2\"]", 2),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over a table that also names a cell",
+                        changed(
+                                notPlaced("[\"10:2\"]", 1),
+                                "\"tables\": [\"10:2\"]",
+                                "\"tables\": [\"10:2\"], \"cell\": \"10:2/2/1\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of("a note over no table", notPlaced("[]", 1), SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over a cell rather than a table",
+                        notPlaced("[\"10:2/2/1\"]", 1),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note over one table twice", notPlaced("[\"10:2\", \"10:2\"]", 1), SnapshotRefusal.MALFORMED),
+                Arguments.of("a note over a table named by a number", notPlaced("[10]", 1), SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "tables on a connector",
+                        changed(
+                                valid,
+                                "\"text\": \"returns cup to\"",
+                                "\"text\": \"returns cup to\", \"tables\": [\"10:2\"]"),
+                        SnapshotRefusal.UNKNOWN_FIELD),
+                Arguments.of(
                         "a missing key",
                         changed(valid, "\"headerRow\": true,\n      \"headerColumn\": true", "\"headerRow\": true"),
                         SnapshotRefusal.MALFORMED),
@@ -646,6 +772,33 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 "\"parent\": \"10:1\",\n      \"text\": \"Deposit machine\"",
                                 "\"parent\": \"10:5\",\n      \"text\": \"Deposit machine\""),
                         SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a connector with an empty list of free ends",
+                        changed(valid, "\"freeEnds\": [\"to\"]", "\"freeEnds\": []"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a free end that a connector does not have",
+                        changed(valid, "\"freeEnds\": [\"to\"]", "\"freeEnds\": [\"middle\"]"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a free end that names an element",
+                        changed(valid, "\"freeEnds\": [\"to\"]", "\"freeEnds\": [\"from\"]"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a free end listed twice",
+                        changed(valid, "\"freeEnds\": [\"to\"]", "\"freeEnds\": [\"to\", \"to\"]"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "free ends that are not a list",
+                        changed(valid, "\"freeEnds\": [\"to\"]", "\"freeEnds\": \"to\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "free ends on a note",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"freeEnds\": [\"to\"]"),
+                        SnapshotRefusal.UNKNOWN_FIELD),
                 Arguments.of(
                         "a note below a table",
                         changed(

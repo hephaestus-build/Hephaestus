@@ -380,6 +380,13 @@ function unverifiable(
 	return { unverifiableReason: row.unverifiableReason, capturedAt: row.capturedAt };
 }
 
+/** The server's words for the outcome and severity. A server older than this release sends none. */
+function labels(
+	row: Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">>,
+): Pick<ResultRow, "outcomeLabel" | "severityLabel"> {
+	return { outcomeLabel: row.outcomeLabel, severityLabel: row.severityLabel };
+}
+
 /**
  * The reader's own results on the work, most severe first, projected field by field. Everyone,
  * admins included, reads only their own here; every developer's are the web app's.
@@ -400,6 +407,7 @@ export async function resultPage(
 	return {
 		rows: content.map((row) => ({
 			...unverifiable(row),
+			...labels(row),
 			id: row.id,
 			practiceName: row.practiceName,
 			practiceSlug: row.practiceSlug,

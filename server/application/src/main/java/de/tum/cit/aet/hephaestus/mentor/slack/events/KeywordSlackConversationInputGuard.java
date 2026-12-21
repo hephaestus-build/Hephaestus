@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
+import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /** Narrow keyword guard for conversation DMs. It is not a general moderation or crisis-detection system. */
 public class KeywordSlackConversationInputGuard implements SlackConversationInputGuard {
@@ -24,23 +27,30 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
             "kill you", "kys", "i hate you", "you're worthless", "you are worthless", "shut up you", "stupid bot");
 
     static final String SELF_HARM_RESPONSE =
-            "It sounds like you may be going through something really hard, and I’m not the right kind of help for "
-                    + "this. I’m just a coding-practice assistant. Please reach out to someone who can support you right now. In "
+            "It sounds like you may be going through something really hard. Hephaestus is not the right kind of help for "
+                    + "this, and it is not a crisis service. Please reach out to someone who can support you right now. In "
                     + "many countries you can call or text a crisis line (for example 988 in the US/Canada), or contact your "
                     + "local emergency services. You deserve real support, and it’s okay to ask for it.";
 
     static final String THREADING_RESPONSE =
             "I reply in this DM thread. I answer in direct messages and use channel messages only as allowed context.";
 
+    private final OperatorStatementQuery operator;
+
+    public KeywordSlackConversationInputGuard(OperatorStatementQuery operator) {
+        this.operator = operator;
+    }
+
     @Override
     public Verdict decide(String text) {
         if (text == null || text.isBlank()) {
             return new Verdict(Action.ALLOW, null);
         }
-        String normalized = text.toLowerCase(Locale.ROOT);
-        if (containsAny(normalized, SELF_HARM_CUES)) {
-            return new Verdict(Action.REPLY, SELF_HARM_RESPONSE);
+        Optional<String> support = supportReply(text);
+        if (support.isPresent()) {
+            return new Verdict(Action.REPLY, support.get());
         }
+        String normalized = text.toLowerCase(Locale.ROOT);
         if (containsAny(normalized, HARASSMENT_CUES)) {
             return new Verdict(Action.IGNORE, null);
         }
@@ -48,6 +58,15 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
             return new Verdict(Action.REPLY, THREADING_RESPONSE);
         }
         return new Verdict(Action.ALLOW, null);
+    }
+
+    @Override
+    public Optional<String> supportReply(String text) {
+        if (!containsAny(text.toLowerCase(Locale.ROOT), SELF_HARM_CUES)) return Optional.empty();
+        String resources = operator.operatorStatement().supportResources();
+        if (resources == null) return Optional.of(SELF_HARM_RESPONSE);
+        return Optional.of(
+                SELF_HARM_RESPONSE + "\n\nYou can also find help here:\n" + SlackConversationPosts.escape(resources));
     }
 
     private static boolean isSlackThreadingQuestion(String normalized) {

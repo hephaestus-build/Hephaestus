@@ -9,9 +9,6 @@ de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.
 # Connections has no port for the rows behind connections.connection.ConnectionRepository yet.
 de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository x5
 
-# Practices has no port for the rows behind practices.PracticeGroupRepository yet.
-de.tum.cit.aet.hephaestus.reviews.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository x3
-
 # Practices has no port for the rows behind practices.PracticeRepository yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x1
@@ -19,19 +16,11 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.MemberReviewReadinessService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.reviews.review.ReviewFileCoverageService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.ReviewGate -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.ReviewPlanner -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x4
 de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x2
 de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService$SummaryReads -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x1
-de.tum.cit.aet.hephaestus.reviews.review.TeamReviewSetupPracticesAdapter -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x4
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.reviews.scan.ScanRequestService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
@@ -45,12 +34,9 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService ->
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x4
 de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x2
 de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryQueryService$Read -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x1
-de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
-de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x5
 de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
 de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x4
 de.tum.cit.aet.hephaestus.reviews.review.ReviewFileCoverageService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
-de.tum.cit.aet.hephaestus.reviews.review.ReviewPlanner -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
 de.tum.cit.aet.hephaestus.reviews.review.ReviewSnapshotQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
 de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x2
 de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService$SummaryReads -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x1
@@ -98,20 +84,11 @@ de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolver -> de.tu
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 
-# Reviews has no port for the rows behind reviews.review.ReviewItemCopiedIdentityRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository x3
-
-# Reviews has no port for the rows behind reviews.review.ReviewItemRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository x4
-
 # Reviews has no port for the rows behind reviews.review.ReviewRepository yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x10
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadbackRepeats -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3

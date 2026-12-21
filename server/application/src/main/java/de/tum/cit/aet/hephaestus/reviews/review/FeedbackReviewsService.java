@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,5 +31,25 @@ class FeedbackReviewsService implements FeedbackReviews {
                         review.getOrigin(),
                         review.getKind(),
                         review.getChecks().path(Review.COMMENT_ANSWER)));
+    }
+
+    @Override
+    public Optional<CompositionTrace> trace(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId).map(FeedbackReviewsService::trace);
+    }
+
+    @Override
+    public List<CompositionTrace> traces(long workspaceId, Collection<UUID> reviewIds) {
+        return reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds).stream()
+                .map(FeedbackReviewsService::trace)
+                .toList();
+    }
+
+    private static CompositionTrace trace(Review review) {
+        return new CompositionTrace(
+                review.getId(),
+                review.getItemVersion(),
+                TeamAudience.shown(review),
+                review.getChecks().path("feedbackComposition"));
     }
 }

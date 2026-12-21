@@ -50,6 +50,11 @@ export function folderCitationIndex(value: unknown): {
 	 */
 	unreadOnlySourceKinds: Set<string>;
 	sourceFileSources: Map<string, string>;
+	/**
+	 * Files that the capture derived for scripts, by path: a script reads one, a session is not required to, and no
+	 * citation names one.
+	 */
+	derivedFileSources: Map<string, string>;
 	citationCapabilities: Map<string, CitationCapabilities>;
 } {
 	const manifest = z
@@ -69,7 +74,11 @@ export function folderCitationIndex(value: unknown): {
 				}),
 			),
 			files: z.array(
-				z.looseObject({ kind: z.string(), file: z.looseObject({ path: relativePath }) }),
+				z.looseObject({
+					kind: z.string(),
+					file: z.looseObject({ path: relativePath }),
+					derivedForScripts: z.boolean().optional(),
+				}),
 			),
 		})
 		.parse(value);
@@ -78,6 +87,7 @@ export function folderCitationIndex(value: unknown): {
 	const partialSourceKinds = new Set<string>();
 	const unreadOnlySourceKinds = new Set<string>();
 	const sourceFileSources = new Map<string, string>();
+	const derivedFileSources = new Map<string, string>();
 	const citationCapabilities = new Map<string, CitationCapabilities>();
 	for (const source of manifest.sources) {
 		citationCapabilities.set(source.kind, source.citation);
@@ -99,11 +109,15 @@ export function folderCitationIndex(value: unknown): {
 		}
 	}
 	for (const entry of manifest.files) {
-		if (sourceFileSources.has(entry.file.path)) {
+		if (sourceFileSources.has(entry.file.path) || derivedFileSources.has(entry.file.path)) {
 			throw new Error("Folder index: duplicate sourceFile path");
 		}
 		// Composed views have no per-record identity; cite their canonical source files instead.
 		if (entry.file.path.startsWith("inputs/history/")) {
+			continue;
+		}
+		if (entry.derivedForScripts === true) {
+			derivedFileSources.set(entry.file.path, entry.kind);
 			continue;
 		}
 		sourceFileSources.set(entry.file.path, entry.kind);
@@ -115,6 +129,7 @@ export function folderCitationIndex(value: unknown): {
 		partialSourceKinds,
 		unreadOnlySourceKinds,
 		sourceFileSources,
+		derivedFileSources,
 		citationCapabilities,
 	};
 }

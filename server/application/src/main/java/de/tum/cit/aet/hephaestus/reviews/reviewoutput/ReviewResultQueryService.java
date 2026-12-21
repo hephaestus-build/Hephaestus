@@ -143,7 +143,7 @@ public class ReviewResultQueryService {
                             r.id(),
                             r.reviewId(),
                             v.item(),
-                            v.practice().getSlug(),
+                            v.practice().slug(),
                             presentation.name(v),
                             r.outcome(),
                             r.severity(),
@@ -267,7 +267,7 @@ public class ReviewResultQueryService {
                 r.getId(),
                 r.getReviewId(),
                 v.item(),
-                v.practice().getSlug(),
+                v.practice().slug(),
                 presentation.name(v),
                 r.getOutcome(),
                 r.getSeverity(),
@@ -282,7 +282,7 @@ public class ReviewResultQueryService {
                 r.getPracticeVersionId() == null
                         ? null
                         : r.getPracticeVersionId().toString(),
-                v.version() == null ? null : v.version().getNumber(),
+                v.version() == null ? null : v.version().number(),
                 r.getItemVersion(),
                 permitted ? r.getExplanation() : null,
                 presentation.evidence(r, permitted),
@@ -368,7 +368,7 @@ public class ReviewResultQueryService {
         return new ReviewBoundResultDTO(
                 r.id(),
                 r.reviewId(),
-                v.practice().getSlug(),
+                v.practice().slug(),
                 presentation.name(v),
                 r.outcome(),
                 r.severity(),
@@ -422,18 +422,16 @@ public class ReviewResultQueryService {
         boolean permitted = parent.permitted();
         var dto = presentation.problem(p, permitted);
         var primary = dto.citations().isEmpty() ? null : dto.citations().getFirst();
-        var group = v.practice().getGroup();
+        var group = v.practice().group();
         var freshness = presentation.freshness(v);
         return new ReviewProblemDTO(
                 p.getId(),
                 r.getId(),
                 r.getReviewId(),
                 v.item(),
-                v.practice().getSlug(),
+                v.practice().slug(),
                 presentation.name(v),
-                group == null
-                        ? null
-                        : new GroupRefDTO(group.getSlug(), group.getName(), group.getIcon(), group.getColor()),
+                group == null ? null : new GroupRefDTO(group.slug(), group.name(), group.icon(), group.color()),
                 p.getSeverity(),
                 dto.summary(),
                 primary == null ? null : primary.path(),

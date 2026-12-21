@@ -54,10 +54,8 @@ public class WorkspaceAdminService {
                 .activeKind(ws.getId())
                 .map(IdentityProviderType::from)
                 .orElse(null);
-        var owner = membershipRepository.findAccountIdsByWorkspaceIdAndRole(ws.getId(), WorkspaceRole.OWNER).stream()
-                .findFirst()
-                .flatMap(accounts::find)
-                .orElse(null);
+        var ownerIds = membershipRepository.findAccountIdsByWorkspaceIdAndRole(ws.getId(), WorkspaceRole.OWNER);
+        var owner = ownerIds.stream().findFirst().flatMap(accounts::find).orElse(null);
         return new AdminWorkspaceViewDTO(
                 ws.getId(),
                 ws.getWorkspaceSlug(),
@@ -66,6 +64,7 @@ public class WorkspaceAdminService {
                 ws.getAccountLogin(),
                 providerType,
                 owner != null ? owner.displayName() : null,
+                !ownerIds.isEmpty(),
                 memberCount(ws),
                 ws.getCreatedAt());
     }

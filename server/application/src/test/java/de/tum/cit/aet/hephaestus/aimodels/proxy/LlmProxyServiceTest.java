@@ -107,6 +107,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -1228,8 +1229,12 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .doesNotContain("upstream_stalled");
         }
 
-        /** What the caller received: the servlet response a stream wrote, else the answer the proxy returned. */
-        private record Answer(int status, String body) {}
+        /**
+         * What the caller received: the servlet response a stream wrote, else the answer the proxy returned, with the
+         * proxy rule that refused it.
+         */
+        private record Answer(
+                int status, String body, @Nullable String refusal) {}
 
         /** A review's stream on a model in pool 42, whose permit the mocked pool hands out as {@code permit}. */
         private Answer proxyPooledStream(String baseUrl, LlmCallPermits.@Nullable Permit permit) throws Exception {
@@ -1253,11 +1258,16 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     response,
                     new HttpHeaders(),
                     "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8));
-            if (answer == null) return new Answer(response.getStatus(), response.getContentAsString());
+            if (answer == null)
+                return new Answer(
+                        response.getStatus(),
+                        response.getContentAsString(),
+                        response.getHeader(LlmProxyService.REFUSAL_HEADER));
             Object body = answer.getBody();
             String text =
                     body instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(body);
-            return new Answer(answer.getStatusCode().value(), text);
+            return new Answer(
+                    answer.getStatusCode().value(), text, answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
         }
 
         @Test
@@ -1283,16 +1293,24 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger, never()).open(any(), any(), any(), any());
         }
 
-        /** The hold: the ledger refuses to open a call whose upper bound does not fit under its purse's cap. */
-        @Test
-        void shouldRefuseACallWhoseUpperBoundDoesNotFitUnderTheCapBeforeItReachesItsProvider() throws Exception {
+        /**
+         * The hold: the ledger refuses to open a call whose upper bound its purse cannot hold. The answer names the
+         * hold's refusal: a final one, or one that only the workspace's open calls cause.
+         */
+        @ParameterizedTest
+        @EnumSource(
+                value = ProxyRefusal.class,
+                names = {"BUDGET", "BUDGET_HELD"})
+        void shouldRefuseACallWhoseUpperBoundDoesNotFitUnderTheCapBeforeItReachesItsProvider(ProxyRefusal refusal)
+                throws Exception {
             var permit = mock(LlmCallPermits.Permit.class);
             when(permit.revoked()).thenReturn(Mono.never());
-            when(callLedger.open(any(), any(), any(), any())).thenThrow(new ProxyCallLedger.BudgetHeld());
+            when(callLedger.open(any(), any(), any(), any())).thenThrow(new ProxyCallLedger.BudgetHeld(refusal));
 
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
             assertThat(answer.status()).isEqualTo(429);
+            assertThat(answer.refusal()).isEqualTo(refusal.name());
             assertThat(answer.body()).contains("Shared-model budget reached");
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).complete(any(), any(), any(), any());

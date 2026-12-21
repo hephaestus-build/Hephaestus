@@ -1,16 +1,24 @@
 package de.tum.cit.aet.hephaestus.mentor.review;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest {
@@ -25,6 +33,9 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     ProductReferenceQuery references;
+
+    @Autowired
+    JdbcClient jdbc;
 
     Scenario scenario;
 
@@ -63,6 +74,54 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
                 .isEqualTo(Long.toString(item.itemId()))
                 .jsonPath("$.feedback.length()")
                 .isEqualTo(0);
+    }
+
+    @Test
+    void shouldLabelEachDeliveredCopyByItsKind() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        var reference = Objects.requireNonNull(
+                references.items(item.workspaceId(), List.of(item.itemId())).get(item.itemId()));
+        var url = Objects.requireNonNull(reference.url());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var feedback = UUID.randomUUID();
+        var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
+        var at = Timestamp.from(Instant.now());
+        jdbc.sql(
+                        "INSERT INTO"
+                                + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Review this change.',:at,:at)")
+                .param("id", feedback)
+                .param("ws", item.workspaceId())
+                .param("review", result.getReviewId())
+                .param("item", item.itemId())
+                .param("developer", scenario.account().getId())
+                .param("at", at)
+                .update();
+        jdbc.sql("INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,"
+                        + "write_started_at,external_ref,external_url,posted_at,created_at)"
+                        + " VALUES(:id,:ws,:feedback,'SUMMARY',0,'POSTED',:key,:marker,:at,'copy-1',:url,:at,:at)")
+                .param("id", copy)
+                .param("ws", item.workspaceId())
+                .param("feedback", feedback)
+                .param("key", copy.toString())
+                .param("marker", FeedbackTestMarkers.copyMarker(copy))
+                .param("at", at)
+                .param("url", url + "#issuecomment-1")
+                .update();
+
+        http.get()
+                .uri(b -> b.path(root() + "/practices/feedback/on-work")
+                        .queryParam("url", url)
+                        .build())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.feedback[0].copies[0].kindLabel.code")
+                .isEqualTo("feedback.copy-kind.summary")
+                .jsonPath("$.feedback[0].copies[0].kindLabel.text")
+                .isEqualTo("Summary");
     }
 
     @Test

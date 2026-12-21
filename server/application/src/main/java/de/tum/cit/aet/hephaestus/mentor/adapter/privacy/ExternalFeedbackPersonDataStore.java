@@ -197,7 +197,8 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
     /**
      * Every copy that may hold the person's words outside Hephaestus, by its locator. A conversation copy that a receipt
      * delivered or settled unconfirmed is outside only in a Slack reply; otherwise the erasure redacts the answers of its
-     * turn. Any other write that started and never posted refuses, because nothing can say where its words are. The
+     * turn. An edit that no read proved is in the comment that it names, whichever words that comment holds. Any other
+     * write that started and never posted refuses, because nothing can say where its words are. The
      * refusal carries every copy, so the request page lists the unresolved ones beside the others.
      */
     @Override
@@ -206,6 +207,7 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
         @Nullable PersonDataCopyUnresolved refusal = null;
         var settled = settledConversationCopies(selection);
         var slack = slackReplies(settled);
+        var edited = editedComments(selection);
         for (var row : inspectionRows(selection)) {
             boolean absent = FeedbackCopyReadback.ABSENT
                     .name()
@@ -213,12 +215,9 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
             boolean uncertain = !absent
                     && !row.path("writeStartedAt").isNull()
                     && row.path("postedAt").isNull();
-            var url = row.path("externalUrl");
-            var ref = row.path("externalRef");
-            String locator = url.isString() && !url.asString().isBlank()
-                    ? url.asString()
-                    : ref.isString() && !ref.asString().isBlank() ? ref.asString() : null;
             String copy = row.path("id").asString();
+            String locator = locator(row.path("externalUrl"), row.path("externalRef"));
+            if (locator == null && uncertain) locator = edited.get(copy);
             String reply = slack.get(copy);
             if (locator != null)
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
@@ -233,6 +232,27 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
         var listed = deliveries.stream().distinct().toList();
         if (refusal != null) throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed);
         return listed;
+    }
+
+    /**
+     * The comment that each edit names, by copy id. It is not in {@link #inspectionRows}: the revision of a selection
+     * reads only those, so a replica of the previous release computes the same one.
+     */
+    private Map<String, String> editedComments(PersonDataSelection selection) {
+        var edited = new HashMap<String, String>();
+        for (var row : querySelected(
+                "jsonb_build_object('id',t.id,'url',t.edited_url,'ref',t.edited_ref)::text",
+                "feedback_copy t",
+                selection)) {
+            String locator = locator(row.path("url"), row.path("ref"));
+            if (locator != null) edited.put(row.path("id").asString(), locator);
+        }
+        return edited;
+    }
+
+    private static @Nullable String locator(JsonNode url, JsonNode ref) {
+        if (url.isString() && !url.asString().isBlank()) return url.asString();
+        return ref.isString() && !ref.asString().isBlank() ? ref.asString() : null;
     }
 
     /** The refusal that every waiter on a copy's cleanup receipt gives, with the review of the copy's feedback. */

@@ -145,7 +145,7 @@ class ProxyCallLedger {
      * Opens the call's row with the model and rates that the call's claim froze for its model kind, while the claim
      * holds its run: the claim's end then settles the row, also when this replica stops during the call. The row holds
      * the call's upper bound, which every spend read counts until the call is measured. The row opens only while that
-     * bound fits under its purse's cap ({@link ProxyBudgetGate#refusesHold}). The budget gate of this replica sees the
+     * bound fits under its purse's cap ({@link ProxyBudgetGate#holdRefusal}). The budget gate of this replica sees the
      * bound at once.
      *
      * @param practiceId the practice that the review sandbox names for the call; the row keeps it only when the call's
@@ -168,7 +168,7 @@ class ProxyCallLedger {
                 runs.requireCurrent(new AgentRunFence(runId, attempt.workspaceId(), billed.epoch()));
                 var open = runCall(billed, attempt, runId, bound, bill(attempt, practiceId));
                 // The bound that the row stores is the one held against the cap.
-                if (budgetGate.refusesHold(routing, open.costBoundUsd())) throw new BudgetHeld();
+                hold(routing, open.costBoundUsd());
                 return recorder.open(open);
             }));
         } catch (StaleRunException lost) {
@@ -177,6 +177,17 @@ class ProxyCallLedger {
         budgetGate.spent(attempt.workspaceId());
         opened(attempt);
         return call;
+    }
+
+    /**
+     * Holds the call's bound against its purse, last before the row's insert in the row's transaction: the hold's lock
+     * then lasts only for the spend read and the insert ({@link ProxyBudgetGate#holdRefusal}).
+     *
+     * @throws BudgetHeld when the purse cannot hold the bound
+     */
+    private void hold(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
+        ProxyRefusal refused = budgetGate.holdRefusal(routing, boundUsd);
+        if (refused != null) throw new BudgetHeld(refused);
     }
 
     /** What the attempt's owner lets the call's row name, under the owner's holds in the row's transaction. */
@@ -286,7 +297,7 @@ class ProxyCallLedger {
             if (!charge.model().equals(upstreamModel))
                 throw new LlmModelUnavailableException("The probe model changed before the call started");
             var cost = costBound(charge.price(), bound);
-            if (budgetGate.refusesHold(routing, cost)) throw new BudgetHeld();
+            hold(routing, cost);
             return recorder.open(new OpenCall(
                     routing.workspaceId(),
                     null,
@@ -330,11 +341,7 @@ class ProxyCallLedger {
                 throw new LlmModelUnavailableException("The mentor's model changed before the call started");
             var cost = costBound(charge.price(), bound);
             if (cost == null) throw new BudgetHeld();
-            if (budgetGate.refusesHold(routing, cost)) {
-                // The mentor ends its request on BUDGET: a hold that only the open calls refuse waits for them.
-                throw new BudgetHeld(
-                        budgetGate.refusesOnceSettled(routing, cost) ? ProxyRefusal.BUDGET : ProxyRefusal.BUDGET_HELD);
-            }
+            hold(routing, cost);
             return recorder.open(new OpenCall(
                     workspaceId,
                     null,

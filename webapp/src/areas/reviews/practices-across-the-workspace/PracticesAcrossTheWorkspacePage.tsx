@@ -4,10 +4,6 @@ import type { ReactNode } from "react";
 
 import type { PracticesAcrossWorkspace, PracticesAcrossWorkspaceTiles } from "@/api/types.gen";
 import {
-	ALL_PRACTICE_GROUPS,
-	NO_PRACTICE_GROUPS,
-} from "@/areas/reviews/practice-profile/practice-profile-search";
-import {
 	EARLIER_REVIEWS_COUNTED,
 	STANDING_BASIS_DEFS,
 } from "@/areas/reviews/vocabulary/standing-basis-defs";
@@ -19,6 +15,10 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
 import { GROUP_COLORS_NOTE, getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { GroupName } from "@/components/practice-vocabulary/GroupName";
+import {
+	ALL_PRACTICE_GROUPS,
+	NO_PRACTICE_GROUPS,
+} from "@/components/practice-vocabulary/practice-group-text";
 
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import {

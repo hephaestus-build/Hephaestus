@@ -292,7 +292,7 @@ public final class SlackConversationPosts {
     }
 
     /** Slack reads {@code &}, {@code <} and {@code >} in mrkdwn and in a message's fallback text as markup. */
-    static String escape(String text) {
+    public static String escape(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 

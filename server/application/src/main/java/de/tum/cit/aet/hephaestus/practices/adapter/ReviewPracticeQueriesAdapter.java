@@ -1,0 +1,125 @@
+package de.tum.cit.aet.hephaestus.practices.adapter;
+
+import static java.util.stream.Collectors.toUnmodifiableMap;
+
+import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
+import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
+    private final PracticeRepository practices;
+    private final PracticeVersionRepository versions;
+    private final PracticeGroupRepository groups;
+    private final PracticeDrafts drafts;
+
+    @Override
+    public List<PracticeFacts> inUse(long workspaceId) {
+        return active(practices.findByWorkspaceId(workspaceId)).toList();
+    }
+
+    @Override
+    public List<PracticeFacts> inUseForKind(long workspaceId, ItemKind kind) {
+        return active(practices.findByWorkspaceIdAndKind(workspaceId, kind)).toList();
+    }
+
+    @Override
+    public Map<Long, PracticeFacts> inUseById(long workspaceId, Set<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        return active(practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds))
+                .collect(toUnmodifiableMap(PracticeFacts::id, Function.identity()));
+    }
+
+    @Override
+    public Map<String, Long> idsInUse(long workspaceId, Set<String> slugs) {
+        if (slugs.isEmpty()) return Map.of();
+        return practices.idsBySlug(workspaceId, slugs, PracticeState.ACTIVE).stream()
+                .collect(toUnmodifiableMap(PracticeRepository.SlugId::slug, PracticeRepository.SlugId::id));
+    }
+
+    @Override
+    public Optional<PracticeFacts> forTrial(long workspaceId, long practiceId) {
+        return drafts.withDrafts(() ->
+                practices.findByIdAndWorkspaceId(practiceId, workspaceId).map(ReviewPracticeQueriesAdapter::practice));
+    }
+
+    @Override
+    public Map<Long, PracticeVersionFacts> versions(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        return drafts.withDrafts(() -> versions.findWithPractices(workspaceId, versionIds).stream()
+                .map(row -> version(row.getPractice(), row))
+                .collect(toUnmodifiableMap(PracticeVersionFacts::id, Function.identity())));
+    }
+
+    @Override
+    public Map<Long, String> reviewDigestsAt(long workspaceId, Set<Long> practiceIds, Instant at) {
+        if (practiceIds.isEmpty()) return Map.of();
+        return versions.findAt(workspaceId, practiceIds, at).stream()
+                .collect(toUnmodifiableMap(
+                        PracticeVersionRepository.DigestAt::practiceId,
+                        PracticeVersionRepository.DigestAt::reviewDigest));
+    }
+
+    @Override
+    public List<PracticeGroupFacts> shownGroups(long workspaceId) {
+        return groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(workspaceId).stream()
+                .map(ReviewPracticeQueriesAdapter::group)
+                .toList();
+    }
+
+    private static Stream<PracticeFacts> active(List<Practice> rows) {
+        return rows.stream()
+                .filter(p -> p.getState() == PracticeState.ACTIVE)
+                .map(ReviewPracticeQueriesAdapter::practice);
+    }
+
+    private static PracticeFacts practice(Practice row) {
+        var group = row.getGroup();
+        var current = version(row, row.getCurrentVersion());
+        return new PracticeFacts(
+                current.workspaceId(),
+                row.getId(),
+                row.getSlug(),
+                row.getKind(),
+                row.getPosition(),
+                group == null ? null : group(group),
+                current);
+    }
+
+    private static PracticeVersionFacts version(Practice practice, PracticeVersion row) {
+        return new PracticeVersionFacts(
+                row.getWorkspaceId(),
+                Objects.requireNonNull(row.getId()),
+                practice.getId(),
+                practice.getSlug(),
+                row.getNumber(),
+                row.getName(),
+                row.getReviewDigest(),
+                row.getDefinition());
+    }
+
+    private static PracticeGroupFacts group(PracticeGroup row) {
+        return new PracticeGroupFacts(
+                row.getSlug(), row.getName(), row.getDescription(), row.getIcon(), row.getColor());
+    }
+}

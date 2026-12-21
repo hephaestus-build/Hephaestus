@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCitableTexts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -86,6 +89,57 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                                     .file()
                                     .sha256());
                 });
+    }
+
+    /** A file derived for scripts is in the folder index with its marker; a file without one has no marker at all. */
+    @Test
+    void shouldMarkOnlyTheFileThatTheCaptureDerivedForScripts() {
+        var captured = contribution(source.value());
+        byte[] derived = "{\"elements\":[]}".getBytes(StandardCharsets.UTF_8);
+        var files = new LinkedHashMap<>(captured.files());
+        files.put("context/board.json", derived);
+        var withDerived = new CaptureContribution(
+                files,
+                captured.completeness(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                null,
+                Map.of(),
+                List.of(),
+                List.of(),
+                captured.citableTexts(),
+                Set.of("context/board.json"));
+
+        var manifest = Objects.requireNonNull(builder()
+                .build(new ItemKind("docs.document"), Map.of(source, withDerived))
+                .manifest());
+
+        assertThat(manifest.files())
+                .extracting(file -> file.file().path(), FolderSource::derivedForScripts)
+                .containsExactlyInAnyOrder(tuple("context/body.txt", null), tuple("context/board.json", true));
+        assertThat(manifest.citableTexts()).extracting(CitableText::stagedPath).containsExactly("context/body.txt");
+        assertThat(new JsonMapper().writeValueAsString(manifest.files()))
+                .containsOnlyOnce("\"derivedForScripts\":true");
+        assertThatThrownBy(() -> new CaptureContribution(
+                        captured.files(),
+                        captured.completeness(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        null,
+                        Map.of(),
+                        List.of(),
+                        List.of(),
+                        captured.citableTexts(),
+                        Set.of("context/board.json")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest

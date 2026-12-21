@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermi
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceHasOwnerException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
@@ -96,6 +97,14 @@ public class WorkspaceControllerAdvice {
                 HttpStatus.CONFLICT,
                 "Workspace owner required",
                 userFacingDetail(Objects.requireNonNullElse(exception.getMessage(), "The workspace needs an owner.")));
+    }
+
+    @ExceptionHandler(WorkspaceHasOwnerException.class)
+    ProblemDetail handleWorkspaceHasOwner(WorkspaceHasOwnerException exception) {
+        return problem(
+                HttpStatus.CONFLICT,
+                "Workspace has an owner",
+                userFacingDetail(Objects.requireNonNullElse(exception.getMessage(), "The workspace has an owner.")));
     }
 
     @ExceptionHandler(WorkspaceLifecycleViolationException.class)
