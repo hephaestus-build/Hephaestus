@@ -18,6 +18,9 @@ interface TeamReviewDriver {
     /** An element of the version that the observation cites, by the label that the version's index gave it. */
     record Anchor(UUID version, String element, @Nullable String label) {}
 
+    /** The read of the teams that a person's editor may act for, in every workspace: it answers 200 to anyone. */
+    String EDITOR_TEAMS = "editor teams";
+
     /** What one read gives a person: its status and every text in its body, whatever the status. */
     record Answer(int status, List<String> texts) {}
 
@@ -64,8 +67,9 @@ interface TeamReviewDriver {
     String comparison(long member, UUID review);
 
     /**
-     * Every read of the team's versions and reviews that the person can make, by name: the version lists, each version,
-     * and for each review its observations, comparison, discussion and, if the person paired an editor, its read there.
+     * Every read of the team's work that the person can make, by name: the lists of versions, reviews and decisions,
+     * each version, and for each review its observations, comparison, discussion, detail and coverage. If the person
+     * paired an editor, also the editor's team list, team, latest review and each review there.
      */
     Map<String, Answer> reads(long person);
 }

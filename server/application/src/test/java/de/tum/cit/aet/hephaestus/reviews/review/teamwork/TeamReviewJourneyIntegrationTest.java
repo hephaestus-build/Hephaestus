@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -247,8 +248,11 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertThat(status(member, "discussion of version 1")).isEqualTo(404);
             assertThat(product.comparison(first, review2)).isEqualTo("NOT_COMPARABLE");
             for (var person : List.of(outsider, second)) {
-                var reads = product.reads(person);
+                var reads = new HashMap<>(product.reads(person));
                 assertThat(served(reads, removed)).isEmpty();
+                // The editor's list of teams answers everyone, without this team.
+                var teams = reads.remove(TeamReviewDriver.EDITOR_TEAMS);
+                if (teams != null) assertThat(teams.texts()).doesNotContain(team.toString());
                 assertThat(reads.values())
                         .extracting(TeamReviewDriver.Answer::status)
                         .containsOnly(404);

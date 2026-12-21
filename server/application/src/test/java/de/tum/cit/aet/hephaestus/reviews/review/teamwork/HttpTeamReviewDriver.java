@@ -317,6 +317,14 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
         var reads = new LinkedHashMap<String, Answer>();
         reads.put("versions", answer(session(person), project + "/versions"));
         reads.put("reviews", answer(session(person), project + "/reviews"));
+        reads.put("decisions", answer(session(person), project + "/decisions"));
+        // Only an editor that the person paired can read there; pairing one now would add a session.
+        String editor = editors.get(person);
+        if (editor != null) {
+            reads.put(EDITOR_TEAMS, answerAt(editor, "/host/teams"));
+            reads.put("editor team", answer(editor, "/host/teams/" + team));
+            reads.put("editor latest review", answer(editor, "/host/teams/" + team + "/latest-review"));
+        }
         int number = 0;
         for (UUID version : versions) {
             String name = "version " + ++number;
@@ -326,18 +334,24 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
             reads.put("review of " + name, answer(session(person), "/reviews/" + review + "/results"));
             reads.put("comparison of " + name, answer(session(person), "/reviews/" + review + "/compare"));
             reads.put("discussion of " + name, answer(session(person), "/reviews/" + review + "/discussion"));
-            // Only an editor that the person paired can read there; pairing one now would add a session.
-            String editor = editors.get(person);
+            reads.put("detail of review of " + name, answer(session(person), "/reviews/" + review));
+            reads.put(
+                    "coverage of review of " + name,
+                    answer(session(person), project + "/reviews/" + review + "/coverage"));
             if (editor != null)
                 reads.put("editor review of " + name, answer(editor, "/host/teams/" + team + "/reviews/" + review));
         }
         return reads;
     }
 
-    /** A read whatever its status, with every text of its body. */
+    /** A read in the workspace whatever its status, with every text of its body. */
     private Answer answer(String token, String path) {
+        return answerAt(token, workspace + path);
+    }
+
+    private Answer answerAt(String token, String uri) {
         var result = http.get()
-                .uri(workspace + path)
+                .uri(uri)
                 .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectBody(JsonNode.class)
