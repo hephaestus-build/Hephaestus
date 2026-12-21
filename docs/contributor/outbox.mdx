@@ -349,7 +349,9 @@ If the destination changed after the backup, a publication in the earlier destin
 A filing also keeps only one predecessor, and each publication replaces it.
 So after publish, make private, allow public and publish again, the filing no longer names the original private issue.
 Erasure keeps no record for that issue, nor for an earlier issue that the report passed through.
-Issue #7114 tracks both limits.
+Erasure keeps records only for a filing that started.
+So if a report still waited to be filed at the backup, an issue filed or published in the lost interval is not covered.
+Issue #7114 tracks these limits.
 
 The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
 
@@ -397,7 +399,7 @@ If it ends before a retry of the earlier record, the retry can take the closed p
 The public issue then gets no maintainer step.
 Issue #7114 tracks the cover of every issue of a report.
 
-The private destination is never read for the earlier marker.
+A restore check of a record kept before this release does not read the private destination for the earlier marker.
 So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.
 The check ends `UNPROVEN`, and a maintainer takes the step.
 A record that erasure keeps after the upgrade for such an issue gets the marker that the filing derives, which the issue does not carry.
