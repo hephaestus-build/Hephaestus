@@ -312,7 +312,6 @@ export function useScmIntegration(
 			if (
 				previous?.kind === "GITLAB" &&
 				current &&
-				!readRefused(catalogState) &&
 				!readRefused(detailState) &&
 				current.id === previous.connectionId &&
 				current.kind === previous.kind

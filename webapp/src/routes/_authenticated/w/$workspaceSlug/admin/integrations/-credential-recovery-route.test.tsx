@@ -388,41 +388,63 @@ describe("source-control credential recovery", () => {
 		expect(screen.queryByText(warning)).toBeNull();
 	});
 
-	it("keeps a catalog denial in force when a pending token replacement succeeds", async () => {
-		const { entry, workspace } = mockConnection("GITHUB");
-		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
-			status: 200,
-			body: [entry],
-		});
-		const response = deferred();
-		server.use(
-			http.patch("*/workspaces/acme/token", async () => {
-				await response.promise;
-				return HttpResponse.json(workspace);
-			}),
-		);
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
-		const key = getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } });
-		const user = userEvent.setup();
-		await user.type(
-			await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
-			"replacement-token",
-		);
-		await user.click(screen.getByRole("button", { name: "Replace token" }));
-		try {
-			await screen.findByRole("button", { name: "Replacing token…" });
-			catalog.answer({ status: 403 });
+	it.each(["GITHUB", "GITLAB"] as const)(
+		"keeps a catalog denial in force when a pending %s token replacement succeeds",
+		async (kind) => {
+			const { entry, detail, workspace } = mockConnection(kind);
+			entry.credentialsUnreadableSince = undefined;
+			entry.attentionProblem = "CREDENTIAL_REVOKED";
+			detail.attentionProblem = "CREDENTIAL_REVOKED";
+			const metadata = serveScmRead("*/workspaces/acme/connections/7", {
+				status: 200,
+				body: detail,
+			});
+			const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+				status: 200,
+				body: [entry],
+			});
+			const response = deferred();
+			server.use(
+				http.patch("*/workspaces/acme/token", async () => {
+					await response.promise;
+					return HttpResponse.json(workspace);
+				}),
+			);
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+			const key = getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } });
+			const warning = `${entry.displayName} no longer accepts this token`;
+			await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
+			const user = userEvent.setup();
+			await user.type(
+				await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+				"replacement-token",
+			);
+			await user.click(screen.getByRole("button", { name: "Replace token" }));
+			try {
+				await screen.findByRole("button", { name: "Replacing token…" });
+				catalog.answer({ status: 403 });
+				await reread(queryClient, key);
+				catalog.answer({ status: 503 });
+				metadata.answer({ status: 503 });
+			} finally {
+				response.resolve();
+			}
+			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+			await screen.findByText(`You do not have access to the ${entry.displayName} connection`);
+			expect(queryClient.getQueryData(key)).toBeUndefined();
 			await reread(queryClient, key);
-			catalog.answer({ status: 503 });
-		} finally {
-			response.resolve();
-		}
-		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-		await screen.findByText("You do not have access to the GitHub connection");
-		expect(queryClient.getQueryData(key)).toBeUndefined();
-		await reread(queryClient, key);
-		expect(screen.queryByLabelText("New personal access token")).toBeNull();
-	});
+			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			catalog.answer({ status: 200, body: [{ ...entry, attentionProblem: undefined }] });
+			await reread(queryClient, key);
+			await screen.findByLabelText("New personal access token");
+			const detailKey = readQueryKey({ path: { workspaceSlug: "acme", id: 7 } });
+			await waitFor(() => expect(queryClient.isFetching({ queryKey: detailKey })).toBe(0));
+			expect(
+				queryClient.getQueryData<ConnectionDetail>(detailKey)?.attentionProblem,
+			).toBeUndefined();
+			expect(screen.queryByText(warning)).toBeNull();
+		},
+	);
 
 	it("shows a GitHub refusal on first load without a detail read and withdraws it on denial", async () => {
 		const { entry } = mockConnection("GITHUB");
