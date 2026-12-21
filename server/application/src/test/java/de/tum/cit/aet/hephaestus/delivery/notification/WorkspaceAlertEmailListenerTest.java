@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
@@ -21,14 +22,21 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
@@ -42,7 +50,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private final WorkspaceAlertEmailListener listener = new WorkspaceAlertEmailListener(
             attention, memberships, contacts, subscriptions, renderer, emails, links, Clock.fixed(NOW, ZoneOffset.UTC));
     private final IntegrationAttentionChangedEvent change = new IntegrationAttentionChangedEvent(
-            3L, 7L, IntegrationKind.SLACK, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false, 1L, NOW);
+            3L, 7L, IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false, 1L, NOW);
 
     @Test
     void shouldSkipTheOutboxWhenTheAccountCannotReceiveNotifications() {
@@ -93,21 +101,51 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
         assertThat(message.to()).isEqualTo("admin@example.org");
         assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
-        assertThat(message.text())
-                .contains("Slack in workspace Owned", "https://hephaestus.example/w/owned/admin/settings");
-        assertThat(message.html())
-                .contains("Slack", ">Owned</span>", "href=\"https://hephaestus.example/w/owned/admin/settings\"");
+    }
+
+    /** Every alert that the event can carry, so a new tool or problem needs a page that exists. */
+    static Stream<Arguments> alerts() {
+        return Arrays.stream(IntegrationKind.values())
+                .flatMap(kind -> Arrays.stream(Problem.values())
+                        .flatMap(problem ->
+                                Stream.of(false, true).map(recovered -> Arguments.of(kind, problem, recovered))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("alerts")
+    void shouldNameTheToolAndTheWorkspaceAndOpenAPageThatExists(
+            IntegrationKind kind, Problem problem, boolean recovered) throws IOException {
+        EmailMessage message = alert(kind, problem, recovered);
+
+        assertThat(message.subject()).containsIgnoringCase(kind.name()).contains("Owned");
+        // Hephaestus sees a refused token. It does not see who ended it, or why.
+        assertThat(message.text()).doesNotContainIgnoringCase("revoked");
+        String path = path(message);
+        assertThat(message.html()).contains("href=\"https://hephaestus.example/w/owned" + path + "\"");
+        assertThat(Files.readString(Path.of("../../webapp/src/routeTree.gen.ts")))
+                .contains("'/w/$workspaceSlug" + path + "'");
     }
 
     @ParameterizedTest
     @CsvSource({
-        "CREDENTIAL_EXPIRING,false,expires soon",
-        "CREDENTIAL_REVOKED,false,credentials",
-        "CREDENTIAL_EXPIRING,true,connected again"
+        "GITHUB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
+        "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,The GitHub connection to Owned works again",
+        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned expires soon",
+        "GITLAB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,GitLab sends no live changes to Owned",
+        "SLACK,CREDENTIAL_REVOKED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned"
     })
-    void shouldSendGitLabCredentialAlertsToSubscribedWorkspaceAdministrators(
-            IntegrationAttentionChangedEvent.Problem problem, boolean recovered, String description) {
-        var event = new IntegrationAttentionChangedEvent(3L, 7L, IntegrationKind.GITLAB, problem, recovered, 1L, NOW);
+    void shouldNameTheProblemAndOpenThePageThatFixesIt(
+            IntegrationKind kind, Problem problem, boolean recovered, String path, String subject) {
+        EmailMessage message = alert(kind, problem, recovered);
+
+        assertThat(message.subject()).isEqualTo(subject);
+        assertThat(path(message)).isEqualTo(path);
+    }
+
+    private EmailMessage alert(IntegrationKind kind, Problem problem, boolean recovered) {
+        var event = new IntegrationAttentionChangedEvent(3L, 7L, kind, problem, recovered, 1L, NOW);
         when(attention.isCurrent(event)).thenReturn(true);
         when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
                 .thenReturn(Optional.of("token"));
@@ -117,8 +155,16 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
         when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
         when(emails.configured()).thenReturn(true);
-        EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)));
-        assertThat(message.text()).contains("GitLab", description).doesNotContain("glpat-");
+        return sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)));
+    }
+
+    private static String path(EmailMessage message) {
+        return message.text()
+                .lines()
+                .filter(line -> line.startsWith("Open in Hephaestus: "))
+                .map(line -> line.substring("Open in Hephaestus: https://hephaestus.example/w/owned".length()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static EmailMessage sent(Prepared prepared) {

@@ -1,8 +1,8 @@
-[(#{email.workspace-alert.subject})]
+[(${subject})]
 
-[(${integration})] in workspace [(${workspaceName})]: [(${description})]
+[(${description})]
 
-Review workspace integrations: [(${workspaceAddress})]/admin/settings
+Open in Hephaestus: [(${workspaceAddress})][(${path})]
 
 Unsubscribe from workspace integration alerts: [(${unsubscribeUrl})]
 

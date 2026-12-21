@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -82,34 +85,21 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (recipient.isEmpty() || workspace.isEmpty()) {
             return Prepared.withhold(Outcome.NO_RECIPIENT);
         }
-        String description = change.recovered()
-                ? "The integration is connected again."
-                : switch (change.problem()) {
-                    case CREDENTIAL_EXPIRING ->
-                        "The GitLab token expires soon and Hephaestus could not rotate it. Replace it in workspace settings before it expires.";
-                    case CREDENTIAL_REVOKED ->
-                        "The provider revoked this integration’s credentials. Reconnect it in workspace settings.";
-                    case PROVIDER_SUSPENDED ->
-                        "The provider suspended this integration. Restore it at the provider to start the sync again.";
-                    case WEBHOOK_UNAVAILABLE ->
-                        "GitLab accepted no webhook from Hephaestus, so changes show only after each scheduled sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
-                };
         if (!emails.configured()) {
             return Prepared.withhold(Outcome.NOT_CONFIGURED);
         }
+        var tool = Tool.of(change.kind());
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
+                        "alert",
+                        change.recovered() ? "RECOVERED" : change.problem().name(),
                         "integration",
-                        switch (change.kind()) {
-                            case GITHUB -> "GitHub";
-                            case GITLAB -> "GitLab";
-                            case SLACK -> "Slack";
-                            case OUTLINE -> "Outline";
-                            case FIGMA -> "Figma";
-                        },
+                        tool.name(),
                         "description",
-                        description,
+                        description(change, tool),
+                        "path",
+                        path(change, tool),
                         "workspaceSlug",
                         workspace.get().workspaceSlug(),
                         "workspaceName",
@@ -123,5 +113,41 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 rendered.text(),
                 rendered.html(),
                 unsubscribeLinks.url(token.get())));
+    }
+
+    private static String description(IntegrationAttentionChangedEvent change, Tool tool) {
+        if (change.recovered()) {
+            return "Hephaestus told you about a problem with this connection. It is fixed.";
+        }
+        return switch (change.problem()) {
+            case CREDENTIAL_EXPIRING -> "Hephaestus could not rotate the token. Replace it before it expires.";
+            case CREDENTIAL_REVOKED -> "Hephaestus cannot use %s until you %s.".formatted(tool.name(), tool.repair());
+            case PROVIDER_SUSPENDED ->
+                "The workspace is suspended too, so nothing syncs and members cannot open it. Unsuspend the app in %s to start it again."
+                        .formatted(tool.name());
+            case WEBHOOK_UNAVAILABLE ->
+                "%s accepted no webhook from Hephaestus, so changes show only after each scheduled sync. Give the token the Owner role on the group, or the Maintainer role on its projects."
+                        .formatted(tool.name());
+        };
+    }
+
+    /** The page with the control that fixes the problem, below the workspace address. */
+    private static String path(IntegrationAttentionChangedEvent change, Tool tool) {
+        // A suspended app suspends the workspace, and a suspended workspace opens only its settings.
+        return !change.recovered() && change.problem() == Problem.PROVIDER_SUSPENDED
+                ? "/admin/settings"
+                : "/admin/integrations" + tool.page();
+    }
+
+    private record Tool(String name, String page, String repair) {
+        static Tool of(IntegrationKind kind) {
+            return switch (kind) {
+                case GITHUB -> new Tool("GitHub", "/scm", "replace the token");
+                case GITLAB -> new Tool("GitLab", "/scm", "replace the token");
+                case SLACK -> new Tool("Slack", "/slack", "connect it again");
+                case OUTLINE -> new Tool("Outline", "/outline", "connect it again");
+                case FIGMA -> new Tool("Figma", "", "connect it again");
+            };
+        }
     }
 }

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{email/html/layout :: head(#{email.workspace-alert.subject})}"></head>
+<head th:replace="~{email/html/layout :: head(${subject})}"></head>
 <body style="margin: 0; padding: 0; background-color: #f3f4f6;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; background-color: #f3f4f6;">
     <tr>
@@ -9,9 +9,9 @@
                 <tr><td th:replace="~{email/html/layout :: header}"></td></tr>
                 <tr>
                     <td style="padding: 24px; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px; color: #111827;">
-                        <h1 style="margin: 0 0 16px 0; font-size: 20px; line-height: 28px;" th:text="#{email.workspace-alert.subject}">An integration in your Hephaestus workspace changed</h1>
-                        <p style="margin: 0 0 16px 0;"><strong th:text="${integration}">Integration</strong> in workspace <span th:text="${workspaceName}">workspace</span>: <span th:text="${description}">Connection changed.</span></p>
-                        <p style="margin: 0;"><a th:href="${workspaceAddress + '/admin/settings'}" style="color: #2563eb;">Review workspace integrations</a></p>
+                        <h1 style="margin: 0 0 16px 0; font-size: 20px; line-height: 28px;" th:text="${subject}">GitLab no longer accepts the connection to Delivery team</h1>
+                        <p style="margin: 0 0 16px 0;" th:text="${description}">Hephaestus cannot use GitLab until you replace the token.</p>
+                        <p style="margin: 0;"><a th:href="${workspaceAddress + path}" style="color: #2563eb;">Open in Hephaestus</a></p>
                     </td>
                 </tr>
                 <tr><td th:replace="~{email/html/layout :: footer}"></td></tr>
