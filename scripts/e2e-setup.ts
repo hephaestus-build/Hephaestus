@@ -405,6 +405,14 @@ async function configureLlm(api: Api, config: Config): Promise<number> {
 	return modelId;
 }
 
+export async function ensureProviderBudget(api: Api, workspaceSlug: string): Promise<void> {
+	const path = `/workspaces/${workspaceSlug}/llm`;
+	const usage = object(await api("GET", `${path}/usage`), "LLM usage");
+	if (textField(usage, "ownProviderBudgetChoice", "LLM usage") === "NOT_CHOSEN") {
+		await api("PUT", `${path}/budget`, { unlimited: true });
+	}
+}
+
 async function assignModels(api: Api, config: Config, modelId: number): Promise<void> {
 	for (const purpose of ["PRACTICE_REVIEW", "CONVERSATION"]) {
 		await api("PUT", `/workspaces/${config.workspaceSlug}/model-assignments/${purpose}`, {
@@ -606,6 +614,7 @@ async function main(): Promise<void> {
 			},
 		);
 		const modelId = await configureLlm(api, config);
+		await ensureProviderBudget(api, config.workspaceSlug);
 		await assignModels(api, config, modelId);
 		await definePractices(api, config);
 		if (config.repository !== undefined) {
