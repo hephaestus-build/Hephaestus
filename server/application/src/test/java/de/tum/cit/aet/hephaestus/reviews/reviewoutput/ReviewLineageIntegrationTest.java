@@ -15,12 +15,14 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewLineageIntegrationTest extends BaseIntegrationTest {
@@ -96,7 +99,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRetainExactProblemBasisWithoutAttributingFeedbackToItsSibling() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.getWorkspaceId(), result.getId())
                 .getFirst();
         var sibling = problems.saveAndFlush(Problem.builder()
@@ -137,7 +140,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         // Stored oldest first; the feedback rests on them newest first, so the binding order reverses the row order.
         var results = new ArrayList<Result>();
         for (int i = 0; i < 3; i++)
-            results.add(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now.plusSeconds(i)));
+            results.add(data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now.plusSeconds(i)));
         var bound = results.reversed();
         var developerId = requireNonNull(scenario.account().getId());
         var first = bound.getFirst();
@@ -175,18 +178,19 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime() {
+    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime(@Autowired JdbcClient jdbc) {
         var orderedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         UUID firstSetup = data.setup(scenario), secondSetup = data.setup(scenario);
-        // Four current results of one item, with and without the person and in two setups, so they do not replace
-        // each other. Their reviews are ordered at the same moment, so only the id can decide the order.
+        // A personal review interleaved with three operational reviews must not affect their order.
+        data.result(scenario, ResultOutcome.NOT_MET, orderedAt);
         var reviewIds = Stream.of(
-                        data.result(scenario, ResultOutcome.NOT_MET, orderedAt),
                         data.resultWithoutPerson(scenario, ResultOutcome.NOT_MET, orderedAt),
                         data.resultInSetup(scenario, ResultOutcome.NOT_MET, orderedAt, version(), firstSetup, true),
                         data.resultInSetup(scenario, ResultOutcome.NOT_MET, orderedAt, version(), secondSetup, true))
                 .map(Result::getReviewId)
                 .toList();
+        var rows = new TeamReviewRows(jdbc);
+        reviewIds.forEach(id -> rows.audience(id, ReviewAudience.OPERATIONAL, null));
         // PostgreSQL orders uuids byte by byte, as their lowercase strings compare.
         var newestIdFirst = reviewIds.stream()
                 .sorted(Comparator.comparing(UUID::toString).reversed())
@@ -234,7 +238,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void resultLineageUsesDurableReviewAndProblemIds() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         var graph = lineage.graph(
                 r.getWorkspaceId(),
                 new ReviewLineageFilterParams(LineageKind.RESULT, null, null, r.getId(), null, null),
@@ -250,7 +254,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void wrongWorkspaceCannotExpandResult() {
-        var r = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
+        var r = data.operationalResult(data.scenario(), ResultOutcome.MET, Instant.now());
         assertThatThrownBy(() -> lineage.graph(
                         scenario.workspace().getId(),
                         new ReviewLineageFilterParams(LineageKind.RESULT, null, null, r.getId(), null, null),

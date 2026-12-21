@@ -6,6 +6,8 @@ As a workspace admin or owner, you no longer see personal reviews in **Observati
 
 You can review and mark findings from operational reviews, such as scans and trials. You can read team findings while you belong to the team. Existing marks stay in history.
 
-If you use the API, expect shorter lists and a 404 for personal results, problems and marks in Practice reviews.
+The review trace also leaves out personal findings and their links to feedback. Feedback details can still show the observations behind a piece of feedback.
+
+If you use the API, expect shorter lists and a 404 for personal results, problems and marks in Practice reviews. A trace that starts at a personal review, result or problem also returns 404.
 
 **Operators:** Schedule a short stop outside peak hours to upgrade the server and web app together. Ask admins to reload open Practice reviews tabs after the upgrade. No database migration is needed.

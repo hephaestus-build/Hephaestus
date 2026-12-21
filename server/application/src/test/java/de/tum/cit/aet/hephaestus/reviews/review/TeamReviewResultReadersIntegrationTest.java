@@ -100,6 +100,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, personal.getId())
                 .getFirst();
         var mark = data.mark(personal, ResultMarkKind.INCORRECT, developer);
+        var feedback = rows.feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "READY", null, false);
         var before = marks(personal.getId());
         var root = "/practices/reviews/";
         var scope = "reviewId=" + personal.getReviewId();
@@ -116,6 +117,10 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                     .isForbidden()
                     .expectBody(Void.class);
             get(root + "problems/" + problem.getId(), reader)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+            get(root + "lineage?kind=RESULT&resultId=" + personal.getId(), reader)
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
@@ -151,9 +156,31 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
             for (var path : List.of(
                     "results/" + personal.getId(),
                     "results/" + personal.getId() + "/marks",
-                    "problems/" + problem.getId())) {
+                    "problems/" + problem.getId(),
+                    "lineage?kind=REVIEW&reviewId=" + personal.getReviewId(),
+                    "lineage?kind=RESULT&resultId=" + personal.getId(),
+                    "lineage?kind=PROBLEM&problemId=" + problem.getId())) {
                 get(root + path, reader).expectStatus().isNotFound().expectBody(Void.class);
             }
+            for (var entry : Map.of(
+                            "ITEM&itemId=" + personal.getItemId(),
+                            "item:" + personal.getItemId(),
+                            "FEEDBACK&feedbackId=" + feedback,
+                            "feedback:" + feedback)
+                    .entrySet()) {
+                get(root + "lineage?kind=" + entry.getKey(), reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.nodes.length()")
+                        .isEqualTo(1)
+                        .jsonPath("$.nodes[0].id")
+                        .isEqualTo(entry.getValue())
+                        .jsonPath("$.edges")
+                        .isEmpty();
+            }
+            assertThat(body(root + "lineage?kind=REVIEW&reviewId=" + shown.getReviewId(), reader))
+                    .contains("result:" + shown.getId());
             mark(HttpMethod.POST, personal.getId(), "", Map.of("kind", "ACCEPTED", "reason", "Intentional"), reader)
                     .expectStatus()
                     .isNotFound()
