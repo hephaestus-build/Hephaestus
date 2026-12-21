@@ -175,8 +175,13 @@ To replace only the Slack token, use [Reconnect Slack](#reconnect-slack) instead
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 
 **Administration → Integrations** has no disconnect for GitHub.
-If you uninstall the Hephaestus GitHub App that the workspace uses on GitHub, Hephaestus deletes the whole workspace.
-If GitHub was disconnected before, or the workspace uses another GitHub installation or GitLab now, the uninstall deletes nothing else.
+If you uninstall the Hephaestus GitHub App that the workspace uses on GitHub, Hephaestus closes the workspace.
+If GitHub was disconnected before, or the workspace uses another GitHub installation or GitLab now, the uninstall changes nothing.
+
+A closed workspace syncs nothing, and its members cannot open it. Its data stays.
+If the workspace belongs to a GitHub organization, install the app again on that organization to reopen it.
+A workspace of a personal GitHub account does not reopen: a new installation there makes a new workspace.
+To remove its data, an owner deletes the workspace in **Administration → Settings**.
 
 ## Provider removals [#confirm-a-provider-removal]
 

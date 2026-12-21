@@ -259,6 +259,26 @@ describe("a suspended workspace", () => {
 		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
 	});
 
+	it("tells the owner of a closed workspace to install the app again and offers no resume", async () => {
+		serveSuspended();
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						displayName: "Acme",
+						status: "SUSPENDED",
+						closingAt: new Date("2026-12-01T00:00:00Z"),
+					}),
+				]),
+			),
+		);
+		renderRouteAt("/w/acme/admin/settings");
+		await screen.findByText("Acme is closed", { exact: false }, ROUTE_RENDER_WAIT);
+		screen.getByText(/install the app again/iu);
+		screen.getByRole("button", { name: "Delete workspace" });
+		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
+	});
+
 	it("shows the settings again once the admin resumes it", async () => {
 		const resumed = serveSuspended();
 		renderRouteAt("/w/acme/admin/settings");

@@ -23300,6 +23300,12 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Git provider account login associated with this workspace",
 		},
+		closingAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -23507,6 +23513,12 @@ export const WorkspaceListItemSchema = {
 		accountLogin: {
 			type: "string",
 			description: "Git provider account login associated with this workspace",
+		},
+		closingAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed",
 		},
 		createdAt: {
 			type: "string",

@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
@@ -129,8 +131,15 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public Optional<Workspace> lockByOrganization(long organizationId) {
-        return workspaces.findByOrganizationIdForUpdate(organizationId);
+    public Optional<Workspace> lockForNewInstallation(long organizationId) {
+        var workspace = workspaces.findByOrganizationIdForUpdate(organizationId);
+        workspace.ifPresent(found -> {
+            if (found.reopen()) {
+                workspaces.save(found);
+                log.info("Reopened workspace after reinstall: workspaceId={}", found.getId());
+            }
+        });
+        return workspace;
     }
 
     @Override

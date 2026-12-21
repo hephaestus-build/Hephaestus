@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNo
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -42,14 +41,12 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
     private final OrganizationService organizationService;
     private final GitHubAppTokenService gitHubAppTokenService;
     private final IdentityProviderLookup identityProviders;
-    private final GitHubInstallationLifecycle installationLifecycle;
 
     GitHubInstallationMessageHandler(
             ProvisioningListener provisioningListener,
             OrganizationService organizationService,
             GitHubAppTokenService gitHubAppTokenService,
             IdentityProviderLookup identityProviders,
-            GitHubInstallationLifecycle installationLifecycle,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -62,7 +59,6 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         this.organizationService = organizationService;
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.identityProviders = identityProviders;
-        this.installationLifecycle = installationLifecycle;
     }
 
     /** Every action handles here: the default dispatch would hold its transaction across the GitHub status read. */
@@ -72,9 +68,8 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
     }
 
     /**
-     * Calls GitHub and the other providers first, with no transaction open: it reads GitHub's current installation
-     * status, or before a deletion sends the workspace's provider removals. Then it changes the workspace in one short
-     * transaction. A slow provider API therefore holds no database connection and no workspace row lock.
+     * Calls GitHub first, with no transaction open: it reads GitHub's current installation status. Then it changes the
+     * workspace in one short transaction. A slow provider API therefore holds no database connection and no workspace row lock.
      */
     @Override
     protected void dispatchEvent(GitHubInstallationEventDTO event, Instant arrivedAt) {
@@ -94,8 +89,6 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         }
         GitHubEventAction.Installation action = event.actionType();
         ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
-        if (action == GitHubEventAction.Installation.DELETED)
-            installationLifecycle.removeAtProvidersBeforePurge(installation.id());
         handleOnce(() -> apply(event, installation, action, status, arrivedAt));
     }
 
@@ -108,11 +101,12 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         UNKNOWN
     }
 
-    /** The webhook action is only a trigger for these: the current state comes from the API. */
+    /**
+     * The webhook action is only a trigger: the current state comes from the API. A late event of an uninstalled
+     * installation then reads GONE, so it cannot bind the installation to its closed workspace again.
+     */
     private static boolean readsStatus(GitHubEventAction.Installation action) {
-        return action == GitHubEventAction.Installation.CREATED
-                || action == GitHubEventAction.Installation.SUSPEND
-                || action == GitHubEventAction.Installation.UNSUSPEND;
+        return action != GitHubEventAction.Installation.DELETED;
     }
 
     private ProviderStatus readStatus(Long installationId) {
@@ -182,7 +176,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         InstallationData installationData =
                 new InstallationData(installationId, accountId, accountLogin, accountType, avatarUrl, repositories);
 
-        // A replayed "created" event must not reactivate an installation that is suspended now.
+        // A replayed or late event must not bind an installation that no longer exists, or reactivate a suspended one.
         if (status == ProviderStatus.GONE) {
             log.info(
                     "Installation no longer exists on GitHub, skipping workspace creation: installationId={}",

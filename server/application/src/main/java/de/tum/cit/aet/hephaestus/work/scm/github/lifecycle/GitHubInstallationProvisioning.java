@@ -167,7 +167,7 @@ public class GitHubInstallationProvisioning {
         if (workspace == null && accountKind == GitHubInstallationAccountKind.ORGANIZATION && accountId != null) {
             Workspace existing = organizationService
                     .findId(accountId, githubProviderId())
-                    .flatMap(workspaceLocks::lockByOrganization)
+                    .flatMap(workspaceLocks::lockForNewInstallation)
                     .orElse(null);
             if (existing != null && existing.getStatus() == Workspace.WorkspaceStatus.PURGED) {
                 log.info(

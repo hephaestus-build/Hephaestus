@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -127,6 +126,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitHubWorkspaceProvisioningAdapter provisioningAdapter;
 
+    @Autowired
+    private WorkspaceLifecycleService workspaceLifecycleService;
+
     private IdentityProvider gitProvider;
     private Workspace tenantA;
     private Workspace tenantB;
@@ -159,8 +161,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM repository_to_monitor WHERE workspace_id=? AND native_id=9001",
                 Long.class,
                 departingWorkspace);
-        // An uninstall purges the workspace.
-        if (purge) provisioningAdapter.onInstallationDeleted(5001L);
+        if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
         else
             provisioningAdapter.onRepositoriesRemoved(
                     5001L, List.of(new ProvisioningListener.RepositoryRemoval(9001L, SHARED_REPO)));
@@ -448,8 +449,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("a vendor-side GitHub uninstall runs the full purge chain, not just a status write")
-    void onInstallationDeleted_runsEveryPurgeContributorNotJustAStatusWrite() {
+    @DisplayName("a vendor-side GitHub uninstall closes the workspace and erases nothing")
+    void shouldCloseTheWorkspaceAndKeepItsDataWhenGitHubReportsTheUninstall() {
         Organization organization = persistOrganization(4243L, "acme");
         bindOrganization(tenantA, organization);
         persistTeam(organization, 7102L, "platform");
@@ -460,41 +461,36 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThread.setSlackThreadTs("1700000000.000900");
         slackThread.setCreatedAt(Instant.now());
         slackThreadRepository.save(slackThread);
+        long slackThreadsBefore = countRows("slack_thread");
 
         provisioningAdapter.onInstallationDeleted(5001L);
 
-        Workspace purged = workspaceRepository.findById(tenantA.getId()).orElseThrow();
-        assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
-
-        // Contributor evidence: Slack content (SlackWorkspacePurgeAdapter) is gone, the SCM mirror
-        // (ScmWorkspacePurgeAdapter) is gone, and the Connection (ConnectionPurgeContributor) is
-        // torn down rather than left ACTIVE behind a "purged" label.
-        assertThat(countRows("slack_thread")).isZero();
+        Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(closed.getClosingAt()).isNotNull();
+        assertThat(countRows("slack_thread")).isEqualTo(slackThreadsBefore);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
-        assertThat(connectionRepository.findByWorkspaceId(tenantA.getId()))
-                .allSatisfy(connection -> assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED));
-
-        // tenantB co-monitors the shared repo and is untouched — a vendor uninstall purges exactly
-        // the one workspace that installation backs, never a sibling tenant.
-        assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
+                .isNotEmpty();
+        assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isPresent();
+        assertThat(teamsFor(organization)).isNotEmpty();
         assertThat(workspaceRepository.findById(tenantB.getId()).orElseThrow().getStatus())
                 .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(teamsFor(organization)).isEmpty();
     }
 
     @Test
-    @DisplayName("a redelivered installation.deleted is a no-op on the already-purged workspace")
-    void onInstallationDeleted_isIdempotentAcrossWebhookRedelivery() {
+    @DisplayName("a redelivered installation.deleted keeps the first closing")
+    void shouldKeepTheFirstClosingWhenTheUninstallIsRedelivered() {
         provisioningAdapter.onInstallationDeleted(5001L);
+        var firstClosing =
+                workspaceRepository.findById(tenantA.getId()).orElseThrow().getClosingAt();
         long repositoriesAfterFirst = repositoryRepository.count();
 
         provisioningAdapter.onInstallationDeleted(5001L);
 
+        Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
         assertThat(repositoryRepository.count()).isEqualTo(repositoriesAfterFirst);
-        assertThat(workspaceRepository.findById(tenantA.getId()).orElseThrow().getStatus())
-                .isEqualTo(Workspace.WorkspaceStatus.PURGED);
+        assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(closed.getClosingAt()).isEqualTo(firstClosing);
     }
 
     private List<Team> teamsFor(Organization organization) {

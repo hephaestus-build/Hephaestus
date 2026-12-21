@@ -1426,6 +1426,9 @@ export const resolveWorkAcrossWorkspacesResponseTransformer = async (
 };
 
 const workspaceListItemSchemaResponseTransformer = (data: any) => {
+	if (data.closingAt) {
+		data.closingAt = new Date(data.closingAt);
+	}
 	data.createdAt = new Date(data.createdAt);
 	return data;
 };
@@ -1438,6 +1441,9 @@ export const listWorkspacesResponseTransformer = async (
 };
 
 const workspaceSchemaResponseTransformer = (data: any) => {
+	if (data.closingAt) {
+		data.closingAt = new Date(data.closingAt);
+	}
 	data.createdAt = new Date(data.createdAt);
 	data.updatedAt = new Date(data.updatedAt);
 	return data;

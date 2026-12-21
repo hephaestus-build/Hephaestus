@@ -167,6 +167,17 @@ The database trigger `guard_account` also refuses any move from `DELETING` other
 `Workspace.WorkspaceStatus` owns the transition table: a workspace is active or suspended, and a purge is final.
 `Workspace` changes its status through `suspend`, `resume` and `markPurged`.
 These methods refuse a change of a purged workspace.
+
+Three pauses hold a workspace `SUSPENDED`, and each pause has its own time column:
+
+| Pause | Set by | Cleared by |
+| --- | --- | --- |
+| Admin (`paused_by_admin_at`) | `suspend` | `resume` |
+| Provider (`paused_by_provider_at`) | `suspendByProvider` | `resumeByProvider` |
+| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization |
+
+A workspace becomes `ACTIVE` again only when all three times are empty.
+`resume` refuses while the provider or the closing still holds the workspace.
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
 
 `Workspace.create` is the one way to build a workspace.
