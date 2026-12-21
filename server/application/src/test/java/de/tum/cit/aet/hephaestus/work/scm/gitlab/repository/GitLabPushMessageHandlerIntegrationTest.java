@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -176,10 +177,45 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             assertThat(initial.getMessage()).isEqualTo("Initial commit");
             assertThat(initial.getChangedFiles()).isEqualTo(1);
+            assertThat(initial.getAuthorEmail()).isEqualTo("max.muster@tum.de");
+            assertThat(initial.getCommitterEmail()).isNull();
             assertThat(initial.getFileChanges()).singleElement().satisfies(change -> {
                 assertThat(change.getFilename()).isEqualTo("README.md");
                 assertThat(change.getChangeType()).isEqualTo(CommitFileChange.ChangeType.ADDED);
             });
+        });
+        assertThat(commits.findByShaAndRepositoryId("a4bf10d93a2d136f1db911b6f1c03d26d835a44f", repositoryId))
+                .isPresent();
+    }
+
+    @Test
+    void shouldAddNoFilesFromThePushAfterGitCapturedAnEmptyFileList() throws Exception {
+        GitLabPushEventDTO push;
+        try (var input = new ClassPathResource("gitlab/push.json").getInputStream()) {
+            push = objectMapper.readValue(input, GitLabPushEventDTO.class);
+        }
+        var first = Objects.requireNonNull(push.commits()).getFirst();
+        assertThat(first.added()).containsExactly("README.md");
+        String sha = Objects.requireNonNull(first.id());
+        long repositoryId = repository.getId();
+        var actor = new CommitObservation.Actor(null, null);
+        new CommitObservation(repositoryId, sha, "Captured", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
+                .storeProviderCommit(commits, 0, 0, 0);
+        assertThat(eventJdbc.update(
+                        "UPDATE git_commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
+                        repositoryId,
+                        sha))
+                .isOne();
+
+        new GitLabRouteTestFixtures.Deliveries(
+                        connections, connectionService, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                .handle(workspace, repository, push, () -> handler.handleEvent(push));
+
+        transactions.executeWithoutResult(status -> {
+            var captured = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
+            assertThat(captured.getMessage()).isEqualTo("Captured");
+            assertThat(captured.getChangedFiles()).isZero();
+            assertThat(captured.getFileChanges()).isEmpty();
         });
         assertThat(commits.findByShaAndRepositoryId("a4bf10d93a2d136f1db911b6f1c03d26d835a44f", repositoryId))
                 .isPresent();
@@ -200,8 +236,8 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         var failOnce = new AtomicBoolean(true);
         var delegate = delegatesTo(commits);
         var interrupted = mock(CommitRepository.class, call -> {
-            if (call.getMethod().getName().equals("upsertCommit")
-                    && failedSha.equals(call.getArgument(0))
+            if (call.getMethod().getName().equals("upsertPushedCommit")
+                    && failedSha.equals(call.<CommitObservation>getArgument(0).sha())
                     && failOnce.getAndSet(false)) {
                 throw new IllegalStateException("The second commit transaction failed");
             }
