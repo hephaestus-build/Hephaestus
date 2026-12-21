@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
+import { offersGitLabReconnect } from "@/areas/connections/lib/scm-provider";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import type { LoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -187,6 +188,20 @@ function DisconnectedAction({
 	detailTo: DetailRoute | undefined;
 	workspaceSlug: string;
 }) {
+	if (offersGitLabReconnect(entry)) {
+		return (
+			<Link
+				to={DETAIL_ROUTE.GITLAB}
+				params={{ workspaceSlug }}
+				className={buttonVariants({ size: "sm" })}
+			>
+				Reconnect GitLab <ArrowRightIcon className="size-3.5" />
+			</Link>
+		);
+	}
+	if (entry.connectionState === "UNINSTALLED" && !entry.connectable) {
+		return <p className="text-sm text-muted-foreground">Not enabled on this instance.</p>;
+	}
 	if (isScm) {
 		return (
 			<p className="text-sm text-muted-foreground">
