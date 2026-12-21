@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class CompositionRecordMigrationTest {
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("composition_record");
-    private static final String CHANGELOG = "db/changelog/next/20261221132032-mentor-composition-record.xml";
+    private static final String CHANGELOG = "db/changelog/next/20261221144147-mentor-composition-record.xml";
 
     private static final String SCHEMA = """
             DO $$ BEGIN

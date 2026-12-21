@@ -192,11 +192,17 @@ class DatabaseReaderDatabaseTest {
                     JOIN diagnosis.review_composition_times() r USING (workspace_id, review_id)
                     WHERE j.job_id = ? AND r.job_id IS NULL
                     """, Boolean.class, JOB_ID)).isTrue();
-            assertThat(reader.queryForList("SELECT * FROM diagnosis.review_composition_times() WHERE job_id = ?", JOB_ID))
+            assertThat(reader.queryForList(
+                            "SELECT * FROM diagnosis.review_composition_times() WHERE job_id = ?", JOB_ID))
                     .singleElement()
-                    .satisfies(row -> assertThat(row).containsOnlyKeys(
-                            "workspace_id", "review_id", "job_id", "public_review_at",
-                            "practice_page_prepared_at", "conversation_prepared_at"));
+                    .satisfies(row -> assertThat(row)
+                            .containsOnlyKeys(
+                                    "workspace_id",
+                                    "review_id",
+                                    "job_id",
+                                    "public_review_at",
+                                    "practice_page_prepared_at",
+                                    "conversation_prepared_at"));
             assertRefused(reader, "SELECT count(*) FROM public.composition_record", "42501");
         }
     }
