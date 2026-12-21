@@ -38,8 +38,7 @@ public class GitLabWorkspaceInstance {
         Optional<String> requested = ScmOrigin.serverUrl(serverUrl);
         if (requested.isEmpty() || !requested.equals(ScmOrigin.serverUrl(instance))) {
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Hephaestus reads GitLab only from " + instance + ". Use the server address without a path.");
+                    HttpStatus.UNPROCESSABLE_CONTENT, "Use the configured GitLab server address " + instance + ".");
         }
         return instance;
     }

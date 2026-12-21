@@ -26,8 +26,8 @@ public class ScmConnectionServerUrlBackfillChange implements CustomTaskChange {
         this(System.getenv("GITLAB_DEFAULT_SERVER_URL"), System.getenv("GITLAB_OAUTH_BASE_URL"));
     }
 
-    private ScmConnectionServerUrlBackfillChange(@Nullable String configured, @Nullable String oauth) {
-        this(configured == null ? oauth : configured);
+    ScmConnectionServerUrlBackfillChange(@Nullable String configured, @Nullable String oauth) {
+        this(configured == null || configured.isBlank() ? oauth : configured);
     }
 
     ScmConnectionServerUrlBackfillChange(@Nullable String configuredGitLab) {

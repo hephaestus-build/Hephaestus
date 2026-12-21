@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -50,6 +51,10 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         String origin = "https://legacy-" + UUID.randomUUID() + ".example.test";
         var old = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/other"));
 
+        assertThat(resolver.providerServerUrl(old.getId())).isNull();
+        assertThatThrownBy(() -> resolver.resolveProviderId("GITLAB", origin))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("stored provider address");
         assertThat(resolver.findProviderId("GITLAB", origin)).isEmpty();
         assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(old.getId()), 7L))
                 .isFalse();

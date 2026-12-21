@@ -51,14 +51,14 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
     }
 
     private void backfill() throws Exception {
-        backfill(CONFIGURED + "/");
+        backfill(new ScmConnectionServerUrlBackfillChange(CONFIGURED + "/"));
     }
 
-    private void backfill(String url) throws Exception {
+    private void backfill(ScmConnectionServerUrlBackfillChange change) throws Exception {
         try (var connection = dataSource.getConnection()) {
             var database = new PostgresDatabase();
             database.setConnection(new JdbcConnection(connection));
-            new ScmConnectionServerUrlBackfillChange(url).execute(database);
+            change.execute(database);
             // Liquibase turns autocommit off, and it commits a change set itself.
             connection.commit();
         }
@@ -73,10 +73,24 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
                 new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
         forgetUrl(id);
 
-        assertThatThrownBy(() -> backfill(CONFIGURED + "/other/"))
+        assertThatThrownBy(() -> backfill(new ScmConnectionServerUrlBackfillChange(CONFIGURED + "/other/")))
                 .isInstanceOf(CustomChangeException.class)
                 .hasMessageContaining("without a path");
         assertThat(urlOf(id)).isNull();
+    }
+
+    @Test
+    void shouldUseTheLoginAddressWhenTheDefaultIsBlank() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        long id = connection(
+                "backfill-login",
+                IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
+        forgetUrl(id);
+
+        backfill(new ScmConnectionServerUrlBackfillChange(" ", CONFIGURED + "/"));
+
+        assertThat(urlOf(id)).isEqualTo(CONFIGURED);
     }
 
     @Test

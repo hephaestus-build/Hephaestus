@@ -92,6 +92,8 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         }
         return providers
                 .findById(gitProviderId)
+                .filter(provider ->
+                        provider.type().sourceOrigin(provider.serverUrl()).isPresent())
                 // An OIDC issuer keeps its path, so two realms on one host stay apart.
                 .map(provider -> ProviderNamespace.of(provider.type().name(), provider.serverUrl())
                         .orElse(provider.serverUrl()))
