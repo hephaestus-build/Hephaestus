@@ -72,10 +72,11 @@ CREATE FUNCTION public.mentor_questions_due(lim integer) RETURNS SETOF bigint
                     JOIN public.mentor_request e ON e.account_id = p.account_id AND e.id = p.request_id
                     WHERE q.request_id = r.id AND q.kind = 'QUESTION' AND e.state IN ('OPEN', 'RUNNING')))
                 OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp()))
-            -- An account whose two leases both run can claim nothing now.
+            -- An account whose two question leases both run can claim nothing now. Reviews hold no such room.
             AND (SELECT count(*) FROM public.mentor_attempt b
-                WHERE b.account_id = r.account_id AND b.owner_kind = 'PERSONAL' AND b.state = 'LEASED'
-                    AND b.leased_until > statement_timestamp()) < 2
+                JOIN public.mentor_request br ON br.account_id = b.account_id AND br.id = b.request_id
+                WHERE b.account_id = r.account_id AND b.owner_kind = 'PERSONAL' AND br.owner_kind = 'PERSONAL'
+                    AND br.kind <> 'REVIEW' AND b.state = 'LEASED' AND b.leased_until > statement_timestamp()) < 2
         GROUP BY r.account_id
         ORDER BY min(r.deadline), r.account_id
         LIMIT $1
@@ -136,7 +137,7 @@ ALTER TABLE public.privacy_journal
         <rollback><sql>ALTER TABLE public.account DROP COLUMN ai_personal_scope_version;</sql></rollback>
     </changeSet>
     <changeSet id="1797707123000-8" author="hephaestus">
-        <comment>A message ends by age. The job is bound to no account, so the delete runs as its owner. A question takes its answer with it, whatever the answer's own age.</comment>
+        <comment>A message outside a workspace ends by age. The job is bound to no account, so the delete runs as its owner. A question takes its answer with it, whatever the answer's own age.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 CREATE INDEX idx_mentor_message_created ON public.mentor_message (created_at);
@@ -145,8 +146,10 @@ CREATE FUNCTION public.mentor_expire_messages(before timestamp with time zone, l
     LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     AS $$
         WITH old AS (
-            SELECT account_id, owner_kind, request_id FROM public.mentor_message WHERE created_at < $1
-            ORDER BY created_at LIMIT $2),
+            SELECT m.account_id, m.owner_kind, m.request_id FROM public.mentor_message m
+            JOIN public.mentor_place p ON p.account_id = m.account_id AND p.id = m.place_id
+            WHERE m.created_at < $1 AND p.workspace_id IS NULL
+            ORDER BY m.created_at LIMIT $2),
         gone AS (
             DELETE FROM public.mentor_message m USING old
             WHERE m.account_id = old.account_id AND m.owner_kind = old.owner_kind AND m.request_id = old.request_id)

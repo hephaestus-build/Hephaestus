@@ -23,7 +23,9 @@ import org.springframework.stereotype.Component;
  * thread: first the account's overdue questions end, then its next question is answered through
  * {@link PersonalQuestionHandler}. An account can have a second run on one replica, because the call of a question that
  * the person stopped can still be open. Across replicas, {@link MentorAttempts#claim} holds each account's limit. A
- * failed listing or run counts as the step {@code question} and is logged by its class only.
+ * failed run counts as the step {@code question} and is logged by its class only. A failed listing counts and logs the
+ * same way, but at most once per {@link MentorReviewRunner#REVIEW_EVERY}, as often as the review pass lists, so a short
+ * database outage does not fire the pass's alert.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -49,6 +51,9 @@ class PersonalQuestionStarts {
 
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
+    /** When a failed listing last counted, by {@link System#nanoTime()}. Only the scheduler's thread lists. */
+    private long listingFailed = System.nanoTime() - MentorReviewRunner.REVIEW_EVERY.toNanos();
+
     PersonalQuestionStarts(
             MentorAttempts attempts,
             MentorAttemptRepository due,
@@ -69,6 +74,9 @@ class PersonalQuestionStarts {
                 if (take(account)) threads.execute(() -> run(account));
             }
         } catch (RuntimeException failed) {
+            long now = System.nanoTime();
+            if (now - listingFailed < MentorReviewRunner.REVIEW_EVERY.toNanos()) return;
+            listingFailed = now;
             counts.increment(MentorCount.QUESTION_RUN_FAILED);
             LOG.warn(MentoringLogEvent.QUESTIONS_LIST_FAILED, failed);
         }

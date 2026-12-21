@@ -46,7 +46,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /**
      * Attempts of the class that a claim may take, oldest first. A question waits while an earlier one of its place is
-     * open, so each answer knows the answers before it. It locks nothing; each claim checks again.
+     * open, so each answer knows the answers before it. A message claim takes only questions outside a workspace: their
+     * runner is the only one, and a Slack question is not its to end. It locks nothing; each claim checks again.
      */
     @Query(value = """
             SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version
@@ -54,6 +55,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.work_class = :workClass AND a.deadline > clock_timestamp()
                 AND (CAST(:kind AS varchar) IS NULL OR r.kind = CAST(:kind AS varchar))
+                AND (CAST(:kind AS varchar) IS DISTINCT FROM 'MESSAGE'
+                    OR (r.audience_transport = 'APP' AND r.scope_workspace_id IS NULL))
                 AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version
@@ -526,12 +529,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     int endHeld(@Param("l") AttemptLease lease, @Param("reason") String reason);
 
     /**
-     * The request and its workspace, read without locks. A question names its workspace through its source,
+     * The request and its workspace, read without locks. A question names its workspace through its source or its scope,
      * a review request on the request itself. Neither changes after intake.
      */
     @Query(value = """
             SELECT a.request_id AS request, a.request_version AS version, r.kind AS kind,
-                COALESCE(s.workspace_id, r.workspace_id) AS "workspaceId"
+                COALESCE(s.workspace_id, r.workspace_id, r.scope_workspace_id) AS "workspaceId"
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             LEFT JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id AND s.owner_kind = 'PERSONAL'

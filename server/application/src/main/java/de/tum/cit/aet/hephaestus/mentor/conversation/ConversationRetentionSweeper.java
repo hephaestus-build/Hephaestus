@@ -187,15 +187,26 @@ public class ConversationRetentionSweeper {
         this.copiesSweep = new Sweep(Rule.COPIES, meters);
     }
 
-    /** A failed run of the entries still lets the mentor's messages go; each reports its own privacy job. */
+    /**
+     * A failed run of the entries still lets the mentor's messages go; each reports its own privacy job. When both fail,
+     * the entries' failure is thrown, and the messages' failure is attached to it as suppressed.
+     */
     @Scheduled(cron = "0 */15 * * * *")
     @SchedulerLock(name = "conversation-retention-sweep", lockAtMostFor = "PT1H", lockAtLeastFor = "PT30S")
     public void sweep() {
+        @Nullable RuntimeException entries = null;
         try {
             sweepNow();
-        } finally {
-            messages.sweepNow();
+        } catch (RuntimeException failed) {
+            entries = failed;
         }
+        try {
+            messages.sweepNow();
+        } catch (RuntimeException failed) {
+            if (entries == null) throw failed;
+            entries.addSuppressed(failed);
+        }
+        if (entries != null) throw entries;
     }
 
     @Scheduled(cron = "0 5/15 * * * *")

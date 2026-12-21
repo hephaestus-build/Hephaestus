@@ -268,6 +268,18 @@ class ConversationRetentionSweeperTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheMessagesFailureBesideTheEntriesFailureWhenBothFail() {
+        var entriesDown = new IllegalStateException("entries down");
+        var messagesDown = new IllegalStateException("messages down");
+        doThrow(entriesDown).when(entries).findDueForRetention(anyLong(), any(), any(), any(), anyInt());
+        doThrow(messagesDown).when(messages).sweepNow();
+
+        assertThatThrownBy(sweeper::sweep)
+                .isSameAs(entriesDown)
+                .satisfies(thrown -> assertThat(thrown.getSuppressed()).containsExactly(messagesDown));
+    }
+
+    @Test
     void shouldAskForTheEntriesOlderThanTheRetentionLessTwoWeeks() {
         sweeper.sweepNow();
 

@@ -131,6 +131,16 @@ class PersonalQuestionStartsTest extends BaseUnitTest {
         assertThat(failures()).isOne();
     }
 
+    @Test
+    void shouldCountListingFailuresAtMostOncePerReviewIntervalSoAShortOutageFiresNoAlert() {
+        when(due.questionsDue(anyInt())).thenThrow(new IllegalStateException("no database"));
+
+        // Ten ticks of a two-second rhythm: the pass alert fires at ten failures.
+        for (int tick = 0; tick < 10; tick++) questions.start();
+
+        assertThat(failures()).isOne();
+    }
+
     private double failures() {
         return meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "question")
                 .count();

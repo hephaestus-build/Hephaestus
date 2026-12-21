@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -97,6 +98,12 @@ class PersonalQuestionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MentorReviewIntakePass reviewIntake;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -569,6 +576,38 @@ class PersonalQuestionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldListAQuestionWhileTheAccountsReviewsHoldLeases() {
+        var author = MentorReviewFixture.member(tableOwner, workspaces, accounts, identities, providers);
+        owner = author.account();
+        jdbc.update(
+                "UPDATE account SET ai_personal_scope_at = now(), ai_personal_scope_version = ? WHERE id = ?",
+                PersonalAiScope.TEXT_VERSION,
+                owner);
+        var _ = author.event(author.sealed("MENTOR"), "now()");
+        var _ = author.event(author.sealed("MENTOR"), "now()");
+        assertThat(reviewIntake.admit(owner, 20)).isEqualTo(2);
+        // Both reviews run: a review holds none of the room that the person's own questions share.
+        tableOwner.update("""
+                UPDATE mentor_attempt SET state = 'LEASED', lease_epoch = 1, lease_token = gen_random_uuid(),
+                    claims = 1, leased_until = clock_timestamp() + interval '2 minutes'
+                WHERE account_id = ?
+                """, owner);
+
+        var _ = asked(ask("Words"));
+
+        assertThat(due.questionsDue(100)).contains(owner);
+        assertThat(claimQuestion()).hasSize(1);
+    }
+
+    @Test
+    void shouldClaimNoSlackQuestionForAnAccountThatAskedOutsideAWorkspace() {
+        Ask.Asked asked = asked(ask("Words"));
+        tableOwner.update("UPDATE mentor_request SET audience_transport = 'SLACK' WHERE id = ?", asked.requestId());
+
+        assertThat(claimQuestion()).as("a Slack question is not this runner's").isEmpty();
+    }
+
+    @Test
     void shouldAnswerTheQuestionsOfOnePlaceInTheirOrder() {
         Ask.Asked first = asked(ask("How do I start?"));
         Ask.Asked second = asked(ask("And then?"));
@@ -700,6 +739,15 @@ class PersonalQuestionsIntegrationTest extends BaseIntegrationTest {
                 PersonalQuestionStarts.LEASE);
         assertThat(leases).hasSize(1);
         return handler.run(leases.getFirst()) instanceof CommitResult.Settled settled ? settled.request() : null;
+    }
+
+    private List<AttemptLease> claimQuestion() {
+        return attempts.claim(
+                owner,
+                MentorRequest.Kind.MESSAGE,
+                MentorAttempt.WorkClass.INTERACTIVE,
+                1,
+                PersonalQuestionStarts.LEASE);
     }
 
     private Ask ask(String text) {
