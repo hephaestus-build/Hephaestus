@@ -607,15 +607,15 @@ function WorkspaceProviders({
 				}}
 				editing={connectionForm?.kind === "edit" ? connectionForm.connection : null}
 				pending={connectionFormSubmitting}
-				onCreate={(body) =>
-					void saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }))
-				}
-				onUpdate={(id, body) =>
+				onCreate={(body) => {
+					void saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }));
+				}}
+				onUpdate={(id, body) => {
 					void saveConnectionForm(
 						connectionForm,
 						updateConnection.mutateAsync({ path: { workspaceSlug, id }, body }),
-					)
-				}
+					);
+				}}
 			/>
 			<WorkspaceLlmModelFormDialog
 				open={modelForm !== null}
