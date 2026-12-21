@@ -47,7 +47,7 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         var kind = manifest().kind();
         var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new ConnectionConfig.FigmaConfig());
         when(rows.findActiveWorkspaceConfigs(List.of(7L))).thenReturn(List.of(stored));
-        assertThat(new ConnectionQuery(rows, mock()).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
+        assertThat(new ConnectionQuery(rows, mock(), mock()).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
                 .isFalse();
     }
 

@@ -27,13 +27,10 @@ de.tum.cit.aet.hephaestus.work.outline.status.OutlineConnectionSyncStateProvider
 de.tum.cit.aet.hephaestus.work.scm.context.MergeReadinessContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent$Contributor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmIdentityLookupAdapter -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
@@ -51,7 +48,6 @@ de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle 
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x20
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x16
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubSuspensionResumeGuard -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
 de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7

@@ -9,9 +9,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -136,21 +135,22 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     }
 
     private static DeclaredItemEventCoverage coverage(boolean connected) {
-        ConnectionService connections = mock(ConnectionService.class);
+        ConnectionQueries connections = mock(ConnectionQueries.class);
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
-                .when(connections.findActive(anyLong(), eq(FixtureIntegration.KIND)))
-                .thenReturn(connected ? Optional.of(mock(Connection.class)) : Optional.empty());
+                .when(connections.hasConnectionInState(anyLong(), eq(FixtureIntegration.KIND), eq(IntegrationState.ACTIVE)))
+                .thenReturn(connected);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
     }
 
     private static DeclaredItemEventCoverage splitCoverage() {
-        ConnectionService connections = mock(ConnectionService.class);
-        when(connections.findActive(WORKSPACE_ID, FixtureIntegration.KIND))
-                .thenReturn(Optional.of(mock(Connection.class)));
-        when(connections.findActive(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
+        ConnectionQueries connections = mock(ConnectionQueries.class);
+        when(connections.hasConnectionInState(WORKSPACE_ID, FixtureIntegration.KIND, IntegrationState.ACTIVE))
+                .thenReturn(true);
+        when(connections.hasConnectionInState(WORKSPACE_ID, UNCONNECTED_KIND, IntegrationState.ACTIVE))
+                .thenReturn(false);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(
                         FixtureIntegration.manifest(

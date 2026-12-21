@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReviewRepositoryPreparer {
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
-    private final ConnectionService connections;
+    private final ConnectionQueries connections;
     private final List<ScmTokenSource> tokenSources;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
@@ -137,13 +137,12 @@ public class ReviewRepositoryPreparer {
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Workspace does not monitor the pinned repository");
         var integration = scmIntegration(pinned);
-        var connection = connections
-                .findActive(workspaceId, integration.kind())
+        long connectionId = connections
+                .findActiveId(workspaceId, integration.kind())
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable"));
         if (integration.workspaceId() != workspaceId
-                || (integration.connectionId() != null
-                        && !integration.connectionId().equals(connection.getId())))
+                || (integration.connectionId() != null && integration.connectionId() != connectionId))
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection changed");
         var source = tokenSources.stream()
                 .filter(candidate -> candidate.kind() == integration.kind())

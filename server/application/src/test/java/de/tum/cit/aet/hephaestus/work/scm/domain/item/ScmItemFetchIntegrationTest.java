@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -143,7 +143,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionQueries connectionQueries;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -271,9 +271,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
-        var access = new ScmRepositoryAccess(connectionService, items, repositories, List.of(tokens), git);
+        var access = new ScmRepositoryAccess(connectionQueries, items, repositories, List.of(tokens), git);
         var preparer = new ReviewRepositoryPreparer(
-                git, pulls, connectionService, List.of(tokens), repositories, providerLookup);
+                git, pulls, connectionQueries, List.of(tokens), repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
         var discussions = new GitLabDiscussionSyncService(
