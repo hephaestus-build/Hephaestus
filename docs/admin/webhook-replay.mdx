@@ -12,7 +12,8 @@ An event becomes a dead letter in three cases:
 - A temporary failure, such as a provider that is down, happens again 6 hours or more after the first one (`hephaestus.integration.consumer.poison.transient-window`).
 
 After a provider outage, replay its dead letters when the provider answers again.
-A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.integration.consumer.dead-retention`; [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event)).
+A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.integration.consumer.dead-retention`).
+[How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) has every retention time.
 The 10 times, the 6 hours and the 30 days are defaults.
 
 ## Before you start
@@ -73,5 +74,5 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 
 | Message | API answer | Cause |
 | --- | --- | --- |
-| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. |
+| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. |
 | **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |
