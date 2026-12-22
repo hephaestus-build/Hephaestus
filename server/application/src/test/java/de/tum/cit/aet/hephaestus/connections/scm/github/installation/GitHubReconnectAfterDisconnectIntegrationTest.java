@@ -18,7 +18,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
@@ -43,6 +46,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -122,6 +126,12 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private EventPayloadDeserializer deserializer;
 
     @Autowired
+    private ProviderEventStore inbox;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -192,6 +202,61 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                     .map(Workspace::getOrganizationId)
                     .isPresent();
         }
+    }
+
+    @Test
+    void shouldKeepTheWebhookForARetryWhenItArrivesBeforeTheDisconnectErasedTheData() {
+        var admin = admin();
+        var account = account("Organization", admin);
+        var workspace = connectedWorkspace(admin, account);
+        var ended = connections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        connectionLifecycle.disconnect(ended, byAdmin(), strategy);
+        long installation = newId();
+        doReturn(false).when(installationTokens).isInstallationSuspended(installation);
+        String delivery = queued(installation, account);
+
+        assertThat(consumer.claimAndHandle()).isTrue();
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, attempt, failures, transient_since IS NOT NULL AS waits FROM provider_event"
+                                + " WHERE delivery_key = ?",
+                        delivery))
+                .as("the delivery waits for the erasure, and the wait does not count as a failure")
+                .containsEntry("state", "QUEUED")
+                .containsEntry("attempt", 1)
+                .containsEntry("failures", 0)
+                .containsEntry("waits", true);
+        assertThat(connections.findByWorkspaceId(workspace.getId()))
+                .as("the new installation has no connection beside the kept data")
+                .singleElement()
+                .satisfies(kept -> {
+                    assertThat(kept.getId()).isEqualTo(ended.getId());
+                    assertThat(kept.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+                    assertThat(kept.getEraseAfter()).isNotNull();
+                });
+        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+        assertThat(status(installation)).isEmpty();
+
+        assertThat(erasures.eraseDue(workspace.getId(), ended.getId())).isTrue();
+        jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE delivery_key = ?", delivery);
+        assertThat(consumer.claimAndHandle()).isTrue();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery))
+                .isEqualTo("DONE");
+        assertThat(status(installation))
+                .as("the installation waits for a person, as after every disconnect")
+                .contains(GitHubInstallationRequestStatus.PENDING);
+        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
+        URI landing = callback(state, installation, account);
+
+        assertConnected(workspace, installation, account, landing);
+        assertThat(status(installation)).contains(GitHubInstallationRequestStatus.ADOPTED);
     }
 
     private enum FirstReport {
@@ -497,11 +562,16 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     /** A workspace that its first installation created, and that its admin then disconnected from GitHub. */
     private Workspace disconnectedWorkspace(User admin, GitHubAccount account) {
+        var workspace = connectedWorkspace(admin, account);
+        disconnect(workspace);
+        return workspace;
+    }
+
+    private Workspace connectedWorkspace(User admin, GitHubAccount account) {
         long first = newId();
         deliver(created(first, account));
         var workspace = workspaces.findByInstallationId(first).orElseThrow();
         ensureMembership(workspace, admin, Membership.WorkspaceRole.OWNER);
-        disconnect(workspace);
         return workspace;
     }
 
@@ -509,12 +579,11 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var connection = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        ConnectionFixtures.disconnect(
-                connectionLifecycle,
-                erasures,
-                connection,
-                Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
-                strategy);
+        ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection, byAdmin(), strategy);
+    }
+
+    private static Cause byAdmin() {
+        return Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null);
     }
 
     /** An instance admin reviewed the removal at GitHub and released the installation. */
@@ -559,6 +628,19 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         new GitHubInstallationMessageHandler(
                         binding, provisioningListener, mock(GitHubAppTokenService.class), deserializer, transactions)
                 .dispatchEvent(event, Instant.now());
+    }
+
+    /** Stores the {@code installation.created} webhook in the inbox, and returns its delivery key. */
+    private String queued(long installation, GitHubAccount account) {
+        String delivery = UUID.randomUUID().toString();
+        byte[] payload = """
+                {"action":"created","installation":{"id":%d,"app_id":1,"target_type":"%s","repository_selection":"all",
+                 "account":{"id":%d,"login":"%s","type":"%s"}},"repositories":[]}
+                """.formatted(installation, account.type(), account.id(), account.login(), account.type())
+                .getBytes(StandardCharsets.UTF_8);
+        inbox.store(List.of(new EventIntake.Arrival(
+                null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, Map.of(), payload)));
+        return delivery;
     }
 
     private static GitHubInstallationEventDTO created(long installation, GitHubAccount account) {
