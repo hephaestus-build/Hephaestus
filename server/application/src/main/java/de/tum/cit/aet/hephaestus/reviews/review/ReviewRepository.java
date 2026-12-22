@@ -256,6 +256,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
     // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
+    // A trial runs one practice, so its cost would pull the mean of a complete review down.
     @Query(value = """
         WITH costs AS (SELECT q.id,
             sum(CASE WHEN u.cost_bound_usd IS NOT NULL AND (u.call_state='OPEN' OR u.pricing_state='UNPRICED')
@@ -263,14 +264,16 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             bool_or(u.pricing_state='UNPRICED' AND u.cost_bound_usd IS NULL) AS unpriced
           FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
           JOIN llm_usage_event u ON u.review_id=q.id AND u.workspace_id=q.workspace_id
-          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.status IN ('COMPLETE','PARTIAL')
+          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.origin<>'TRIAL'
+            AND q.status IN ('COMPLETE','PARTIAL')
             AND q.completed_at>=:since GROUP BY q.id)
         SELECT CASE WHEN bool_or(unpriced) THEN NULL ELSE avg(cost) END FROM costs
         """, nativeQuery = true)
     @Nullable
     BigDecimal meanCostPerReviewUsd(long workspaceId, String itemKind, Instant since);
 
-    long countByWorkspaceIdAndCreatedAtGreaterThanEqual(long workspaceId, Instant since);
+    long countByWorkspaceIdAndOriginNotAndCreatedAtGreaterThanEqual(
+            long workspaceId, ReviewOrigin origin, Instant since);
 
     long countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);

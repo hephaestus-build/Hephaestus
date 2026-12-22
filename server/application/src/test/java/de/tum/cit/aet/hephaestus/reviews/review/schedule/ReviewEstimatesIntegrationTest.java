@@ -1,0 +1,97 @@
+package de.tum.cit.aet.hephaestus.reviews.review.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** The review count and the cost that an admin sees before starting reviews leave practice trials out. */
+class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    ReviewIntegrationData data;
+
+    @Autowired
+    ReviewAdmissionData admissions;
+
+    @Autowired
+    PracticeReviewVolumeQuery volume;
+
+    @Autowired
+    ReviewBatchCostEstimator costs;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    ReviewIntegrationData.Scenario scenario;
+
+    @BeforeEach
+    void setup() {
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario();
+    }
+
+    @Test
+    void shouldCountEveryReviewButTrialsInTheRecentVolume() {
+        var since = Instant.now().minus(Duration.ofDays(30));
+        review(ReviewOrigin.EVENT);
+        review(ReviewOrigin.REQUEST);
+        review(ReviewOrigin.TRIAL);
+
+        assertThat(volume.countSince(scenario.workspace().getId(), since)).isEqualTo(2);
+    }
+
+    @Test
+    void shouldLeaveTheCostOfATrialOutOfTheEstimate() {
+        completed(ReviewOrigin.EVENT, "0.40");
+        completed(ReviewOrigin.REQUEST, "0.60");
+        completed(ReviewOrigin.TRIAL, "8.00");
+
+        assertThat(costs.estimateTotalUsd(
+                        scenario.workspace().getId(), scenario.item().getKind().value(), 10))
+                .isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void shouldEstimateNoCostWhenOnlyATrialRan() {
+        completed(ReviewOrigin.TRIAL, "8.00");
+
+        assertThat(costs.estimateTotalUsd(
+                        scenario.workspace().getId(), scenario.item().getKind().value(), 10))
+                .isNull();
+    }
+
+    private ReviewAdmissionData.Pending review(ReviewOrigin origin) {
+        return admissions.pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), origin);
+    }
+
+    /** A completed review whose only model call cost this much. */
+    private void completed(ReviewOrigin origin, String costUsd) {
+        var pending = review(origin);
+        jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = :id")
+                .param("id", pending.review().getId())
+                .update();
+        jdbc.sql("""
+                INSERT INTO llm_usage_event (id, workspace_id, run_id, lease_epoch, call_state, job_type, source_type,
+                    source_id, source_attempt, review_id, model_kind, pricing_state, funding_source, cost_usd,
+                    usage_provenance, measurement_verification, started_at, occurred_at)
+                SELECT gen_random_uuid(), j.workspace_id, j.run_id, r.lease_epoch, 'ENDED', 'PRACTICE_REVIEW',
+                    'REVIEW_JOB', j.id, 0, j.review_id, 'CHAT', 'PRICED', 'INSTANCE', :cost, 'PROXY', 'VERIFIED',
+                    now(), now()
+                FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = :job
+                """)
+                .param("cost", new BigDecimal(costUsd))
+                .param("job", pending.jobId())
+                .update();
+    }
+}
