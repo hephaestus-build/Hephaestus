@@ -37,6 +37,13 @@ describe("definitionOfDraft", () => {
 
 	it("keeps every character that the review reads during an unrelated edit", () => {
 		const loaded = practiceValueOf({
+			name: "Keep the change reviewable\n",
+			appliesWhen: { anyOf: [{ merged: true }], otherwise: "The change has not merged.\n" },
+			reviewedBy: {
+				by: "HEPHAESTUS",
+				humanReason: null,
+				limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed.\n" }],
+			},
 			script: "export default 1;\n",
 			criteria: "Each change states its purpose.\n",
 			guidance: {

@@ -158,7 +158,7 @@ public class CatalogService {
 
     /** A catalog practice whose accepted pin alone moved is the same entry (item-source-contract.mdx). */
     private <D> boolean same(@Nullable D one, @Nullable D other) {
-        return one instanceof CatalogPracticeDocument practice && other instanceof CatalogPracticeDocument compared
+        return (one instanceof CatalogPracticeDocument practice && other instanceof CatalogPracticeDocument compared)
                 ? pins.same(practice, compared)
                 : Objects.equals(one, other);
     }

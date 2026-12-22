@@ -143,7 +143,8 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
      */
     @Query(value = """
             SELECT p.slug, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
-                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId", trial.id IS NOT NULL AS tried,
+                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId",
+                trial.id IS NOT NULL AS tried,
                 CASE WHEN trial.requested_by_id = :accountId THEN trial.id END AS "ownTrialId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
