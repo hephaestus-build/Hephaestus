@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1797892402000-1" author="hephaestus">
+    <changeSet id="1797931916000-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT" onFailMessage="A workspace holds more than one Outline connection. No connection was changed, but earlier migrations of this release can be committed. Do not start the previous release on this database. Follow Recover when the migration stops in the entry Leave one Outline connection in each workspace of the migration guide.">
             <sqlCheck expectedResult="0">SELECT count(*) FROM (SELECT workspace_id FROM connection WHERE kind = 'OUTLINE' AND state &lt;&gt; 'UNINSTALLED' GROUP BY workspace_id HAVING count(*) &gt; 1) held</sqlCheck>
         </preConditions>
