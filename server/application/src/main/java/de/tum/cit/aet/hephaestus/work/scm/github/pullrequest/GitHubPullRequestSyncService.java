@@ -9,7 +9,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -45,7 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPul
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;

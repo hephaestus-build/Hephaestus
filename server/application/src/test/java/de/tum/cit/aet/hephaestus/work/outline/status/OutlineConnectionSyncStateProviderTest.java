@@ -5,12 +5,12 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitTracker;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;

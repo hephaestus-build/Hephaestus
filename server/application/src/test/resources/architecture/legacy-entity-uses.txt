@@ -10,10 +10,10 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionService -> de.tum.cit
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReader -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.connections.connection.CredentialRotationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
-de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
-de.tum.cit.aet.hephaestus.connections.connection.repair.ConnectionProviderRepair -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
-de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
+de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepair -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
+de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
+de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x9
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1

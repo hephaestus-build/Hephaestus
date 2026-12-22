@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedOccasion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;

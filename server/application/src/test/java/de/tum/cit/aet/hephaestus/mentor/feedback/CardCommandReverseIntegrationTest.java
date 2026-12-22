@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;

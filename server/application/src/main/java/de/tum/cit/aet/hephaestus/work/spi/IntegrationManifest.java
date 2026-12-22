@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;

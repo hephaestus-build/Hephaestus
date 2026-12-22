@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

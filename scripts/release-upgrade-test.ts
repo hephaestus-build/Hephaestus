@@ -6,7 +6,7 @@ import nodePath from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { readCutoverSeeds } from "./lib/cutover-seeds.ts";
+import { type CutoverSeed, readCutoverSeeds } from "./lib/cutover-seeds.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
@@ -816,6 +816,23 @@ function appliedChangeCount(database = "hephaestus"): number {
 	return count("SELECT count(*) FROM databasechangelog;", database);
 }
 
+/** Every change set that ran, with its checksum and the time it ran. */
+function migrationHistory(): string {
+	return query(
+		"SELECT row_to_json(change)::text FROM databasechangelog AS change ORDER BY orderexecuted, id, author, filename",
+	);
+}
+
+/** Checks each seeded row in a read-only transaction, so an assertion cannot repair what it checks. */
+function assertDispositions(seeds: readonly CutoverSeed[], stage: string): void {
+	for (const seed of seeds) {
+		executeSql(
+			`Expected disposition of conversion seed ${seed.name} ${stage}`,
+			`SET TRANSACTION READ ONLY;\n${seed.expect}`,
+		);
+	}
+}
+
 function copyStoppedFixture(database: string): void {
 	docker("exec", postgres, "createdb", "--username=root", "--template=hephaestus", database);
 }
@@ -1129,9 +1146,7 @@ try {
 	api = apiOf(port);
 	const upgradedData = dataFingerprint(preserved);
 	executeFixture("assert-migrated.sql");
-	for (const seed of seeds) {
-		executeSql(`Expected disposition of conversion seed ${seed.name}`, seed.expect);
-	}
+	assertDispositions(seeds, "after the upgrade");
 	if (upgradedData !== seededData) {
 		throw new Error("Seeded application data changed during upgrade");
 	}
@@ -1156,7 +1171,15 @@ try {
 	await assertInstalledCatalog(api, candidateSession);
 	const installedPractices = workspacePracticeCount(ADOPTION_WORKSPACE_SLUG);
 	await releaseStops(application);
-	docker("restart", "--time", "30", application);
+	docker("stop", "--time", "30", application);
+	// Each rollout runs the migration again, also on a database that the candidate already serves.
+	const history = migrationHistory();
+	migrateRelease(candidateImage);
+	if (migrationHistory() !== history) {
+		throw new Error("The migration changed the Liquibase history when it ran again");
+	}
+	assertDispositions(seeds, "after the repeated migration");
+	docker("start", application);
 	registerRelease(application, "hephaestus");
 	port = publishedPort(application);
 	await waitUntilReady(application, port);

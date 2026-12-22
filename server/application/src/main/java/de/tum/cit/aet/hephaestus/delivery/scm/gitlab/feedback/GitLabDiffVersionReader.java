@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrRes
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;

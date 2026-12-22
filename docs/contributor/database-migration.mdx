@@ -521,7 +521,10 @@ A seed is two files:
 - `<name>.expect.sql` names the expected disposition of each seeded row. It raises an exception when a row does not have it.
 
 The release upgrade test (`scripts/release-upgrade-test.ts`) runs each seed after the previous release stops, before the migration.
-It runs each expected disposition after the candidate migrates.
+It runs each expected disposition after the candidate migrates, in a read-only transaction.
+Later it stops the candidate and runs the completed migration again, as each rollout does.
+The second run must leave the Liquibase history unchanged, and each expected disposition must pass again.
+
 The test starts from the release that `upgradeFromOf` in `scripts/lib/previous-release.ts` selects.
 This release can be the upgrade floor or a later release, so a seed writes its rows on the schema of each.
 A seed also runs on the releases that already contain its change set, until the seed is removed.

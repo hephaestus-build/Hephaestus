@@ -16,7 +16,7 @@
             "reviews::review",
             "reviews::spi",
             "work::evidence",
-            "work::framework",
+            "work::registry",
             "work::spi",
             "workspaces::authorization",
             "workspaces::context",

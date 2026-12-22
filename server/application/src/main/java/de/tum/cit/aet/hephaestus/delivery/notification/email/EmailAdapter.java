@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
