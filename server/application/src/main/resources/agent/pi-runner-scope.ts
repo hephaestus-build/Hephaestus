@@ -244,7 +244,7 @@ function governedScanRead(reader: EvidenceReader) {
 		name: "read",
 		label: "Read pinned file",
 		description:
-			"Read a captured repository file at the pinned commit. Files are context for the assigned file only. A scan has no search, so a result cannot say what the repository lacks.",
+			"Read a captured repository file at the pinned commit. Files are context for the assigned file only. A scan has no search, so a read cannot show what the rest of the repository lacks.",
 		parameters: {
 			type: "object",
 			additionalProperties: false,

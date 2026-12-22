@@ -1087,20 +1087,24 @@ export interface UnreadCheckoutClaim {
 }
 
 /**
- * What to ask a scan whose result says that the repository lacks something beyond its cited lines. A scan reads files
- * and cannot search them, so no evidence can back the claim. `ReviewOutputService.java` decides the same at admission.
+ * What to ask a scan whose result reads as if the repository lacks something beyond its cited lines. A scan reads files
+ * and has no search, so nothing it reads can show that. The markers also match a quoted policy or a class called
+ * repository, so this only asks: the session decides, and admission withholds nothing for it. A next step tells the
+ * reader what to do and claims nothing.
  */
-export function scanAbsenceClaim(submission: AbsenceCheckInput): string | undefined {
+export function scanAbsenceQuestion(submission: AbsenceCheckInput): string | undefined {
 	// A could-not-determine result says nothing about the work.
 	if (submission.outcome === "COULD_NOT_DETERMINE") {
 		return undefined;
 	}
-	const claim = textsOf(submission)
+	const problems = submission.problems?.map(({ nextStep: _nextStep, ...problem }) => problem);
+	const claims = textsOf({ ...submission, problems })
 		.flatMap((text) => text.split(CLAUSE_END))
-		.find(claimed);
-	return claim === undefined
+		.filter(claimed)
+		.map((clause) => `"${clause}"`);
+	return claims.length === 0
 		? undefined
-		: `this result says the repository lacks something beyond the cited lines: "${claim}", but a scan cannot search the repository, so nothing can show that. Remove that claim and keep only what the cited lines show, then submit again.`;
+		: `the result is kept, with one question. It seems to say what the rest of the repository lacks: ${[...new Set(claims)].join(", ")}. A scan has no search, so a read of files cannot show that. If the cited lines show it, leave it. Otherwise remove it, keep what the cited lines show, and submit the whole result again.`;
 }
 
 /**

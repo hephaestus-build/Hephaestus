@@ -170,7 +170,7 @@ import {
 	REPAIR_LIMIT,
 	type SessionReads,
 	insideRoot,
-	scanAbsenceClaim,
+	scanAbsenceQuestion,
 	unreadCheckoutClaim,
 } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
@@ -569,7 +569,7 @@ type Recorded =
 			slug: string;
 			reason: string;
 			unfinished?: UnfinishedCheck;
-			/** Admission's correction: the result is the draft all the same. */
+			/** A correction by admission or of a scan's claim: the result is the draft all the same. */
 			admission?: true;
 	  };
 
@@ -1497,12 +1497,6 @@ async function runReview(): Promise<void> {
 			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
 		);
 		const coverage = measureCoverage(citations);
-		const beyondTheFile =
-			scan && !askedAboutCheckout.has(slug) ? scanAbsenceClaim(submission) : undefined;
-		if (beyondTheFile !== undefined) {
-			askedAboutCheckout.add(slug);
-			throw new UnreadEvidenceError(beyondTheFile);
-		}
 		// A scan's search covers its assigned file, which it must read whole.
 		const unread = scan
 			? undefined
@@ -2180,11 +2174,11 @@ async function runReview(): Promise<void> {
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
-		const correction = await correctionFor(slug, candidate);
+		const correction = (await correctionFor(slug, candidate)) ?? scanCorrection(slug, candidate);
 		review.draft = candidate;
 		if (correction !== null) {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
-			// records its refusal. The correction is admission's, not the runner's: it spends no refusal allowance and
+			// decides on it. The correction is no refusal of the runner: it spends no refusal allowance and
 			// caches no answer, so the same result sent again reaches staging.
 			return { kind: "refused", slug, reason: correction, admission: true };
 		}
@@ -2194,6 +2188,19 @@ async function runReview(): Promise<void> {
 			negative: candidate.outcome === "NOT_MET",
 			filled: notes,
 		};
+	}
+
+	/** Asks a scan once about a claim that its reads cannot show. The result is kept, whatever the session answers. */
+	function scanCorrection(slug: string, candidate: Candidate): string | null {
+		if (assignedInputs.get(slug)?.scope.kind !== "SCAN" || askedAboutCheckout.has(slug)) {
+			return null;
+		}
+		const question = scanAbsenceQuestion(candidate);
+		if (question === undefined) {
+			return null;
+		}
+		askedAboutCheckout.add(slug);
+		return question;
 	}
 
 	/** The practices whose kept result admission answered a check for: each gets at most one correction. */

@@ -289,9 +289,8 @@ public class ReviewOutputService {
             // After the verifier, so every cited source is one the catalog knows.
             var reads = assignment.practice().definition().reads(level);
             requireDeclaredSources(reads, verified);
-            // Only an item review can search the checkout. A scan reads its files, and the check above covers its Met.
-            if (level == PracticeLevel.MEMBER) requireNoRepositoryAbsence(candidate);
-            else
+            // A file's search covers its assigned file, whose complete read the check above requires.
+            if (level == PracticeLevel.ITEM)
                 requireSearchedAbsence(
                         candidate,
                         captured,
@@ -397,19 +396,6 @@ public class ReviewOutputService {
         } catch (RuntimeException unreadable) {
             return CapturedTextProbe.NONE;
         }
-    }
-
-    /**
-     * A scan's session reads files at the pinned commit and cannot search them, so nothing it read can show what the
-     * repository lacks beyond its file. Only an item review can search the checkout ({@link #requireSearchedAbsence}).
-     */
-    private static void requireNoRepositoryAbsence(Candidate candidate) {
-        if (candidate.outcome() == ResultOutcome.COULD_NOT_DETERMINE || !AbsenceClaims.claimed(candidate)) return;
-        throw new CandidateEvidenceVerifier.Unverified(
-                CandidateRefusal.CONSULTED_SOURCE_UNREAD,
-                "The result says the repository lacks something beyond its citations, but a scan cannot search the"
-                        + " repository",
-                null);
     }
 
     /**
