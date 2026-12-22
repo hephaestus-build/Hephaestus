@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
 import java.util.ArrayList;
@@ -70,14 +69,6 @@ public class ConnectionService {
     @Transactional(readOnly = true)
     public Optional<Connection> findInWorkspace(long workspaceId, long connectionId) {
         return connectionRepository.findByIdAndWorkspaceId(connectionId, workspaceId);
-    }
-
-    /** The connection that the reference names, whatever its state. */
-    @Transactional(readOnly = true)
-    public Optional<Connection> findReferenced(WorkspaceConnectionRef ref) {
-        return connectionRepository
-                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                .filter(c -> c.getKind() == ref.kind());
     }
 
     /** The workspace's connection to this account at the provider, whatever its state. */

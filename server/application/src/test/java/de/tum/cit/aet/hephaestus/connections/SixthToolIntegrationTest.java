@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
-import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
@@ -40,7 +38,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -261,21 +258,6 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 @Override
                 public void erase(WorkspaceConnectionRef ref) {
                     erase.accept(ref);
-                }
-            };
-        }
-
-        @Bean
-        ApiCredentialProvider sixthCredentials() {
-            return new ApiCredentialProvider() {
-                @Override
-                public IntegrationKind kind() {
-                    return TOOL;
-                }
-
-                @Override
-                public Optional<CredentialBundle> resolve(WorkspaceConnectionRef ref) {
-                    return Optional.empty();
                 }
             };
         }

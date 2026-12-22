@@ -38,9 +38,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ConnectionService connectionService;
-
-    @Autowired
     private SlackStoredConnections slack;
 
     @Autowired
@@ -175,8 +172,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
             assertThat(found.id()).isEqualTo(old.getId()).isNotEqualTo(replacement.getId());
             assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
         });
-        assertThat(connectionService.findReferenced(held))
-                .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(old.getId()));
         assertThat(queries.findActive(workspaceId, IntegrationKind.SLACK).map(ConnectionQueries.ConnectionSnapshot::id))
                 .contains(replacement.getId());
 
@@ -184,7 +179,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         connections.deleteById(old.getId());
         connections.flush();
         assertThat(queries.findReferenced(held)).isEmpty();
-        assertThat(connectionService.findReferenced(held)).isEmpty();
     }
 
     private Connection slackConnection(long workspaceId, String team) {

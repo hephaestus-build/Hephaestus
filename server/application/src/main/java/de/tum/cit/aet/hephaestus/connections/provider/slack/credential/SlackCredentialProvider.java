@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
 import java.util.Optional;
@@ -19,9 +16,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** The bot token of a workspace, for a call to Slack. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
-public class SlackCredentialProvider implements ApiCredentialProvider {
+public class SlackCredentialProvider {
 
     private static final Logger log = LoggerFactory.getLogger(SlackCredentialProvider.class);
 
@@ -36,24 +34,9 @@ public class SlackCredentialProvider implements ApiCredentialProvider {
         this.bots = bots;
     }
 
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.SLACK;
-    }
-
-    @Override
-    public Optional<CredentialBundle> resolve(WorkspaceConnectionRef ref) {
-        return credentials(connectionService.findReferenced(ref), ref.workspaceId());
-    }
-
     /** The bot token of the workspace's Slack connection that is active now. */
     public Optional<BearerToken> resolveActive(long workspaceId) {
-        return credentials(connectionService.findActive(workspaceId, IntegrationKind.SLACK), workspaceId)
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
-    }
-
-    private Optional<CredentialBundle> credentials(Optional<Connection> connection, long workspaceId) {
+        Optional<Connection> connection = connectionService.findActive(workspaceId, IntegrationKind.SLACK);
         if (connection.isEmpty()) {
             log.debug("Slack credential resolve: no Connection for workspace={}", workspaceId);
             return Optional.empty();
@@ -63,7 +46,10 @@ public class SlackCredentialProvider implements ApiCredentialProvider {
             log.warn("Slack Connection {} has no credentials blob — cannot resolve bot token", conn.getId());
             return Optional.empty();
         }
-        return credentialReader.credentialsOf(conn);
+        return credentialReader
+                .credentialsOf(conn)
+                .filter(BearerToken.class::isInstance)
+                .map(BearerToken.class::cast);
     }
 
     public Optional<SlackBotCredential> resolveActiveBinding(long workspaceId, long connectionId, String teamId) {

@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConf
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
@@ -280,22 +278,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         verify(resourceRegistrations, times(ending == Ending.DISCONNECT ? 0 : 1))
                 .forgetHooks(connection);
-    }
-
-    @Test
-    void shouldFindTheReferencedConnectionByItsIdAfterItEnded() {
-        Connection connection = connection(58L, IntegrationKind.SLACK, new SlackConfig("team-1", "Acme", null));
-        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        WorkspaceConnectionRef ref = connection.toRef();
-
-        var connections = new ConnectionService(connectionRepository, mock(CredentialReader.class));
-
-        assertThat(connections.findReferenced(ref)).contains(connection);
-        assertThat(connections.findReferenced(new WorkspaceConnectionRef(
-                        IntegrationKind.OUTLINE, workspace.getId(), ref.providerAccountId(), ref.connectionId())))
-                .isEmpty();
-        verify(connectionRepository, never()).findActive(anyLong(), any());
-        verify(connectionRepository, never()).findByProviderAccount(anyLong(), any(), any());
     }
 
     /** The event is what stops a running sync. An admin's disconnect keeps the credential for the provider cleanup. */

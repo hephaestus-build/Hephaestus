@@ -9,10 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.Capability;
 import de.tum.cit.aet.hephaestus.connections.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
@@ -24,7 +22,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -38,7 +35,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         assertThatCode(() -> check(
                                 Set.of(OWN_ADDRESS),
                                 List.of(implementation(OWN_ADDRESS, Capability.WEBHOOK_INGEST)),
-                                List.of(credentialProvider(OWN_ADDRESS)),
                                 List.of(subjectParser(OWN_ADDRESS)),
                                 List.of(deliveryRoute(OWN_ADDRESS)),
                                 List.of(),
@@ -53,7 +49,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         assertThatCode(() -> check(
                                 Set.of(SHARED_ADDRESS),
                                 List.of(verifier),
-                                List.of(credentialProvider(SHARED_ADDRESS)),
                                 List.of(subjectParser(SHARED_ADDRESS)),
                                 List.of(deliveryRoute(SHARED_ADDRESS)),
                                 List.of(verifier),
@@ -70,29 +65,26 @@ class ToolAdapterCheckTest extends BaseUnitTest {
                                 List.of(verifier),
                                 List.of(),
                                 List.of(),
-                                List.of(),
                                 List.of(verifier),
                                 List.of())
                         .validate())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SLACK has no ApiCredentialProvider bean")
                 .hasMessageContaining("SLACK receives deliveries, but has no SubjectParser bean")
                 .hasMessageContaining("SLACK receives deliveries, but has no DeliveryRoute bean")
                 .hasMessageContaining("SLACK receives deliveries on the shared address, but has no SubjectKeyDeriver");
     }
 
     @Test
-    void shouldAskAToolWithoutDeliveriesOnlyForItsCredentials() {
-        assertThatThrownBy(() -> check(
+    void shouldAskAToolWithoutDeliveriesForNothing() {
+        assertThatCode(() -> check(
                                 Set.of(OWN_ADDRESS),
                                 List.of(implementation(OWN_ADDRESS, Capability.CONNECT)),
                                 List.of(),
                                 List.of(),
                                 List.of(),
-                                List.of(),
                                 List.of())
                         .validate())
-                .hasMessageEndingWith("- OUTLINE has no ApiCredentialProvider bean");
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -100,7 +92,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         assertThatCode(() -> check(
                                 Set.of(),
                                 List.of(implementation(OWN_ADDRESS, Capability.WEBHOOK_INGEST)),
-                                List.of(),
                                 List.of(),
                                 List.of(),
                                 List.of(),
@@ -112,7 +103,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
     private static ToolAdapterCheck check(
             Set<IntegrationKind> enabled,
             List<CapabilityImplementation> implementations,
-            List<ApiCredentialProvider> credentialProviders,
             List<SubjectParser> subjectParsers,
             List<DeliveryRoute> deliveryRoutes,
             List<WebhookSignatureVerifier> signatureVerifiers,
@@ -120,27 +110,7 @@ class ToolAdapterCheckTest extends BaseUnitTest {
         var tools = mock(IntegrationCatalog.Registered.class);
         when(tools.enabledKinds()).thenReturn(enabled);
         return new ToolAdapterCheck(
-                tools,
-                implementations,
-                credentialProviders,
-                subjectParsers,
-                deliveryRoutes,
-                signatureVerifiers,
-                subjectKeyDerivers);
-    }
-
-    private static ApiCredentialProvider credentialProvider(IntegrationKind kind) {
-        return new ApiCredentialProvider() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public Optional<CredentialBundle> resolve(WorkspaceConnectionRef ref) {
-                return Optional.empty();
-            }
-        };
+                tools, implementations, subjectParsers, deliveryRoutes, signatureVerifiers, subjectKeyDerivers);
     }
 
     private static SubjectKeyDeriver subjectKeyDeriver(IntegrationKind kind) {

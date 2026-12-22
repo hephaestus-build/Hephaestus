@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -41,10 +40,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * With the integration enabled, Outline becomes a registered kind — which means
- * {@code IntegrationFrameworkBootstrap} demands an {@link ApiCredentialProvider} for it or the context fails
- * to start. This test booting at all is the proof those beans land together; the assertions pin the
- * registration.
+ * With the integration enabled, Outline is a registered kind, and the start of the server checks that it has the beans
+ * that it declares. That this test starts proves that those beans land together.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
@@ -52,13 +49,9 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private List<IntegrationManifest> manifests;
 
-    @Autowired
-    private List<ApiCredentialProvider> credentialProviders;
-
     @Test
     void outlineIsRegisteredWithTheRequiredFrameworkBeans() {
         assertThat(manifests).anyMatch(m -> m.kind() == IntegrationKind.OUTLINE);
-        assertThat(credentialProviders).anyMatch(p -> p.kind() == IntegrationKind.OUTLINE);
     }
 
     @Autowired

@@ -7,8 +7,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -39,21 +37,6 @@ class SlackCredentialProviderTest extends BaseUnitTest {
         converter = new CredentialBundleConverter("0123456789abcdef0123456789abcdef");
         provider = new SlackCredentialProvider(
                 connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
-    }
-
-    @Test
-    void activeConnection_decryptsBotToken() {
-        long workspaceId = 17L;
-        Connection connection =
-                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T12345", "Acme", null));
-        connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        WorkspaceConnectionRef ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, "T12345", 1L);
-        when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
-
-        Optional<CredentialBundle> resolved = provider.resolve(ref);
-
-        assertThat(resolved).contains(new BearerToken("xoxb-secret-bot-token", null));
     }
 
     @Test

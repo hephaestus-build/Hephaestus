@@ -134,3 +134,9 @@ To the list in rule 1 it adds `submission` and one package for each capture tool
 `figma` and `apollon`.
 These packages have no provider connection.
 `IntegrationStructuralRulesTest#integrationTopLevelHasOnlyExpectedSubpackages` names them, and `PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts` keeps product modules from importing them.
+
+## Update — 2026-12-22: boot no longer requires a credential provider
+
+Rule 6 required a credential provider for every kind. No shared code asked one for a credential: each adapter reads its own.
+The interface is removed. Boot requires the beans of each declared capability.
+So the exception for Figma in [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) decision 3 is not needed.
