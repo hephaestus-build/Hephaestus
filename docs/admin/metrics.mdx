@@ -677,7 +677,7 @@ A connection with more than one problem counts once for each.
 The labels name no workspace.
 
 Each server reports the same count, so take the maximum, not the sum.
-If a read fails, the metric keeps its last values and the server logs `integration.attention.count_failed`.
+If a read fails, the metric keeps its last values and the server logs `integration.problem.count_failed`.
 Before the first successful read, the value is `NaN`.
 
 The server records a refused credential from the answers to its own calls:

@@ -37,7 +37,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: A removal at a provider or authorization has remained unresolved for an hour
+          summary: A removal or an authorization at a provider has remained unresolved for an hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A removal that fails in Hephaestus is tried again each hour, so three hours hold more than one failure.
       - alert: HephaestusProviderResourceCleanupFailing

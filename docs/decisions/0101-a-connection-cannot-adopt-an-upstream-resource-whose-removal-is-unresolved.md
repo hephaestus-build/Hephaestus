@@ -59,7 +59,7 @@ Outline also loses SUSPENDED cleanup after a failed listener. ADR 0080 protects 
 ## Confirmation
 
 `ProviderResourceAdoptionIntegrationTest` uses deterministic provider fakes for all four adapters and PostgreSQL transactions to enforce the contract below.
-`ProviderResourceRepairDeletionIntegrationTest` proves automatic and audited admin deletion, ownership scope, and the retained-identity policy.
+`ProviderResourceOperationDeletionIntegrationTest` proves automatic and audited admin deletion, ownership scope, and the retained-identity policy.
 `ProviderResourceAdaptersTest` checks ownership inspection and terminal receipts; `ProviderResourceIdentityTest` checks illegal transitions, and `SlackHeldResourcesTest` checks the fingerprint.
 `ProviderResourcePairsTest` lists the resources that count as the same thing. `HeldResourcesTest` proves that a server does not start if a kind has no answer to that question.
 The supported-version provider assumptions above still require live contract proof; the fakes do not establish those provider guarantees.
