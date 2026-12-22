@@ -158,7 +158,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 () -> true,
                 manager,
                 clock,
-                new SimpleMeterRegistry());
+                new ProviderResourceRemovalMetrics(rows, new SimpleMeterRegistry()));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
     }
 

@@ -23,15 +23,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -67,6 +72,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Mock
     private ConnectionProblemRecorder recorder;
 
+    private final WorkspaceSummaryQuery workspaceStates = WorkspaceSummaryFixtures.active(WORKSPACE_ID);
+
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
                 connections,
@@ -75,7 +82,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 credentials,
                 workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WORKSPACE_ID),
+                workspaceStates,
                 recorder);
     }
 
@@ -84,9 +91,13 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     private void connected(String serverUrl) {
+        connected(serverUrl, "team-1");
+    }
+
+    private void connected(String serverUrl, @Nullable String team) {
         Connection connection = mock(Connection.class);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
+        lenient().when(connection.getProviderAccountId()).thenReturn(team);
         lenient()
                 .when(connection.fencingToken())
                 .thenReturn(new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
@@ -235,5 +246,85 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         assertThat(resolver().forDelivery("sub-1", null)).isEmpty();
 
         verifyNoInteractions(connections, webhooks);
+    }
+
+    @Test
+    void shouldFindOnlyTheConnectionThatTheReferenceNames() {
+        connected(SERVER_URL);
+
+        assertThat(resolver()
+                        .find(new WorkspaceConnectionRef(
+                                IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", CONNECTION_ID)))
+                .isPresent();
+        assertThat(resolver()
+                        .find(new WorkspaceConnectionRef(
+                                IntegrationKind.OUTLINE, WORKSPACE_ID, "team-2", CONNECTION_ID)))
+                .isEmpty();
+        assertThat(resolver().find(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", 72L)))
+                .isEmpty();
+        assertThat(resolver()
+                        .find(new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE_ID, "team-1", CONNECTION_ID)))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldUseNoConnectionOfAPausedWorkspace() {
+        connected(SERVER_URL);
+        when(workspaceStates.findState(WORKSPACE_ID))
+                .thenReturn(Optional.of(new WorkspaceState(WORKSPACE_ID, "acme", "SUSPENDED", false)));
+
+        assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
+    }
+
+    /** A grant names the team, and an old row can have none. */
+    @Test
+    void shouldUseNoConnectionWithoutATeam() {
+        connected(SERVER_URL, null);
+
+        assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
+    }
+
+    /** The queued work of a key must not go on with the key that replaced it. */
+    @Test
+    void shouldRefuseTheGrantOfAKeyThatWasReplaced() {
+        connected(SERVER_URL);
+        Grant current = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
+        Grant earlier = new Grant(
+                WORKSPACE_ID,
+                "team-1",
+                SERVER_URL,
+                new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 3L));
+
+        assertThat(resolver().current(current)).isPresent();
+        assertThat(resolver().current(earlier)).isEmpty();
+    }
+
+    @Test
+    void shouldHoldAGrantOnlyWhileTheWorkspaceIsActiveAndTheConnectionKeepsIt() {
+        connected(SERVER_URL);
+        Grant grant = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
+
+        assertThat(resolver().hold(grant)).isFalse();
+        verifyNoInteractions(locks);
+
+        when(workspaces.holdActive(WORKSPACE_ID)).thenReturn(true);
+        when(locks.hold(WORKSPACE_ID, grant.connection())).thenReturn(Optional.empty());
+        assertThat(resolver().hold(grant)).isFalse();
+
+        when(locks.hold(WORKSPACE_ID, grant.connection()))
+                .thenReturn(Optional.of(new LockedConnection(grant.connection(), 1L)));
+        assertThat(resolver().hold(grant)).isTrue();
+    }
+
+    @Test
+    void shouldRefuseAGrantWhoseConnectionCannotBeLocked() {
+        connected(SERVER_URL);
+        Grant grant = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
+        when(connections.tryHoldGrant(WORKSPACE_ID, CONNECTION_ID, 2L, 4L))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(CONNECTION_ID));
+
+        assertThat(resolver().tryHold(grant)).isFalse();
+        assertThat(resolver().tryHold(grant)).isTrue();
     }
 }

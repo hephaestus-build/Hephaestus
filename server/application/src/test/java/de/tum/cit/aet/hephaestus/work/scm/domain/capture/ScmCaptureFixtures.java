@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -22,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class ScmCaptureFixtures {
-    /** The connection that {@link #context} pins. */
+    /** The connection that {@link #context} pins when the caller names none. */
     public static final long CONNECTION_ID = 11L;
 
     private ScmCaptureFixtures() {}
@@ -43,6 +42,11 @@ public final class ScmCaptureFixtures {
 
     public static ScmCaptureContext context(
             JsonNode fixture, long workspaceId, boolean issue, IntegrationKind providerKind) {
+        return context(fixture, issue, new WorkspaceConnectionRef(providerKind, workspaceId, null, CONNECTION_ID));
+    }
+
+    /** Pins {@code integration}, for a workspace with a stored connection. */
+    public static ScmCaptureContext context(JsonNode fixture, boolean issue, WorkspaceConnectionRef integration) {
         long source = fixture.path(issue ? "issue_id" : "pull_request_id").asLong(1);
         long repository = fixture.path("repository_id").asLong(1);
         Long review = fixture.path("review_id").isIntegralNumber()
@@ -72,14 +76,13 @@ public final class ScmCaptureFixtures {
                 reviewer);
         var kind = new ItemKind(issue ? "scm.issue" : review == null ? "scm.pull_request" : "scm.pull_request_review");
         var item = new ItemRef(
-                workspaceId,
+                integration.workspaceId(),
                 review == null ? source : source + 1,
                 kind,
                 review == null ? source : review,
                 review == null ? null : source,
                 null);
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
-        var integration = new WorkspaceConnectionRef(providerKind, workspaceId, null, CONNECTION_ID);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)
                 .integration(integration)
@@ -89,7 +92,7 @@ public final class ScmCaptureFixtures {
                         .noun("Pull request")
                         .number(1)
                         .container("owner/repo")
-                        .integration(providerKind)
+                        .integration(integration.kind())
                         .build())
                 .build();
         var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.1.0", 3);
@@ -101,24 +104,6 @@ public final class ScmCaptureFixtures {
         var preparation = new ScmCapturePreparation();
         preparation.fetch(() -> {});
         return preparation;
-    }
-
-    /** As {@link #context}, but it pins a stored connection of the workspace. */
-    public static ScmCaptureContext withConnection(ScmCaptureContext context, long connectionId) {
-        var previous = context.pinned();
-        var named = Objects.requireNonNull(previous.integration());
-        return new ScmCaptureContext(
-                ItemFixtures.snapshot(previous.item(), previous.state())
-                        .version(previous.version())
-                        .integration(new WorkspaceConnectionRef(
-                                named.kind(), named.workspaceId(), named.providerAccountId(), connectionId))
-                        .roles(previous.roles())
-                        .label(previous.label())
-                        .build(),
-                context.request(),
-                context.work(),
-                context.preparation(),
-                context.capturedAt());
     }
 
     public static ScmCaptureContext withVersion(ScmCaptureContext context, ItemVersion version) {

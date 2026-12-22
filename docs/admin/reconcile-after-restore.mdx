@@ -11,7 +11,7 @@ Use this procedure after each restore of a live instance, unless [the restore gu
 
 ## Before you start
 
-- You did steps 1 to 10 of [Recover the live instance](./backup-restore#recover-the-live-installation).
+- You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation).
   Provider egress is open and you signed in as an instance admin.
   Keep silent mode on until the end of this procedure.
 - On **Instance settings**, **Public address of this server** shows **Changes are on**.
@@ -94,7 +94,7 @@ If a hold is active, you can stop its checks directly.
 4. For GitLab, Slack and Outline, let the reconciliation sync recover the interval ([Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again)).
 5. In your incident record, write down each interval and each provider that you cannot recover.
 6. [Check the restore barrier](#check-the-restore-barrier) again for sends that the provider deliveries added.
-7. Continue with step 12 of [Recover the live instance](./backup-restore#recover-the-live-installation).
+7. Continue with step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation).
 
 The reconciliation sync restores the current state of the provider.
 It does not restore every past event, and it does not restore a source that was deleted.

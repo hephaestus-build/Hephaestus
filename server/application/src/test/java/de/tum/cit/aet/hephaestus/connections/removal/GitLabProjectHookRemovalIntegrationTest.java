@@ -223,7 +223,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 () -> true,
                 manager,
                 Clock.systemUTC(),
-                new SimpleMeterRegistry());
+                new ProviderResourceRemovalMetrics(rows, new SimpleMeterRegistry()));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         transactions = new TransactionTemplate(manager);
     }

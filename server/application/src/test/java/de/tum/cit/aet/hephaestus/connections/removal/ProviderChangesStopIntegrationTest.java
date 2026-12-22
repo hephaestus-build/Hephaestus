@@ -302,7 +302,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
                 query,
                 manager,
                 clock,
-                new SimpleMeterRegistry());
+                new ProviderResourceRemovalMetrics(rows, new SimpleMeterRegistry()));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         return dispatcher;
     }

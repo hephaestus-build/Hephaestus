@@ -258,7 +258,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 () -> true,
                 mock(PlatformTransactionManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new SimpleMeterRegistry());
+                new ProviderResourceRemovalMetrics(rows, new SimpleMeterRegistry()));
         ReflectionTestUtils.setField(dispatcher, "entityManager", mock(EntityManager.class));
 
         dispatcher.dispatch(row.getId());

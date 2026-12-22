@@ -45,7 +45,7 @@ A sweep that cannot remove all of that data also stops startup.
 
 ## Before you start
 
-- You restored the database and completed its migration with `server.stopped=true`, as steps 1 to 6 of [Recover the live instance](./backup-restore#recover-the-live-installation) describe.
+- You restored the database and completed its migration with `server.stopped=true`, as steps 1 to 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describe.
 - External egress stays denied, as step 3 of the same procedure describes.
 - You have the restricted incident record that lists each erasure after the recovery point.
 - You can read the objects in the journal bucket, as [Keep the privacy journal outside the database](./backup-restore#keep-the-privacy-journal-outside-the-database) describes.
@@ -435,7 +435,7 @@ What each fact does:
   The completion record counts these erasures as `erasures.waiting_for_removal`.
   The page shows **Waiting for Slack to confirm deletion** meanwhile, as [Person data requests](./person-data-requests) describes.
   - Slack refuses each removal while silent mode is on.
-    The removal runs after step 12 of [Recover the live instance](./backup-restore#recover-the-live-installation) turns silent mode off, and then the erasure finishes.
+    The removal runs after step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation) turns silent mode off, and then the erasure finishes.
   - A removal has 24 hours from its request.
     A restore keeps that time when the backup holds the request.
     Otherwise, the 24 hours count from the request that recovery writes again.
@@ -447,7 +447,7 @@ What each fact does:
   - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact that names that reply.
     A fact covers only the replies that it names, not the other replies of the same person.
   - Without that evidence, the erasure waits for an administrator, and startup continues.
-    The administrator resumes it in step 13 of [Recover the live instance](./backup-restore#recover-the-live-installation), after silent mode ends.
+    The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
   - An erasure from an earlier release has no such fact for the answers in the person's own Slack direct messages.
     If the restored database has such answers, this erasure waits for its own Resume.
     It does not wait if a replayed resolution covers the answers.
@@ -519,7 +519,7 @@ Keep it for the same period as each backup that can restore erased data, as [Bac
 
 The releases `v1.0.0-rc.9` to `v1.0.0-rc.31` cannot start with this profile in production.
 If the backup comes from `v1.0.0-rc.31` or an earlier release, run the recovery on a release that is later than `v1.0.0-rc.31`.
-In step 6 of [Recover the live instance](./backup-restore#recover-the-live-installation), upgrade the restored database to that release with its chart.
+In step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation), upgrade the restored database to that release with its chart.
 Keep every server stopped.
 If a rollback returned to one of these releases and you must reapply an erasure, upgrade again before you run the recovery.
 
@@ -606,7 +606,7 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 3. Remove the silence of `HephaestusServerDown`.
-4. Return to the read-only queries in step 7 of [Recover the live instance](./backup-restore#recover-the-live-installation).
+4. Return to the read-only queries in step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
    Verify silent mode, the restore barrier and the manifest before you start the normal server in step 8.
    To repeat step 7, keep the Deployment.
 5. After these checks pass, delete the server Deployment, which has no Pods now.
@@ -618,14 +618,14 @@ Silence it in your Alertmanager for the time of the recovery.
    kubectl -n "$NAMESPACE" delete deployment "$SERVER_DEPLOYMENT"
    ```
 
-6. Continue with step 8 of [Recover the live instance](./backup-restore#recover-the-live-installation).
+6. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
 
 ## Replay the default project end changes
 
 Recovery replays default project end facts from the manifest.
 Earlier releases only logged changes.
 Use this procedure if the recovery point predates default project end facts or the manifest has a gap in its default project end evidence.
-Do it in step 9 of [Recover the live instance](./backup-restore#recover-the-live-installation), while the address limit is still in place.
+Do it in step 9 of [Recover the live installation](./backup-restore#recover-the-live-installation), while the address limit is still in place.
 
 :::caution[CAUTION: A restore can bring back old dates]
 Team work can end later than its members were told.

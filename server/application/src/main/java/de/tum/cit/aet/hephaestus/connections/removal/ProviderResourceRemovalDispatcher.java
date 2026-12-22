@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.removal;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
@@ -10,12 +9,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,7 +44,7 @@ public class ProviderResourceRemovalDispatcher {
     private final ProviderChangesQuery providerChanges;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final MeterRegistry metrics;
+    private final ProviderResourceRemovalMetrics metrics;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -61,7 +58,7 @@ public class ProviderResourceRemovalDispatcher {
             ProviderChangesQuery providerChanges,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            MeterRegistry metrics) {
+            ProviderResourceRemovalMetrics metrics) {
         this.operations = operations;
         this.references = references;
         this.resources = resources;
@@ -112,7 +109,7 @@ public class ProviderResourceRemovalDispatcher {
                                 transactions.execute(status -> permitDispatch(operationId, attempt)))))
                 .orElse(Removal.NEEDS_AUTHORIZATION);
         transactions.executeWithoutResult(status -> finish(attempt, operationId, outcome));
-        count(attempt, outcome.name().toLowerCase(Locale.ROOT));
+        metrics.ended(attempt.resource().kind(), outcome);
     }
 
     private void discover(UUID operationId, Attempt attempt) {
@@ -124,12 +121,12 @@ public class ProviderResourceRemovalDispatcher {
             case Discovery.Found found -> registrations.recordDiscovered(operationId, found.resources());
             case Discovery.NotAuthorized _ -> {
                 transactions.executeWithoutResult(status -> finish(attempt, operationId, Removal.NEEDS_AUTHORIZATION));
-                count(attempt, "needs_authorization");
+                metrics.ended(attempt.resource().kind(), Removal.NEEDS_AUTHORIZATION);
             }
             case Discovery.Unconfirmed _ -> {
                 transactions.executeWithoutResult(
                         status -> finish(attempt, operationId, Removal.AWAITING_CONFIRMATION));
-                count(attempt, "discovery_unconfirmed");
+                metrics.discoveryUnconfirmed(attempt.resource().kind());
             }
         }
     }
@@ -151,7 +148,7 @@ public class ProviderResourceRemovalDispatcher {
                                 .getClass()
                                 .getName())
                 .log("Hephaestus could not process a provider removal; it tries again later");
-        count(attempt, "internal_error");
+        metrics.failed(attempt.resource().kind());
         transactions.executeWithoutResult(status -> {
             ProviderResourceOperation operation = attempted(attempt, operationId);
             if (operation == null) return;
@@ -165,16 +162,6 @@ public class ProviderResourceRemovalDispatcher {
                             : ProviderResourceOperation.State.PENDING,
                     clock.instant());
         });
-    }
-
-    private void count(Attempt attempt, String outcome) {
-        metrics.counter(
-                        ConnectionMetricNames.INTEGRATION_PROVIDER_REMOVAL_ATTEMPTS,
-                        "kind",
-                        attempt.resource().kind().path(),
-                        "outcome",
-                        outcome)
-                .increment();
     }
 
     private @Nullable Attempt claim(UUID id) {

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -142,6 +141,10 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequests.recordMergeRequestDiscussion(
                         workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE, null))
                 .isOne();
+        long connectionId = connections
+                .findActive(workspaceId, IntegrationKind.GITLAB)
+                .orElseThrow()
+                .connectionId();
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()
                         .build()
@@ -152,25 +155,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                         .put("body", "Retained description")
                         .put("commit_sha", HEAD)
                         .put("base_ref_oid", "b".repeat(40)),
-                workspaceId,
-                false);
-        long connectionId = connections
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .orElseThrow()
-                .connectionId();
-        var previous = context.pinned();
-        context = new ScmCaptureContext(
-                ItemFixtures.snapshot(previous.item(), previous.state())
-                        .version(previous.version())
-                        .integration(
-                                new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspaceId, null, connectionId))
-                        .roles(previous.roles())
-                        .label(previous.label())
-                        .build(),
-                context.request(),
-                context.work(),
-                context.preparation(),
-                context.capturedAt());
+                false,
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspaceId, null, connectionId));
         tokens = mock(ScmTokenSource.class);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(workspaceId)).thenReturn(Optional.of(serverUrl));

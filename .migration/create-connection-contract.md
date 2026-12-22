@@ -7,8 +7,8 @@ The request names its fields for each kind. The `userInput` map is gone.
 
 | Kind | Before | After |
 | --- | --- | --- |
-| `GITLAB` | `userInput.personalAccessToken` | `personalAccessToken` |
-| `OUTLINE` | `userInput.server_url`, `userInput.token` | `serverUrl`, `token` |
+| `GITLAB` | `userInput.personalAccessToken` | `accessToken` |
+| `OUTLINE` | `userInput.server_url`, `userInput.token` | `serverUrl`, `apiKey` |
 | `GITHUB`, `SLACK` | `userInput` empty or absent | Only `kind` |
 
 The answer has new fields:

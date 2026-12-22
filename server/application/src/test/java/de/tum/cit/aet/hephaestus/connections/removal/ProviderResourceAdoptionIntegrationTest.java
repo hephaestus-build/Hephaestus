@@ -1097,7 +1097,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 () -> true,
                 manager,
                 clock,
-                metrics);
+                new ProviderResourceRemovalMetrics(rows, metrics));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         return new Context(
                 resources, coordination, registrations, dispatcher, new TransactionTemplate(manager), clock, metrics);

@@ -370,6 +370,24 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReserveNoSlotForTheConnectionOfAPausedWorkspace() {
+        enqueue("github-burst", 10);
+        // A paused workspace keeps its connections active.
+        var paused = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-paused"));
+        WorkspaceTestFixtures.connectGitLab(connections, paused, "https://gitlab.example.org");
+        paused.suspend();
+        paused = workspaces.save(paused);
+        var server = new Slots(8, resolver);
+        var active = new ArrayList<Assignment>();
+        for (int i = 0; i < 8; i++) active.add(server.claim(store, LEASE).orElseThrow());
+
+        paused.resume();
+        workspaces.save(paused);
+        finish(server, active.getFirst());
+        assertThat(server.claim(store, LEASE)).isEmpty();
+    }
+
+    @Test
     void shouldSkipAnUncommittedClaimWithoutTakingItsSuccessor() throws Exception {
         long id = enqueue("rolling", 2);
         jdbc.update("UPDATE provider_event SET scope_key = 'rolling:one' WHERE workspace_id = ?", id);
