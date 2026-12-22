@@ -113,6 +113,18 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
     }
 
+    @ParameterizedTest
+    @EnumSource(names = {"SUSPENDED", "UNINSTALLED"})
+    void shouldNotSendAnAlertThatWasReportedAfterTheConnectionStopped(IntegrationState stopped) {
+        Connection connection = connection();
+        move(connection, IntegrationState.ACTIVE, "INITIATE");
+        move(connection, stopped, "ADMIN_STOP");
+
+        var late = report(connection, IntegrationAttentionChangedEvent.Problem.WEBHOOK_UNAVAILABLE);
+
+        assertThat(attention.isCurrent(late)).isFalse();
+    }
+
     @Test
     void shouldKeepTheAlertOfAConnectionThatTheProviderEnded() {
         Connection connection = connection();
@@ -135,16 +147,19 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(attention.isCurrent(alert)).isTrue();
 
         move(replacement, IntegrationState.ACTIVE, "OAUTH_COMPLETE");
+        assertThat(attention.isCurrent(alert)).isFalse();
 
+        move(replacement, IntegrationState.SUSPENDED, "ADMIN_STOP");
         assertThat(attention.isCurrent(alert)).isFalse();
     }
 
     private IntegrationAttentionChangedEvent refuse(Connection connection) {
-        attention.report(
-                connection.getId(),
-                connection.getWorkspace().getId(),
-                IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED,
-                false);
+        return report(connection, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
+    }
+
+    private IntegrationAttentionChangedEvent report(
+            Connection connection, IntegrationAttentionChangedEvent.Problem problem) {
+        attention.report(connection.getId(), connection.getWorkspace().getId(), problem, false);
         return events.of(
                         IntegrationAttentionChangedEvent.class,
                         IntegrationAttentionChangedEvent::connectionId,

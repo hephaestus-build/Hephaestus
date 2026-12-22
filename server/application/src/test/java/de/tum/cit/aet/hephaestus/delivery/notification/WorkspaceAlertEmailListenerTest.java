@@ -138,8 +138,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
         "GITLAB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
         "GITLAB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,GitLab sends no live changes to Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: GitLab sends no live changes to Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not set up live changes from GitLab for Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: Hephaestus could not set up live changes from GitLab for Owned",
         "SLACK,CREDENTIAL_REVOKED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned",
         "SLACK,CREDENTIAL_REVOKED,true,/admin/integrations/slack,Alert closed: Slack no longer accepts the connection to Owned"
     })
@@ -169,7 +169,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     void shouldSayWhichSlackDataWasErased() {
         assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
                         .text())
-                .contains("Hephaestus deleted the messages");
+                .contains(
+                        "Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them.");
     }
 
     @ParameterizedTest

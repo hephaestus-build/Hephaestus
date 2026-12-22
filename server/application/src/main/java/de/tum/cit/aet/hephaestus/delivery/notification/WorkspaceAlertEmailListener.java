@@ -129,7 +129,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case PROVIDER_SUSPENDED ->
                 "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case WEBHOOK_UNAVAILABLE ->
-                "%s accepted no webhook from Hephaestus, so changes show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
+                "Hephaestus could not set up a webhook in %s, so changes can show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
         };
     }
 
@@ -137,12 +137,12 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     // claims that the provider confirmed the repair. It can also be the first email that someone gets.
     private static String closed(Problem problem, Tool tool) {
         return switch (problem) {
-            case CREDENTIAL_EXPIRING -> "If the %s token needs a replacement again, a new alert opens.";
-            case CREDENTIAL_REVOKED -> "If %s refuses the connection again, a new alert opens." + tool.afterReconnect();
+            case CREDENTIAL_EXPIRING -> "This alert about the %s token is closed.";
+            case CREDENTIAL_REVOKED -> "This alert about the connection to %s is closed." + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
                 "If an admin also suspended the workspace, select Resume workspace in its settings.";
             case WEBHOOK_UNAVAILABLE ->
-                "If %s still refuses a webhook for a project, changes in that project show after a sync.";
+                "If %s still refuses a webhook for a project, changes in that project can show only after a sync.";
         };
     }
 

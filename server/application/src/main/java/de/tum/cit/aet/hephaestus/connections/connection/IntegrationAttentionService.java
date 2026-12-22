@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplace
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -149,11 +150,20 @@ public class IntegrationAttentionService implements IntegrationAttention {
                 .filter(connection -> event.recovered()
                         ? connection.getAttentionProblem() == null
                         : connection.getAttentionProblem() == event.problem())
-                // Another Slack team can take the place of the one that ended.
-                .filter(connection -> connections
-                        .findActive(event.workspaceId(), connection.getKind())
-                        .filter(active -> !active.getId().equals(connection.getId()))
-                        .isEmpty())
+                .filter(this::offersRepair)
                 .isPresent();
+    }
+
+    /** Delivery asks again, because a report can also arrive after its connection stopped. */
+    private boolean offersRepair(Connection connection) {
+        return switch (connection.getState()) {
+            case PENDING, ACTIVE -> true;
+            case SUSPENDED -> false;
+            // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
+            case UNINSTALLED ->
+                connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED
+                        && connections.findConnected(connection.getWorkspace().getId(), connection.getKind()).stream()
+                                .allMatch(other -> other.getState() == IntegrationState.PENDING);
+        };
     }
 }
