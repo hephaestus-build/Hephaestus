@@ -134,7 +134,7 @@ de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy -> de
 de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubResourceAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x7
 de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x1
 de.tum.cit.aet.hephaestus.work.scm.github.sync.status.GitHubConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x2
-de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x4
+de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x2
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x3
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x2
 de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitHubAppConfig x1
@@ -253,7 +253,7 @@ de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle 
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x5
 de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubConnectionStateListener -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x5
+de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x7
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenRotationScheduler -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3

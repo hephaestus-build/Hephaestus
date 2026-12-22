@@ -60,7 +60,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(connections.findActiveId(1L, IntegrationKind.GITHUB)).thenReturn(Optional.of(11L));
         when(tokens.kind()).thenReturn(IntegrationKind.GITHUB);
         when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
-        when(tokens.accessToken(1L)).thenReturn(Optional.of("test-token"));
+        when(tokens.accessToken(1L, "https://scm.example/owner/repo.git")).thenReturn(Optional.of("test-token"));
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));

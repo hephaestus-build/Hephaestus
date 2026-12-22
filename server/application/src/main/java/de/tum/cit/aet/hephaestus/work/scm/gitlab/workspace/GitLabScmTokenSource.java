@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import java.util.Optional;
@@ -32,9 +33,12 @@ public class GitLabScmTokenSource implements ScmTokenSource {
     }
 
     @Override
-    public Optional<String> accessToken(long scopeId) {
-        String token = gitLabTokenService.getAccessToken(scopeId);
-        return (token == null || token.isBlank()) ? Optional.empty() : Optional.of(token);
+    public Optional<String> accessToken(long scopeId, String cloneUrl) {
+        var access = gitLabTokenService.access(scopeId);
+        var origin = ScmOrigin.of(cloneUrl);
+        return origin.isPresent() && origin.equals(ScmOrigin.of(access.serverUrl()))
+                ? Optional.of(access.token())
+                : Optional.empty();
     }
 
     @Override

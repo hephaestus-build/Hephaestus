@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -53,6 +54,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -235,8 +238,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
-        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
-        when(tokenService.getAccessToken(7L)).thenReturn("glpat-token");
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "glpat-token"));
         doAnswer(invocation -> {
                     Consumer<CommitDetails> consumer = invocation.getArgument(4);
                     consumer.accept(capturedCommit("fine"));
@@ -271,6 +273,32 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
                         any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"main", "feature"})
+    void shouldFetchWithTheServerAndTokenOfOneReadWhenABranchIsPushed(String branch) throws IOException {
+        var projectInfo = createProjectInfo(42L, "org/proj");
+        activeLocalGitRepository(projectInfo);
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "glpat-token"));
+
+        onRoute(mockMessage(
+                "gitlab.?connection.1.push",
+                new GitLabPushEventDTO(
+                        "push",
+                        "refs/heads/" + branch,
+                        "before",
+                        "after",
+                        "after",
+                        42L,
+                        projectInfo,
+                        1,
+                        List.of(webhookCommit("after")))));
+
+        verify(gitRepositoryManager)
+                .ensureRepository(new RepositoryKey(7L, 42L), DEFAULT_SERVER_URL + "/org/proj.git", "glpat-token");
+        verify(tokenService, never()).resolveServerUrl(any());
+        verify(tokenService, never()).getAccessToken(any());
+    }
+
     @Test
     void shouldPersistWebhookCommitsWhenLocalGitHasNoAfterSha() throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");
@@ -303,8 +331,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack() throws IOException {
         var project = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(project);
-        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
-        when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "fixture-token"));
         doAnswer(call -> {
                     Consumer<CommitDetails> capture = call.getArgument(4);
                     capture.accept(capturedCommit("blocked"));

@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.time.Instant;
@@ -59,7 +59,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubAppTokenService tokenService;
+    private final GitHubWorkspaceAccess workspaceAccess;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final CommitRepository commitRepository;
@@ -72,7 +72,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
     public GitHubPushMessageHandler(
             GitRepositoryManager gitRepositoryManager,
-            GitHubAppTokenService tokenService,
+            GitHubWorkspaceAccess workspaceAccess,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             CommitRepository commitRepository,
@@ -90,7 +90,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                 deserializer,
                 transactionTemplate);
         this.gitRepositoryManager = gitRepositoryManager;
-        this.tokenService = tokenService;
+        this.workspaceAccess = workspaceAccess;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.commitRepository = commitRepository;
@@ -179,47 +179,62 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
         }
     }
 
+    /** Fetches the clone with the access of the workspace that handles the push. */
     private void processCommitsViaLocalGit(GitHubPushEventDTO event, Repository repository, Long scopeId) {
-        RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String repoName = sanitizeForLog(repository.getNameWithOwner());
-        String beforeSha = event.before();
-        String afterSha = event.after();
 
-        int[] failed = {0};
+        int failed;
         try {
-            String cloneUrl = GitCloneUrl.require("https://github.com", repository.getNameWithOwner());
-            String token = null;
-            if (event.installation() != null && tokenService.isConfigured()) {
-                token = tokenService.getInstallationToken(event.installation().id());
+            // The repository row is of github.com, so access to another server cannot fetch it.
+            var access = workspaceAccess
+                    .of(scopeId)
+                    .filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                    .orElse(null);
+            if (access == null) {
+                log.info(
+                        "Skipped local git processing: reason=noWorkspaceAccess, scopeId={}, repoName={}",
+                        scopeId,
+                        repoName);
+                failed = 1;
+            } else {
+                failed = captureFromClone(event, repository, scopeId, access);
+                log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed);
             }
-            gitRepositoryManager.ensureRepository(key, cloneUrl, token);
-
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
-            var origin = new CommitDetailsPersister.Origin(
-                    scopeId,
-                    DataSource.WEBHOOK,
-                    IdentityProviderType.GITHUB,
-                    sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId));
-            gitRepositoryManager.forEachCommitInRange(
-                    key,
-                    isInitialPush(beforeSha) ? null : beforeSha,
-                    afterSha,
-                    shas -> commitRepository.findGitDetailsCapturedShas(repository.getId(), shas),
-                    info -> {
-                        if (persister.persist(info, repository, origin) == Outcome.FAILED) failed[0]++;
-                    });
-
-            log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
         } catch (Exception e) {
             DeliveryInbox.rethrowRejectedWrite();
             log.error(
                     "Failed to process commits via local git, falling back to webhook: repoName={}, error={}",
                     repoName,
                     e.getClass().getSimpleName());
-            failed[0]++;
+            failed = 1;
         }
-        if (failed[0] > 0) processCommitsViaWebhook(event, repository, true);
+        if (failed > 0) processCommitsViaWebhook(event, repository, true);
+    }
+
+    /** Returns how many commits of the push it could not capture. */
+    private int captureFromClone(
+            GitHubPushEventDTO event, Repository repository, Long scopeId, GitHubWorkspaceAccess.Access access) {
+        RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
+        gitRepositoryManager.ensureRepository(
+                key, GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner()), access.token());
+
+        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        var origin = new CommitDetailsPersister.Origin(
+                scopeId,
+                DataSource.WEBHOOK,
+                IdentityProviderType.GITHUB,
+                sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
+                email -> authorResolver.resolveByEmail(email, providerId));
+        int[] failed = {0};
+        gitRepositoryManager.forEachCommitInRange(
+                key,
+                isInitialPush(event.before()) ? null : event.before(),
+                event.after(),
+                shas -> commitRepository.findGitDetailsCapturedShas(repository.getId(), shas),
+                info -> {
+                    if (persister.persist(info, repository, origin) == Outcome.FAILED) failed[0]++;
+                });
+        return failed[0];
     }
 
     /**

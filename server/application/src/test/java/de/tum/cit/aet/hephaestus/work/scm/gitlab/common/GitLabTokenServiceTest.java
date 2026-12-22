@@ -7,8 +7,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmAccess;
@@ -16,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmCo
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +39,9 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
     @Mock
     private InstallationTokenProvider tokenProvider;
+
+    @Mock
+    private ActiveScmCredentials credentials;
 
     private WebClient mockWebClient;
     private GitLabTokenService tokenService;
@@ -51,7 +61,50 @@ class GitLabTokenServiceTest extends BaseUnitTest {
                 Duration.ofMillis(200),
                 Duration.ofMinutes(5));
 
-        tokenService = new GitLabTokenService(tokenProvider, () -> builder, properties);
+        tokenService = new GitLabTokenService(tokenProvider, credentials, () -> builder, properties);
+    }
+
+    @Nested
+    class Access {
+
+        @Test
+        void shouldReturnTheServerAndTokenOfTheConnection() {
+            when(credentials.withToken(1L))
+                    .thenReturn(Optional.of(source(IntegrationKind.GITLAB, "https://gitlab.example.com/", "glpat")));
+
+            assertThat(tokenService.access(1L))
+                    .isEqualTo(new GitLabTokenService.ServerAccess("https://gitlab.example.com", "glpat"));
+            verifyNoInteractions(tokenProvider);
+        }
+
+        @Test
+        void shouldRefuseTheTokenOfAnotherProvider() {
+            when(credentials.withToken(1L))
+                    .thenReturn(Optional.of(source(IntegrationKind.GITHUB, "https://github.com", "ghp")));
+
+            assertThatThrownBy(() -> tokenService.access(1L))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("no active GitLab connection");
+        }
+
+        @Test
+        void shouldRefuseWhenNoTokenIsStored() {
+            when(credentials.withToken(1L))
+                    .thenReturn(Optional.of(source(IntegrationKind.GITLAB, "https://gitlab.example.com", null)));
+
+            assertThatThrownBy(() -> tokenService.access(1L))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("no stored token");
+        }
+
+        private static ActiveScm source(IntegrationKind kind, String serverUrl, @Nullable String token) {
+            return new ActiveScm(
+                    10L,
+                    1L,
+                    kind,
+                    new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, serverUrl),
+                    token == null ? null : new BearerToken(token, null));
+        }
     }
 
     @Nested

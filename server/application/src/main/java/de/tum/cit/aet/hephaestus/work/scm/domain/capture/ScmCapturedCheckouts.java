@@ -95,7 +95,7 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM connection is unavailable"));
         String cloneUrl = GitCloneUrl.of(permitted.serverUrl(), project.path())
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM server is unavailable"));
-        String token = source.accessToken(workspaceId)
+        String token = source.accessToken(workspaceId, cloneUrl)
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM credentials are unavailable"));
         git.ensureRepository(repository, cloneUrl, token);
         Integer review = key.review();

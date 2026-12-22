@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
@@ -40,19 +42,45 @@ public class GitLabTokenService {
     private static final String USER_ENDPOINT = "/api/v4/user";
 
     private final InstallationTokenProvider tokenProvider;
+    private final ActiveScmCredentials credentials;
     private final WebClient validationWebClient;
     private final GitLabProperties properties;
     private final Cache<Long, ValidatedToken> validationCache;
 
     public GitLabTokenService(
-            InstallationTokenProvider tokenProvider, GitLabWebClients webClientBuilder, GitLabProperties properties) {
+            InstallationTokenProvider tokenProvider,
+            ActiveScmCredentials credentials,
+            GitLabWebClients webClientBuilder,
+            GitLabProperties properties) {
         this.tokenProvider = tokenProvider;
+        this.credentials = credentials;
         this.validationWebClient = webClientBuilder.builder().build();
         this.properties = properties;
         this.validationCache = Caffeine.newBuilder()
                 .expireAfterWrite(properties.tokenValidationCacheDuration())
                 .maximumSize(1000)
                 .build();
+    }
+
+    /**
+     * The server and the Personal Access Token of a scope's GitLab connection, from one read of it, so the token goes
+     * only to the server it was stored with.
+     *
+     * @throws IllegalStateException if the scope has no active GitLab connection or no token
+     */
+    public ServerAccess access(long scopeId) {
+        var source = credentials
+                .withToken(scopeId)
+                .filter(active -> active.kind() == IntegrationKind.GITLAB)
+                .orElseThrow(() -> new IllegalStateException("Scope " + scopeId + " has no active GitLab connection."));
+        var bearer = source.bearer();
+        if (bearer == null || bearer.token().isBlank()) {
+            throw new IllegalStateException("The GitLab connection of scope " + scopeId + " has no stored token.");
+        }
+        String stored = source.connection().serverUrl();
+        return new ServerAccess(
+                stored == null || stored.isBlank() ? properties.defaultServerUrl() : serverUrlOf(stored),
+                bearer.token());
     }
 
     /**
@@ -176,6 +204,15 @@ public class GitLabTokenService {
 
     private static String stripTrailingSlash(String url) {
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    /** A server URL as the API clients address it, and the token that belongs to it. */
+    public record ServerAccess(String serverUrl, String token) {
+        /** Excludes the token value to prevent accidental credential exposure in logs. */
+        @Override
+        public String toString() {
+            return "ServerAccess[serverUrl=" + serverUrl + "]";
+        }
     }
 
     /**

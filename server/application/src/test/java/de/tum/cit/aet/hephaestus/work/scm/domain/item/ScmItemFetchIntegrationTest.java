@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -249,7 +250,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(git.isEnabled()).thenReturn(true);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(URL));
-        when(tokens.accessToken(anyLong())).thenAnswer(call -> {
+        when(tokens.accessToken(anyLong(), startsWith(URL + "/"))).thenAnswer(call -> {
             transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
             return Optional.of("token");
         });

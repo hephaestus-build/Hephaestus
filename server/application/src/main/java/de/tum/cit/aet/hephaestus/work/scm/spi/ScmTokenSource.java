@@ -20,7 +20,9 @@ public interface ScmTokenSource {
     IntegrationKind kind();
 
     /**
-     * Returns a bearer access token for the given workspace scope, if available.
+     * Returns a bearer access token for the given workspace scope, if its connection is on the server of
+     * {@code cloneUrl}. One read of the connection gives the token and the server, so a connection that
+     * moves to another server after the caller built the URL gives no token.
      *
      * <p>The token semantics depend on the kind:
      *
@@ -29,7 +31,7 @@ public interface ScmTokenSource {
      *   <li>GitHub PAT / GitLab PAT: the stored personal access token
      * </ul>
      */
-    Optional<String> accessToken(long scopeId);
+    Optional<String> accessToken(long scopeId, String cloneUrl);
 
     /**
      * Returns the resolved server URL the token authenticates against (e.g. {@code

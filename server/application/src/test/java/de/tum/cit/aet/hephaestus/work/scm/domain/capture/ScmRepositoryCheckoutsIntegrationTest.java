@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -179,7 +180,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         tokens = mock(ScmTokenSource.class);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(SERVER_URL));
-        when(tokens.accessToken(anyLong())).thenReturn(Optional.of(TOKEN));
+        when(tokens.accessToken(anyLong(), startsWith(SERVER_URL + "/"))).thenReturn(Optional.of(TOKEN));
         var properties = new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40);
         var locks = new GitRepositoryLockManager();
         var layout = new FabricLayout(temporary.resolve("fabric").toString());
@@ -232,7 +233,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
                 .isInstanceOf(RepositoryCheckoutException.class)
                 .hasMessage("SCM connection is unavailable");
-        verify(tokens, never()).accessToken(anyLong());
+        verify(tokens, never()).accessToken(anyLong(), anyString());
         verify(git, never()).ensureRepository(any(), anyString(), any(), any());
     }
 

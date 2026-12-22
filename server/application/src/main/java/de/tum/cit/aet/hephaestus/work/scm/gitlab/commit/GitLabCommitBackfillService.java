@@ -113,17 +113,16 @@ public class GitLabCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         try {
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
-            String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+            var access = tokenService.access(scopeId);
+            String cloneUrl = GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner());
+            gitRepositoryManager.ensureRepository(key, cloneUrl, access.token());
 
             Long providerId = Objects.requireNonNull(repository.getProvider().getId());
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
-                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
+                    sha -> CommitUtils.buildGitLabCommitUrl(access.serverUrl(), repository.getNameWithOwner(), sha),
                     email -> authorResolver.resolveByEmail(email, providerId),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
