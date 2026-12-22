@@ -159,9 +159,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var target = command(IntegrationKind.GITHUB);
         var event = target.event();
         long workspace = event.workspaceId();
+        var item = productItems.require(workspace, event.itemId());
         doThrow(new InvalidInputException("private test detail"))
                 .when(productItems)
-                .pin(eq(productItems.require(workspace, event.itemId())), isNull());
+                .pin(eq(item), isNull());
         publish(event);
 
         switch (change) {
