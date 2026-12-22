@@ -1,16 +1,33 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
 
     private StoredEventHandling() {}
+
+    static String claimSql() {
+        var claim = Arrays.stream(ProviderEventRepository.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("claim"))
+                .findFirst()
+                .orElseThrow();
+        return Objects.requireNonNull(claim.getAnnotation(Query.class)).value();
+    }
+
+    /** Claims once on a fresh server. The caller controls the lifetime of the lease. */
+    public static Optional<ProviderEventStore.Claimed> claim(ProviderEventStore store, Duration lease) {
+        return new ProviderEventClaimers.Slots(1).claim(store, lease).map(ProviderEventStore.Assignment::event);
+    }
 
     /** Stores one event for a workspace, or an installation event, and returns its id. */
     public static long stored(ProviderEventStore store, JdbcTemplate jdbc, @Nullable Long workspaceId, String subject) {

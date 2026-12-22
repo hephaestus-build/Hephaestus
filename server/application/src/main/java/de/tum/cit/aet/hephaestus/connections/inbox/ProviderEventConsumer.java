@@ -75,6 +75,7 @@ public class ProviderEventConsumer {
     }
 
     private final ProviderEventStore store;
+    private final ProviderEventClaimers.Slots slots;
     private final IntegrationMessageDispatcher dispatcher;
     private final List<RouteAdmission> routeAdmissions;
     private final ProviderEventDispatch inbox;
@@ -110,6 +111,7 @@ public class ProviderEventConsumer {
             ApplicationEventPublisher events,
             Clock clock) {
         this.store = store;
+        this.slots = new ProviderEventClaimers.Slots(properties.claimers());
         this.dispatcher = dispatcher;
         this.routeAdmissions = routeAdmissions;
         this.inbox = inbox;
@@ -182,10 +184,11 @@ public class ProviderEventConsumer {
      */
     @SuppressWarnings("try") // A handler can still be talking to a provider when a lease is taken back.
     public boolean claimAndHandle() {
-        Optional<ProviderEventStore.Claimed> claimed;
+        Optional<ProviderEventStore.Assignment> assignment;
         try {
-            claimed = store.claim(LEASE);
+            assignment = slots.claim(store, LEASE);
         } catch (RuntimeException failure) {
+            meters.claimFailed();
             // A claim that cannot start its transaction, such as on a full pool, fails as a TransactionException.
             // The claimer waits for the next poll; it must not end.
             log.warn(
@@ -193,19 +196,21 @@ public class ProviderEventConsumer {
                     failure.getClass().getName());
             return false;
         }
-        if (claimed.isEmpty()) return false;
+        if (assignment.isEmpty()) return false;
+        var reserved = assignment.orElseThrow();
+        var claimed = reserved.event();
         try (var call = evaluation == null
                 ? null
-                : evaluation.beginCall(
-                        EvaluationObservations.CallKind.PROVIDER_EVENT,
-                        Long.toString(claimed.get().id()))) {
-            handle(claimed.get());
+                : evaluation.beginCall(EvaluationObservations.CallKind.PROVIDER_EVENT, Long.toString(claimed.id()))) {
+            handle(claimed);
         } catch (RuntimeException failure) {
             // The outcome could not be recorded; the lease expires and the reaper returns the event.
             log.warn(
                     "Provider event outcome not recorded: eventId={}, error.type={}",
-                    claimed.get().id(),
+                    claimed.id(),
                     failure.getClass().getName());
+        } finally {
+            slots.finished(reserved);
         }
         return true;
     }

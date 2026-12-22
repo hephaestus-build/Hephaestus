@@ -1229,6 +1229,10 @@ export type ConsentStatus = {
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
 export type ConsumerDeadLetter = {
+	/**
+	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
+	 */
+	earliestRetryAt?: Date;
 	errorClass: string;
 	failedAt: Date;
 	id: number;

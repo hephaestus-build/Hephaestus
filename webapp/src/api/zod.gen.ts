@@ -691,6 +691,7 @@ export const zConsentStatus = z.object({
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
 export const zConsumerDeadLetter = z.object({
+	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	errorClass: z.string(),
 	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.int(),

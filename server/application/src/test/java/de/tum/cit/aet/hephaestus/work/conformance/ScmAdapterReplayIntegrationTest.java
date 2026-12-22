@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
@@ -274,7 +275,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     workspace.getId());
             assertThat(pending).as(step).hasSize(queued ? 1 : 0);
             if (queued) {
-                var claimed = inbox.claim(Duration.ofMinutes(1)).orElseThrow();
+                var claimed =
+                        StoredEventHandling.claim(inbox, Duration.ofMinutes(1)).orElseThrow();
                 assertThat(claimed.id()).isEqualTo(pending.getFirst());
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);

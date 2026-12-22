@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -96,7 +97,7 @@ public class ProviderEventStore {
         BUSY
     }
 
-    /** A failed event, as the dead-letter API shows it. */
+    /** A failed event, as the dead-letter API shows it; {@code earliestRetryAt} only while a provider limit holds. */
     public record DeadLetter(
             long id,
             @Nullable Long workspaceId,
@@ -105,7 +106,8 @@ public class ProviderEventStore {
             Instant receivedAt,
             Instant failedAt,
             @Nullable Instant replayedAt,
-            @Nullable Long replayedBy) {}
+            @Nullable Long replayedBy,
+            @Nullable Instant earliestRetryAt) {}
 
     /**
      * Stores each arrival once: a delivery that a provider sends again finds its row and adds none. The notification
@@ -134,29 +136,72 @@ public class ProviderEventStore {
         events.boundStatements(timeout.toMillis() + "ms");
     }
 
+    public record Assignment(String provider, Claimed event, boolean newRound) {}
+
     /**
-     * Leases the oldest due event whose scope has no leased event and no older open one. A failed event waits for its
-     * retry at the head of its scope, so the scope keeps its order. The events of a suspended workspace wait until it
-     * is active again, except a {@linkplain ConsumerSubjectMath#isRemovalNotice removal notice}.
+     * The claim lock covers selection and the lease write. The handler keeps its slot after the lock is released.
+     * Each scope waits for its oldest open event. Only removal notices can run in a suspended workspace.
      */
-    @Transactional
-    @WorkspaceAgnostic("The claim offers the queued events of every workspace and of the installation")
-    public Optional<Claimed> claim(Duration lease) {
+    @Transactional(timeout = 5)
+    @WorkspaceAgnostic(
+            "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. The reservation checks only whether another provider is connected.")
+    public Optional<Assignment> claim(
+            Duration lease,
+            int allowance,
+            String fullProvider,
+            Optional<String> previous,
+            Map<String, Set<String>> served) {
         var providers = dispatcher.claimableProviders();
         if (providers.isEmpty()) return Optional.empty();
-        return events.claim(lease.toSeconds(), providers)
-                .map(row -> new Claimed(
-                        row.getId(),
-                        row.getWorkspaceId(),
-                        new ProviderEvent(
-                                row.getSubject(),
-                                mapper.readValue(row.getHeaders(), HEADERS),
-                                row.getPayload(),
-                                row.getReceivedAt()),
-                        row.getAttempt(),
-                        row.getFailures(),
-                        row.getLeaseEpoch(),
-                        row.getTransientSince()));
+        var selection = new Selection(events, mapper, lease.toSeconds(), allowance);
+        if (previous.isEmpty()) {
+            var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
+            return selection.pick(providers, fullProvider, turns);
+        }
+        // A single slot rotates providers and gives each ready workspace a turn within its provider.
+        var ordered = providers.stream().sorted().toList();
+        int last = ordered.indexOf(previous.orElseThrow());
+        for (int i = 1; i <= ordered.size(); i++) {
+            String provider = ordered.get((last + i) % ordered.size());
+            var next = selection.pick(
+                    List.of(provider),
+                    "",
+                    served.getOrDefault(provider, Set.of()).toArray(String[]::new));
+            if (next.isPresent()) return next;
+        }
+        return Optional.empty();
+    }
+
+    private record Selection(ProviderEventRepository events, ObjectMapper mapper, long leaseSeconds, int allowance) {
+        private Optional<Assignment> pick(List<String> providers, String fullProvider, String[] served) {
+            if (served.length > 0) {
+                var next = events.claim(leaseSeconds, providers, fullProvider, allowance, false, served);
+                if (next.isPresent()) return next.map(event -> assignment(event, false));
+            }
+            // Start another round before lending spare slots to workspaces already at their share.
+            var row = events.claim(leaseSeconds, providers, fullProvider, allowance, false, new String[0]);
+            if (row.isEmpty())
+                row = events.claim(leaseSeconds, providers, fullProvider, allowance, true, new String[0]);
+            return row.map(event -> assignment(event, true));
+        }
+
+        private Assignment assignment(ProviderEventRepository.ClaimedRow row, boolean newRound) {
+            return new Assignment(
+                    row.getProvider(),
+                    new Claimed(
+                            row.getId(),
+                            row.getWorkspaceId(),
+                            new ProviderEvent(
+                                    row.getSubject(),
+                                    mapper.readValue(row.getHeaders(), HEADERS),
+                                    row.getPayload(),
+                                    row.getReceivedAt()),
+                            row.getAttempt(),
+                            row.getFailures(),
+                            row.getLeaseEpoch(),
+                            row.getTransientSince()),
+                    newRound);
+        }
     }
 
     /** Ends a leased event; false when its lease was taken back meanwhile. */
@@ -179,12 +224,18 @@ public class ProviderEventStore {
                 == 1;
     }
 
-    /** Ends a leased event as a dead letter. It keeps its payload, so a replay needs nothing else. */
+    /**
+     * Ends a leased event as a dead letter. It keeps its payload, so a replay needs nothing else, and a replay before
+     * {@code wait} ends waits for the rest of it.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
-    public boolean dead(long id, int leaseEpoch, String errorClass) {
-        return changed(
-                events.dead(id, leaseEpoch, errorClass.length() <= 255 ? errorClass : errorClass.substring(0, 255)));
+    public boolean dead(long id, int leaseEpoch, String errorClass, Duration wait) {
+        return changed(events.dead(
+                id,
+                leaseEpoch,
+                errorClass.length() <= 255 ? errorClass : errorClass.substring(0, 255),
+                wait.toMillis() / 1000.0));
     }
 
     /** Extends a matching lease without waiting on a write fence; false when the row is locked or the lease changed. */
@@ -324,7 +375,8 @@ public class ProviderEventStore {
     }
 
     /**
-     * Queues a dead letter again, as its first attempt. The steps it committed stay, so its handler skips them.
+     * Queues a dead letter again, as its first attempt. The steps it committed stay, so its handler skips them. A
+     * provider limit that still holds delays that attempt.
      *
      * @return the replayed event, or empty when no dead letter of that workspace has the id
      */
@@ -359,6 +411,7 @@ public class ProviderEventStore {
                 row.getReceivedAt(),
                 row.getFailedAt(),
                 row.getReplayedAt(),
-                row.getReplayedBy());
+                row.getReplayedBy(),
+                row.getEarliestRetryAt());
     }
 }

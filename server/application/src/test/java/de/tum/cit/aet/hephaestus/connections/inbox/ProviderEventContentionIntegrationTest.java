@@ -148,7 +148,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 laterDelivery);
         long laterId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, laterDelivery));
-        var claimed = store.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
         var handler = mock(IntegrationMessageHandler.class);
@@ -231,7 +231,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("DONE");
                 assertThat(copies(first, copy)).isEqualTo(1);
                 assertThat(copies(other, copy)).isEqualTo(1);
-                var later = store.claim(Duration.ofMinutes(2)).orElseThrow();
+                var later =
+                        StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
                 assertThat(later.id()).isEqualTo(laterId);
                 assertThat(store.complete(later.id(), later.leaseEpoch())).isTrue();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -284,7 +285,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String subject = "github.fixture." + unique + ".message";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
-        var claimed = store.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         var handler = mock(IntegrationMessageHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
@@ -331,7 +332,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz, attempt=? WHERE id=?",
                 earlierAttempts,
                 id);
-        var claimed = store.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         var handler = mock(IntegrationMessageHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));

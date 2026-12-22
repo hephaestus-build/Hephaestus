@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
@@ -18,6 +20,7 @@ import java.lang.ref.Reference;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +83,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                         "UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ? AND state = 'QUEUED'",
                         id))
                 .isOne();
-        Claimed next = store.claim(LEASE).orElseThrow();
+        Claimed next = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(next.id()).isEqualTo(id);
         return next;
     }
@@ -94,12 +97,18 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         workspace.suspend();
         workspace = workspaces.save(workspace);
 
-        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(notice);
-        assertThat(store.claim(LEASE)).isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .get()
+                .extracting(Claimed::id)
+                .isEqualTo(notice);
+        assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
 
         workspace.resume();
         workspaces.save(workspace);
-        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(rename);
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .get()
+                .extracting(Claimed::id)
+                .isEqualTo(rename);
     }
 
     private static Throwable badGateway() {
@@ -115,7 +124,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         store.store(List.of(arrival("github.?.?.installation", "outage")));
         jdbc.update(
                 "UPDATE provider_event SET received_at = clock_timestamp() - interval '1 day' WHERE delivery_key = 'outage'");
-        Claimed first = store.claim(LEASE).orElseThrow();
+        Claimed first = StoredEventHandling.claim(store, LEASE).orElseThrow();
         long id = first.id();
         poison.handleFailure(first, failure);
         Claimed second = nextAttempt(id);
@@ -135,7 +144,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                         .getClass()
                         .getName());
         assertThat(store.replay(null, id, 42L)).isPresent();
-        Claimed replay = store.claim(LEASE).orElseThrow();
+        Claimed replay = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(replay.transientSince()).isNull();
         assertThat(replay.event().payload()).containsExactly(first.event().payload());
     }
@@ -143,7 +152,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void unknownFailureStillEndsAtTheAttemptLimit() {
         store.store(List.of(arrival("github.?.?.installation", "unknown")));
-        Claimed claimed = store.claim(LEASE).orElseThrow();
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         long id = claimed.id();
         for (int attempt = 1; attempt < 10; attempt++) {
             poison.handleFailure(claimed, new IllegalStateException());
@@ -159,7 +168,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void contentionPreservesTheWindowAndUnknownFailureResetsIt() {
         store.store(List.of(arrival("github.?.?.installation", "busy")));
-        Claimed first = store.claim(LEASE).orElseThrow();
+        Claimed first = StoredEventHandling.claim(store, LEASE).orElseThrow();
         long id = first.id();
         poison.retry(first, ProviderEventStore.RetryKind.BUSY);
         Claimed second = nextAttempt(id);
@@ -185,10 +194,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         var version = new Arrival(null, "figma", "figma.file.version", "version", Map.of(), new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
 
-        assertThat(store.claim(LEASE))
+        assertThat(StoredEventHandling.claim(store, LEASE))
                 .map(ProviderEventStoreIntegrationTest::delivery)
                 .contains("installation");
-        assertThat(store.claim(LEASE)).isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM provider_event WHERE delivery_key = 'version' AND attempt = 0",
                         String.class))
@@ -201,10 +210,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
 
         try (var _ = RunningMigration.start(dataSource)) {
-            assertThat(store.claim(LEASE)).isEmpty();
+            assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
         }
 
-        assertThat(store.claim(LEASE))
+        assertThat(StoredEventHandling.claim(store, LEASE))
                 .map(ProviderEventStoreIntegrationTest::delivery)
                 .contains("barrier");
     }
@@ -229,7 +238,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                             "SELECT state FROM provider_event WHERE delivery_key = 'shape'", String.class))
                     .isEqualTo("QUEUED");
         }
-        assertThat(store.claim(LEASE))
+        assertThat(StoredEventHandling.claim(store, LEASE))
                 .map(ProviderEventStoreIntegrationTest::delivery)
                 .contains("shape");
     }
@@ -237,7 +246,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLetAnEventClaimedBeforeAMigrationRenewAndCompleteWhileTheMigrationRuns() throws Exception {
         store.store(List.of(arrival("github.?.?.installation", "in-flight")));
-        Claimed claimed = store.claim(LEASE).orElseThrow();
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
 
         try (var _ = RunningMigration.start(dataSource)) {
             assertThat(store.renew(claimed.id(), claimed.leaseEpoch(), LEASE)).isTrue();
@@ -252,14 +261,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.store(List.of(arrival("github.?.?.installation", "d-1"))))
                 .isZero();
 
-        Claimed claimed = store.claim(LEASE).orElseThrow();
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(claimed.workspaceId()).isNull();
         assertThat(claimed.event().subject()).isEqualTo("github.?.?.installation");
         assertThat(claimed.event().header("X-GitHub-Event")).isEqualTo("issues");
         assertThat(new String(claimed.event().payload(), StandardCharsets.UTF_8))
                 .contains("d-1");
         assertThat(claimed.attempt()).isEqualTo(1);
-        assertThat(store.claim(LEASE)).isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
     }
 
     @Test
@@ -269,15 +278,15 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 arrival("github.?.?.installation_repositories", "global-repositories"),
                 arrival("github.org.?.installation_target", "global-target")));
 
-        Claimed first = store.claim(LEASE).orElseThrow();
-        assertThat(store.claim(LEASE)).isEmpty();
+        Claimed first = StoredEventHandling.claim(store, LEASE).orElseThrow();
+        assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
         assertThat(jdbc.queryForObject(
                         "SELECT count(DISTINCT scope_key) FROM provider_event WHERE delivery_key LIKE ?",
                         Integer.class,
                         "global-%"))
                 .isEqualTo(1);
         assertThat(store.complete(first.id(), first.leaseEpoch())).isTrue();
-        assertThat(store.claim(LEASE)).isPresent();
+        assertThat(StoredEventHandling.claim(store, LEASE)).isPresent();
     }
 
     @Test
@@ -289,15 +298,16 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE provider_event SET subject = 'github.org.?.organization', "
                 + "scope_key = 'installation:github.org.?' WHERE delivery_key = 'a-3'");
 
-        Claimed first = store.claim(LEASE).orElseThrow();
-        Claimed other = store.claim(LEASE).orElseThrow();
+        Claimed first = StoredEventHandling.claim(store, LEASE).orElseThrow();
+        Claimed other = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(delivery(first)).isEqualTo("a-1");
         assertThat(delivery(other)).isEqualTo("a-3");
         // The second event of the first scope waits until the first ends.
-        assertThat(store.claim(LEASE)).isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
 
         assertThat(store.complete(first.id(), first.leaseEpoch())).isTrue();
-        assertThat(delivery(store.claim(LEASE).orElseThrow())).isEqualTo("a-2");
+        assertThat(delivery(StoredEventHandling.claim(store, LEASE).orElseThrow()))
+                .isEqualTo("a-2");
     }
 
     @Test
@@ -316,7 +326,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
             for (int index = 0; index < claimers; index++) {
                 claims.add(pool.submit(() -> {
                     start.await();
-                    return store.claim(LEASE);
+                    return StoredEventHandling.claim(store, LEASE);
                 }));
             }
             start.countDown();
@@ -335,14 +345,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         store.store(List.of(
                 arrival("github.?.?.installation", "r-1"), arrival("github.?.?.installation_repositories", "r-2")));
 
-        Claimed failed = store.claim(LEASE).orElseThrow();
+        Claimed failed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(store.retry(
                         failed.id(), failed.leaseEpoch(), Duration.ofHours(1), ProviderEventStore.RetryKind.UNKNOWN))
                 .isTrue();
 
-        assertThat(store.claim(LEASE)).isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE)).isEmpty();
         jdbc.update("UPDATE provider_event SET available_at = now() WHERE id = ?", failed.id());
-        Claimed again = store.claim(LEASE).orElseThrow();
+        Claimed again = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(again.id()).isEqualTo(failed.id());
         assertThat(again.attempt()).isEqualTo(2);
     }
@@ -350,7 +360,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseTheOutcomeOfALeaseThatWasTakenBack() {
         store.store(List.of(arrival("github.?.?.installation", "f-1")));
-        Claimed first = store.claim(LEASE).orElseThrow();
+        Claimed first = StoredEventHandling.claim(store, LEASE).orElseThrow();
         poison.handleFailure(first, badGateway());
         Claimed stale = nextAttempt(first.id());
         assertThat(stale.transientSince()).isNotNull();
@@ -360,7 +370,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
             assertThat(reaped.id()).isEqualTo(stale.id());
             assertThat(reaped.dead()).isFalse();
         });
-        Claimed current = store.claim(LEASE).orElseThrow();
+        Claimed current = StoredEventHandling.claim(store, LEASE).orElseThrow();
 
         assertThat(current.transientSince()).isNull();
         assertThat(store.retry(stale.id(), stale.leaseEpoch(), Duration.ZERO, ProviderEventStore.RetryKind.TRANSIENT))
@@ -373,7 +383,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     void shouldEndAnEventThatUsedItsAttemptsAsADeadLetterWhenItsLeaseExpires() {
         store.store(List.of(
                 arrival("github.?.?.installation", "x-1"), arrival("github.?.?.installation_repositories", "x-2")));
-        Claimed claimed = store.claim(LEASE).orElseThrow();
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(delivery(claimed)).isEqualTo("x-1");
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", claimed.id());
 
@@ -385,14 +395,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.errorClass()).isEqualTo("LeaseExpired"));
         // The ended event holds its scope no longer.
-        assertThat(store.claim(LEASE))
+        assertThat(StoredEventHandling.claim(store, LEASE))
                 .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("x-2"));
     }
 
     @Test
     void shouldReportWhenTheNewestDeadLetterEndedAlsoAfterARestart() {
         store.store(List.of(arrival("github.?.?.installation", "d-1")));
-        Claimed claimed = store.claim(LEASE).orElseThrow();
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         poison.handleFailure(claimed, new PayloadParsingException("invalid"));
         long endedAt = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT CAST(EXTRACT(EPOCH FROM ended_at) AS bigint) FROM provider_event WHERE id = ?",
@@ -427,7 +437,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     void shouldRunTheNextEventOfTheScopeWhenAnOutageEndsTheEventBeforeIt() {
         store.store(List.of(
                 arrival("github.?.?.installation", "w-1"), arrival("github.?.?.installation_repositories", "w-2")));
-        Claimed first = store.claim(LEASE).orElseThrow();
+        Claimed first = StoredEventHandling.claim(store, LEASE).orElseThrow();
         poison.handleFailure(first, badGateway());
         jdbc.update("""
                 UPDATE provider_event
@@ -435,24 +445,49 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                        available_at = clock_timestamp() + interval '1 hour'
                  WHERE id = ?
                 """, first.id());
-        assertThat(store.claim(LEASE)).as("the waiting event holds its scope").isEmpty();
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .as("the waiting event holds its scope")
+                .isEmpty();
 
         poison.handleFailure(nextAttempt(first.id()), badGateway());
 
         assertThat(store.deadLetters(null, 0, 10))
                 .extracting(ProviderEventStore.DeadLetter::id)
                 .contains(first.id());
-        assertThat(store.claim(LEASE))
+        assertThat(StoredEventHandling.claim(store, LEASE))
                 .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("w-2"));
+    }
+
+    @Test
+    void shouldMakeNoAttemptBeforeTheTimeThatTheProviderNamesNotEvenForAReplay() {
+        store.store(List.of(arrival("github.?.?.installation", "l-1")));
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
+        Instant until = Instant.now().plus(Duration.ofHours(7));
+
+        poison.handleFailure(claimed, new ProviderReply.ThrottleException(until));
+
+        assertThat(store.deadLetters(null, 0, 10))
+                .singleElement()
+                .satisfies(dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
+        assertThat(store.replay(null, claimed.id(), 42L))
+                .hasValueSatisfying(
+                        dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
+        assertThat(StoredEventHandling.claim(store, LEASE))
+                .as("the limit still holds")
+                .isEmpty();
+
+        Claimed replayed = nextAttempt(claimed.id());
+        assertThat(replayed.attempt()).isEqualTo(1);
+        assertThat(replayed.transientSince()).isNull();
     }
 
     @Test
     void shouldReplayADeadLetterWithItsPayloadAndKeepItsCommittedSteps() {
         store.store(List.of(arrival("github.?.?.installation", "p-1")));
-        Claimed claimed = store.claim(LEASE).orElseThrow();
+        Claimed claimed = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(store.claimStep(claimed.id(), claimed.leaseEpoch(), "handler.github.installation"))
                 .isTrue();
-        assertThat(store.dead(claimed.id(), claimed.leaseEpoch(), "java.lang.IllegalStateException"))
+        assertThat(store.dead(claimed.id(), claimed.leaseEpoch(), "java.lang.IllegalStateException", Duration.ZERO))
                 .isTrue();
 
         Optional<ProviderEventStore.DeadLetter> replayed = store.replay(null, claimed.id(), 42L);
@@ -460,9 +495,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(replayed).hasValueSatisfying(dead -> {
             assertThat(dead.errorClass()).isEqualTo("java.lang.IllegalStateException");
             assertThat(dead.replayedBy()).isEqualTo(42L);
+            assertThat(dead.earliestRetryAt()).isNull();
         });
         assertThat(store.replay(null, claimed.id(), 42L)).isEmpty();
-        Claimed again = store.claim(LEASE).orElseThrow();
+        Claimed again = StoredEventHandling.claim(store, LEASE).orElseThrow();
         assertThat(again.id()).isEqualTo(claimed.id());
         assertThat(again.attempt()).isEqualTo(1);
         assertThat(delivery(again)).isEqualTo("p-1");
@@ -475,7 +511,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteHandledEventsAfterTheirWindowAndKeepTheOpenOnes() {
         store.store(List.of(arrival("github.?.?.installation", "t-1"), arrival("github.?.?.other", "t-2")));
         jdbc.update("UPDATE provider_event SET scope_key = 'installation:github.?.?.t2' WHERE delivery_key = 't-2'");
-        Claimed done = store.claim(LEASE).orElseThrow();
+        Claimed done = StoredEventHandling.claim(store, LEASE).orElseThrow();
         store.complete(done.id(), done.leaseEpoch());
 
         Instant later = Instant.now().plus(Duration.ofDays(1));
