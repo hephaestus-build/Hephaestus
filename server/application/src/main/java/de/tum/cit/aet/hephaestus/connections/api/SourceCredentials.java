@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.api;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;

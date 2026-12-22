@@ -45,6 +45,7 @@
             "platform::logging",
             "platform::metrics",
             "platform::persistence",
+            "platform::provider",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",

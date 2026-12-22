@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.Optional;
 
 /** Which GitHub or GitLab connection the work of a workspace comes from. Reads no credential. */

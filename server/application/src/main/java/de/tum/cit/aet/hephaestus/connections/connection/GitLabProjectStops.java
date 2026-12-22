@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.api.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
