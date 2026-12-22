@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -252,6 +253,8 @@ public class GitHubDataSyncService {
                 syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
             } catch (StaleRepositoryMetadataException e) {
                 return false;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RepositoryNotFoundOnGitProviderException e) {
                 syncTargetProvider.recordRepositoryLoss(readersRead);
                 return false;
@@ -314,6 +317,8 @@ public class GitHubDataSyncService {
             String commitBackfillError = null;
             try {
                 commitsBackfilled = commitBackfillService.backfillCommits(syncTarget, repository, scopeId);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RuntimeException e) {
                 commitBackfillError = "Commit backfill failed (" + e.getClass().getSimpleName() + ")";
                 log.warn("Commit backfill failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
@@ -433,6 +438,9 @@ public class GitHubDataSyncService {
             return error == null;
         } catch (StaleRepositoryMetadataException e) {
             return false;
+        } catch (ConnectionEndedException e) {
+            // The answer was not stored, so it says nothing about the repository.
+            throw e;
         } catch (InstallationNotFoundException e) {
             syncTargetProvider.recordRepositoryLoss(readersRead);
             throw e;
@@ -671,6 +679,9 @@ public class GitHubDataSyncService {
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
                     scopeId,
                     e.getInstallationId());
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scopeId);
+            if (handle != null) handle.reportCancelled();
         }
     }
 
@@ -707,7 +718,7 @@ public class GitHubDataSyncService {
                         new OrganizationSyncedEvent(organization.getId(), organizationLogin, false));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -750,7 +761,7 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped issue types sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -792,7 +803,7 @@ public class GitHubDataSyncService {
                     "team sync for scopeId=" + scopeId);
             log.debug("Synced teams: scopeId={}, teamCount={}", scopeId, teamsCount);
             syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -842,7 +853,7 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped issue dependencies sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -861,7 +872,7 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped sub-issues sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -1089,7 +1100,7 @@ public class GitHubDataSyncService {
         for (int attempt = 0; attempt < TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
             try {
                 return operation.get();
-            } catch (InstallationNotFoundException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Never retry auth/installation errors
                 throw e;
             } catch (Exception e) {

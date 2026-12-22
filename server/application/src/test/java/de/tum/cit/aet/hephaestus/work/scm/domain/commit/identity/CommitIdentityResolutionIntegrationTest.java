@@ -511,7 +511,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 value -> "https://example.com/commit/" + value,
                 email -> stored.getId(),
                 (commit, captured, author, committer) ->
-                        contributors.upsertContributor(commit.getId(), author, "CO_AUTHOR", "A", EMAIL, 1));
+                        contributors.upsertContributor(commit.getId(), author, "CO_AUTHOR", "A", EMAIL, 1),
+                null);
 
         assertThat(capture.persist(details, repository, origin)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 

@@ -73,9 +73,11 @@ public class GitHubStatusMessageHandler extends AbstractIntegrationMessageHandle
                         .isEmpty()) {
             return;
         }
-        checkRuns
-                .read(scopeId, repository.getNameWithOwner(), sha)
-                .ifPresent(runs -> checkRunsRecorder.observe(repository.getId(), runs, context));
+        checkRuns.read(
+                scopeId,
+                repository.getNameWithOwner(),
+                sha,
+                runs -> checkRunsRecorder.observe(repository.getId(), runs, context));
     }
 
     @Override

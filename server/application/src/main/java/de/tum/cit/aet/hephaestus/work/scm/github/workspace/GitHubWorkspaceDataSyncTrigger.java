@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -202,13 +203,17 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
                     // already running on this connection, the SyncJobConflictException below intentionally
                     // absorbs this single-target resync, since the in-flight full sync already covers it.
                     handle -> {
-                        if (!dataSyncServiceProvider.getObject().syncSyncTarget(target)) {
-                            handle.reportWarnings(SyncProgress.ofResource(
-                                    SyncPhase.REPOSITORIES,
-                                    "Repository refresh did not complete.",
-                                    target.repositoryNameWithOwner(),
-                                    null,
-                                    null));
+                        try {
+                            if (!dataSyncServiceProvider.getObject().syncSyncTarget(target)) {
+                                handle.reportWarnings(SyncProgress.ofResource(
+                                        SyncPhase.REPOSITORIES,
+                                        "Repository refresh did not complete.",
+                                        target.repositoryNameWithOwner(),
+                                        null,
+                                        null));
+                            }
+                        } catch (ConnectionEndedException e) {
+                            handle.reportCancelled();
                         }
                     });
         } catch (SyncJobConflictException e) {

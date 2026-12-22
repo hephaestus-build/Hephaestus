@@ -10,11 +10,15 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -64,7 +68,6 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -105,7 +108,7 @@ public class GitHubPullRequestSyncService {
     private final GitHubPullRequestReviewCommentSyncService reviewCommentSyncService;
     private final GitHubIssueCommentProcessor issueCommentProcessor;
     private final GitHubIssueCommentSyncService issueCommentSyncService;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubSyncProperties syncProperties;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
@@ -141,7 +144,7 @@ public class GitHubPullRequestSyncService {
             GitHubPullRequestReviewCommentSyncService reviewCommentSyncService,
             GitHubIssueCommentProcessor issueCommentProcessor,
             GitHubIssueCommentSyncService issueCommentSyncService,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             GitHubSyncProperties syncProperties,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubExceptionClassifier exceptionClassifier,
@@ -155,7 +158,7 @@ public class GitHubPullRequestSyncService {
         this.reviewCommentSyncService = reviewCommentSyncService;
         this.issueCommentProcessor = issueCommentProcessor;
         this.issueCommentSyncService = issueCommentSyncService;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
         this.syncProperties = syncProperties;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.exceptionClassifier = exceptionClassifier;
@@ -175,10 +178,7 @@ public class GitHubPullRequestSyncService {
      */
     public RecentSyncResult syncForRepository(
             Long scopeId, Long repositoryId, @Nullable String resumeCursor, @Nullable Instant lastSyncTimestamp) {
-        // Fetch repository outside of transaction to avoid holding locks during API calls
-        Optional<Repository> repositoryResult = Objects.requireNonNull(
-                transactionTemplate.execute(status -> repositoryRepository.findById(repositoryId)));
-        Repository repository = repositoryResult.orElse(null);
+        Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             log.debug("Skipped pull request sync: reason=repositoryNotFound, repoId={}", repositoryId);
             return new RecentSyncResult(SyncResult.completed(0), null);
@@ -193,6 +193,7 @@ public class GitHubPullRequestSyncService {
         }
         RepositoryOwnerAndName ownerAndName = parsedName.get();
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
         // Use extended timeout for PR sync — PR queries are complex (nested reviews,
         // labels, assignees) and large repositories like Artemis consistently hit the
@@ -370,7 +371,7 @@ public class GitHubPullRequestSyncService {
 
                 // Process the page within its own transaction to keep transactions short.
                 final Long repoId = repositoryId;
-                PageSyncResult pageResult = transactionTemplate.execute(status -> {
+                PageSyncResult pageResult = sourceWrites.write(grant, () -> {
                     // Re-fetch repository within transaction to ensure it's attached to session
                     Repository repo = repositoryRepository.findById(repoId).orElse(null);
                     if (repo == null) {
@@ -389,12 +390,10 @@ public class GitHubPullRequestSyncService {
                             discussionReads);
                 });
 
-                if (pageResult != null) {
-                    totalPRsSynced += pageResult.prsSynced();
-                    totalReviewsSynced += pageResult.reviewsSynced();
-                    totalReviewCommentsSynced += pageResult.reviewCommentsSynced();
-                    totalCommentsSynced += pageResult.commentsSynced();
-                }
+                totalPRsSynced += pageResult.prsSynced();
+                totalReviewsSynced += pageResult.reviewsSynced();
+                totalReviewCommentsSynced += pageResult.reviewCommentsSynced();
+                totalCommentsSynced += pageResult.commentsSynced();
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -446,7 +445,7 @@ public class GitHubPullRequestSyncService {
                         break;
                     }
                 }
-            } catch (InstallationNotFoundException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
@@ -660,6 +659,7 @@ public class GitHubPullRequestSyncService {
             return false;
         }
         try {
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
             Instant fetchedAt = Instant.now();
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
@@ -689,7 +689,7 @@ public class GitHubPullRequestSyncService {
                 return false;
             }
             Long repositoryId = repository.getId();
-            Boolean processed = transactionTemplate.execute(status -> {
+            return sourceWrites.write(grant, () -> {
                 if (!DeliveryInbox.current().claim("github.pull_request.refresh." + repositoryId + "." + number))
                     return true;
                 Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
@@ -702,7 +702,12 @@ public class GitHubPullRequestSyncService {
                                         .withObservedAt(fetchedAt))
                         != null;
             });
-            return Boolean.TRUE.equals(processed);
+        } catch (ConnectionEndedException e) {
+            log.info(
+                    "Stopped pull request refresh: reason=connectionEnded, repoName={}, prNumber={}",
+                    safeNameWithOwner,
+                    number);
+            return false;
         } catch (RuntimeException e) {
             log.warn(
                     "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",

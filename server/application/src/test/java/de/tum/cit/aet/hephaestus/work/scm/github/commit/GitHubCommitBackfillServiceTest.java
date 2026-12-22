@@ -13,11 +13,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
@@ -78,6 +84,9 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     @Mock
     private SyncTargetProvider syncTargetProvider;
 
+    @Mock
+    private SourceWrites sourceWrites;
+
     @InjectMocks
     private GitHubCommitBackfillService service;
 
@@ -120,7 +129,13 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 .when(localTransport)
                 .ensureRepository(eq(KEY), eq("https://github.com/owner/repo.git"), any());
         var localService = new GitHubCommitBackfillService(
-                syncTargetProvider, localTransport, tokenProvider, commitRepository, persister, authorResolver);
+                syncTargetProvider,
+                localTransport,
+                tokenProvider,
+                commitRepository,
+                persister,
+                authorResolver,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
 
         assertThat(localService.backfillCommits(
                         createSyncTarget(AuthMode.PERSONAL_ACCESS_TOKEN),
@@ -299,6 +314,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldHandAGraphqlSyncOriginToThePersisterWhenWalking() {
         stubWalkableRepository();
+        var grant = new SourceGrant(100L, new ConnectionGrant(5L, IntegrationKind.GITHUB, 2L, 3L));
+        when(sourceWrites.begin(100L, IntegrationKind.GITHUB)).thenReturn(grant);
         when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
         when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
                 .thenReturn(10L);
@@ -315,6 +332,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 ArgumentCaptor.forClass(CommitDetailsPersister.Origin.class);
         verify(persister).persist(eq(commitInfo), eq(repo), origin.capture());
         assertThat(origin.getValue().scopeId()).isEqualTo(100L);
+        assertThat(origin.getValue().grant()).isEqualTo(grant);
         assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.GRAPHQL_SYNC);
         assertThat(origin.getValue().provider()).isEqualTo(IdentityProviderType.GITHUB);
         assertThat(origin.getValue().commitUrl().apply("commit1"))

@@ -6,19 +6,27 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
@@ -53,7 +61,25 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
 
     @BeforeEach
     void inlineTransactions() {
-        persister = new CommitDetailsPersister(commitRepository, new PassThroughTransactionTemplate(), eventPublisher);
+        persister = new CommitDetailsPersister(
+                commitRepository,
+                new PassThroughTransactionTemplate(),
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                eventPublisher);
+    }
+
+    @Test
+    void shouldStoreNothingAndEndTheWalkWhenTheConnectionOfTheCloneEnded() {
+        var grant = new SourceGrant(100L, new ConnectionGrant(5L, IntegrationKind.GITHUB, 2L, 3L));
+        var sourceWrites = mock(SourceWrites.class);
+        when(sourceWrites.write(eq(grant), any())).thenThrow(new ConnectionEndedException(100L));
+        var ended = new CommitDetailsPersister(
+                commitRepository, new PassThroughTransactionTemplate(), sourceWrites, eventPublisher);
+
+        assertThatThrownBy(() -> ended.persist(details("subject", "file"), repository, origin.authorizedBy(grant)))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        verifyNoInteractions(commitRepository, eventPublisher);
     }
 
     private static CommitDetails details(String message, String filename) {

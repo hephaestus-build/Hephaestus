@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
@@ -34,6 +37,7 @@ public class GitHubCommitBackfillService {
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final CommitAuthorResolver authorResolver;
+    private final SourceWrites sourceWrites;
 
     /**
      * Backfills commits for a repository from its local bare git clone. Idempotent: a commit whose
@@ -49,17 +53,19 @@ public class GitHubCommitBackfillService {
 
         Long repoId = repository.getId();
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         String cloneUrl = GitCloneUrl.require("https://github.com", repository.getNameWithOwner());
         String token = resolveToken(syncTarget);
         gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 
         Long providerId = repository.getProviderId();
         var origin = new CommitDetailsPersister.Origin(
-                scopeId,
-                DataSource.GRAPHQL_SYNC,
-                IdentityProviderType.GITHUB,
-                sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB));
+                        scopeId,
+                        DataSource.GRAPHQL_SYNC,
+                        IdentityProviderType.GITHUB,
+                        sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
+                        email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB))
+                .authorizedBy(grant);
         Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
         gitRepositoryManager.forEachMissingCommit(
                 key,

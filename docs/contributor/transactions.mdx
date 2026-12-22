@@ -54,8 +54,14 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   It returns the connection version.
   It returns nothing if the connection is not active or if a generation changed. Then discard the answer of the provider.
   A caller that changes the workspace row locks it for the change before it calls `hold`.
+  `ConnectionGrants#share` makes the same comparison for a transaction that only writes data of the connection.
+  Transactions that share a connection do not wait for each other. A disconnect and a new credential wait for them.
+  A transaction that shares the connection must not hold or update it later, because two of them would then deadlock.
   A grant does not change with the configuration or with a repository event.
   A write that depends on one of them also compares the version or the configuration.
+- `SourceWrites` applies this to a source read. `SourceWrites#begin` takes the grant before the read takes its credential.
+  `SourceWrites#write` shares the workspace and then the connection, and runs the write in the same transaction.
+  If the grant ended, it writes nothing and throws `ConnectionEndedException`. The synchronization then stops, as it does for a removed installation.
 - Provider removal uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
 - `LlmCallPermits` refuses a model call that starts in a transaction.
 - `JobEvidenceFiles#ensureAttemptFolder` refuses a call that starts in a transaction, because an evidence folder rebuild can fetch from the provider.

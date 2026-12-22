@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
@@ -164,14 +166,14 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                         "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
         when(clients.forScope(1L)).thenReturn(client);
 
-        assertThat(reader().read(1L, "acme/web", SHA)).isEmpty();
+        assertNothingRead();
     }
 
     @Test
     void shouldReadNothingWhenGitHubNoLongerKnowsTheInstallation() {
         when(clients.forScope(1L)).thenThrow(new InstallationNotFoundException(42L));
 
-        assertThat(reader().read(1L, "acme/web", SHA)).isEmpty();
+        assertNothingRead();
     }
 
     @ParameterizedTest
@@ -184,7 +186,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         List<String> after = new ArrayList<>();
 
         assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> {
-                    reader().read(1L, "acme/web", SHA);
+                    reader().read(1L, "acme/web", SHA, runs -> {});
                     after.add("the handler went on");
                 }))
                 .isSameAs(refused);
@@ -192,8 +194,18 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         assertThat(after).isEmpty();
     }
 
+    private void assertNothingRead() {
+        List<HeadCheckRuns> stored = new ArrayList<>();
+        reader().read(1L, "acme/web", SHA, stored::add);
+        assertThat(stored).isEmpty();
+    }
+
     private GitHubCommitCheckRuns reader() {
-        return new GitHubCommitCheckRuns(clients, SYNC, mock(InstallationTokenProvider.class));
+        return new GitHubCommitCheckRuns(
+                clients,
+                SYNC,
+                mock(InstallationTokenProvider.class),
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
     }
 
     private static GHCheckSuiteConnection suitesWithOwn(String ownStatus) {

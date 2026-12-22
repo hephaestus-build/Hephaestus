@@ -157,6 +157,15 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         """)
     Optional<Long> lockGrant(long workspaceId, long connectionId, String kind, long lifecycle, long credentials);
 
+    /** As {@link #lockGrant}, with a lock that writers of the connection's data take together. */
+    @NativeQuery("""
+        SELECT id FROM connection
+        WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
+          AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
+        FOR SHARE
+        """)
+    Optional<Long> shareGrant(long workspaceId, long connectionId, String kind, long lifecycle, long credentials);
+
     @NativeQuery("""
         SELECT id, lifecycle_generation AS "lifecycleGeneration",
                credentials_generation AS "credentialsGeneration", version

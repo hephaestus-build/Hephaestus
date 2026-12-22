@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -245,6 +246,9 @@ public class GitHubScopeSync {
             if (handle != null) {
                 throw e;
             }
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", session.scopeId());
+            if (handle != null) handle.reportCancelled();
         } catch (Exception e) {
             if (handle != null) {
                 throw new IllegalStateException("Failed to sync GitHub scope " + session.scopeId(), e);
@@ -279,7 +283,7 @@ public class GitHubScopeSync {
         try {
             log.debug("Starting sub-issues sync: scopeId={}", session.scopeId());
             subIssueSyncService.syncSubIssuesForScope(session.scopeId());
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync sub-issues: scopeId={}", session.scopeId(), e);
@@ -309,7 +313,7 @@ public class GitHubScopeSync {
             int teamCount = teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin);
             syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
             log.debug("Completed team sync: scopeId={}, teamCount={}", session.scopeId(), teamCount);
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync teams: scopeId={}", session.scopeId(), e);
@@ -321,7 +325,7 @@ public class GitHubScopeSync {
         try {
             log.debug("Starting issue types sync: scopeId={}", session.scopeId());
             issueTypeSyncService.syncIssueTypesForScope(session.scopeId());
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync issue types: scopeId={}", session.scopeId(), e);
@@ -333,7 +337,7 @@ public class GitHubScopeSync {
         try {
             log.debug("Starting issue dependencies sync: scopeId={}", session.scopeId());
             issueDependencySyncService.syncDependenciesForScope(session.scopeId());
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync issue dependencies: scopeId={}", session.scopeId(), e);

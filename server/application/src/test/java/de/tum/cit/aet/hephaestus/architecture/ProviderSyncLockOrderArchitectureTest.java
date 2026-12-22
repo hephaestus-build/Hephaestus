@@ -66,7 +66,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> CONNECTION_LOCKS =
             Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
-    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive");
+    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive", "share");
 
     private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
 

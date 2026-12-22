@@ -81,10 +81,11 @@ public class GitHubCheckSuiteMessageHandler extends AbstractIntegrationMessageHa
         }
         Long scopeId = observed.context().scopeId();
         if (scopeId != null && !observed.pullRequestNumbers().isEmpty()) {
-            checkRuns
-                    .read(scopeId, observed.repository().getNameWithOwner(), observed.sha())
-                    .ifPresent(runs ->
-                            checkRunsRecorder.observe(observed.repository().getId(), runs, observed.context()));
+            checkRuns.read(
+                    scopeId,
+                    observed.repository().getNameWithOwner(),
+                    observed.sha(),
+                    runs -> checkRunsRecorder.observe(observed.repository().getId(), runs, observed.context()));
         }
     }
 

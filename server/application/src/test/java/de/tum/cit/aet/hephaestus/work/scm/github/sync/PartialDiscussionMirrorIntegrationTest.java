@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -252,7 +253,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 context.getBean(GitHubIssueCommentProcessor.class),
                 issueComments,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
                 classifier,

@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHan
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
@@ -31,11 +34,9 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.UncheckedIOException;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -71,7 +72,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
     private final CommitAuthorResolver authorResolver;
     private final ApplicationEventPublisher eventPublisher;
     private final ScopeIdResolver scopeIdResolver;
-    private final SyncTargetProvider syncTargetProvider;
+    private final SourceWrites sourceWrites;
     private final TransactionTemplate transactions;
 
     public GitHubPushMessageHandler(
@@ -84,7 +85,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
             CommitAuthorResolver authorResolver,
             ApplicationEventPublisher eventPublisher,
             ScopeIdResolver scopeIdResolver,
-            SyncTargetProvider syncTargetProvider,
+            SourceWrites sourceWrites,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -102,7 +103,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
         this.authorResolver = authorResolver;
         this.eventPublisher = eventPublisher;
         this.scopeIdResolver = scopeIdResolver;
-        this.syncTargetProvider = syncTargetProvider;
+        this.sourceWrites = sourceWrites;
         this.transactions = transactionTemplate;
     }
 
@@ -164,26 +165,24 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
-        // Only use local git clone for repositories in active workspaces.
-        // Without this check, pushes to repos belonging to inactive/archived/purged
-        // workspaces would still trigger expensive clone operations.
+        // Only an active workspace with a GitHub connection has a clone. The payload serves every other repository.
         Long scopeId = resolveScopeId(repository);
-        boolean scopeActive = scopeId != null && syncTargetProvider.isScopeActiveForSync(scopeId);
-
-        if (gitRepositoryManager.isEnabled() && scopeActive) {
-            processCommitsViaLocalGit(event, repository, Objects.requireNonNull(scopeId));
-        } else {
-            if (gitRepositoryManager.isEnabled() && !scopeActive) {
-                log.debug(
-                        "Skipped local git processing: reason=scopeNotActive, scopeId={}, repoName={}",
-                        scopeId,
-                        repoName);
-            }
+        SourceGrant grant = scopeId == null || !gitRepositoryManager.isEnabled()
+                ? null
+                : sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) {
+            log.debug(
+                    "Skipped local git processing: reason=noActiveConnectionOrDisabled, scopeId={}, repoName={}",
+                    scopeId,
+                    repoName);
             processCommitsViaWebhook(event, repository, false);
+            return;
         }
+        processCommitsViaLocalGit(event, repository, grant);
     }
 
-    private void processCommitsViaLocalGit(GitHubPushEventDTO event, Repository repository, Long scopeId) {
+    private void processCommitsViaLocalGit(GitHubPushEventDTO event, Repository repository, SourceGrant grant) {
+        long scopeId = grant.workspaceId();
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         String beforeSha = event.before();
@@ -209,11 +208,12 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
         Long providerId = repository.getProviderId();
         var origin = new CommitDetailsPersister.Origin(
-                scopeId,
-                DataSource.WEBHOOK,
-                IdentityProviderType.GITHUB,
-                sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB));
+                        scopeId,
+                        DataSource.WEBHOOK,
+                        IdentityProviderType.GITHUB,
+                        sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
+                        email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB))
+                .authorizedBy(grant);
         int[] failed = {0};
         try {
             gitRepositoryManager.forEachCommitInRange(
@@ -226,6 +226,11 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                     });
 
             log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
+        } catch (ConnectionEndedException e) {
+            // Another workspace with this repository misses no commit: the backfill of each sync captures what is
+            // missing.
+            log.info("Stopped push processing: reason=connectionEnded, scopeId={}, repoName={}", scopeId, repoName);
+            return;
         } catch (GitOperationException e) {
             logGitFailure(repoName, e);
             failed[0]++;

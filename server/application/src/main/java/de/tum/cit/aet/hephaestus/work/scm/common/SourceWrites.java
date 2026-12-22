@@ -1,0 +1,76 @@
+package de.tum.cit.aet.hephaestus.work.scm.common;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.util.Optional;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Stores what a provider answered only while the connection that authorized the read is still the workspace's connection.
+ * Call {@link #begin} before the credential of the read is taken, and {@link #write} once for each answer.
+ */
+@Component
+@RequiredArgsConstructor
+public class SourceWrites {
+
+    private final SourceConnections sources;
+    private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceLocks workspaceLocks;
+    private final ConnectionGrants grants;
+    private final TransactionTemplate transactions;
+
+    /** The connection of one workspace that authorizes one read. */
+    public record SourceGrant(long workspaceId, ConnectionGrant connection) {}
+
+    /**
+     * As {@link #find}, for a read that needs the connection.
+     *
+     * @throws ConnectionEndedException when the workspace has no active connection of the kind
+     */
+    public SourceGrant begin(long workspaceId, IntegrationKind kind) {
+        return find(workspaceId, kind).orElseThrow(() -> new ConnectionEndedException(workspaceId));
+    }
+
+    /**
+     * The grant of the workspace's connection as it is now. A credential taken after this call can be newer than the
+     * grant, never older, so an answer of an ended credential is never stored. Empty when the workspace is not active or
+     * has no active connection of the kind.
+     */
+    public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind) {
+        return sources.findActive(workspaceId, kind)
+                .filter(source -> workspaces
+                        .findState(workspaceId)
+                        .filter(WorkspaceState::active)
+                        .isPresent())
+                .map(SourceConnection::grant)
+                .map(grant -> new SourceGrant(workspaceId, grant));
+    }
+
+    /**
+     * Runs the write in one transaction that a disconnect, a new credential and a purge of the workspace wait for.
+     * Writes of one connection do not wait for each other. The write must not lock or update the row of the workspace or
+     * of the connection: two writes that share a row would then wait for each other.
+     *
+     * @throws ConnectionEndedException when the grant ended; nothing is written
+     */
+    public <T extends @Nullable Object> T write(SourceGrant grant, Supplier<T> write) {
+        return transactions.execute(status -> {
+            if (!workspaceLocks.holdActive(grant.workspaceId())
+                    || !grants.share(grant.workspaceId(), grant.connection())) {
+                throw new ConnectionEndedException(grant.workspaceId());
+            }
+            return write.get();
+        });
+    }
+}

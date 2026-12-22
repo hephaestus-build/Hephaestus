@@ -19,8 +19,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -258,7 +260,11 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private void captureCopy(Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
-        var persister = new CommitDetailsPersister(commits, transactions, mock(ApplicationEventPublisher.class));
+        var persister = new CommitDetailsPersister(
+                commits,
+                transactions,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                mock(ApplicationEventPublisher.class));
         var details = new CommitDetails(
                 sha,
                 "fixture",
@@ -282,7 +288,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 value -> value,
                 email -> null,
                 (commit, captured, author, committer) ->
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)));
+                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
+                null);
         persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin);
     }
 

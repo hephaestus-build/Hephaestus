@@ -126,7 +126,8 @@ public class GitLabCommitBackfillService {
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
                         upsertContributors(commit.getId(), details, authorId, committerId, providerId);
-                    });
+                    },
+                    null);
             Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
             gitRepositoryManager.forEachMissingCommit(
                     key,

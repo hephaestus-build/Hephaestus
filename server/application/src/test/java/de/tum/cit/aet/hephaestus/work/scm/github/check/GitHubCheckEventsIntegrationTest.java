@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,7 +40,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -183,9 +185,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         var run = new HeadCheckRuns.Run("ci/jenkins", null, "success", true, null, null, null);
         var read = new HeadCheckRuns(CHECKED_SHA, List.of(run), true, Instant.now(), null);
-        GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
-        when(checkRuns.read(anyLong(), eq(repository.getNameWithOwner()), eq(CHECKED_SHA)))
-                .thenReturn(Optional.of(read));
+        GitHubCommitCheckRuns checkRuns = answering(read);
         var handler = new GitHubStatusMessageHandler(
                 contextFactory,
                 headCheckProcessor,
@@ -210,9 +210,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         var build = new HeadCheckRuns.Run("build", "GitHub Actions", "success", true, null, null, null);
         var docs = new HeadCheckRuns.Run("docs", "GitHub Actions", "skipped", true, null, null, null);
         var read = new HeadCheckRuns(CHECKED_SHA, List.of(build, docs), true, Instant.now(), null);
-        GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
-        when(checkRuns.read(anyLong(), eq(repository.getNameWithOwner()), eq(CHECKED_SHA)))
-                .thenReturn(Optional.of(read));
+        GitHubCommitCheckRuns checkRuns = answering(read);
         var handler = new GitHubCheckSuiteMessageHandler(
                 contextFactory,
                 headCheckProcessor,
@@ -290,9 +288,8 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         onHead.observeHeadCheckRuns(new HeadCheckRuns(CHECKED_SHA, List.of(running), true, Instant.now(), null));
         pullRequestRepository.save(onHead);
         var passed = new HeadCheckRuns.Run("build", "GitHub Actions", "success", true, null, null, null);
-        GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
-        when(checkRuns.read(anyLong(), eq(repository.getNameWithOwner()), eq(CHECKED_SHA)))
-                .thenReturn(Optional.of(new HeadCheckRuns(CHECKED_SHA, List.of(passed), true, Instant.now(), null)));
+        GitHubCommitCheckRuns checkRuns =
+                answering(new HeadCheckRuns(CHECKED_SHA, List.of(passed), true, Instant.now(), null));
         var reread = new GitHubHeadCheckRunsReread(
                 providerLookup,
                 repositoryRepository,
@@ -311,6 +308,17 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                         completed -> completed.pullRequest().id(),
                         onHead.getId()))
                 .hasSize(1);
+    }
+
+    private GitHubCommitCheckRuns answering(HeadCheckRuns runs) {
+        GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
+        doAnswer(call -> {
+                    call.<Consumer<HeadCheckRuns>>getArgument(3).accept(runs);
+                    return null;
+                })
+                .when(checkRuns)
+                .read(anyLong(), eq(repository.getNameWithOwner()), eq(CHECKED_SHA), any());
+        return checkRuns;
     }
 
     private PullRequest persistPullRequest(int number, String headSha) {

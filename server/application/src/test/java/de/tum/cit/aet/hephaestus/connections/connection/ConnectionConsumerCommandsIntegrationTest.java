@@ -154,6 +154,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         assertThat(grants.hold(foreign.getWorkspaceId(), grant)).isEmpty();
         assertThat(grants.hold(workspaceId, foreign.grant())).isEmpty();
         assertThat(grants.hold(workspaceId, otherKind)).isEmpty();
+        assertThat(grants.share(workspaceId, grant)).isTrue();
+        assertThat(grants.share(foreign.getWorkspaceId(), grant)).isFalse();
+        assertThat(grants.share(workspaceId, foreign.grant())).isFalse();
+        assertThat(grants.share(workspaceId, otherKind)).isFalse();
         assertThat(grants.holdActive(workspaceId, IntegrationKind.OUTLINE)).isEmpty();
     }
 
@@ -165,6 +169,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE connection SET " + generation + " = " + generation + " + 1 WHERE id = ?", mine.getId());
 
         assertThat(grants.hold(workspaceId, mine.grant())).isEmpty();
+        assertThat(grants.share(workspaceId, mine.grant())).isFalse();
         var current = grants.holdActive(workspaceId, IntegrationKind.SLACK).orElseThrow();
         assertThat(current.grant()).isNotEqualTo(mine.grant());
         assertThat(grants.hold(workspaceId, current.grant())).contains(current);
@@ -178,6 +183,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(mine.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(grants.hold(workspaceId, mine.grant())).isEmpty();
+        assertThat(grants.share(workspaceId, mine.grant())).isFalse();
         assertThat(grants.holdActive(workspaceId, IntegrationKind.SLACK)).isEmpty();
     }
 
@@ -238,11 +244,35 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldLetTwoWritersShareAConnectionAndMakeAChangeWaitForThem() throws Exception {
+        var mine = activeConnection();
+        var grant = mine.grant();
+        long workspaceId = mine.getWorkspaceId();
+        var template = new TransactionTemplate(transactions);
+
+        var writer = HeldTransaction.holdIn(
+                template,
+                jdbc,
+                () -> assertThat(grants.share(workspaceId, grant)).isTrue());
+        var otherWriter = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(template.execute(status -> grants.share(workspaceId, grant))));
+        assertThat(otherWriter.get(20, TimeUnit.SECONDS)).isTrue();
+        var change = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(template.execute(status -> grants.hold(workspaceId, grant))));
+        writer.commitAfter(change, () -> assertThat(change).isNotDone());
+
+        assertThat(change.get(20, TimeUnit.SECONDS)).isPresent();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldHoldAConnectionOnlyInTheCallersTransaction() {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
 
         assertThatThrownBy(() -> grants.hold(workspaceId, mine.grant()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> grants.share(workspaceId, mine.grant()))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> grants.holdActive(workspaceId, IntegrationKind.SLACK))
                 .isInstanceOf(IllegalTransactionStateException.class);

@@ -32,6 +32,19 @@ class ConnectionGrantLocks implements ConnectionGrants {
     }
 
     @Override
+    public boolean share(long workspaceId, ConnectionGrant grant) {
+        shareWorkspace(workspaceId);
+        return connections
+                .shareGrant(
+                        workspaceId,
+                        grant.connectionId(),
+                        grant.kind().name(),
+                        grant.lifecycleGeneration(),
+                        grant.credentialGeneration())
+                .isPresent();
+    }
+
+    @Override
     public Optional<HeldConnection> holdActive(long workspaceId, IntegrationKind kind) {
         shareWorkspace(workspaceId);
         return connections

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
@@ -28,12 +29,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -42,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.time.Instant;
@@ -64,6 +67,9 @@ import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 
 class GitHubPushMessageHandlerTest extends BaseUnitTest {
+
+    private static final SourceGrant GRANT =
+            new SourceGrant(1L, new ConnectionGrant(5L, IntegrationKind.GITHUB, 2L, 3L));
 
     @Mock
     private GitRepositoryManager gitRepositoryManager;
@@ -90,7 +96,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
     private ScopeIdResolver scopeIdResolver;
 
     @Mock
-    private SyncTargetProvider syncTargetProvider;
+    private SourceWrites sourceWrites;
 
     @Mock
     private EventPayloadDeserializer deserializer;
@@ -112,7 +118,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
                 authorResolver,
                 eventPublisher,
                 scopeIdResolver,
-                syncTargetProvider,
+                sourceWrites,
                 deserializer,
                 new PassThroughTransactionTemplate());
     }
@@ -209,7 +215,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
 
     private void mockActiveScopeForRepo(String nameWithOwner) {
         when(scopeIdResolver.findScopeIdByRepositoryName(nameWithOwner)).thenReturn(Optional.of(1L));
-        when(syncTargetProvider.isScopeActiveForSync(1L)).thenReturn(true);
+        when(sourceWrites.find(1L, IntegrationKind.GITHUB)).thenReturn(Optional.of(GRANT));
     }
 
     @Nested
@@ -648,6 +654,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
                     ArgumentCaptor.forClass(CommitDetailsPersister.Origin.class);
             verify(persister).persist(eq(commitInfo), eq(repo), origin.capture());
             assertThat(origin.getValue().scopeId()).isEqualTo(1L);
+            assertThat(origin.getValue().grant()).isEqualTo(GRANT);
             assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.WEBHOOK);
             assertThat(origin.getValue().provider()).isEqualTo(IdentityProviderType.GITHUB);
             assertThat(origin.getValue().commitUrl().apply("abc"))
@@ -686,6 +693,24 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldStoreNothingMoreWhenTheConnectionEndsDuringTheWalk() {
+            var commit = createPushCommit("second", "msg", List.of("file.txt"), List.of(), List.of());
+            var event = createBasicPushEvent("refs/heads/main", false, List.of(commit));
+            Repository repo = createMockRepository(100L, "owner/repo", "main");
+            stubRepositoryLookup(Optional.of(repo));
+            mockActiveScopeForRepo("owner/repo");
+            when(gitRepositoryManager.isEnabled()).thenReturn(true);
+            when(tokenProvider.isAppConfigured()).thenReturn(false);
+            when(persister.persist(any(), any(), any())).thenThrow(new ConnectionEndedException(1L));
+            stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
+
+            handler.handleEvent(event);
+
+            verify(persister).persist(any(), any(), any());
+            verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
+        }
+
+        @Test
         void shouldFallBackToWebhookWhenScopeNotActive() {
             var commit = createPushCommit(
                     "sha1aabbccdd112233445566778899aabbccddeeff", "msg", List.of("file.txt"), List.of(), List.of());
@@ -694,9 +719,9 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             Repository repo = createMockRepository(100L, "owner/repo", "main");
             stubRepositoryLookup(Optional.of(repo));
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            // Scope not active: scopeIdResolver returns a scope, but it's inactive
+            // The workspace exists, but it is not active or has no GitHub connection.
             when(scopeIdResolver.findScopeIdByRepositoryName("owner/repo")).thenReturn(Optional.of(99L));
-            when(syncTargetProvider.isScopeActiveForSync(99L)).thenReturn(false);
+            when(sourceWrites.find(99L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
 
             handler.handleEvent(event);
 
