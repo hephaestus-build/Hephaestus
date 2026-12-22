@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.Outlin
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
@@ -47,16 +49,19 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookMessageHandler.class);
 
     private final ConnectionService connectionService;
+    private final OutlineAccess access;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final ObjectMapper objectMapper;
     private final OutlineOriginPolicy originPolicy;
 
     public OutlineWebhookMessageHandler(
             ConnectionService connectionService,
+            OutlineAccess access,
             OutlineDocumentSyncScheduler syncScheduler,
             ObjectMapper objectMapper,
             OutlineOriginPolicy originPolicy) {
         this.connectionService = connectionService;
+        this.access = access;
         this.syncScheduler = syncScheduler;
         this.objectMapper = objectMapper;
         this.originPolicy = originPolicy;
@@ -72,7 +77,8 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
         Delivery delivery = parse(stored.payload());
         Optional<OutlineSubscription> subscription =
                 connectionService.findOutlineSubscription(delivery.subscriptionId());
-        if (subscription.isEmpty() || !originPolicy.allows(subscription.get().serverUrl())) {
+        String serverUrl = subscription.map(OutlineSubscription::serverUrl).orElse(null);
+        if (serverUrl == null || !originPolicy.allows(serverUrl)) {
             // The subscription was deleted/disconnected between publish and consume. Nothing to
             // refresh; ACK-as-no-op (returning normally) rather than NAK-looping forever.
             log.debug("outline.consumer: no ACTIVE subscription for delivery, skipping");
@@ -83,20 +89,32 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
             return;
         }
         long workspaceId = subscription.get().workspaceId();
+        // The subscription names a workspace, not a connection. Another connection's server must not receive its work.
+        var grant = access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
+                .map(OutlineAccess.Install::grant)
+                .filter(current -> current.serverUrl().equals(serverUrl))
+                .orElse(null);
+        if (grant == null) {
+            log.warn("outline.consumer: workspaceId={} has no single usable connection, dropping", workspaceId);
+            return;
+        }
         String event = delivery.event();
         if (event.startsWith(OutlineWebhookEvents.DOCUMENT_PREFIX)) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
-                syncScheduler.syncWorkspaceNow(workspaceId);
+                syncScheduler.syncWorkspaceNow(grant);
             } else {
-                syncScheduler.refreshDocumentNow(workspaceId, event, delivery.payloadId(), delivery.model());
+                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model());
             }
         } else if (event.startsWith(OutlineWebhookEvents.COLLECTION_PREFIX)) {
             syncScheduler.refreshCollectionCatalogNow(
-                    workspaceId, event, delivery.payloadId().isBlank() ? null : delivery.payloadId());
+                    grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId());
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, workspaceId);
         }
+        // A write is refused when the connection or key changes after the lookup above. Do not settle that delivery:
+        // the retry uses the current connection, or drops the delivery if there is none.
+        grant.requireCurrent(access);
     }
 
     private Delivery parse(byte[] body) {

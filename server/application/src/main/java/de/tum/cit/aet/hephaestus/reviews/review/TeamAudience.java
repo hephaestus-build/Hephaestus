@@ -80,6 +80,16 @@ public final class TeamAudience {
             + " WHERE team_audience_review.id = r.review_id AND team_audience_review.workspace_id = r.workspace_id"
             + " AND team_audience_review.audience = 'TEAM'" + NOT_READABLE + ")";
 
+    /**
+     * Findings in ordinary Practice reviews (ADR 0125, amendment of 6 December, item 5). A staff role grants no
+     * access to personal findings. A current team member reads a team's findings until the version ends.
+     */
+    public static final String STAFF_RESULT = "EXISTS (SELECT 1 FROM review team_audience_review"
+            + " WHERE team_audience_review.id = r.review_id AND team_audience_review.workspace_id = r.workspace_id"
+            + " AND (team_audience_review.audience = 'OPERATIONAL' OR (team_audience_review.audience = 'TEAM'"
+            + " AND team_audience_review.audience_team_id = ANY(CAST(:readableTeams AS uuid[]))"
+            + " AND NOT (" + ENDED + "))))";
+
     private static final String FEEDBACK_REVIEW = "NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = f.review_id AND team_audience_review.workspace_id = f.workspace_id"
             + " AND team_audience_review.audience = 'TEAM'";

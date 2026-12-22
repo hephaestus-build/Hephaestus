@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEmailRequested> {
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
-    private final IntegrationAttentionService attention;
+    private final IntegrationAttention attention;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;

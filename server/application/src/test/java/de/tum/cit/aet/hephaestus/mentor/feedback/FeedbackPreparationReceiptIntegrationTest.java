@@ -946,9 +946,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             }
             permittedForDelivery = original;
             var afterFirstRead = feedbackAndCounts(card, occurrence);
-            afterFirstRead.set(
-                    "linkedFeedback",
-                    mapper.valueToTree(resultReads.get(ws, occurrence.getId()).feedback()));
+            assertThatThrownBy(() -> resultReads.get(ws, occurrence.getId()))
+                    .isInstanceOf(EntityNotFoundException.class);
             afterFirstRead.set(
                     "lineage",
                     mapper.valueToTree(lineage.graph(
@@ -963,24 +962,19 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     private ObjectNode completeStaffRead(FeedbackDraft card, Result occurrence, UUID problemId) {
         long ws = workspace.getId();
-        var detail = resultReads.get(ws, occurrence.getId());
-        assertThat(detail.feedback()).anySatisfy(link -> assertThat(link.id()).isEqualTo(card.id()));
+        assertThatThrownBy(() -> resultReads.get(ws, occurrence.getId())).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> resultReads.problem(ws, problemId)).isInstanceOf(EntityNotFoundException.class);
         var graph = lineage.graph(
                 ws,
                 new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
                 developerId);
-        assertThat(graph.edges()).anySatisfy(edge -> {
-            assertThat(edge.relation()).isEqualTo("BASIS");
-            assertThat(List.of(edge.from(), edge.to()))
-                    .anyMatch(id -> id.endsWith(occurrence.getId().toString()));
-        });
+        assertThat(graph.edges()).noneMatch(edge -> edge.from().equals("result:" + occurrence.getId()));
         assertThat(graph.nodes())
-                .anySatisfy(node ->
-                        assertThat(node.id()).endsWith(occurrence.getId().toString()));
+                .extracting(node -> node.id())
+                .contains("feedback:" + card.id())
+                .doesNotContain("result:" + occurrence.getId(), "problem:" + problemId);
 
         var output = feedbackAndCounts(card, occurrence);
-        output.set("result", mapper.valueToTree(detail));
-        output.set("problem", mapper.valueToTree(resultReads.problem(ws, problemId)));
         output.set(
                 "problems",
                 mapper.valueToTree(resultReads

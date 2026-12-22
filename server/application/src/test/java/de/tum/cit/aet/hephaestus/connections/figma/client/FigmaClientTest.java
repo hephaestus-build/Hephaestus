@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.figma.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.spi.FigmaNodes;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -126,7 +127,7 @@ class FigmaClientTest {
     @Test
     void shouldReadTheRequestedVersionAndDistinguishANullNode() throws Exception {
         var result = reply(200, fixture("nodes")).nodes(TOKEN, "sample", List.of("1:2"), "42");
-        var node = ((FigmaReply.Ok<FigmaClient.Nodes>) result).value().nodes().get("1:2");
+        var node = ((FigmaReply.Ok<FigmaNodes>) result).value().nodes().get("1:2");
         assertThat(node).isNotNull();
         assertThat(node.document().path("name").asString()).isEqualTo("Sample");
         assertThat(node.components().path("2:1").path("key").asString()).isEqualTo("widget");
@@ -141,7 +142,7 @@ class FigmaClientTest {
     @Test
     void shouldKeepOnlyTheIdsOfComponentSets() throws Exception {
         var result = reply(200, fixture("shared-design")).nodes(TOKEN, "sample", List.of("0:1"), "42");
-        var nodes = ((FigmaReply.Ok<FigmaClient.Nodes>) result).value();
+        var nodes = ((FigmaReply.Ok<FigmaNodes>) result).value();
         var page = nodes.nodes().get("0:1");
         assertThat(page).isNotNull();
         assertThat(page.componentSetIds()).containsExactlyInAnyOrder("2:3", "3:1");
@@ -158,11 +159,11 @@ class FigmaClientTest {
     @Test
     void shouldSkipAnEmptySelectionAndReadSeveralIdsTogether() throws Exception {
         assertThat(client.nodes(TOKEN, "sample", List.of(), "42"))
-                .isEqualTo(new FigmaReply.Ok<>(new FigmaClient.Nodes(Map.of())));
+                .isEqualTo(new FigmaReply.Ok<>(new FigmaNodes(Map.of())));
         assertThat(figma.getRequestCount()).isZero();
 
         var result = reply(200, fixture("nodes")).nodes(TOKEN, "sample", List.of("1:2", "1:3"), "42");
-        assertThat(((FigmaReply.Ok<FigmaClient.Nodes>) result).value().nodes()).containsOnlyKeys("1:2", "1:3");
+        assertThat(((FigmaReply.Ok<FigmaNodes>) result).value().nodes()).containsOnlyKeys("1:2", "1:3");
         assertThat(figma.takeRequest().getTarget()).isEqualTo("/v1/files/sample/nodes?ids=1%3A2%2C1%3A3&version=42");
     }
 

@@ -17,13 +17,14 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +44,7 @@ class FeedbackThreadSteps {
     private final FeedbackThreadResolutionRepository resolutions;
     private final FeedbackCopyRepository copies;
     private final FeedbackRepository feedback;
-    private final ResultRepository results;
+    private final ThreadEvidence results;
     private final FeedbackVisibilityService visibility;
     private final FeedbackBasisRepository basis;
     private final EvidenceAuthorization authorization;
@@ -229,17 +230,15 @@ class FeedbackThreadSteps {
     }
 
     private boolean permitted(long workspaceId, Feedback owner, FeedbackThreadEvidence.Standing standing) {
-        var support = new HashMap<UUID, Result>();
-        results.findBasisOfFeedback(workspaceId, owner.getId()).forEach(result -> support.put(result.getId(), result));
-        results.findByWorkspaceIdAndIdIn(workspaceId, standing.deciding())
-                .forEach(result -> support.put(result.getId(), result));
+        var support = new HashMap<UUID, ResultFacts>();
+        results.basis(workspaceId, owner.getId()).forEach(result -> support.put(result.id(), result));
+        // A deciding result replaces the same result of the basis.
+        results.deciding(workspaceId, standing.deciding()).forEach(result -> support.put(result.id(), result));
         return !support.isEmpty()
                 && authorization
                                 .permitsAll(
                                         workspaceId,
-                                        support.values().stream()
-                                                .map(Result::facts)
-                                                .toList(),
+                                        List.copyOf(support.values()),
                                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
                                 .size()
                         == support.size();

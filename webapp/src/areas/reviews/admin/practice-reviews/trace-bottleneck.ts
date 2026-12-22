@@ -574,7 +574,7 @@ export function traceBottleneck(
 			kind: "none",
 			stage: "review",
 			title: "Not known",
-			text: "The record of this review is gone, so the trace cannot tell where time went.",
+			text: "This trace lists no review, so it cannot tell where time went.",
 			tone: "outline",
 			icon: CircleSlashIcon,
 		};

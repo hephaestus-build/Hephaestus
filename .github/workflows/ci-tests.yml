@@ -45,6 +45,11 @@ on:
         required: false
         type: string
         default: "[]"
+      affected_integration:
+        description: "The integration classes beside a ready pull request's changed Java files, comma-separated (docs/contributor/ci-cd.mdx § Server suites on pull requests)"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -189,7 +194,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
         with:
-          name: "Test Results - Integration (${{ env.INTEGRATION_SHARD == 'review' && 'review' || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})"
+          name: "Test Results - Integration (${{ (env.INTEGRATION_SHARD == 'review' || env.INTEGRATION_SHARD == 'affected') && env.INTEGRATION_SHARD || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})"
           path: "server/application/build/test-results/integrationTest/TEST-*.xml"
           reporter: java-junit
           list-suites: failed
@@ -216,6 +221,22 @@ jobs:
           path: server/build/reports/dependency-verification
           retention-days: 14
           if-no-files-found: ignore
+
+  # The integration classes beside the changed Java files, which the merge group would first run.
+  # Detect changes selects them within a time budget (scripts/affected-integration-tests.ts).
+  server-integration-affected:
+    name: Integration (affected)
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' && inputs.full_integration != 'true' && inputs.affected_integration != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      checks: write
+    env:
+      INTEGRATION_SHARD: "affected"
+      HEPHAESTUS_INTEGRATION_AFFECTED: ${{ inputs.affected_integration }}
+    steps: *integration-steps
 
   server-integration-1:
     name: Integration (1 of 8)

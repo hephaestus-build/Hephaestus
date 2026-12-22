@@ -13,6 +13,7 @@ import {
 	LINEAGE_REVIEW_ID,
 	lineageFeedbackFocus,
 	lineageResultFocus,
+	storyLineage,
 	wholeReview,
 	wholeReviewManyFeedback,
 } from "./lineage-fixtures";
@@ -191,6 +192,79 @@ export const WorkStory = meta.story({
 	},
 });
 
+const { item: workItem, reviews: workReviews } = lineageRecords(wholeReview);
+const [workReview] = workReviews;
+if (workItem === undefined || workReview === undefined) {
+	throw new Error("The whole review names its work and its review");
+}
+
+/** Work whose only reviews are personal: the server lists the work and nothing else. */
+export const WorkWithoutListedReview = meta.story({
+	args: {
+		lineage: storyLineage({
+			root: { kind: "ITEM", id: workItem.id },
+			item: workItem,
+			reviews: [],
+			results: [],
+			feedback: [],
+		}),
+		here: { kind: "work" },
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(verdictOf(canvasElement)).toHaveTextContent(
+			"This trace lists no review, so it cannot tell what a review did.",
+		);
+		canvas.getByText("No review listed");
+		canvas.getByText(/Personal reviews stay off this trace/u);
+		canvas.getByText("No observations listed");
+		canvas.getByText("No feedback listed.");
+		await expect(canvas.queryByText(/is gone/u)).toBeNull();
+	},
+});
+
+/** Feedback from a personal review: the server lists the feedback without what it rests on. */
+export const FeedbackWithoutListedReview = meta.story({
+	args: {
+		lineage: {
+			rootId: lineageFeedbackFocus.rootId,
+			nodes: lineageFeedbackFocus.nodes.filter((node) => node.id === lineageFeedbackFocus.rootId),
+			edges: [],
+		},
+		here: { kind: "feedback", id: LINEAGE_FEEDBACK.onGitHub },
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(hereOf(canvasElement)).toHaveAttribute(
+			"data-lineage-node",
+			`feedback:${LINEAGE_FEEDBACK.onGitHub}`,
+		);
+		canvas.getByText("No review listed");
+		canvas.getByText(/Personal reviews stay off this trace/u);
+		canvas.getByText("No observations listed");
+		canvas.getByText("Work not listed");
+		canvas.getByText("Observations not listed");
+		await expect(canvas.queryByText(/is gone|No reviewed work|no recorded/u)).toBeNull();
+	},
+});
+
+/** Work with several listed reviews tells none of them, and does not say that it lists none. */
+export const WorkWithSeveralReviews = meta.story({
+	args: {
+		lineage: storyLineage({
+			root: { kind: "ITEM", id: workItem.id },
+			item: workItem,
+			reviews: [workReview, { ...workReview, id: "11111111-1111-1111-1111-222222222222" }],
+			results: [],
+			feedback: [],
+		}),
+		here: { kind: "work" },
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Open one to see what it did.");
+		await expect(canvas.queryByText("No review listed")).toBeNull();
+		await expect(canvas.queryByText("No observations listed")).toBeNull();
+	},
+});
+
 export const AllShown = meta.story({
 	args: { lineage: wholeReview, here: undefined, defaultDisplay: FULL_TRACE_DISPLAY },
 	play: async ({ canvas, canvasElement, userEvent }) => {
@@ -360,6 +434,21 @@ export const OnlyFeedback = meta.story({
 		await expect(
 			stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]').length,
 		).toBeGreaterThan(0);
+	},
+});
+
+/** The filter hides the observations the feedback rests on, not the review that recorded them. */
+export const OnlyFeedbackKeepsTheReview = meta.story({
+	args: {
+		lineage: lineageFeedbackFocus,
+		here: { kind: "feedback", id: LINEAGE_FEEDBACK.onGitHub },
+		filter: { kind: "feedback" },
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(
+			stepsOf(canvasElement).querySelector('[data-lineage-node="review"]'),
+		).not.toBeNull();
+		await expect(canvas.queryByText("No review listed")).toBeNull();
 	},
 });
 

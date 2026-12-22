@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
@@ -142,6 +143,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnContextStore context;
+
+    @Autowired
+    private OutlineAccess outlineAccess;
 
     @Autowired
     private OutlineMirrorRetentionService retention;
@@ -547,9 +551,15 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 example.document().getWorkspaceId()));
     }
 
+    /** The document vanished in Outline when its connection was the only live one: with two, nothing is mirrored. */
     private void tombstone(OutlineDocument document) {
-        retention.tombstone(
-                document.getWorkspaceId(), document.getConnectionId(), document.getDocumentId(), Instant.now(), null);
+        long workspaceId = document.getWorkspaceId();
+        String others = "UPDATE connection SET state = ? WHERE workspace_id = ? AND id <> ?";
+        jdbc.update(others, "UNINSTALLED", workspaceId, document.getConnectionId());
+        var grant = outlineAccess.require(workspaceId).grant();
+        assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null))
+                .isTrue();
+        jdbc.update(others, "ACTIVE", workspaceId, document.getConnectionId());
     }
 
     /** A later turn of the same conversation, whose basis reads the example's answer, and the answer it stores. */
