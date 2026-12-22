@@ -153,8 +153,8 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         move(replacement, IntegrationState.ACTIVE, "OAUTH_COMPLETE");
         assertThat(attention.isCurrent(alert)).isFalse();
 
-        transactions.executeWithoutResult(tx -> workspaces.suspendWorkspace(
-                current(ended).getWorkspace().getWorkspaceSlug()));
+        transactions.executeWithoutResult(
+                tx -> workspaces.suspendWorkspace(current(ended).getWorkspace().getWorkspaceSlug()));
         assertThat(attention.isCurrent(alert)).isFalse();
 
         move(replacement, IntegrationState.SUSPENDED, "ADMIN_STOP");
