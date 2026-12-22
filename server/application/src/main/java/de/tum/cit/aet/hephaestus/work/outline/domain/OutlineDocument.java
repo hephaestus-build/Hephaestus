@@ -22,8 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A local copy of one Outline document. Workspace-scoped and tied to the {@code connectionId} of the install it
- * came from, so a workspace can mirror several Outline instances without document-id collisions. The mirror is
- * what the agent reads — a sandbox run never calls Outline.
+ * came from. The mirror is what the agent reads — a sandbox run never calls Outline.
  *
  * <p>{@code bodyMarkdown} is {@code null} in two states that both render as a placeholder rather than a missing
  * file: removed upstream ({@code deletedAt}) and size-cap evicted ({@code bodyEvictedAt}). An evicted row keeps

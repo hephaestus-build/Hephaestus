@@ -128,7 +128,7 @@ jobs:
         with:
           tool: shellcheck
       - uses: ./.github/actions/setup-ci-tool
-        if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'
+        if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows' || env.QUALITY_LEG == 'webapp'
         with:
           tool: vale
 
