@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;

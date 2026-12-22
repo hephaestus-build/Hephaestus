@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryVisibilityConfirmations;
 import java.time.Instant;

@@ -27,7 +27,7 @@ import org.springframework.modulith.NamedInterface;
  * native {@code @JdbcTypeCode(SqlTypes.JSON)} on {@code Connection.config}; Jackson 3
  * deserialises the discriminator below back into the right record subtype.
  */
-@NamedInterface("spi")
+@NamedInterface(name = "api", propagate = false)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = ConnectionConfig.GitHubAppConfig.class, name = "GITHUB_APP"),

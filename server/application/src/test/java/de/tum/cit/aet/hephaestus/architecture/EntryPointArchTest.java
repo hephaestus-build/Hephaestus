@@ -58,7 +58,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
         assertThat(entryPoints(fixtures)).containsExactly(ReviewIntake.class.getName());
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentor.slack.webhook").matches())
                 .isTrue();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.consumer").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.inbox").matches())
                 .isFalse();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".accounts.identity").matches())
                 .isFalse();

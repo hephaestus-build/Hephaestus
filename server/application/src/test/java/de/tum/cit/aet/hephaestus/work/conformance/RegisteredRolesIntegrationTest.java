@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

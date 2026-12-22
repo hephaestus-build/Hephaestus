@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import org.springframework.stereotype.Component;
 
 /**

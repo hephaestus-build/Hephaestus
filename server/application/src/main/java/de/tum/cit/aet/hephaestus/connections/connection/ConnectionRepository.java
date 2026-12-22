@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -87,7 +87,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Long> findLifecycleVersion(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.spi.SyncConnections$Source(
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.SyncConnections$Source(
                 c.workspace.id, c.id, c.kind, c.state, c.instanceKey)
             FROM Connection c WHERE c.workspace.id = :workspaceId AND c.id = :connectionId
             """)
@@ -146,7 +146,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         WHERE c.workspace.id = :workspaceId
           AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
           AND c.kind = :kind
-          AND c.state <> de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.UNINSTALLED
+          AND c.state <> de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
         """)
     List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
@@ -159,9 +159,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long workspaceId, IntegrationKind kind, IntegrationState state);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef(c.kind, c.workspace.id, c.instanceKey, c.id)
+        SELECT new de.tum.cit.aet.hephaestus.connections.api.IntegrationRef(c.kind, c.workspace.id, c.instanceKey, c.id)
         FROM Connection c WHERE c.workspace.id = :workspaceId AND c.kind = :kind
-          AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
+          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
           AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
         """)
     List<IntegrationRef> findActiveRefs(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
@@ -172,7 +172,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
         SELECT c FROM Connection c WHERE c.workspace.id = :workspaceId AND c.kind IN :kinds
-          AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
+          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
           AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
         """)
     List<Connection> findActiveForRequests(
@@ -196,7 +196,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         SELECT c FROM Connection c
         WHERE c.workspace.id=:workspaceId AND c.instanceKey=:instanceKey
           AND c.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
-          AND c.state=de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
+          AND c.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
         """)
     Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
             @Param("workspaceId") Long workspaceId, @Param("instanceKey") String instanceKey);
@@ -220,7 +220,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                c.workspace.id, c.kind, c.config)
         FROM Connection c
         WHERE c.workspace.id IN :workspaceIds
-          AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE
+          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
         """)
     List<WorkspaceConfigRow> findActiveWorkspaceConfigs(@Param("workspaceIds") Collection<Long> workspaceIds);
 
@@ -241,7 +241,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             c.id, c.workspace.id)
         FROM Connection c
         WHERE c.kind = :kind
-          AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.SUSPENDED
+          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.SUSPENDED
         """)
     List<ConnectionMaintenanceQueries.WebhookCleanupCandidate> findSuspendedWebhookCandidates(
             @Param("kind") IntegrationKind kind);
@@ -253,14 +253,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
             FROM Connection c WHERE c.workspace.id = :workspaceId
             """)
     List<ConnectionQueries.ConnectionView> findViewsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries$ConnectionSnapshot(
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionSnapshot(
                 c.id, c.version, c.config)
             FROM Connection c
             WHERE c.workspace.id = :workspaceId AND c.kind = :kind AND c.state = :state
@@ -270,14 +270,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long workspaceId, IntegrationKind kind, IntegrationState state, Limit limit);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
             FROM Connection c
             WHERE c.workspace.id = :workspaceId AND c.kind = :kind
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
                 OR (:connectionId IS NULL AND :instanceKey IS NOT NULL AND c.instanceKey = :instanceKey)
                 OR (:connectionId IS NULL AND :instanceKey IS NULL
-                    AND c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE))
+                    AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE))
             ORDER BY c.createdAt DESC
             """)
     List<ConnectionQueries.ConnectionView> findReferencedViews(

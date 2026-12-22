@@ -89,11 +89,11 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                             @Override
                             public void check(JavaClass javaClass, ConditionEvents events) {
                                 boolean coreBase = javaClass.isAssignableTo(
-                                        "de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler");
+                                        "de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler");
                                 // Allowlisted handlers still must honour the shared consumer contract.
                                 boolean allowlistedContract = HANDLER_BASE_ALLOWLIST.contains(javaClass.getSimpleName())
                                         && javaClass.isAssignableTo(
-                                                "de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler");
+                                                "de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler");
                                 if (!coreBase && !allowlistedContract) {
                                     events.add(
                                             SimpleConditionEvent.violated(

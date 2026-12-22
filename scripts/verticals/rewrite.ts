@@ -90,12 +90,15 @@ function java(file: string, source: string, move: Move, declared: ReadonlySet<st
 	// Java needs no import of a class in the same package. An import of a nested type stays.
 	const sibling = new RegExp(String.raw`^import ${RegExp.escape(pkg)}\.[A-Z]\w*;$`, "u");
 	const block = sortImports(lines.filter((line) => !sibling.test(line)));
+	const rest = text.slice(after.index + after[0].length);
+	// The imports of a package description can end the file.
+	const gap = rest !== "" && (block !== "" || after.groups?.imports !== "");
 	return [
 		text.slice(0, after.index),
 		`package ${pkg};\n`,
 		...(block === "" ? [] : ["\n", block]),
-		...(block === "" && after.groups?.imports === "" ? [] : ["\n"]),
-		text.slice(after.index + after[0].length),
+		...(gap ? ["\n"] : []),
+		rest,
 	].join("");
 }
 
