@@ -458,6 +458,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 
 								{itemType ? (
 									<PracticeReviewSettingsEditor
+										key={`settings-${draft.kind}`}
 										itemType={itemType}
 										value={draft.settings}
 										onChange={(settings) => update({ settings })}
@@ -485,7 +486,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								)}
 
 								<PracticeAppliesWhenEditor
-									key={draft.kind}
+									key={`applies-when-${draft.kind}`}
 									id={FIELD_IDS.appliesWhen}
 									value={draft.appliesWhen}
 									onChange={(appliesWhen) => update({ appliesWhen })}

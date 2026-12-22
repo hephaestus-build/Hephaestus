@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type RefObject, useState } from "react";
 
 import { cn } from "cn";
 import type { PracticeReadSource, ReadSourceOption } from "@/api/types.gen";
@@ -51,6 +51,11 @@ export interface PracticeReadsEditorProps {
 	readSources: readonly ReadSourceOption[];
 	sources: readonly PracticeReadSource[];
 	onChange: (sources: PracticeReadSource[]) => void;
+	/**
+	 * The sources that were captured whole when they left Required, so that Required brings that back. The parent
+	 * holds it, because this editor unmounts while Hephaestus does not review the practice.
+	 */
+	wholeBefore: RefObject<Set<string>>;
 	/** Prefix for control ids, so a form-level error can send focus to the control that failed. */
 	idPrefix: string;
 	/** The legend, so a scan's reads and the practice's own read as two different lists. */
@@ -64,6 +69,7 @@ export function PracticeReadsEditor({
 	readSources,
 	sources,
 	onChange,
+	wholeBefore,
 	idPrefix,
 	legend = "Reads",
 	disabled = false,
@@ -80,8 +86,6 @@ export function PracticeReadsEditor({
 			setOpen(true);
 		}
 	}
-	// The sources that were captured whole when they left Required, so that Required brings that back.
-	const wholeBefore = useRef(new Set<string>());
 	const chooseSegment = (option: ReadSourceOption, segment: SegmentedChoice) => {
 		const choice = readNeedOf(sources, option.source);
 		if (choice === "COMPLETE") {

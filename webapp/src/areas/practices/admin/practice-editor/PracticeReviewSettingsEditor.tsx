@@ -1,4 +1,5 @@
 import { HandIcon, InboxIcon } from "lucide-react";
+import { useRef } from "react";
 
 import type { PracticeItemTypeOption, PracticeReadSource, ReviewOn } from "@/api/types.gen";
 import { itemKindIcon } from "@/lib/item-kinds";
@@ -42,6 +43,7 @@ export function PracticeReviewSettingsEditor({
 	errorFocusId,
 	disabled = false,
 }: PracticeReviewSettingsEditorProps) {
+	const wholeBefore = useRef(new Set<string>());
 	const KindIcon = itemKindIcon(itemType.kind);
 	const errorFor = (field: "events" | "state" | "reads") =>
 		errorFocusId === reviewOnFieldId(field) && hasText(error)
@@ -76,6 +78,7 @@ export function PracticeReviewSettingsEditor({
 				<PracticeReadsEditor
 					readSources={itemType.readSources}
 					sources={value.reads}
+					wholeBefore={wholeBefore}
 					idPrefix={REVIEW_ON_ID_PREFIX}
 					disabled={disabled}
 					invalid={errorFocusId === reviewOnFieldId("reads")}

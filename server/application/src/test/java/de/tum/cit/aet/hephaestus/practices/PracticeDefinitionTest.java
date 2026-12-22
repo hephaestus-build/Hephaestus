@@ -45,7 +45,7 @@ class PracticeDefinitionTest extends BaseUnitTest {
         var mapper = JsonMapper.builder().build();
         var definition = DefinitionTestFixtures.definition("Describe the change", "Explain the change.\n");
         var json = (ObjectNode) mapper.valueToTree(definition);
-        json.put("name", " \tDescribe the change \n");
+        json.put("name", " \tDescribe the change\u00A0\n");
 
         var read = mapper.treeToValue(json, PracticeDefinition.class);
 

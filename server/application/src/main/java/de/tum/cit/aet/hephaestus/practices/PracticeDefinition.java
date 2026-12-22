@@ -50,7 +50,7 @@ public record PracticeDefinition(
 
     public PracticeDefinition {
         // A name is one line that people read, so the space around it says nothing. The longer texts keep theirs.
-        name = Objects.requireNonNull(name).strip();
+        name = PracticeQuestion.withoutEdgeSpace(Objects.requireNonNull(name));
         Objects.requireNonNull(reviewOn);
         Objects.requireNonNull(reads);
         Objects.requireNonNull(reviewedBy);

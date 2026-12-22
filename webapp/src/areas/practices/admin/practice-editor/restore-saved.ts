@@ -1,6 +1,5 @@
 import { type AppliesWhenDraft, clauseKind, clauseText } from "./applies-when";
 import type { PracticeDefinitionDraft } from "./practice-definition-draft";
-import { readNeedOf } from "./review-settings";
 import type { ReviewedByDraft } from "./reviewed-by";
 
 type Shown = (text: string) => string;
@@ -56,18 +55,12 @@ export function restoreSaved(
 	draft: PracticeDefinitionDraft,
 	saved: PracticeDefinitionDraft,
 ): PracticeDefinitionDraft {
-	const { reads } = draft.settings;
-	const savedReads = saved.settings.reads;
-	const sameReads =
-		reads.length === savedReads.length &&
-		savedReads.every((entry) => readNeedOf(reads, entry.source) === entry.need);
 	const area = (
 		field: "criteria" | "script" | "whyItMatters" | "whatGoodLooksLike" | "goingWell",
 	) => restoreText(draft[field], saved[field], inTextArea);
 	return {
 		...draft,
 		name: restoreText(draft.name, saved.name, inInput),
-		settings: sameReads ? { ...draft.settings, reads: savedReads } : draft.settings,
 		appliesWhen: restoreAppliesWhen(draft.appliesWhen, saved.appliesWhen),
 		reviewedBy: restoreReviewedBy(draft.reviewedBy, saved.reviewedBy),
 		criteria: area("criteria"),

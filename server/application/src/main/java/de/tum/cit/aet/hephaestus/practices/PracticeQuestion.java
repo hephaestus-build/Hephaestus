@@ -34,6 +34,10 @@ public record PracticeQuestion(
      */
     public PracticeQuestion {
         Objects.requireNonNull(key);
-        text = EDGE_SPACE.matcher(Objects.requireNonNull(text)).replaceAll("");
+        text = withoutEdgeSpace(Objects.requireNonNull(text));
+    }
+
+    static String withoutEdgeSpace(String text) {
+        return EDGE_SPACE.matcher(text).replaceAll("");
     }
 }

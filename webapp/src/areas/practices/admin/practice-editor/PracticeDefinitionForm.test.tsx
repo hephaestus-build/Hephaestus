@@ -334,6 +334,16 @@ function changeAndUndo(name: string | RegExp) {
 	fireEvent.change(field, { target: { value: shown } });
 }
 
+/** Chooses how the pull request details are read. Opens the sources first when they are closed. */
+async function chooseCore(choice: "Required" | "Optional" | "Off") {
+	const name = "How Pull request details is read";
+	if (screen.queryByRole("radiogroup", { name }) === null) {
+		fireEvent.click(screen.getByRole("button", { name: "Choose sources" }));
+	}
+	const core = await screen.findByRole("radiogroup", { name });
+	fireEvent.click(within(core).getByRole("radio", { name: choice }));
+}
+
 async function saveChanges(onSubmit: Mock<Submit>) {
 	fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 	await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -396,7 +406,7 @@ describe("a change that is undone", () => {
 		const people = practiceValueOf({
 			reviewedBy: {
 				by: "PEOPLE",
-				humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting." },
+				humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
 				limits: [],
 			},
 		});
@@ -409,13 +419,43 @@ describe("a change that is undone", () => {
 	it("gives back a source that must be captured whole", async () => {
 		const onSubmit = vi.fn<Submit>();
 		await renderEditForm(onSubmit, saved);
-		fireEvent.click(screen.getByRole("button", { name: "Choose sources" }));
-		const core = await screen.findByRole("radiogroup", {
-			name: "How Pull request details is read",
-		});
-		fireEvent.click(within(core).getByRole("radio", { name: "Optional" }));
-		fireEvent.click(within(core).getByRole("radio", { name: "Required" }));
+		await chooseCore("Optional");
+		await chooseCore("Required");
 		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("gives back a source that must be captured whole after the reviewer changed too", async () => {
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		await chooseCore("Optional");
+		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
+		fireEvent.click(screen.getByRole("radio", { name: /^Hephaestus/u }));
+		await chooseCore("Required");
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("does not carry whole capture to another kind of work", async () => {
+		await renderCreateForm(vi.fn());
+		await chooseCore("Required");
+		fireEvent.click(await screen.findByRole("checkbox", { name: "Must be captured whole" }));
+		await waitFor(() =>
+			expect(
+				screen
+					.getByRole("checkbox", { name: "Must be captured whole" })
+					.getAttribute("aria-checked"),
+			).toBe("true"),
+		);
+		await chooseCore("Off");
+		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
+		// The sources of the new kind start closed.
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("radiogroup", { name: "How Pull request details is read" }),
+			).toBeNull(),
+		);
+		await chooseCore("Required");
+		const whole = await screen.findByRole("checkbox", { name: "Must be captured whole" });
+		expect(whole.getAttribute("aria-checked")).toBe("false");
 	});
 
 	it("gives back the values of a condition after its kind", async () => {
