@@ -43,6 +43,8 @@ void describe("ci-contract: images", () => {
 			bake,
 			/target "image" \{\n(?:\s*#.*\n)*\s*no-cache-filter = \["os-packages", "runtime"\]/u,
 		);
+		// The publish step reads this label to keep the branch tag from moving back to an older commit.
+		assert.match(bake, /"org\.opencontainers\.image\.revision" = COMMIT$/mu);
 		const targets = [...bake.matchAll(/^target "(?<name>[a-z-]+)" \{\n(?<body>(?:.*\n)*?)\}/gmu)]
 			.map(({ groups }) => ({ name: groups?.name ?? "", body: groups?.body ?? "" }))
 			.filter(({ name }) => name !== "image");

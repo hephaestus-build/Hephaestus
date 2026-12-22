@@ -22,7 +22,8 @@ variable "WRITE_CACHE" {
   default = "false"
 }
 
-# The commit that the images are built from.
+# The commit that names the images. The workflow gives the head commit of a pull request, although it
+# builds that image from the merge commit, because no other run can name the merge commit.
 variable "COMMIT" {
   default = ""
 }
