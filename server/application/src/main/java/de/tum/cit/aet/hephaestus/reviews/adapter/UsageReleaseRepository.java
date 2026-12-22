@@ -1,62 +1,21 @@
-package de.tum.cit.aet.hephaestus.operations.usage;
+package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
-import java.time.Instant;
-import java.time.LocalDate;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
-import org.springframework.data.jpa.repository.Modifying;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.NativeQuery;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-@WorkspaceAgnostic("usage_release is global; only count() below opens a bypass, for the instance totals")
-interface UsageReleaseRepository extends Repository<UsageRelease, LocalDate> {
-
-    /** One stored release as a reader needs it. */
-    record ReleasedRow(LocalDate periodStart, Instant computedAt, short schemaVersion, String figures) {}
-
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository$ReleasedRow(
-                u.periodStart, u.computedAt, u.schemaVersion, u.figures)
-            FROM UsageRelease u
-            ORDER BY u.periodStart DESC
-            """)
-    List<ReleasedRow> findReleased();
-
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository$ReleasedRow(
-                u.periodStart, u.computedAt, u.schemaVersion, u.figures)
-            FROM UsageRelease u
-            WHERE u.periodStart = :start
-            """)
-    Optional<ReleasedRow> findReleased(@Param("start") LocalDate start);
-
-    @Query("SELECT count(u) > 0 FROM UsageRelease u WHERE u.periodStart = :start")
-    boolean isReleased(@Param("start") LocalDate start);
-
-    @Query("SELECT max(u.periodStart) FROM UsageRelease u")
-    Optional<LocalDate> findLatestPeriodStart();
-
-    /**
-     * Releases one period once. A second release of the same period, from this or another replica, changes nothing, and
-     * the database refuses any update or delete of a released row.
-     */
-    @Modifying
-    @NativeQuery("""
-            INSERT INTO usage_release (period_start, period_end, computed_at, schema_version, figures)
-            VALUES (:start, :end, :computedAt, :version, CAST(:figures AS jsonb))
-            ON CONFLICT (period_start) DO NOTHING
-            """)
-    int insertOnce(
-            @Param("start") LocalDate start,
-            @Param("end") LocalDate end,
-            @Param("computedAt") Instant computedAt,
-            @Param("version") short version,
-            @Param("figures") String figures);
+/**
+ * The counts of the public usage page. Each figure counts reviews, results or the feedback of reviews, and the trial
+ * and the team filter of every figure live on the review, so one query counts them.
+ */
+interface UsageReleaseRepository extends Repository<Review, UUID> {
 
     /**
      * The raw counts of each half-year from {@code from} through the half-year that starts at {@code through}, from

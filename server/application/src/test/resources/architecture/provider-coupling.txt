@@ -224,7 +224,7 @@ de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request x2
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB x1
-de/tum/cit/aet/hephaestus/operations/usage/UsageReleaseRepository.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/reviews/adapter/UsageReleaseRepository.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB x1
 de/tum/cit/aet/hephaestus/work/workspace/SyncTargetFactory.java GITHUB x1
 de/tum/cit/aet/hephaestus/work/workspace/SyncTargetFactory.java GITLAB x1
