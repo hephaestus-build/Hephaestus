@@ -7,9 +7,12 @@ import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -23,6 +26,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
+    private static final String PREFIX = "/webhooks/";
+
+    /** A click on a button that Hephaestus sent. It is no event of the connected tool. */
+    private static final String SLACK_BUTTONS = "/webhooks/slack/interactivity";
+
     @Autowired
     private IntegrationManifestRegistry manifests;
 
@@ -35,21 +43,21 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldMapAPathForExactlyTheIntegrationsThatDeclareIncomingEvents() {
-        var declared = declared();
-
-        assertThat(declaredWithoutPath(declared)).isEmpty();
-        assertThat(declaredWithoutPath(EnumSet.complementOf(declared)))
-                .as("integrations that declare no incoming events")
-                .isEqualTo(EnumSet.complementOf(declared));
+        assertThat(receivers(paths())).isEqualTo(declared());
     }
 
-    /** The check must see a missing controller, so it is also given a declaration that nothing maps. */
+    /** Both directions: a declared integration without its address, and an address without a declaration. */
     @Test
-    void shouldReportADeclarationWithoutAMappedPath() {
-        var declared = declared();
-        declared.add(IntegrationKind.FIGMA);
+    void shouldReportAMissingAndAnUndeclaredPath() {
+        var paths = paths();
 
-        assertThat(declaredWithoutPath(declared)).containsExactly(IntegrationKind.FIGMA);
+        paths.removeIf(path -> path.startsWith("/webhooks/outline/"));
+        paths.add("/webhooks/figma");
+
+        var expected = declared();
+        expected.remove(IntegrationKind.OUTLINE);
+        expected.add(IntegrationKind.FIGMA);
+        assertThat(receivers(paths)).isEqualTo(expected);
     }
 
     private EnumSet<IntegrationKind> declared() {
@@ -65,23 +73,28 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
         return declared;
     }
 
-    private Set<IntegrationKind> declaredWithoutPath(Set<IntegrationKind> declared) {
-        var missing = EnumSet.noneOf(IntegrationKind.class);
-        for (var kind : declared) {
-            if (!isMapped(kind)) missing.add(kind);
-        }
-        return missing;
-    }
-
-    /** The shared path serves the kinds that it routes. Any other kind needs a path that names one of its connections. */
-    private boolean isMapped(IntegrationKind kind) {
-        String name = kind.name().toLowerCase(Locale.ROOT);
-        boolean shared = sharedRoutes.resolve(name).isPresent();
+    /** The paths under {@code /webhooks/} that the running application answers with a POST. */
+    private Set<String> paths() {
         return mappings.getHandlerMethods().keySet().stream()
                 .filter(mapping -> mapping.getMethodsCondition().getMethods().contains(RequestMethod.POST))
                 .flatMap(mapping -> mapping.getPatternValues().stream())
-                .anyMatch(path -> shared
-                        ? path.equals("/webhooks/{kind}")
-                        : path.startsWith("/webhooks/" + name + "/") && path.contains("{"));
+                .filter(path -> path.startsWith(PREFIX) && !path.equals(SLACK_BUTTONS))
+                .collect(Collectors.toCollection(HashSet::new));
+    }
+
+    /** The shared path serves the kinds that it routes. Any other path names its integration first. */
+    private EnumSet<IntegrationKind> receivers(Set<String> paths) {
+        var receivers = EnumSet.noneOf(IntegrationKind.class);
+        for (var path : paths) {
+            if (path.equals(PREFIX + "{kind}")) {
+                Arrays.stream(IntegrationKind.values())
+                        .filter(sharedRoutes::routes)
+                        .forEach(receivers::add);
+            } else {
+                String name = path.substring(PREFIX.length()).split("/", 2)[0];
+                receivers.add(IntegrationKind.valueOf(name.toUpperCase(Locale.ROOT)));
+            }
+        }
+        return receivers;
     }
 }

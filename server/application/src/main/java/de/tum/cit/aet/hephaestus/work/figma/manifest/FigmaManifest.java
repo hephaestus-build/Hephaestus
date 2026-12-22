@@ -39,7 +39,7 @@ public class FigmaManifest implements IntegrationManifest {
                         Capability.TOKEN_REFRESH,
                         "Hephaestus stores no Figma token for a workspace.",
                         Capability.FEEDBACK_DELIVERY,
-                        "Hephaestus writes nothing in a Figma file. Feedback appears in the plugin.",
+                        "Feedback appears in the plugin. The file can hold a button and a source key, but no feedback.",
                         Capability.INLINE_FEEDBACK,
                         "A Figma selection has no lines to comment on.",
                         Capability.MESSAGING,

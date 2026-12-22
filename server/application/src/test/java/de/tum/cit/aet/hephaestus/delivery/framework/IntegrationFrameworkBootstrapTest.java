@@ -67,7 +67,24 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
 
         assertThatThrownBy(bootstrap(registry, List.of(credentialProvider(IntegrationKind.SLACK)))::validate)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SLACK declares MESSAGING, but no bean implements it");
+                .hasMessageContaining("SLACK declares MESSAGING, but 0 beans implement it, not one");
+    }
+
+    @Test
+    void shouldRefuseTwoBeansForOneDeclaredCapability() {
+        var registry = new IntegrationManifestRegistry(
+                List.of(manifest(IntegrationKind.GITLAB, Set.of(Capability.TOKEN_REFRESH))));
+        var bootstrap = bootstrap(
+                registry,
+                List.of(renewsTokens(IntegrationKind.GITLAB), renewsTokens(IntegrationKind.GITLAB)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(credentialProvider(IntegrationKind.GITLAB)));
+
+        assertThatThrownBy(bootstrap::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GITLAB declares TOKEN_REFRESH, but 2 beans implement it, not one");
     }
 
     @ParameterizedTest

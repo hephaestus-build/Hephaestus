@@ -42,7 +42,7 @@ public class GitHubManifest implements IntegrationManifest {
                         Capability.TOKEN_REFRESH,
                         Capability.FEEDBACK_DELIVERY,
                         Capability.INLINE_FEEDBACK),
-                Map.of(Capability.MESSAGING, "GitHub has no conversations. Hephaestus comments on the work instead."));
+                Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitHub."));
     }
 
     @Override

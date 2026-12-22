@@ -72,7 +72,7 @@ public class IntegrationFrameworkBootstrap {
             var declared = manifest.capabilities().declared();
             checkUndeclared(kind, declared, violations);
             if (!manifest.enabled()) {
-                // A disabled integration wires none of the required beans, so running these checks
+                // A disabled integration can leave out its beans, so running these checks
                 // would just report the feature flag back as violations; see
                 // IntegrationManifest#enabled().
                 log.info("Integration {} is disabled; skipping its capability and provenance checks", kind);
@@ -101,9 +101,13 @@ public class IntegrationFrameworkBootstrap {
 
     private void checkImplemented(IntegrationKind kind, Set<Capability> declared, List<String> violations) {
         for (Capability capability : declared) {
-            if (capability != Capability.WEBHOOK_INGEST
-                    && implementations.stream().noneMatch(i -> i.kind() == kind && i.capability() == capability)) {
-                violations.add(kind + " declares " + capability + ", but no bean implements it");
+            if (capability == Capability.WEBHOOK_INGEST) continue;
+            // Delivery refuses to choose between two writers, so a second bean stops an action as a missing one does.
+            long beans = implementations.stream()
+                    .filter(i -> i.kind() == kind && i.capability() == capability)
+                    .count();
+            if (beans != 1) {
+                violations.add(kind + " declares " + capability + ", but " + beans + " beans implement it, not one");
             }
         }
         if (credentialProviders.stream().noneMatch(p -> p.kind() == kind)) {

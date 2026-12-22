@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
@@ -32,13 +33,17 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** GitHub answers each mint after a moment, as a real call waits on the network. */
     private GitHubAppTokenService service() throws Exception {
+        return service(Duration.ofHours(1));
+    }
+
+    private GitHubAppTokenService service(Duration validity) throws Exception {
         return service(WebClient.builder().exchangeFunction(request -> {
             mints.incrementAndGet();
             return Mono.delay(Duration.ofMillis(50))
                     .map(_ -> ClientResponse.create(HttpStatus.CREATED)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                             .body("{\"token\":\"ghs_test\",\"expires_at\":\""
-                                    + Instant.now().plus(Duration.ofHours(1)) + "\"}")
+                                    + Instant.now().plus(validity) + "\"}")
                             .build());
         }));
     }
@@ -65,6 +70,19 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(tokens.getInstallationToken(11)).as("the cached token").isEqualTo("ghs_test");
         assertThat(mints).hasValue(1);
+    }
+
+    /** The manifest declares TOKEN_REFRESH for GitHub. This is the action behind it. */
+    @Test
+    void shouldMintAgainWhenTheTokenIsAboutToEnd() throws Exception {
+        var tokens = service(Duration.ofSeconds(20));
+        tokens.getInstallationToken(11);
+        int before = mints.get();
+
+        tokens.getInstallationToken(11);
+
+        assertThat(mints).hasValueGreaterThan(before);
+        assertThat(tokens.capability()).isEqualTo(Capability.TOKEN_REFRESH);
     }
 
     /** GitHub lists the installations of the App in pages of 100; an account may be on any page. */

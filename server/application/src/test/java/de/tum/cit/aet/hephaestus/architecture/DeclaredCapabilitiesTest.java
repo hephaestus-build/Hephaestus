@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
-import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.targetOwner;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
-import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -22,6 +18,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -31,6 +28,8 @@ import org.junit.jupiter.api.Test;
  * the adapters that an instance enables.
  */
 class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
+    private static final Set<String> A_PERSON_ENTERS_THE_TOKEN =
+            Set.of("PatWorkspaceService", "OutlineConnectionAdminService");
 
     /**
      * Incoming events are left out: a class cannot prove them, only a mapped path can. {@code
@@ -45,31 +44,41 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                         kind -> implementations.stream()
                                 .filter(implementation -> implementation.kind() == kind)
                                 .map(CapabilityImplementation::capability)
-                                .collect(Collectors.toSet())));
+                                .sorted()
+                                .toList()));
 
         var declared = manifests().entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         entry -> entry.getValue().capabilities().declared().stream()
                                 .filter(capability -> capability != Capability.WEBHOOK_INGEST)
-                                .collect(Collectors.toSet())));
+                                .sorted()
+                                .toList()));
 
-        assertThat(declared).isEqualTo(implemented);
+        assertThat(implemented).as("one class for each declared capability").isEqualTo(declared);
     }
 
-    /** Without this rule, an adapter can renew a token and neither implement nor declare it. */
+    /**
+     * Every other class that replaces a stored token renews it, and must say so. GitHub stores no token:
+     * {@code GitHubAppTokenServiceTest} ties its renewal to the declaration.
+     */
     @Test
-    void shouldRenewAStoredTokenOnlyInADeclaredImplementation() {
-        noClasses()
-                .that()
-                .resideOutsideOfPackage("..hephaestus.connections..")
-                .and()
-                .areNotAssignableTo(CapabilityImplementation.class)
-                .should()
-                .callMethodWhere(
-                        targetOwner(assignableTo(ConnectionService.class)).and(target(name("rotateBearerToken"))))
-                .because("a renewal is a capability that the adapter's manifest declares")
-                .check(classes);
+    void shouldReplaceAStoredTokenOnlyForAPersonOrAsADeclaredRenewal() {
+        var callers = classes.stream()
+                .filter(type -> type.getMethodCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().isAssignableTo(ConnectionService.class)
+                                && call.getName().equals("rotateBearerToken")))
+                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.contains(type.getSimpleName()))
+                .toList();
+
+        assertThat(callers).isNotEmpty().allSatisfy(type -> {
+            assertThat(type.isAssignableTo(CapabilityImplementation.class))
+                    .as(type.getName())
+                    .isTrue();
+            assertThat(instance(type, CapabilityImplementation.class).capability())
+                    .as(type.getName())
+                    .isEqualTo(Capability.TOKEN_REFRESH);
+        });
     }
 
     @Test
@@ -128,7 +137,11 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                 .filter(type -> type.isAssignableTo(role)
                         && !type.isInterface()
                         && !type.getModifiers().contains(JavaModifier.ABSTRACT))
-                .<T>map(type -> role.cast(mock(type.reflect(), CALLS_REAL_METHODS)))
+                .map(type -> instance(type, role))
                 .toList();
+    }
+
+    private static <T> T instance(JavaClass type, Class<T> role) {
+        return role.cast(mock(type.reflect(), CALLS_REAL_METHODS));
     }
 }
