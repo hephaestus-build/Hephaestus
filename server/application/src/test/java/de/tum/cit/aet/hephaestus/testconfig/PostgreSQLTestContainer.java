@@ -451,6 +451,9 @@ public final class PostgreSQLTestContainer {
                 // can add pools of its own (role contexts up to the worker's 32, two replicas of 4). PostgreSQL's
                 // default of 100 is below that bound.
                 .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=400")
+                // The statistics of every database that a test keeps grow in /dev/shm, and the database tests keep one
+                // migrated database for most classes. Docker's default of 64 MB is below that.
+                .withSharedMemorySize(256L * 1024 * 1024)
                 .withTmpFs(Map.of("/var/lib/postgresql", "rw"));
 
         newContainer.start();

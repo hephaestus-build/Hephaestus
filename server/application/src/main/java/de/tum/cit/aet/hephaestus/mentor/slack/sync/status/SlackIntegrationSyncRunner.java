@@ -33,7 +33,7 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
     /** Slack has no deletion sweep of its own — {@code type} is unused here. */
     @Override
     public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        WorkspaceSyncSummary summary = dataSyncScheduler.syncWorkspaceNow(ref.workspaceId(), handle);
+        WorkspaceSyncSummary summary = dataSyncScheduler.syncWorkspaceNow(ref, handle);
         handle.progress(summary.synced() + summary.skipped(), summary.channels(), progressDetail(summary));
         if (summary.failed() > 0 || summary.budgetExhausted()) {
             handle.reportWarnings();

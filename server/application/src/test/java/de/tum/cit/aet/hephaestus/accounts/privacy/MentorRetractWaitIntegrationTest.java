@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -811,6 +812,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var preview = personData.preview(administrator, member, List.of());
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
+        ErasureFixtures.pastTheOpenWrites(owner, request);
         try (var writer = Objects.requireNonNull(owner.getDataSource()).getConnection()) {
             writer.setAutoCommit(false);
             try (var lock = writer.prepareStatement("SELECT id FROM conversation WHERE id = ? FOR UPDATE")) {
