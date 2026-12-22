@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.util.LinkedHashSet;

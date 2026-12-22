@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
-import de.tum.cit.aet.hephaestus.connections.Capability;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;

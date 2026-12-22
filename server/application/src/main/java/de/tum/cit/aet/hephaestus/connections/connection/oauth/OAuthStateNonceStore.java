@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;

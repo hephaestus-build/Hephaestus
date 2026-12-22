@@ -4,7 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
 import jakarta.persistence.EntityManager;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;

@@ -345,16 +345,16 @@ void test("an unchanged list still counts its entries", (t) => {
 });
 
 void test("a use follows a nested type to a class of its own when no file moved, and no new use enters", (t) => {
-	const config = `${root}.connections.connection.ConnectionConfig`;
-	const own = `${root}.connections.outline.OutlineConfig`;
+	const config = `${root}.connections.provider.ConnectionConfig`;
+	const own = `${root}.connections.provider.outline.connection.OutlineConfig`;
 	const { gate, list, write } = moveGate(t, new Map(), {
 		"hidden-types.txt": `# No interface yet.\nA -> ${config}$OutlineConfig x1`,
 	});
 	list("hidden-types.txt", "# No interface yet.", `A -> ${own} x1`);
 	assert.match(gate().output, /can only shrink/u);
 	write(
-		`${main}connections/outline/OutlineConfig.java`,
-		`package ${root}.connections.outline;\n\npublic record OutlineConfig() {}\n`,
+		`${main}connections/provider/outline/connection/OutlineConfig.java`,
+		`package ${root}.connections.provider.outline.connection;\n\npublic record OutlineConfig() {}\n`,
 	);
 	const followed = gate();
 	assert.ok(followed.passed, followed.output);

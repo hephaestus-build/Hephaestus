@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

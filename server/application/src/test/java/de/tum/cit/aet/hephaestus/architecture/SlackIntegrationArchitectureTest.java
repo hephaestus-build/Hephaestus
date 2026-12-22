@@ -98,7 +98,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                         boolean slackBase = javaClass.isAssignableTo(
                                 "de.tum.cit.aet.hephaestus.mentor.slack.webhook.AbstractSlackEnvelopeHandler");
                         boolean coreBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler");
+                                "de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler");
                         if (!slackBase && !coreBase) {
                             events.add(SimpleConditionEvent.violated(
                                     javaClass, javaClass.getName() + " is a Slack handler outside both handler bases"));

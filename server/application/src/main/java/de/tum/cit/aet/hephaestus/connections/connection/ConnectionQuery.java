@@ -2,12 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Objects;

@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;

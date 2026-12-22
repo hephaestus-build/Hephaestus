@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

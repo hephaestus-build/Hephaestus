@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import java.io.Serial;
 import java.time.Instant;

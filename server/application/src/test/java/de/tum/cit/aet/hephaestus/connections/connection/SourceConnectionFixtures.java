@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import org.jspecify.annotations.Nullable;
 

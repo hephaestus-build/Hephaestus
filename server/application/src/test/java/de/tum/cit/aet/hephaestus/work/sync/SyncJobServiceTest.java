@@ -13,9 +13,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;

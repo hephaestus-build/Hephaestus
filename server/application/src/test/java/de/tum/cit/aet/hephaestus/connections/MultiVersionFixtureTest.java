@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import java.io.InputStream;

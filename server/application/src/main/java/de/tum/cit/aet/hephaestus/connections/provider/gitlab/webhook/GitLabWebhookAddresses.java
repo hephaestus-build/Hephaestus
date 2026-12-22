@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRegistrationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.spi.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.Objects;
 import java.util.Optional;

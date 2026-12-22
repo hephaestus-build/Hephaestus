@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.event.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import org.jspecify.annotations.Nullable;

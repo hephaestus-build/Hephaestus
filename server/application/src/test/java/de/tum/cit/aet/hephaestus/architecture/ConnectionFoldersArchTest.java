@@ -12,6 +12,9 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -25,30 +28,31 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.NamedInterface;
 
 /**
- * What each folder of Connections is for. The base package, {@code access} and {@code event} are for callers, and
- * {@code spi} is for the modules that implement a part of a connection. {@code provider.<name>} is for the code of one
- * provider. The other folders are hidden. A list holds what does not fit yet, and it only gets shorter.
+ * What each folder of Connections is for: one folder for each component. Other modules use {@code provider}, and in
+ * {@code connection} and {@code inbox} only the types with a {@link NamedInterface} mark. The mark {@code spi} says that
+ * another module implements the type. {@code provider.<name>} is for the code of one provider. A list holds what does not
+ * fit yet, and it only gets shorter.
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
     private static final String PROVIDER = CONNECTIONS + ".provider";
-    private static final String BASE = "(base)";
+    private static final String SPI = "spi";
 
-    /** The folders for callers, each with the folders of Connections that it may use. */
-    private static final Map<String, Set<String>> CALLED =
-            Map.of(BASE, Set.of(), "access", Set.of(BASE), "event", Set.of(BASE));
+    private static final Set<String> FOLDERS = Set.of(
+            "connection",
+            "connection.audit",
+            "connection.encryption",
+            "connection.oauth",
+            "inbox",
+            "provider",
+            "removal",
+            "webhook");
 
-    private static final Map<String, Set<String>> PUBLISHED = Map.of(
-            BASE,
-            CALLED.get(BASE),
-            "access",
-            CALLED.get("access"),
-            "event",
-            CALLED.get("event"),
-            "spi",
-            Set.of(BASE, "event"));
+    /** The published types outside {@code provider} that carry a credential. */
+    private static final Set<Class<?>> WITH_CREDENTIALS = Set.of(SourceAccess.class, SourceCredentials.class);
 
     private static final Pattern PROVIDER_NAME = Pattern.compile(
             Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.joining("|")),
@@ -58,38 +62,54 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             Pattern.compile("(?:GitHub|GitLab|Slack|Outline|Figma)Workspace");
 
     @Test
-    void shouldLetOtherModulesImplementTheInterfacesOfSpiAndNoOthers() {
+    void shouldGiveEachComponentOneFolder() {
+        assertThat(connections().stream()
+                        .filter(type -> !type.getSimpleName().equals("package-info"))
+                        .filter(type -> providerFolder(type).isEmpty())
+                        .map(ConnectionFoldersArchTest::folder)
+                        .collect(Collectors.toSet()))
+                .as(
+                        "a type lies in the folder of the component that gives it its meaning, and none in the base package")
+                .isEqualTo(FOLDERS);
+    }
+
+    @Test
+    void shouldMarkExactlyTheTypesThatAnotherModuleImplements() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
-            String folder = folder(type);
-            if (!type.isInterface() || type.isAnnotation() || !PUBLISHED.containsKey(folder)) continue;
-            var outside = type.getAllSubclasses().stream()
-                    .filter(implementation -> !inConnections(implementation))
-                    .map(JavaClass::getName)
-                    .toList();
-            if (CALLED.containsKey(folder)) {
-                outside.forEach(name -> found.add(name + " implements " + type.getName()));
-            } else if (outside.isEmpty()
-                    && type.getEnclosingClass().isEmpty()
-                    && !type.getSimpleName().equals("package-info")) {
-                found.add(type.getName() + " has no implementation outside Connections");
+            if (!isPublished(type)) continue;
+            Set<String> marks = marks(type);
+            if (!Set.of(folder(type), SPI).containsAll(marks)) {
+                found.add(type.getName() + " has the mark " + marks + " and is in " + folder(type));
+            }
+            boolean implemented =
+                    type.getAllSubclasses().stream().anyMatch(implementation -> !inConnections(implementation));
+            boolean marked = marks(outermost(type)).contains(SPI);
+            if (implemented && !marked) {
+                found.add(type.getName() + " has an implementation outside Connections and no mark spi");
+            } else if (!implemented && marked && type.getEnclosingClass().isEmpty()) {
+                found.add(type.getName() + " has the mark spi and no implementation outside Connections");
             }
         }
         LegacyBoundaryBaseline.assertMatches(
                 "connection-ports",
                 found,
-                "An interface that another module implements belongs in connections.spi, and every other published"
-                        + " interface does not");
+                "Another module implements each type with the mark spi, and no other type of Connections");
     }
 
     @Test
-    void shouldLetAPublishedFolderUseOnlyTheFoldersBelowIt() {
+    void shouldShowOnlyPublishedTypesInAPublishedType() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
-            var allowed = PUBLISHED.get(folder(type));
-            if (allowed == null) continue;
+            if (!isPublished(type)) continue;
             for (JavaClass used : used(type)) {
-                if (!folder(used).equals(folder(type)) && !allowed.contains(folder(used))) {
+                boolean lower =
+                        folder(used).equals(folder(type)) || folder(used).equals("provider");
+                boolean credential = outermost(used).isEquivalentTo(CredentialBundle.class)
+                        && !folder(type).equals("provider")
+                        && WITH_CREDENTIALS.stream().noneMatch(outermost(type)::isEquivalentTo);
+                boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
+                if (!lower || credential || hidden) {
                     found.add(LegacyBoundaryBaseline.counted(type, used));
                 }
             }
@@ -97,15 +117,15 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         LegacyBoundaryBaseline.assertMatches(
                 "connection-published-uses",
                 found,
-                "A published type of Connections shows neither a hidden type nor, outside connections.access, a"
-                        + " credential");
+                "A published type of Connections uses published types of its own folder and of connections.provider."
+                        + " It shows no credential, except where the test names it");
     }
 
     @Test
     void shouldNameNoProviderInAPublishedTypeOfTheCore() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
-            if (!PUBLISHED.containsKey(folder(type))) continue;
+            if (!isPublished(type)) continue;
             Stream.concat(
                             Stream.of(type.getSimpleName()),
                             type.getMembers().stream()
@@ -236,6 +256,27 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
     }
 
+    /** A type of the core that other modules may use: all of {@code provider}, and elsewhere what carries a mark. */
+    private static boolean isPublished(JavaClass type) {
+        return !type.getSimpleName().equals("package-info")
+                && providerFolder(type).isEmpty()
+                && ((type.getPackageName().equals(PROVIDER)
+                                && type.getModifiers().contains(JavaModifier.PUBLIC))
+                        || !marks(type).isEmpty());
+    }
+
+    private static Set<String> marks(JavaClass type) {
+        return type.tryGetAnnotationOfType(NamedInterface.class)
+                .map(mark -> Set.of(mark.name()))
+                .orElse(Set.of());
+    }
+
+    private static JavaClass outermost(JavaClass type) {
+        return type.getEnclosingClass()
+                .map(ConnectionFoldersArchTest::outermost)
+                .orElse(type);
+    }
+
     private static Set<JavaClass> used(JavaClass type) {
         return type.getDirectDependenciesFromSelf().stream()
                 .map(dependency -> dependency.getTargetClass().getBaseComponentType())
@@ -249,7 +290,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
      */
     private static String folder(JavaClass type) {
         String name = type.getPackageName();
-        if (name.equals(CONNECTIONS)) return BASE;
+        if (name.equals(CONNECTIONS)) return "";
         String provider = providerFolder(type);
         if (!provider.isEmpty()) return "provider." + provider;
         String path = name.substring(CONNECTIONS.length() + 1);

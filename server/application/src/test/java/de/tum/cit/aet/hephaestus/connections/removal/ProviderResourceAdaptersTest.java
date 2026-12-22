@@ -14,14 +14,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubHeldResources;

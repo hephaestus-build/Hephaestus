@@ -6,7 +6,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;

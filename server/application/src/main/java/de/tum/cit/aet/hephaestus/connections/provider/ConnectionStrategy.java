@@ -1,11 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.Capability;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import java.net.URI;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;

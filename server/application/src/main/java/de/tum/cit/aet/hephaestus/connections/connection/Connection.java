@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -345,7 +341,7 @@ public class Connection {
         state = next;
         eraseAfter = null;
         lifecycleGeneration++;
-        // An alert that still waits for delivery asks for a removal that a disconnected connection no longer offers.
+        // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
         if (next == ConnectionState.DISCONNECTED) problems = Map.of();
     }
 

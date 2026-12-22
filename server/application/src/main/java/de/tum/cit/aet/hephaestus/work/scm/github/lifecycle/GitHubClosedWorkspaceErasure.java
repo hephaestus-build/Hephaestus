@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

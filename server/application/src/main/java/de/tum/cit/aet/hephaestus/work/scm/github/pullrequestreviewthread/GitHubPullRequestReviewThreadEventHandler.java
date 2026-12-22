@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;

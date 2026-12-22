@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
-import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

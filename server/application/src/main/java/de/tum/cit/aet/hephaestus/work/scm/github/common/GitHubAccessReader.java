@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import java.time.Instant;
 import java.util.Map;

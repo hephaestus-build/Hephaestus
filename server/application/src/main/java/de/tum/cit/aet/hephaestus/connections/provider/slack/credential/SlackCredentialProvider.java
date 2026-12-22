@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
 import java.util.Optional;

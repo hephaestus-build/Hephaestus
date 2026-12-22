@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;

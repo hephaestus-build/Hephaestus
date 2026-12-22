@@ -21,7 +21,7 @@ class MentorIntegrationDirectionArchitectureTest extends HephaestusArchitectureT
                 .that(MentoringModules.CODE)
                 .should()
                 .dependOnClassesThat(resideInAnyPackage(INTEGRATION_CODE)
-                        .and(not(name("de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery"))))
+                        .and(not(name("de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery"))))
                 .because("a provider reaches the mentor only through a port in mentor.spi")
                 .check(classes);
     }

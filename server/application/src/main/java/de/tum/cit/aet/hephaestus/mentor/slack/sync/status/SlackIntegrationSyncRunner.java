@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

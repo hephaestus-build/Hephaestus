@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.figma.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.Capabilities;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;

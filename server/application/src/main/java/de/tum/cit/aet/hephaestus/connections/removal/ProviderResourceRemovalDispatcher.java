@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.removal;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.Assert;
 
-/** The publication is a wake; persisted intent also operations a lost wake or process crash. */
+/** The publication is a wake; persisted intent also recovers a lost wake or process crash. */
 @Component
 @ConditionalOnServerRole
 @WorkspaceAgnostic("Reconciles immutable provider targets; credentials require a surviving scoped owner")

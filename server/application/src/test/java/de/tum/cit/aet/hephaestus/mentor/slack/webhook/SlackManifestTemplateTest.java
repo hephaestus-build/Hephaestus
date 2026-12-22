@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackAppUninstalledEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackTokensRevokedEventHandler;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;

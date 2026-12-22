@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.io.Serial;
 import java.util.Optional;

@@ -5,8 +5,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.ActiveConnectionRow;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;

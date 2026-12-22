@@ -814,6 +814,7 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.provider.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
@@ -850,6 +851,7 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.mentor.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook",
                     "de.tum.cit.aet.hephaestus.work.evidence",
                 )
             limit {

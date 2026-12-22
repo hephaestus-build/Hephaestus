@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
-import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;

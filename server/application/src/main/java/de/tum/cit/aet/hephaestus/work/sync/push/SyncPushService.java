@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;

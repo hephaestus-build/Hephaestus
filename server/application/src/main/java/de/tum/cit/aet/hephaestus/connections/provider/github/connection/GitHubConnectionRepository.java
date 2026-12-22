@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
-import de.tum.cit.aet.hephaestus.connections.access.InstallationConnections.InstallationSnapshot;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections.InstallationSnapshot;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
@@ -20,7 +20,7 @@ interface GitHubConnectionRepository extends Repository<Connection, Long> {
         SELECT c FROM Connection c
         WHERE c.workspaceId=:workspaceId AND c.config.installationId=:installationId
           AND c.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
-          AND c.state=de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE
+          AND c.state=de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
         """)
     Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
             @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);

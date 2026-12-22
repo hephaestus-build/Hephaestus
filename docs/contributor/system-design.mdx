@@ -83,7 +83,7 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi`, `delivery.spi` and `connections.spi`, and in `connections.provider`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `delivery.spi`, in `connections.provider`, and in the types of Connections with the mark `spi`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: eight parts wired by their interfaces, with the ports /api, /webhooks, /internal/agent and /internal/llm.">
 

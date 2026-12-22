@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;

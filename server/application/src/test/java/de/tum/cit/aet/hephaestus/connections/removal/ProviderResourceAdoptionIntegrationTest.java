@@ -12,30 +12,30 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubResourceAdapter;
@@ -970,7 +970,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                                 ignored -> provider.holding(owner, id))));
     }
 
-    /** What the connection leaves to operation, read inside a transaction: the removal behind a reference is lazy. */
+    /** What the connection leaves to remove, read inside a transaction: the removal behind a reference is lazy. */
     private record Captured(UUID id, Resource resource) {}
 
     private List<Captured> captured(Context context, Connection owner) {

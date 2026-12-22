@@ -10,10 +10,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;

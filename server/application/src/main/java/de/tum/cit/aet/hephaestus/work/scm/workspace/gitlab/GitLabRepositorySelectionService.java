@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionChangeLog;
-import de.tum.cit.aet.hephaestus.connections.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

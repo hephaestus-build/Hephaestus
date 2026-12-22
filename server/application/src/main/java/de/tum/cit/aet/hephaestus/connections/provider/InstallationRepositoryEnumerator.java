@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Enumerates the repositories an external installation has access to.
@@ -12,6 +13,7 @@ import java.util.List;
  * supports installation-bound bindings; kinds without that concept (GitLab PAT today)
  * simply don't register an impl.
  */
+@NamedInterface(name = "spi", propagate = false)
 public interface InstallationRepositoryEnumerator {
     /** The integration kind this enumerator covers. */
     IntegrationKind kind();

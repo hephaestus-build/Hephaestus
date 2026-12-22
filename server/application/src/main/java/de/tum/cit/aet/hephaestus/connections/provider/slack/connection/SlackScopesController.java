@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;

@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListene
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.io.UncheckedIOException;

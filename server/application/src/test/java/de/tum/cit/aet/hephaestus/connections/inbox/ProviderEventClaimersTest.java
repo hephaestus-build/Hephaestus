@@ -11,11 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.DeliveryInboxes;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEventListener;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;

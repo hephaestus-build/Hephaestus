@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;

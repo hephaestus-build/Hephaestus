@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.egress;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import java.util.function.BooleanSupplier;
 

@@ -150,6 +150,7 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a p
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
 de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
 de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
+de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig is a stored JSON type
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
 de.tum.cit.aet.hephaestus.practices.GroupDefinition is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type
@@ -222,7 +223,7 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
-de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer is a Spring bean
+de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
 de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor is a Spring bean
@@ -477,8 +478,8 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits$Permit is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
-de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler is a class
-de.tum.cit.aet.hephaestus.connections.access.ProviderReply$Exchange is a class
+de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler is a class
+de.tum.cit.aet.hephaestus.connections.provider.ProviderReply$Exchange is a class
 de.tum.cit.aet.hephaestus.delivery.action.ActionVariants is a class
 de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys is a class
 de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline is a class

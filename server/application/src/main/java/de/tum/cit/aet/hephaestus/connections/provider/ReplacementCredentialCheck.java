@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Asks the provider whether a new token still reads what a connection reads, before the token replaces the stored
  * one. The token may belong to another account than the stored one: a new GitLab group token always does.
  */
+@NamedInterface(name = "spi", propagate = false)
 public interface ReplacementCredentialCheck {
     IntegrationKind kind();
 

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.Map;

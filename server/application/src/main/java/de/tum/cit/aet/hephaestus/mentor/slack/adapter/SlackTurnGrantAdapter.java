@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;

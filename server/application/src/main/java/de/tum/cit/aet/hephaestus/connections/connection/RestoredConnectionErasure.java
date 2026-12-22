@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

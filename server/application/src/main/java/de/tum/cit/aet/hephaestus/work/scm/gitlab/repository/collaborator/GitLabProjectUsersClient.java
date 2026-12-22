@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator;
 
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.MAX_PAGINATION_PAGES;
 
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;

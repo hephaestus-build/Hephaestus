@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import org.jspecify.annotations.Nullable;

@@ -4,8 +4,8 @@
         <sql><![CDATA[
 WITH classes(old_name, new_name) AS (
     VALUES
-        ('de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent'),
-        ('de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Activated', 'de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent$Activated'),
+        ('de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent'),
+        ('de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Activated', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Activated'),
         ('de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemoval'),
         ('de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardownRequested', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemovalRequested'),
         ('de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher', 'de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher'),
@@ -36,8 +36,8 @@ UPDATE event_publication p
             <sql><![CDATA[
 WITH classes(old_name, new_name) AS (
     VALUES
-        ('de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent'),
-        ('de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent$Activated', 'de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Activated'),
+        ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent'),
+        ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Activated', 'de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Activated'),
         ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemoval', 'de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown'),
         ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemovalRequested', 'de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardownRequested'),
         ('de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRecheck', 'de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationRecheck'),

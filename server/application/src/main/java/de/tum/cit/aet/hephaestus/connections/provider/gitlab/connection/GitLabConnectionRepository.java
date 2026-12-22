@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -19,7 +19,7 @@ interface GitLabConnectionRepository extends Repository<Connection, Long> {
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITLAB
-              AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
             ORDER BY c.createdAt DESC
             """)
     List<DisconnectedRow> findDisconnected(long workspaceId);

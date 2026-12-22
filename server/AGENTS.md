@@ -70,13 +70,13 @@ a nullness contract.
 
 ## Test tiers
 
-| Tag            | Runs                                            | Command                                                                                                                                               |
-| -------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit`         | no Spring context                               | `vp run test:server:unit`                                                                                                                             |
-| `architecture` | ArchUnit + Modulith verification                | `vp run test:server:architecture`                                                                                                                     |
-| `integration`  | full context + Testcontainers                   | `vp run test:server:integration`                                                                                                                      |
-| `database`     | contract tests against a running PostgreSQL     | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
-| `live`         | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest`                                                                                                     |
+| Tag | Runs | Command |
+| --- | --- | --- |
+| `unit` | no Spring context | `vp run test:server:unit` |
+| `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
+| `integration` | full context + Testcontainers | `vp run test:server:integration` |
+| `database` | contract tests against a running PostgreSQL | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).

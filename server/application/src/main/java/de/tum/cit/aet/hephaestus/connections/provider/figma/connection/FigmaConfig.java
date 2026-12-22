@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.figma.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import org.jspecify.annotations.Nullable;
 
 /** A Figma team. This release cannot connect one. */

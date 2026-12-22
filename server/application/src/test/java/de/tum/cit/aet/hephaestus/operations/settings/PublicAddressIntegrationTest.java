@@ -3,15 +3,15 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;

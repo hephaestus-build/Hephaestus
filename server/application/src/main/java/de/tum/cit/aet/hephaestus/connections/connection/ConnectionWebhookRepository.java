@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;

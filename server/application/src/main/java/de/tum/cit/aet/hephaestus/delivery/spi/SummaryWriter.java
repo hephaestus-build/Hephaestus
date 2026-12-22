@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import de.tum.cit.aet.hephaestus.connections.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.provider.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 
 public interface SummaryWriter extends CapabilityImplementation {
     @Override

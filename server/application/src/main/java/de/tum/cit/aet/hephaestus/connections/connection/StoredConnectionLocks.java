@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.access.LockedConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

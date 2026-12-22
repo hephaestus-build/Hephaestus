@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
-import de.tum.cit.aet.hephaestus.connections.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

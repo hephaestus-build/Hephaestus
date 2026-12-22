@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

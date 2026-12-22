@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.event.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;

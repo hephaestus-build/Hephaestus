@@ -81,10 +81,8 @@ public final class ArchitectureTestConstants {
     static final String[] PROVIDER_PORTS = {
         BASE_PACKAGE + ".accounts.identity.spi..",
         BASE_PACKAGE + ".agentruns.spi..",
-        BASE_PACKAGE + ".connections",
-        BASE_PACKAGE + ".connections.access",
-        BASE_PACKAGE + ".connections.event",
-        BASE_PACKAGE + ".connections.spi",
+        BASE_PACKAGE + ".connections.connection",
+        BASE_PACKAGE + ".connections.inbox",
         BASE_PACKAGE + ".connections.provider",
         BASE_PACKAGE + ".delivery.spi..",
         BASE_PACKAGE + ".reviews.spi..",
@@ -95,9 +93,8 @@ public final class ArchitectureTestConstants {
     /** The folders whose interfaces another module implements in an adapter. */
     static final String[] SPI_FOLDERS = {
         BASE_PACKAGE + "..spi..",
-        BASE_PACKAGE + ".connections",
-        BASE_PACKAGE + ".connections.access",
-        BASE_PACKAGE + ".connections.event",
+        BASE_PACKAGE + ".connections.connection",
+        BASE_PACKAGE + ".connections.inbox",
         BASE_PACKAGE + ".connections.provider"
     };
 

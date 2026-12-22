@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;

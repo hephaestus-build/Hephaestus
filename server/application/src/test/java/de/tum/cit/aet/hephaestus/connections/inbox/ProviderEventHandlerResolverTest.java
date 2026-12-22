@@ -4,13 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;

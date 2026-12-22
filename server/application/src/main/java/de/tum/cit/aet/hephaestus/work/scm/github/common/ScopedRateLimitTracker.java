@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.connections.access.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;

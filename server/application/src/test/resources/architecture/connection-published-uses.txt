@@ -1,7 +1,4 @@
 # debt: shrink-only
-# Published types of Connections that show a hidden type or, outside connections.access, a credential.
+# Published types of Connections that show a hidden type, a type of another folder than connections.provider, or a credential.
 # Remove a line when it no longer holds.
-de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionSnapshot -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig x3 | the published type still shows a hidden type; its owner publishes a value instead
-de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionView -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig x3 | the published type still shows a hidden type; its owner publishes a value instead
-de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox -> de.tum.cit.aet.hephaestus.connections.inbox.DeliveryScope x1 | the published type still shows a hidden type; its owner publishes a value instead
-de.tum.cit.aet.hephaestus.connections.spi.InboxWriter$LockedBinding -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig x3 | the published type still shows a hidden type; its owner publishes a value instead
+de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox -> de.tum.cit.aet.hephaestus.connections.inbox.DeliveryScope x1 | the published type still shows a hidden type; its owner publishes a value instead

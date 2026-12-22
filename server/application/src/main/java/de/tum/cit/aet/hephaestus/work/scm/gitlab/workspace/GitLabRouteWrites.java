@@ -5,8 +5,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPro
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.number;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.text;
 
-import de.tum.cit.aet.hephaestus.connections.WebhookDeliveryAuthority;
-import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;

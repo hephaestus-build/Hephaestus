@@ -1,3 +1,3 @@
 # debt: shrink-only
-# Interfaces of Connections in the wrong published folder (ConnectionFoldersArchTest).
+# Types of Connections whose mark spi does not say who implements them (ConnectionFoldersArchTest).
 # Remove a line when it no longer holds.

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.figma.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.figma.FigmaNodes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

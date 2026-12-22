@@ -2,12 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.event.EventIntake.Arrival;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.event.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;

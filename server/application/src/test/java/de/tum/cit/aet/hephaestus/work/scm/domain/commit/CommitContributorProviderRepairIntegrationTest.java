@@ -25,7 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The repair clears a link only where the account cannot be the contributor, never where the link may be right. */
-class CommitContributorProviderOperationIntegrationTest extends BaseIntegrationTest {
+class CommitContributorProviderRepairIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitRepository commits;

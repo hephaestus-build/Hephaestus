@@ -1,42 +1,10 @@
 # debt: shrink-only
 # Folders of the core of Connections that use each other.
 # Remove a line when it no longer holds.
-(base) -> connection | part of the one cycle that was there when the folders got their names
-access -> (base) | part of the one cycle that was there when the folders got their names
-connection -> (base) | part of the one cycle that was there when the folders got their names
-connection -> access | part of the one cycle that was there when the folders got their names
 connection -> connection.audit | part of the one cycle that was there when the folders got their names
-connection -> connection.encryption | part of the one cycle that was there when the folders got their names
 connection -> connection.oauth | part of the one cycle that was there when the folders got their names
-connection -> provider | part of the one cycle that was there when the folders got their names
 connection -> removal | part of the one cycle that was there when the folders got their names
-connection -> spi | part of the one cycle that was there when the folders got their names
-connection.audit -> (base) | part of the one cycle that was there when the folders got their names
 connection.audit -> connection | part of the one cycle that was there when the folders got their names
-connection.encryption -> access | part of the one cycle that was there when the folders got their names
-connection.oauth -> (base) | part of the one cycle that was there when the folders got their names
 connection.oauth -> connection | part of the one cycle that was there when the folders got their names
-connection.oauth -> provider | part of the one cycle that was there when the folders got their names
 connection.oauth -> removal | part of the one cycle that was there when the folders got their names
-connection.oauth -> spi | part of the one cycle that was there when the folders got their names
-event -> inbox | part of the one cycle that was there when the folders got their names
-inbox -> (base) | part of the one cycle that was there when the folders got their names
-inbox -> access | part of the one cycle that was there when the folders got their names
-inbox -> connection | part of the one cycle that was there when the folders got their names
-inbox -> event | part of the one cycle that was there when the folders got their names
-inbox -> provider | part of the one cycle that was there when the folders got their names
-inbox -> spi | part of the one cycle that was there when the folders got their names
-provider -> (base) | part of the one cycle that was there when the folders got their names
-provider -> access | part of the one cycle that was there when the folders got their names
-provider -> connection | part of the one cycle that was there when the folders got their names
-provider -> event | part of the one cycle that was there when the folders got their names
-provider -> inbox | part of the one cycle that was there when the folders got their names
-provider -> spi | part of the one cycle that was there when the folders got their names
-removal -> (base) | part of the one cycle that was there when the folders got their names
-removal -> access | part of the one cycle that was there when the folders got their names
 removal -> connection | part of the one cycle that was there when the folders got their names
-removal -> provider | part of the one cycle that was there when the folders got their names
-removal -> spi | part of the one cycle that was there when the folders got their names
-spi -> (base) | part of the one cycle that was there when the folders got their names
-spi -> connection | part of the one cycle that was there when the folders got their names
-spi -> event | part of the one cycle that was there when the folders got their names

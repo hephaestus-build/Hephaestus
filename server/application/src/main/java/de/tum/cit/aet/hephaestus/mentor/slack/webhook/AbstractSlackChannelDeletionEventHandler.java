@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.event.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import java.time.Instant;

@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;

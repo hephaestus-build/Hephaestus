@@ -159,7 +159,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$PersonalCall",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
-            "de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery",
+            "de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
             "de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility",
             "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",

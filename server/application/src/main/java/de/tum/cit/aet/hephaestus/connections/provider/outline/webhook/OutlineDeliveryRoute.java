@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions.Subscription;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import java.util.List;
 import java.util.Map;

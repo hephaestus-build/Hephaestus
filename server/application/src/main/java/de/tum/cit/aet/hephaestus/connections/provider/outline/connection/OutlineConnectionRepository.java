@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
@@ -25,7 +25,7 @@ public interface OutlineConnectionRepository extends Repository<Connection, Long
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
-                OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE))
+                OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE))
             ORDER BY c.createdAt DESC
             """)
     List<SourceRow> findSources(long workspaceId, @Nullable Long connectionId);

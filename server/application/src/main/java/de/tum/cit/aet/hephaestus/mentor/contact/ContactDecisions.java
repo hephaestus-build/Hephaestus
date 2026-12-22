@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreed;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreement;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Attention;

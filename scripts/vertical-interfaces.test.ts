@@ -211,7 +211,7 @@ const port = (pkg: string, name: string, annotation = "") =>
 		`package ${root}.connections.${pkg};\n${annotation}public interface ${name} {}\n`,
 	] as const;
 
-/** Connections with a port, an event and a type that already has the new interface, and one module that uses them. */
+/** Connections with two published folders and a type that carries its own mark, and one module that uses them. */
 function connections(granted: string, uses: readonly string[]) {
 	return new Map([
 		[
@@ -231,12 +231,12 @@ function connections(granted: string, uses: readonly string[]) {
 			`@NamedInterface("spi")\npackage ${root}.connections.spi;\n`,
 		],
 		[
-			`${main}connections/handler/package-info.java`,
-			`@NamedInterface("handler")\npackage ${root}.connections.handler;\n`,
+			`${main}connections/egress/package-info.java`,
+			`@NamedInterface("egress")\npackage ${root}.connections.egress;\n`,
 		],
-		port("spi", "WebhookPublishGate"),
-		port("handler", "IntegrationMessageHandler"),
-		port("handler", "EventPayloadDeserializer"),
+		port("spi", "IntegrationRef"),
+		port("spi", "ConnectionStrategy"),
+		port("egress", "SilentModeQuery"),
 		port("inbox", "AnnotatedPort", '@NamedInterface(name = "api", propagate = false)\n'),
 	]);
 }
@@ -258,23 +258,17 @@ const grants = (after: Sources) =>
 
 void test("two interfaces that meet in one folder take its name, and a module keeps one grant for them", () => {
 	const after = joined(
-		connections('    "connections::api",\n    "connections::handler",\n    "connections::spi",\n', [
-			"spi.WebhookPublishGate",
-			"handler.IntegrationMessageHandler",
-			"handler.EventPayloadDeserializer",
+		connections('    "connections::api",\n    "connections::egress",\n    "connections::spi",\n', [
+			"spi.IntegrationRef",
+			"egress.SilentModeQuery",
 			"inbox.AnnotatedPort",
 		]),
 	);
-	assert.deepEqual(grants(after), ["connections::api", "connections::event", "connections::spi"]);
-	for (const [folder, name] of [
-		["event", "event"],
-		["spi", "spi"],
-	]) {
-		assert.match(
-			after.get(`${main}connections/${folder ?? ""}/package-info.java`) ?? "",
-			new RegExp(`NamedInterface\\("${name ?? ""}"\\)`, "u"),
-		);
-	}
+	assert.deepEqual(grants(after), ["connections::api", "connections::provider"]);
+	assert.match(
+		after.get(`${main}connections/provider/package-info.java`) ?? "",
+		/NamedInterface\("provider"\)/u,
+	);
 	assert.match(
 		after.get(`${main}connections/inbox/AnnotatedPort.java`) ?? "",
 		/NamedInterface\(name = "api", propagate = false\)/u,
@@ -283,14 +277,9 @@ void test("two interfaces that meet in one folder take its name, and a module ke
 });
 
 void test("a module gets a grant only for the folders that it uses", () => {
-	const granted = '    "connections::handler",\n    "connections::spi",\n';
-	assert.deepEqual(grants(joined(connections(granted, ["handler.IntegrationMessageHandler"]))), [
-		"connections::spi",
+	const granted = '    "connections::egress",\n    "connections::spi",\n';
+	assert.deepEqual(grants(joined(connections(granted, ["spi.ConnectionStrategy"]))), [
+		"connections::provider",
 	]);
-	assert.deepEqual(
-		grants(
-			joined(connections(granted, ["spi.WebhookPublishGate", "handler.EventPayloadDeserializer"])),
-		),
-		["connections::event", "connections::spi"],
-	);
+	assert.deepEqual(grants(joined(connections(granted, []))), []);
 });

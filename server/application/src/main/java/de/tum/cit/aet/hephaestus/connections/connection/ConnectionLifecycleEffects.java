@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
 final class ConnectionLifecycleEffects {

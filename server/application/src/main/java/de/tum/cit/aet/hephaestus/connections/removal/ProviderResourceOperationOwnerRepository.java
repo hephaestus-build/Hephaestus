@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.removal;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
@@ -29,11 +29,11 @@ public interface ProviderResourceOperationOwnerRepository
     @WorkspaceAgnostic(
             "Instance-admin read batches active replacement connections only in the current page's owning workspaces")
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.operation.kind WHERE ref.operation.id IN :operationIds AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.operation.kind WHERE ref.operation.id IN :operationIds AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE")
     List<OwnerRow> readReplacementCandidates(Collection<UUID> operationIds);
 
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.operation.kind WHERE ref.workspaceId = :workspaceId AND c.workspaceId = :workspaceId AND ref.connection.id = :connectionId AND ref.operation.id IN :operationIds AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, c.id, ref.workspaceId, c.config, c.state) FROM ProviderResourceOperationOwner ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.operation.kind WHERE ref.workspaceId = :workspaceId AND c.workspaceId = :workspaceId AND ref.connection.id = :connectionId AND ref.operation.id IN :operationIds AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE")
     List<OwnerRow> readConnectionReplacementCandidates(
             long workspaceId, long connectionId, Collection<UUID> operationIds);
 

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections;
 import java.util.List;
 import org.springframework.stereotype.Component;

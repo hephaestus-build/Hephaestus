@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.ConnectionWebhookQueries;
-import de.tum.cit.aet.hephaestus.connections.WebhookDeliveryAuthority;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository.HookRow;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;

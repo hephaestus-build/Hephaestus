@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.EventIntake;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;

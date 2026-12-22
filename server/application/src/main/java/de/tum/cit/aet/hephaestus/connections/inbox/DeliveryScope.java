@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
 import java.time.Instant;
 
 /** Only Connections binds a delivery. Handlers can read it through the event interface. */

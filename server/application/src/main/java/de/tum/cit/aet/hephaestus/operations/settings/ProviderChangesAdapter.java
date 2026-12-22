@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.connections.spi.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository.ProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

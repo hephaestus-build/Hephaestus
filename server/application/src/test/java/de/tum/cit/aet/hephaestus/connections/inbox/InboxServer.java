@@ -4,9 +4,6 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEventListener;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventInterceptor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;

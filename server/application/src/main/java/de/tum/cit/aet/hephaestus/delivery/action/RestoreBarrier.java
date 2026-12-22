@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.connections.spi.RestoreBarrierHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Arrays;

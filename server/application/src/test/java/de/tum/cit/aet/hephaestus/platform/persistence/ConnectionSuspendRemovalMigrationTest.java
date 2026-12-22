@@ -31,15 +31,15 @@ class ConnectionSuspendRemovalMigrationTest {
 
     private static final String REMOVED_LISTENER =
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
-                    + "de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent$Deactivated)";
+                    + "de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Deactivated)";
 
     private static final String KEPT_LISTENER =
             "de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher.on("
-                    + "de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent)";
+                    + "de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)";
 
     /** The listener under the name that it had when this changelog ran. A later one gives today's name. */
     private static String beforeFinalNames(String listener) {
-        return listener.replace("connections.Connection", "connections.api.Connection")
+        return listener.replace("connections.connection.Connection", "connections.api.Connection")
                 .replace("connections.removal.ProviderResourceRemoval", "connections.repair.ProviderResourceRepair");
     }
 

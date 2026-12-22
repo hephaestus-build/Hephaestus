@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack;
 
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

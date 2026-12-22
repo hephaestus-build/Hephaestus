@@ -1,11 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

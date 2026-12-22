@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
-import de.tum.cit.aet.hephaestus.connections.access.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineMetricNames;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

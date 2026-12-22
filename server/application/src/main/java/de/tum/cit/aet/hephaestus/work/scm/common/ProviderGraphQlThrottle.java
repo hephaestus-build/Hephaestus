@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.access.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

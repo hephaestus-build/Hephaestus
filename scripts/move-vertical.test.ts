@@ -125,12 +125,12 @@ void test("practice definitions, team decisions and item capabilities stay with 
 });
 
 void test("Connections publishes contracts and keeps its beans inside", () => {
-	assert.equal(home("connections/spi/IntegrationRef"), "connections");
-	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections");
+	assert.equal(home("connections/spi/IntegrationRef"), "connections/provider");
+	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections/connection");
 	assert.equal(home("connections/spi/ConnectionStrategy"), "connections/provider");
-	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/spi");
-	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/event");
-	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/event");
+	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/inbox");
+	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/inbox");
+	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/inbox");
 	assert.equal(home("connections/connection/api/ConnectionController"), "connections/connection");
 	assert.equal(
 		home("connections/connection/api/ProviderResourceRepairController"),
@@ -155,7 +155,7 @@ void test("a class that moved twice follows each step to its last place", () => 
 	// mapping.json, then the home of the first move, then the home of this one.
 	assert.equal(home("integration/core/framework/IntegrationFrameworkBootstrap"), "work/registry");
 	assert.equal(home("integration/core/spi/ConnectionStrategy"), "connections/provider");
-	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/event");
+	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/inbox");
 });
 
 void test("a debt list follows a class, and a type inside it, to the new name that homes.json gives", () => {
@@ -902,7 +902,10 @@ void test("the name of a nested class in test data follows its class", () => {
 			],
 		]),
 	);
-	assert.match(after.get(guard) ?? "", /connections\.ConnectionLifecycleEvent\$Activated\)/u);
+	assert.match(
+		after.get(guard) ?? "",
+		/connections\.connection\.ConnectionLifecycleEvent\$Activated\)/u,
+	);
 });
 
 void test("proof refuses an unchanged qualified use when its target moved", () => {

@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

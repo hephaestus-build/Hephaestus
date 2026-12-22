@@ -307,12 +307,12 @@ de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository
 de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository.findHolders(java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveRows()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndProviderAccountIdAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.ConnectionState)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderRemovalRequestedAtBeforeOrderByProviderRemovalRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.ConnectionState, java.time.Instant)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderRemovalRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderRemovalRequestedAtBeforeOrderByProviderRemovalRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState, java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderRemovalRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository

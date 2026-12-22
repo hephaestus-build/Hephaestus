@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
-import de.tum.cit.aet.hephaestus.connections.access.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;

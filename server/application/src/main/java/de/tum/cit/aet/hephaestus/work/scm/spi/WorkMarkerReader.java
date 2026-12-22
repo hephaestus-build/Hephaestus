@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import java.io.Serial;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;

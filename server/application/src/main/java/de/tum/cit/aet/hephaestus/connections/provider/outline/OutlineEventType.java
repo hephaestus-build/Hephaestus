@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import java.util.Arrays;
 import java.util.Optional;
 

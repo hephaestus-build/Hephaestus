@@ -198,7 +198,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         /**
          * The domain events of source code management should be in events packages.
          *
-         * <p>Connections publishes its own events in its base package. Activity events use the
+         * <p>Connections publishes its own events in {@code connections.connection}. Activity events use the
          * activity_event ledger. Generated GraphQL model classes ending in 'Event' are excluded.
          */
         @Test

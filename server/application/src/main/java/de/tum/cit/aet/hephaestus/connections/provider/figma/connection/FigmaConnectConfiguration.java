@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.figma.connection;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

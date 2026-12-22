@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ErasedNamespaceRemedyAudit;
-import de.tum.cit.aet.hephaestus.connections.ConnectionLoginErasure;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLoginErasure;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGroups;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;

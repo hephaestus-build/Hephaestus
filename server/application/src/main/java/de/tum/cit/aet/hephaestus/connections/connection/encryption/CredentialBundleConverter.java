@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection.encryption;
 
-import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;

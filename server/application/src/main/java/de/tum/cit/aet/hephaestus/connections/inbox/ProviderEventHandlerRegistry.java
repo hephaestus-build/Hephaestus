@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;

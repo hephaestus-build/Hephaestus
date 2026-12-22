@@ -102,10 +102,10 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "connections.removal.ProviderResourceRemovalDispatcher.on(connections.ConnectionCredentialsReplacedEvent)",
+                    "connections.removal.ProviderResourceRemovalDispatcher.on(connections.connection.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.access.CredentialUnreadableException",
+                                    "connections.connection.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
@@ -118,7 +118,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.removal.ProviderResourceRemovalDispatcher.on(connections.removal.ProviderResourceRemovalRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.access.CredentialUnreadableException",
+                                    "connections.connection.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
@@ -131,7 +131,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.connection.ConnectionProviderRemoval.on(connections.connection.ConnectionProviderRemovalRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.access.CredentialUnreadableException",
+                                    "connections.connection.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "connections.provider.github.InstallationNotFoundException",
                                     "platform.errors.InvalidInputException",
@@ -143,7 +143,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.access.CredentialUnreadableException",
+                                    "connections.connection.CredentialUnreadableException",
                                     "delivery.spi.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "connections.provider.github.InstallationNotFoundException",

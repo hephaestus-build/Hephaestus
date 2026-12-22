@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
-import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import java.util.LinkedHashMap;
 import java.util.Map;
