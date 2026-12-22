@@ -314,7 +314,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                     other);
-            for (int slot = 0; slot < 7; slot++) servers.get(i).claim(store, LEASE).orElseThrow();
+            for (int slot = 0; slot < 7; slot++)
+                servers.get(i).claim(store, LEASE).orElseThrow();
         }
         // Each server has one slot left. The quiet workspace has already had a turn on both.
         long quiet = enqueue("returning", 3);
@@ -331,15 +332,18 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.2.push' WHERE workspace_id = ?",
                 gitlab);
-        jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE workspace_id = ? AND state = 'QUEUED'",
+        jdbc.update(
+                "UPDATE provider_event SET available_at = clock_timestamp() WHERE workspace_id = ? AND state = 'QUEUED'",
                 quiet);
 
         // Finish a turn for each busy provider, then one round for all three.
         for (int wave = 0; wave < 5; wave++) {
             var claims = race(servers, 1, System.nanoTime());
-            for (var result : claims) finish(result.server(), result.assignment().orElseThrow());
-            if (claims.stream().anyMatch(result ->
-                    Long.valueOf(quiet).equals(result.assignment().orElseThrow().event().workspaceId()))) return;
+            for (var result : claims)
+                finish(result.server(), result.assignment().orElseThrow());
+            if (claims.stream()
+                    .anyMatch(result -> Long.valueOf(quiet)
+                            .equals(result.assignment().orElseThrow().event().workspaceId()))) return;
         }
         throw new AssertionError("The third provider missed the next round");
     }

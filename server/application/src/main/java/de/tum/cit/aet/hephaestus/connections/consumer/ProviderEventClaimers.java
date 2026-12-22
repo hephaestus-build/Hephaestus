@@ -124,7 +124,8 @@ public class ProviderEventClaimers implements SmartLifecycle {
                     served.remove(next.provider());
                 }
                 served.computeIfAbsent(next.provider(), provider -> new HashSet<>())
-                        .add(next.provider() + ":" + Objects.requireNonNullElse(next.event().workspaceId(), 0L));
+                        .add(next.provider() + ":"
+                                + Objects.requireNonNullElse(next.event().workspaceId(), 0L));
             });
             return assignment;
         }
