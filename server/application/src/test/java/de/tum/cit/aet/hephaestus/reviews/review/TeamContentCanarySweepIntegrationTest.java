@@ -135,8 +135,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
     /**
-     * The paths of the host API, which take an editor host's session and refuse an app sign-in (SecurityConfig
-     * HOST_PATHS, ADR 0175). The sweep reads them with each reader's own host session.
+     * The paths of the host API, which take an editor host's session and refuse an app sign-in
+     * (HostApiSecurityConfiguration HOST_PATHS, ADR 0175). The sweep reads them with each reader's own host session.
      */
     private static final Pattern HOST_PATH = Pattern.compile("/(workspaces/[^/]+/)?host/.*");
 

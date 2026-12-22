@@ -477,7 +477,6 @@ de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter is a Spring 
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider is a Spring bean

@@ -4,7 +4,8 @@
  *
  * <p>Exposed as a named interface because the root {@code SecurityConfig} registers the
  * {@link de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter} on the resource-server
- * filter chain (the oauth2Login chain in {@code accounts.auth.config} wires it intra-module).
+ * filter chain and Workspaces registers it on the chain of the host API (the oauth2Login chain in
+ * {@code accounts.auth.config} wires it intra-module).
  */
 @org.springframework.modulith.NamedInterface("auth-ratelimit")
 @org.jspecify.annotations.NullMarked

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus;
+package de.tum.cit.aet.hephaestus.platform.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -15,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@NamedInterface(name = "host-sessions", propagate = false)
 public class HostSessionAuthenticator {
 
     private final HostSessions sessions;
@@ -38,20 +36,15 @@ public class HostSessionAuthenticator {
     private final ProjectTeamMemberRepository members;
     private final WorkspaceSummaryQuery workspaces;
 
-    @NamedInterface(name = "host-sessions", propagate = false)
     public sealed interface Outcome {
-        @NamedInterface(name = "host-sessions", propagate = false)
         record Granted(HostSessionPrincipal principal, List<HostScope> scopes) implements Outcome {}
 
-        @NamedInterface(name = "host-sessions", propagate = false)
         record Invalid() implements Outcome {}
 
-        @NamedInterface(name = "host-sessions", propagate = false)
         record NotMember() implements Outcome {}
     }
 
     /** A team as a request path names it: under the slug of its workspace. */
-    @NamedInterface(name = "host-sessions", propagate = false)
     public record TeamPath(String workspaceSlug, UUID teamId) {}
 
     /** @param team the team that the request path names, or null for a route that names none */

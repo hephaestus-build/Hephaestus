@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus;
+package de.tum.cit.aet.hephaestus.platform.security;
 
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import jakarta.servlet.ServletException;
@@ -18,7 +18,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
  * The resource server's refusals before a controller runs. The bearer handlers set the status and the RFC 6750
  * {@code WWW-Authenticate} challenge but write no body. Every error answer of the API is a problem, so this adds one.
  */
-final class ProblemSecurityResponses implements AuthenticationEntryPoint, AccessDeniedHandler {
+public final class ProblemSecurityResponses implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     private final AuthenticationEntryPoint challenge = new BearerTokenAuthenticationEntryPoint();
     private final AccessDeniedHandler denial = new BearerTokenAccessDeniedHandler();

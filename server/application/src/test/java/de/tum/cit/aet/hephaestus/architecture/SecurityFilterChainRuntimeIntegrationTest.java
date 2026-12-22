@@ -129,8 +129,8 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The rules of the whole host API, written out: also a path that no controller serves yet, so a later route never
-     * starts open.
+     * The authorization rules of the host API, written out: also a path that no controller serves yet, so a later route
+     * never starts open.
      */
     @Test
     void shouldAdmitOnlyTheListedCallersToEachPathOfTheHostApi() {

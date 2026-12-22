@@ -8,7 +8,7 @@ import org.springframework.security.web.SecurityFilterChain;
 class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
-    void onlySecurityConfigAndLlmProxyConfigDeclareFilterChains() {
+    void onlyTheListedConfigurationsDeclareFilterChains() {
         ArchRule rule = ArchRuleDefinition.methods()
                 .that()
                 .haveRawReturnType(SecurityFilterChain.class)
@@ -23,7 +23,12 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 // resource-server chain in SecurityConfig.
                 .orShould()
                 .beDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.accounts.auth.config.AuthSecurityConfig");
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.accounts.auth.config.AuthSecurityConfig")
+                // The host API takes only an editor's host session (ADR 0175), whose rules Workspaces owns.
+                .orShould()
+                .beDeclaredInClassesThat()
+                .haveFullyQualifiedName(
+                        "de.tum.cit.aet.hephaestus.workspaces.project.HostApiSecurityConfiguration");
         rule.check(classes);
     }
 }
