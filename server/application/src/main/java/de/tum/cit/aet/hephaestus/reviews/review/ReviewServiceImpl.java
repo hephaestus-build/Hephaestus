@@ -192,14 +192,15 @@ public class ReviewServiceImpl implements ReviewService {
         if (request.kind() != ReviewKind.ITEM || occasion(request) != null) return;
         if (items.currentWorkVersion(request.workspaceId(), request.itemId())
                         instanceof ProductItemQuery.CurrentWorkVersion.Known current
-                && !current.value().equals(pinned.version().value()))
-            throw versionChanged();
+                && !current.value().equals(pinned.version().value())) throw versionChanged(null);
     }
 
-    private static ReviewRequestRejected versionChanged() {
+    private static ReviewRequestRejected versionChanged(@Nullable Throwable cause) {
         return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.VERSION_CHANGED,
-                "The work changed while the review was requested. Ask for the review again.");
+                "The work changed while the review was requested. Ask for the review again.",
+                null,
+                cause);
     }
 
     /**
@@ -216,7 +217,7 @@ public class ReviewServiceImpl implements ReviewService {
             pin(request, item);
         } catch (ItemCaptureException unavailable) {
             if (occasion(request) == null && unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE)
-                throw versionChanged();
+                throw versionChanged(unavailable);
             throw unavailable;
         }
     }

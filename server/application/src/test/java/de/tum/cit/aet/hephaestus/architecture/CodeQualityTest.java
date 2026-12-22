@@ -478,8 +478,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
-                                                  // ConnectionProviderResourceCleanup is
-                    // server-only.
+                    // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
                     "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
                     // this source.
