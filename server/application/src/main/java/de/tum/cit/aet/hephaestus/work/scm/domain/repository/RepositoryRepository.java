@@ -86,6 +86,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             """, nativeQuery = true)
     List<Long> findGitHubIdsByNameIgnoringCase(@Param("nameWithOwner") String nameWithOwner);
 
+    /** The mirrored repositories of one provider with these provider-stable ids. */
+    @Query("SELECT r.id FROM Repository r WHERE r.providerId = :providerId AND r.nativeId IN :nativeIds ORDER BY r.id")
+    List<Long> findIdsByProvider(@Param("providerId") long providerId, @Param("nativeIds") Set<Long> nativeIds);
+
     @EntityGraph(attributePaths = {"organization"})
     Optional<Repository> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 

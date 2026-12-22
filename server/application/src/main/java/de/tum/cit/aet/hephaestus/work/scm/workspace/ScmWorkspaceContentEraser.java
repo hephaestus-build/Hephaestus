@@ -17,13 +17,13 @@ import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import io.micrometer.common.util.StringUtils;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -46,7 +46,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private final WorkspaceRoots workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final WorkspaceMirrorSources sources;
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryRepository repositoryRepository;
     private final UnusedRepositories unusedRepositories;
@@ -61,7 +61,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             WorkspaceLocks workspaceLocks,
             WorkspaceProviderAccounts providerAccounts,
             WorkspaceOrganizationLookup organizations,
-            WorkspaceRepositoryMonitors monitors,
+            WorkspaceMirrorSources sources,
             RepositoryMonitorCommands monitorCommands,
             RepositoryRepository repositoryRepository,
             UnusedRepositories unusedRepositories,
@@ -73,7 +73,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         this.workspaceLocks = workspaceLocks;
         this.providerAccounts = providerAccounts;
         this.organizations = organizations;
-        this.monitors = monitors;
+        this.sources = sources;
         this.monitorCommands = monitorCommands;
         this.repositoryRepository = repositoryRepository;
         this.unusedRepositories = unusedRepositories;
@@ -96,14 +96,14 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hold(IntegrationRef ref) {
-        unusedRepositories.lockForRemoval(repositoriesOf(ref.workspaceId()));
+        unusedRepositories.lockForRemoval(sources.of(ref));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(IntegrationRef ref) {
         context.requireExcluded(ref.workspaceId());
-        eraseMirror(ref.workspaceId());
+        eraseMirror(ref.workspaceId(), () -> sources.of(ref));
     }
 
     /**
@@ -114,10 +114,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
      */
     @Transactional
     public void eraseWorkspaceScmMirror(long workspaceId) {
-        eraseMirror(workspaceId);
+        eraseMirror(workspaceId, () -> sources.of(workspaceId));
     }
 
-    private void eraseMirror(long workspaceId) {
+    private void eraseMirror(long workspaceId, Supplier<List<Long>> repositories) {
         // Locked first: a withdrawal of this workspace holds the row while it waits for a removal lock, and the
         // organization link below needs the row.
         Workspace workspace = workspaceLocks
@@ -129,7 +129,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             return;
         }
 
-        List<Long> repositoryIds = repositoriesOf(workspaceId);
+        List<Long> repositoryIds = repositories.get();
         unusedRepositories.lockForRemoval(repositoryIds);
 
         // The event's listeners run in no fixed order, so the fence comes before all of them.
@@ -163,13 +163,6 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
                 erased,
                 shared,
                 teamsErased);
-    }
-
-    /** Stopped GitLab projects have no monitor but stay indexed, so their sources are found through the items. */
-    private List<Long> repositoriesOf(long workspaceId) {
-        Set<Long> sources = new LinkedHashSet<>(monitors.workspaceSourceRepositoryIds(workspaceId));
-        sources.addAll(repositoryRepository.findIndexedRepositoryIds(workspaceId));
-        return List.copyOf(sources);
     }
 
     private int eraseOrgTierIfLastWorkspace(Workspace workspace) {
