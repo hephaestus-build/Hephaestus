@@ -325,6 +325,10 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .hasSize(disconnects ? 0 : 1);
+        assertThat(userRepository
+                        .findByNativeIdAndProviderId(MEMBER_ID, githubProviderId())
+                        .isPresent())
+                .isEqualTo(!disconnects);
     }
 
     private void disconnect(long workspaceId) {

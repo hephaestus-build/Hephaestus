@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHan
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -95,7 +96,11 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         }
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        handleOnce(() -> applyMembership(event, current.get()));
+        try {
+            handleOnce(() -> applyMembership(event, current.get()));
+        } catch (ConnectionEndedException e) {
+            log.info("Skipped organization member event: reason=connectionEnded, action={}", event.action());
+        }
     }
 
     @Override
@@ -207,10 +212,8 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
             }
             Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
             if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
-                log.info(
-                        "Skipped organization member event: reason=connectionEnded, workspaceId={}",
-                        grant.workspaceId());
-                return;
+                // The person's row may be new: it is stored only with the membership that the connection read.
+                throw new ConnectionEndedException(grant.workspaceId());
             }
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
