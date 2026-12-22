@@ -301,7 +301,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(onlyOwner(memberId)).isFalse();
 
         jdbc.update(
-                "UPDATE membership SET role = 'OWNER' WHERE workspace_id = ? AND account_id = ?",
+                "UPDATE membership SET role = 'OWNER', role_source = 'PERSON' WHERE workspace_id = ? AND account_id = ?",
                 workspace.getId(),
                 memberId);
         assertThat(onlyOwner(ownerId)).isFalse();
