@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import java.util.List;
 import java.util.Optional;
 
 /** Which GitHub or GitLab connection the work of a workspace comes from. Reads no credential. */
@@ -21,4 +22,7 @@ public interface SourceConnections {
 
     /** The named connection of the workspace in any state. Sync status shows a disconnected one too. */
     Optional<SourceConnection> find(long workspaceId, long connectionId);
+
+    /** Every connection of the workspace in any state. The erasure of a workspace also covers what an ended one left. */
+    List<SourceConnection> findAll(long workspaceId);
 }

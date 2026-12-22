@@ -48,6 +48,13 @@ class SourceConnectionReader implements SourceConnections {
                 .flatMap(SourceConnectionReader::toSource);
     }
 
+    @Override
+    public List<SourceConnection> findAll(long workspaceId) {
+        return connections.findSourceConnectionsInAnyState(workspaceId, SOURCE_KINDS).stream()
+                .flatMap(row -> toSource(row).stream())
+                .toList();
+    }
+
     /** Two active source connections are corrupt data. No read may choose one of them. */
     static <T> Optional<T> onlyActive(List<T> active) {
         if (active.size() > 1) {

@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -27,24 +28,28 @@ class WorkspaceMirrorSources {
     private final SourceConnections connections;
     private final IdentityProviderLookup providers;
 
-    /** What the workspace uses now. */
+    /** What the workspace uses through any of its connections, also through one that ended before its purge. */
     List<Long> of(long workspaceId) {
-        return usedThrough(workspaceId, connections.findActive(workspaceId));
+        return usedThrough(workspaceId, connections.findAll(workspaceId).stream());
     }
 
     /** What the workspace uses through this connection, also after the connection ended. */
     List<Long> of(IntegrationRef ref) {
-        return usedThrough(ref.workspaceId(), connections.find(ref.workspaceId(), ref.connectionId()));
+        return usedThrough(ref.workspaceId(), connections.find(ref.workspaceId(), ref.connectionId()).stream());
     }
 
-    private List<Long> usedThrough(long workspaceId, Optional<SourceConnection> connection) {
+    private List<Long> usedThrough(long workspaceId, Stream<SourceConnection> sources) {
+        Set<Long> nativeIds = monitors.monitoredNativeIds(workspaceId);
         Set<Long> used = new LinkedHashSet<>();
-        connection
-                .flatMap(source -> providers.findId(
-                        IdentityProviderType.valueOf(source.kind().name()), source.serverUrl()))
-                .ifPresent(providerId -> used.addAll(
-                        repositories.findIdsByProvider(providerId, monitors.monitoredNativeIds(workspaceId))));
+        sources.map(this::providerOf)
+                .flatMap(Optional::stream)
+                .distinct()
+                .forEach(providerId -> used.addAll(repositories.findIdsByProvider(providerId, nativeIds)));
         used.addAll(repositories.findIndexedRepositoryIds(workspaceId));
         return List.copyOf(used);
+    }
+
+    private Optional<Long> providerOf(SourceConnection source) {
+        return providers.findId(IdentityProviderType.valueOf(source.kind().name()), source.serverUrl());
     }
 }

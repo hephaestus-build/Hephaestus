@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -506,6 +507,27 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(teamsFor(organization)).isNotEmpty();
         assertThat(workspaceRepository.findById(tenantB.getId()).orElseThrow().getStatus())
                 .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("the purge after a GitHub uninstall erases a monitored repository that no item names")
+    void shouldEraseWhatAnUninstalledConnectionMonitoredWhenTheWorkspaceIsPurged() {
+        provisioningAdapter.onInstallationDeleted(5001L);
+        assertThat(connectionRepository.findByWorkspaceId(tenantA.getId()))
+                .singleElement()
+                .satisfies(ended -> {
+                    assertThat(ended.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+                    assertThat(ended.getEraseAfter()).isNull();
+                });
+        assertThat(repositoryRepository.findIndexedRepositoryIds(tenantA.getId()))
+                .isEmpty();
+
+        workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
+
+        assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
+        assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO))
+                .as("tenant B still monitors it")
+                .isPresent();
     }
 
     @Test

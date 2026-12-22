@@ -50,6 +50,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<SourceConnectionRow> findSourceConnections(
             long workspaceId, @Nullable Long connectionId, Collection<IntegrationKind> kinds);
 
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
+                c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
+                c.instanceKey, c.attentionProblem)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
+            ORDER BY c.id
+            """)
+    List<SourceConnectionRow> findSourceConnectionsInAnyState(long workspaceId, Collection<IntegrationKind> kinds);
+
     /** What the list and the catalog show. Neither loads a credential, a key or the provider configuration. */
     record SummaryRow(
             long id,

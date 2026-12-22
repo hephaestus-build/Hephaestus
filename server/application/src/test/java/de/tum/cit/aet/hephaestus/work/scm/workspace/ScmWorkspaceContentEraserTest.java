@@ -117,7 +117,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     /** A workspace with an active connection whose monitors read the repositories 101, 102 and so on. */
     private Workspace workspaceWithMonitors(String... namesWithOwner) {
-        when(connections.findActive(WORKSPACE_ID)).thenReturn(Optional.of(CONNECTION));
+        when(connections.findAll(WORKSPACE_ID)).thenReturn(List.of(CONNECTION));
         return monitoring(namesWithOwner);
     }
 
