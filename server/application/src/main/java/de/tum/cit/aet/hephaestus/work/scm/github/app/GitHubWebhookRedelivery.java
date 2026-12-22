@@ -114,17 +114,26 @@ public class GitHubWebhookRedelivery {
     // Public so a test can hold the inbox's dedup window above it.
     public static final Duration RECOVERY_WINDOW = Duration.ofDays(3).minusHours(1);
 
-    /** At GitHub's largest page, a run reads at most 10,000 deliveries. */
-    static final int MAX_PAGES = 100;
+    /**
+     * At GitHub's largest page, a run reads at most 30,000 deliveries: {@link #RECOVERY_WINDOW} at 10,000 a day. A run
+     * that ends here or at {@link #READ_BUDGET} still moves the position on, because a range that grows with the
+     * traffic would keep a busy App here for good. Failures on the unread pages can then stay without a redelivery.
+     * Reading them later from a stored cursor is not enough: a page alone does not show an event's other attempts.
+     */
+    static final int MAX_PAGES = 300;
+
+    /** A run starts no page after this. */
+    static final Duration READ_BUDGET = Duration.ofMinutes(5);
 
     /**
-     * How long one run may send requests. It starts no request after it, so a run ends within this plus one
-     * request's timeouts, inside the lock it holds. A second run that starts while the first still requests would
-     * spend GitHub's attempts twice. Redeliveries that do not fit wait for the next run, the oldest events first.
+     * How long a run may request redeliveries, counted from the end of its reading, so a slow listing takes no time
+     * from them. A run thus ends within both budgets plus the timeouts of the last page and the last redelivery,
+     * inside the lock it holds. A second run that starts while the first still requests would spend GitHub's attempts
+     * twice. Redeliveries that do not fit wait for the next run, the oldest events first.
      */
-    static final Duration RUN_BUDGET = Duration.ofMinutes(5);
+    static final Duration REDELIVERY_BUDGET = Duration.ofMinutes(5);
 
-    static final String LOCK_AT_MOST = "PT9M";
+    static final String LOCK_AT_MOST = "PT12M";
 
     private static final int PAGE_SIZE = 100;
     /** The least time between two redelivery requests: a backlog reaches the receiver as a stream, not a burst. */
@@ -245,10 +254,9 @@ public class GitHubWebhookRedelivery {
             return;
         }
         Instant start = clock.instant();
-        Instant deadline = start.plus(RUN_BUDGET);
         Map<String, List<Delivery>> recent;
         try {
-            recent = recentByGuid(since(start), deadline);
+            recent = recentByGuid(since(start), start.plus(READ_BUDGET));
         } catch (RestClientException e) {
             unavailable.increment();
             log.warn(
@@ -258,6 +266,7 @@ public class GitHubWebhookRedelivery {
         }
         int lost = 0;
         Instant now = clock.instant();
+        Instant deadline = now.plus(REDELIVERY_BUDGET);
         List<List<Delivery>> due = new ArrayList<>();
         Instant nextReadFrom = start.minus(WINDOW);
         for (List<Delivery> attempts : recent.values()) {
@@ -365,7 +374,7 @@ public class GitHubWebhookRedelivery {
     }
 
     /**
-     * The deliveries since {@code since}, newest first within each GUID. It reads no page after {@code deadline}; an
+     * The deliveries since {@code since}, newest first within each GUID. It starts no page after {@code deadline}; an
      * event whose original is on an unread page is then out of view, not miscounted.
      */
     private Map<String, List<Delivery>> recentByGuid(Instant since, Instant deadline) {
@@ -395,7 +404,7 @@ public class GitHubWebhookRedelivery {
         truncated.increment();
         log.warn(
                 "Read only the first {} pages of GitHub App webhook deliveries before the run's page or time bound;"
-                        + " older ones are not redelivered in this run",
+                        + " older failed ones can stay without a redelivery",
                 page);
         return byGuid;
     }
