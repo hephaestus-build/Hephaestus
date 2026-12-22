@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -41,7 +42,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -218,10 +218,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                         reference.getConnection().getId(),
                         id,
                         confirmation))
-                .isInstanceOf(NoSuchElementException.class);
+                .isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> admin.release(
                         reference.getWorkspaceId(), reference.getConnection().getId() + 1, id, confirmation))
-                .isInstanceOf(NoSuchElementException.class);
+                .isInstanceOf(EntityNotFoundException.class);
         assertThat(rows.existsById(id)).isTrue();
     }
 

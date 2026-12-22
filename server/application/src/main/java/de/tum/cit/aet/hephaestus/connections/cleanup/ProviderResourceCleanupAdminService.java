@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.OwnerRow;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
@@ -19,7 +20,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -152,12 +152,12 @@ public class ProviderResourceCleanupAdminService {
             ReleaseProviderResourceCleanupRequestDTO confirmation) {
         var reference = references
                 .findByWorkspaceIdAndConnection_IdAndOperation_Id(workspaceId, connectionId, operationId)
-                .orElseThrow(() -> new NoSuchElementException("Provider resource cleanup not found"));
+                .orElseThrow(() -> notFound(operationId));
         coordination.coordinate(List.of(reference.getOperation().resource()));
         Objects.requireNonNull(entityManager).clear();
         reference = references
                 .findByWorkspaceIdAndConnection_IdAndOperation_Id(workspaceId, connectionId, operationId)
-                .orElseThrow(() -> new NoSuchElementException("Provider resource cleanup not found"));
+                .orElseThrow(() -> notFound(operationId));
         release(reference.getOperation(), confirmation);
     }
 
@@ -165,15 +165,19 @@ public class ProviderResourceCleanupAdminService {
     @RequireInstanceAdmin
     @WorkspaceAgnostic("An instance admin releases an orphan by its exact pseudonymous provider identity")
     public void releaseOrphan(UUID operationId, ReleaseProviderResourceCleanupRequestDTO confirmation) {
-        ProviderResourceOperation operation = operations.findById(operationId).orElseThrow();
+        ProviderResourceOperation operation = operations.findById(operationId).orElseThrow(() -> notFound(operationId));
         coordination.coordinate(List.of(operation.resource()));
         Objects.requireNonNull(entityManager).clear();
-        operation = operations.findById(operationId).orElseThrow();
+        operation = operations.findById(operationId).orElseThrow(() -> notFound(operationId));
         if (!references.findByOperation_Id(operationId).isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Release this fence from the connection's administration page.");
         }
         release(operation, confirmation);
+    }
+
+    private static EntityNotFoundException notFound(UUID operationId) {
+        return new EntityNotFoundException("Provider removal", operationId.toString());
     }
 
     private void release(ProviderResourceOperation operation, ReleaseProviderResourceCleanupRequestDTO confirmation) {

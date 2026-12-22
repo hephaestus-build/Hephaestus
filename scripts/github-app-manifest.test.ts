@@ -4,7 +4,7 @@
  * subscription it adds ahead of a consumer can crowd older failures out of the redelivery scan.
  */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { asRecord, asString, asStringArray, parseJson } from "./lib/json.ts";
@@ -34,6 +34,36 @@ const LEVELS = new Map([
 	["Read", "read"],
 	["Read & write", "write"],
 ]);
+
+const GRAPHQL =
+	"server/generated-clients/src/main/resources/graphql/github/{operations,fragments}/*.graphql";
+const GITHUB_JAVA = "server/application/src/main/java/**/github/**/*.java";
+
+/**
+ * What a request to GitHub contains only when its feature needs the permission: a field of a GraphQL document or a
+ * REST path. GitHub's schema does not name the permission of a field, so this table does.
+ */
+const USES = new Map<string, { field: RegExp; path?: RegExp }>([
+	["metadata", { field: /\brepository\(owner:/u }],
+	// Only the commit sync asks for this. The check runs are also read through a commit, without this permission.
+	["contents", { field: /\bcommittedViaWeb\b/u }],
+	["pull_requests", { field: /\baddPullRequestReview\(/u }],
+	["issues", { field: /\baddComment\(/u }],
+	["members", { field: /\bmembersWithRole\b/u }],
+	["issue_types", { field: /\bissueTypes\b/u }],
+	["checks", { field: /\bcheckRuns\b|\bCheckRun\b/u }],
+	["statuses", { field: /\bStatusContext\b/u }],
+	["actions", { field: /\bworkflow(?:Run)?\b/u, path: /\/actions\/|\/environments\b/u }],
+	["deployments", { field: /\b(?:latestD|d)eployments?\b/u, path: /\/deployments\b/u }],
+	["merge_queues", { field: /merge_?queue/iu, path: /\/merge-queue\b/u }],
+	["vulnerability_alerts", { field: /\bvulnerabilityAlerts?\b/u, path: /\/dependabot\//u }],
+	["secret_scanning_alerts", { field: /\bsecretScanning/u, path: /\/secret-scanning\//u }],
+	["security_events", { field: /\bcodeScanning/u, path: /\/code-scanning\//u }],
+]);
+
+// A string is matched first, so a media type or a URL in it does not start a comment.
+const JAVA_STRING_OR_COMMENT =
+	/(?<literal>"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 
 /** Each manifest level grants the ones before it. */
 const LEVEL_ORDER = ["read", "write", "admin"];
@@ -111,6 +141,72 @@ void test("the manifest grants exactly the permissions the tables explain", () =
 		new Map(Object.entries(permissions).map(([key, level]) => [key, asString(level, key)])),
 		explained,
 		"the permission tables and the manifest must name the same grants at the same levels",
+	);
+});
+
+async function sources(pattern: string): Promise<string[]> {
+	const found: string[] = [];
+	for await (const path of glob(pattern)) {
+		found.push(await readFile(path, "utf8"));
+	}
+	assert.notEqual(found.length, 0, `${pattern} matches no file`);
+	return found;
+}
+
+/** The operations and fragments that a Java class names, and the fragments that those spread. */
+function sentDocuments(files: string[], java: string[]): string[] {
+	const named = new Map(
+		files.map((text) => {
+			const name = /^(?:query|mutation|fragment) (?<name>\w+)/mu.exec(text)?.groups?.name;
+			return [asString(name, "document name"), text];
+		}),
+	);
+	const sent = new Set(
+		[...named.keys()].filter((name) => java.some((text) => text.includes(`"${name}"`))),
+	);
+	// A set visits what the loop adds, because a fragment can spread another one.
+	for (const name of sent) {
+		for (const spread of (named.get(name) ?? "").matchAll(/\.{3}(?<name>\w+)/gu)) {
+			sent.add(asString(spread.groups?.name, "fragment name"));
+		}
+	}
+	return [...sent].flatMap((name) => named.get(name) ?? []);
+}
+
+void test("a feature uses each required permission, and none uses a provisioned one", async () => {
+	const required = grants("Required permissions");
+	assert.deepEqual(
+		new Set(USES.keys()),
+		new Set([...required.keys(), ...grants("Provisioned permissions").keys()]),
+		"each requested permission names what uses it",
+	);
+	const classes = await sources(GITHUB_JAVA);
+	const java = classes.map((text) => text.replaceAll(JAVA_STRING_OR_COMMENT, "$<literal>"));
+	// Some readers hold their GraphQL document in a Java string, which a brace tells from other text.
+	const embedded = java
+		.map((text) => text.replaceAll(/"\s*\+\s*"/gu, ""))
+		.flatMap((text) => text.match(JAVA_STRING_OR_COMMENT) ?? [])
+		.filter((literal) => literal.includes("{"));
+	const files = await sources(GRAPHQL);
+	// A comment can name a field that the document leaves out on purpose.
+	const documents = [...embedded, ...sentDocuments(files, java)].map((text) =>
+		text.replaceAll(/#.*$/gmu, ""),
+	);
+
+	const used = new Map<string, string>();
+	for (const [key, { field, path }] of USES) {
+		const users = documents.filter((text) => field.test(text));
+		if (users.some((text) => /^[\s"]*mutation\b/mu.test(text))) {
+			used.set(key, "write");
+		} else if (users.length > 0 || (path !== undefined && java.some((text) => path.test(text)))) {
+			used.set(key, "read");
+		}
+	}
+
+	assert.deepEqual(
+		used,
+		required,
+		"a required permission without a user asks for too much; a provisioned one with a user belongs to the required table",
 	);
 });
 
