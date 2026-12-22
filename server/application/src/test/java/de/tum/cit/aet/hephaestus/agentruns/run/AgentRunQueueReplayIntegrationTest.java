@@ -31,10 +31,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Two hours of one busy installation, a minute at a time: 5,000 scheduled reviews wait, and event reviews and questions
- * keep arriving. The reviews start in the claim order of the product. The capacity is small: five reviews and three questions at once. Time
- * passes because each step moves every waiting run one minute into the past, so only the queue is measured: no sandbox
- * starts and no model pool holds a review. Questions have a capacity of their own, as in the product, so their waits
- * show that the backlog takes none of it. Only the reviews compete in one order.
+ * keep arriving. The reviews start in the claim order of the product. The capacity is small: five reviews and three
+ * questions at once. Time passes because each step moves every waiting run one minute into the past, so only the queue
+ * is measured: no sandbox starts and no model pool holds a review. Questions have a capacity of their own, as in the
+ * product, so their waits show that the backlog takes none of it. Only the reviews compete in one order.
  */
 class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
 
