@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.codec.DecodingException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
@@ -95,16 +96,6 @@ public class GitLabWebhookClient {
 
         NotSentException(Throwable cause) {
             super("The GitLab webhook request was not sent", cause);
-        }
-    }
-
-    /** GitLab answered with a success, but not with a hook listing that Hephaestus can read. */
-    static final class UnreadableListingException extends IllegalStateException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        UnreadableListingException(String message) {
-            super(message);
         }
     }
 
@@ -299,7 +290,7 @@ public class GitLabWebhookClient {
                 .toEntity(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                 .map(response -> {
                     List<Map<String, Object>> body = response.getBody();
-                    if (body == null) throw new UnreadableListingException("GitLab did not return its hooks");
+                    if (body == null) throw new DecodingException("GitLab did not return its hooks");
                     List<WebhookInfo> hooks =
                             body.stream().map(GitLabWebhookClient::listedHook).toList();
                     return new HookPage(hooks, nextPage(response.getHeaders().getFirst("X-Next-Page"), page));
@@ -313,9 +304,9 @@ public class GitLabWebhookClient {
         try {
             next = Integer.parseInt(header);
         } catch (NumberFormatException malformed) {
-            throw new UnreadableListingException("Invalid GitLab hook page");
+            throw new DecodingException("Invalid GitLab hook page");
         }
-        if (next != 0 && next <= page) throw new UnreadableListingException("Invalid GitLab hook page");
+        if (next != 0 && next <= page) throw new DecodingException("Invalid GitLab hook page");
         return next;
     }
 
@@ -323,7 +314,7 @@ public class GitLabWebhookClient {
         Object id = hook.get("id");
         Object url = hook.get("url");
         if (!(id instanceof Number number) || !(url instanceof String address)) {
-            throw new UnreadableListingException("GitLab returned an incomplete hook");
+            throw new DecodingException("GitLab returned an incomplete hook");
         }
         return new WebhookInfo(number.longValue(), address, hook.get("alert_status") instanceof String s ? s : null);
     }

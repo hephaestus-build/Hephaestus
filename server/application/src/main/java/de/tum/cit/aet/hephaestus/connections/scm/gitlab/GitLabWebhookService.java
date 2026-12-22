@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
@@ -71,7 +70,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionService connectionService;
     private final ConnectionSettings settings;
-    private final ConnectionHookQueries hooks;
     private final ProviderResourceRegistrations registrations;
     private final ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
     private final RepositoryMonitorSources monitors;
@@ -86,7 +84,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             WorkspaceProviderAccounts accounts,
             ConnectionService connectionService,
             ConnectionSettings settings,
-            ConnectionHookQueries hooks,
             ProviderResourceRegistrations registrations,
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
             RepositoryMonitorSources monitors,
@@ -99,7 +96,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         this.accounts = accounts;
         this.connectionService = connectionService;
         this.settings = settings;
-        this.hooks = hooks;
         this.registrations = registrations;
         this.tokenLifecycle = tokenLifecycle;
         this.monitors = monitors;
@@ -308,7 +304,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         if (origin.isEmpty() || connectionId == null) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.CONNECTION_NOT_CONFIGURED);
         }
-        HookSet stored = hooks.find(scopeId, connectionId);
+        HookSet stored = registrations.hooks(scopeId, connectionId);
 
         try {
             long groupId = config.gitlabGroupId();
@@ -820,7 +816,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 .orElse(null);
         Long id = connection == null ? null : connection.getId();
         if (connection == null || id == null || !(connection.getConfig() instanceof GitLabConfig config)) return null;
-        return new Registration(id, config, hooks.find(workspaceId, id));
+        return new Registration(id, config, registrations.hooks(workspaceId, id));
     }
 
     private void checkDeliveries(GitLabWebhookClient client, long workspaceId, long connectionId) {
@@ -856,10 +852,10 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             settings.update(
                     workspaceId,
                     IntegrationKind.GITLAB,
-                    current ->
-                            config.equals(current) && registration.hooks().equals(hooks.find(workspaceId, connectionId))
-                                    ? config.withWebhookFailure(failure)
-                                    : current);
+                    current -> config.equals(current)
+                                    && registration.hooks().equals(registrations.hooks(workspaceId, connectionId))
+                            ? config.withWebhookFailure(failure)
+                            : current);
         }
     }
 

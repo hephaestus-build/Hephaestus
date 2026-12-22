@@ -46,7 +46,7 @@ class ConnectionTest extends BaseUnitTest {
     void shouldReportTheMarkOnlyForAConnectionThatRunsOnItsStoredCredential() {
         Instant failedAt = Instant.parse("2026-09-05T08:00:00Z");
         Connection pat =
-                new Connection(1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubPatConfig("x", "x"));
+                new Connection(1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubPatConfig("x", null));
         pat.markCredentialRotationFailed(failedAt);
         Connection app = new Connection(
                 1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubAppConfig(100L, null, null));

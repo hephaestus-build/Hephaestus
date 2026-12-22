@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.junit.jupiter.api.Test;
@@ -49,14 +50,16 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
                     + " Remove the line of a type that you fixed";
 
     /**
-     * The declared types of the JSON columns, not the types inside them. An enum there is stored as in a plain column,
+     * The declared types of the JSON columns, also of one that a composite type writes, not the types inside them. An
+     * enum there is stored as in a plain column,
      * so it stays a value.
      */
     private static final Set<String> STORED_AS_JSON = classes.stream()
             .flatMap(type -> type.getFields().stream())
-            .filter(field -> field.tryGetAnnotationOfType(JdbcTypeCode.class)
-                    .filter(code -> code.value() == SqlTypes.JSON)
-                    .isPresent())
+            .filter(field -> field.isAnnotatedWith(CompositeType.class)
+                    || field.tryGetAnnotationOfType(JdbcTypeCode.class)
+                            .filter(code -> code.value() == SqlTypes.JSON)
+                            .isPresent())
             .flatMap(field -> field.getType().getAllInvolvedRawTypes().stream())
             .filter(type -> !type.isEnum())
             .map(JavaClass::getName)

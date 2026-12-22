@@ -239,6 +239,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                 .thenReturn(Optional.of(snapshot(CONNECTION_ID)));
         when(connectionQueries.findActive(routedWorkspace, IntegrationKind.OUTLINE))
                 .thenReturn(Optional.of(snapshot(12L)));
+        when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(HookSet.NONE);
         when(hooks.find(routedWorkspace, 12L)).thenReturn(held("sub-1", ROUTE));
         stubActiveConnection(HookSet.NONE);
         stubCreateReturning("sub-99");

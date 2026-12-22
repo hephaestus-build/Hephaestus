@@ -46,6 +46,10 @@ public class ConnectionHooks implements ConnectionHookQueries, HookDeliveryAutho
     @Override
     @Transactional(readOnly = true)
     public HookSet find(long workspaceId, long connectionId) {
+        return read(workspaceId, connectionId);
+    }
+
+    private HookSet read(long workspaceId, long connectionId) {
         owners.ofWorkspaceJob(workspaceId);
         List<HookRow> found = rows.findHooks(workspaceId, connectionId);
         if (found.isEmpty()) return HookSet.NONE;
@@ -63,7 +67,7 @@ public class ConnectionHooks implements ConnectionHookQueries, HookDeliveryAutho
     @Transactional(readOnly = true)
     public HookSet of(Connection connection) {
         return connection.getConfig().holdsHooks()
-                ? find(connection.toRef().workspaceId(), connection.getId())
+                ? read(connection.toRef().workspaceId(), connection.getId())
                 : HookSet.NONE;
     }
 

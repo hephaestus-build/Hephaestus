@@ -303,6 +303,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportARefusedCredential() {
+            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(HookSet.NONE);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID))
                     .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, SERVER, new Health(true, false, false))));
 

@@ -66,6 +66,11 @@ public class ProviderResourceRegistrations {
         this.clock = clock;
     }
 
+    /** The hooks that the connection holds now. */
+    public HookSet hooks(long workspaceId, long connectionId) {
+        return hooks.find(workspaceId, connectionId);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public Connection prepareCredentialCompletion(
             Connection expected, ConnectionConfig config, @Nullable CredentialBundle credential) {

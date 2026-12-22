@@ -119,11 +119,15 @@ public class ProviderResourceRepairs {
     /** Everything that the connection holds at its provider: what its settings and credential name, and its hooks. */
     @Transactional(readOnly = true)
     public List<Resource> held(Connection connection) {
-        return held(connection, retainedCredential(connection));
+        return heldBy(connection, retainedCredential(connection));
     }
 
     @Transactional(readOnly = true)
     public List<Resource> held(Connection connection, @Nullable CredentialBundle credential) {
+        return heldBy(connection, credential);
+    }
+
+    private List<Resource> heldBy(Connection connection, @Nullable CredentialBundle credential) {
         return Stream.concat(
                         resources(connection.toRef(), connection.getConfig(), credential).stream(),
                         hookResources(connection.getKind(), connection.getConfig(), hooks.of(connection)).stream())
@@ -150,7 +154,7 @@ public class ProviderResourceRepairs {
     }
 
     void lockIdentities(Connection connection) {
-        lockIdentities(held(connection));
+        lockIdentities(heldBy(connection, retainedCredential(connection)));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -305,7 +309,7 @@ public class ProviderResourceRepairs {
             ConnectionConfig next,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        var targets = new ArrayList<>(held(owner));
+        var targets = new ArrayList<>(heldBy(owner, retainedCredential(owner)));
         targets.addAll(resources(owner.toRef(), next, credential));
         if (exchangeAttempt != null) {
             var attempt = repairs.findById(exchangeAttempt).orElseThrow();

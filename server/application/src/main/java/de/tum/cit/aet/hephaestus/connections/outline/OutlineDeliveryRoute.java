@@ -48,6 +48,6 @@ public class OutlineDeliveryRoute implements DeliveryRoute {
     public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
         String route =
                 hooks.find(connection.workspaceId(), connection.connectionId()).route();
-        return route != null && route.equals(headers.get(ROUTE));
+        return config instanceof ConnectionConfig.OutlineConfig && route != null && route.equals(headers.get(ROUTE));
     }
 }

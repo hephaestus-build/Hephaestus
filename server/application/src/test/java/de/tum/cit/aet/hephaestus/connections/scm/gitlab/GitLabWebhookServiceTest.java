@@ -28,7 +28,6 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
@@ -92,8 +91,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 /**
  * Unit tests for {@link GitLabWebhookService}. The service reads/writes the {@code GitLabConfig} on
- * the active GitLab Connection via {@link ConnectionService} and its hooks via {@link ConnectionHookQueries}; these tests
- * back both in memory to avoid an integration test container.
+ * the active GitLab Connection via {@link ConnectionService} and its hooks via
+ * {@link ProviderResourceRegistrations}; these tests back both in memory to avoid an integration test container.
  */
 @Tag("unit")
 class GitLabWebhookServiceTest extends BaseUnitTest {
@@ -130,9 +129,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
     @Mock
     private LockProvider locks;
-
-    @Mock
-    private ConnectionHookQueries hookQueries;
 
     /** The connection at one time. Any change of it supersedes an open registration. */
     private record State(ConnectionConfig.GitLabConfig config, HookSet hooks) {}
@@ -204,7 +200,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 accounts,
                 connectionService,
                 settings,
-                hookQueries,
                 repairs,
                 tokenLifecycle,
                 monitors,
@@ -311,7 +306,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     held = held.withOwnership(call.getArgument(3), call.getArgument(4));
                     return true;
                 });
-        lenient().when(hookQueries.find(1L, CONNECTION_ID)).thenAnswer(call -> held);
+        lenient().when(repairs.hooks(1L, CONNECTION_ID)).thenAnswer(call -> held);
         lenient().when(lockProvider.getIfAvailable()).thenReturn(locks);
         lenient().when(locks.lock(any())).thenReturn(Optional.of(mock(SimpleLock.class)));
         lenient()
@@ -755,8 +750,9 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         @Test
         void shouldSendNothingWhenTheConnectionChangedBeforeTheRegistration() {
             storeHook(99L, connectionUrl(routeCredential));
-            when(repairs.beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any()))
-                    .thenThrow(new ObjectOptimisticLockingFailureException(Connection.class, CONNECTION_ID));
+            doThrow(new ObjectOptimisticLockingFailureException(Connection.class, CONNECTION_ID))
+                    .when(repairs)
+                    .beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any());
 
             WebhookSetupResult result = service(credential(NEXT_KEY, KEY)).registerWebhook(workspace);
 
@@ -949,7 +945,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     accounts,
                     connectionService,
                     settings,
-                    hookQueries,
                     mock(ProviderResourceRegistrations.class),
                     tokenLifecycle,
                     monitors,

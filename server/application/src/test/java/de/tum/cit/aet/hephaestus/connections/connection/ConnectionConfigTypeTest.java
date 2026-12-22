@@ -32,7 +32,7 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 new ConnectionConfig.GitHubAppConfig(42L, "org", null),
                 new ConnectionConfig.GitHubPatConfig("org", "https://github.example.test"),
                 new ConnectionConfig.GitLabConfig(
-                                "https://gitlab.example.test/path",
+                                "https://gitlab.example.test",
                                 4_000_000_000L,
                                 new ConnectionConfig.GitLabTokenMetadata(
                                         LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z")))

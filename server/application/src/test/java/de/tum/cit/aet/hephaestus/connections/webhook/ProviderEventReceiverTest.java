@@ -534,7 +534,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "new-org", null);
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 32L, null);
             case SLACK -> new ConnectionConfig.SlackConfig("new-team", null, null);
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://outline.example.test");
+            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://moved.example.test");
         };
     }
 

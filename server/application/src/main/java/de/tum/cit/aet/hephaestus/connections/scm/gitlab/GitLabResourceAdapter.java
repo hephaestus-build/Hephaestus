@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.UnreadableListingException;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -65,7 +64,6 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     private static boolean isUnconfirmed(RuntimeException failure) {
         return failure instanceof WebClientException
                 || failure instanceof CodecException
-                || failure instanceof UnreadableListingException
                 // Reactor's block(Duration) has no exception type of its own for its timeout.
                 || (failure instanceof IllegalStateException && failure.getCause() instanceof TimeoutException);
     }
