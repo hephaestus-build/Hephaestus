@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.dto.GitHubOrganizationEventDTO;
@@ -30,12 +29,9 @@ public class GitHubOrganizationProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubOrganizationProcessor.class);
 
     private final OrganizationRepository organizationRepository;
-    private final SourceProviderNamespaces providerNamespaces;
 
-    public GitHubOrganizationProcessor(
-            OrganizationRepository organizationRepository, SourceProviderNamespaces providerNamespaces) {
+    public GitHubOrganizationProcessor(OrganizationRepository organizationRepository) {
         this.organizationRepository = organizationRepository;
-        this.providerNamespaces = providerNamespaces;
     }
 
     /** Memberships use the stored id of the organization on this provider. A membership event cannot create it. */
@@ -62,16 +58,12 @@ public class GitHubOrganizationProcessor {
         }
         Long organizationId = Objects.requireNonNull(dto.id());
 
-        Organization organization = organizationRepository
+        var existing = organizationRepository.findByNativeIdAndProviderId(organizationId, providerId);
+        boolean isNew = existing.isEmpty()
+                && organizationRepository.insertIfAbsent(organizationId, providerId, dto.login()) == 1;
+        Organization organization = existing.orElseGet(() -> organizationRepository
                 .findByNativeIdAndProviderId(organizationId, providerId)
-                .orElseGet(() -> {
-                    Organization org = new Organization();
-                    org.setNativeId(organizationId);
-                    org.setProvider(providerNamespaces.referenceForMirror(providerId));
-                    return org;
-                });
-
-        boolean isNew = organization.getId() == null;
+                .orElseThrow());
 
         // Update fields
         if (dto.login() != null) {

@@ -7,6 +7,8 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -55,7 +57,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private UsageReleaseRepository releases;
+    private List<UsageCounts> owners;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -542,8 +544,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         // A session in another time zone must not move the boundary.
         var counts = Objects.requireNonNull(transactions.execute(status -> {
             jdbc.execute("SET LOCAL TIME ZONE 'Pacific/Auckland'");
-            return releases.count(
-                    PERIOD.start().atStartOfDay(), PERIOD.next().next().start().atStartOfDay());
+            return owners.stream()
+                    .flatMap(owner ->
+                            owner
+                                    .count(
+                                            PERIOD.start().atStartOfDay(),
+                                            PERIOD.next().next().start().atStartOfDay())
+                                    .stream())
+                    .toList();
         }));
 
         assertThat(counts)

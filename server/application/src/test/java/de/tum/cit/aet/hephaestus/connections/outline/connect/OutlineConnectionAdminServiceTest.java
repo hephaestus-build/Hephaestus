@@ -220,7 +220,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotReportARefusedKeyWhenADisconnectRemovedIt() {
+    void shouldNotReportARefusedKeyWhenNoKeyIsStored() {
         OutlineConnectionAdminService service = service();
         when(credentials.credentialsOf(connection)).thenReturn(Optional.empty());
 

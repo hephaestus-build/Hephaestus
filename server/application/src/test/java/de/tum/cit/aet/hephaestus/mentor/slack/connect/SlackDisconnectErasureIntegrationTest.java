@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,12 +23,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.consumer.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
@@ -46,6 +53,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.handler.IntegrationDispatchScope;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -54,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,6 +86,15 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackRemoval uninstallService;
+
+    @Autowired
+    private ProviderEventReceiver receiver;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
+
+    @Autowired
+    private ProviderEventStore eventStore;
 
     @Autowired
     private SlackOAuthClient slackOAuthClient;
@@ -236,6 +254,139 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .extracting(IntegrationAttentionChangedEvent::revision)
                 .isEqualTo(stored().getAttentionRevision());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationState.class,
+            names = {"ACTIVE", "SUSPENDED"})
+    void shouldEraseOnlyThisWorkspacesSlackDataWhenTheAppIsRemovedDuringAPause(IntegrationState state) {
+        BoundConversation conversation = seedConversation();
+        Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
+        var other = new Connection(
+                neighbour,
+                IntegrationKind.SLACK,
+                "TOTHER",
+                new ConnectionConfig.SlackConfig("TOTHER", null, null, Set.of()));
+        ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
+        other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
+        long otherId = connectionRepository.saveAndFlush(other).getId();
+        new SlackThreadTestSupport(jdbcTemplate)
+                .seedMessage(neighbour.getId(), "TOTHER", CHANNEL, TS, TS, "a message of the other workspace");
+        long queued = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "slack.TERASE.CERASE.message");
+        long otherProvider = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "github.acme.app.push");
+        long otherQueued =
+                StoredEventHandling.stored(eventStore, jdbcTemplate, neighbour.getId(), "slack.TOTHER.CERASE.message");
+        // Not due, so the claims below cannot take it.
+        jdbcTemplate.update(
+                "UPDATE provider_event SET available_at = clock_timestamp() + interval '1 hour' WHERE id = ?",
+                otherQueued);
+        if (state == IntegrationState.SUSPENDED) {
+            var suspended = stored();
+            ConnectionFixtures.reachState(suspended, state);
+            connectionRepository.saveAndFlush(suspended);
+        }
+        var paused = workspaceRepository.findById(workspaceId).orElseThrow();
+        paused.suspend();
+        workspaceRepository.saveAndFlush(paused);
+
+        assertThat(receiver.receive(
+                        IntegrationKind.SLACK,
+                        "slack.TERASE.CERASE.message",
+                        "EvDuringPause",
+                        Map.of(),
+                        "{}".getBytes(UTF_8)))
+                .isZero();
+        assertThat(receiver.receive(
+                        IntegrationKind.SLACK,
+                        "slack.TERASE.workspace.app_uninstalled",
+                        "EvRemoved",
+                        Map.of(),
+                        """
+                        {"type":"event_callback","team_id":"TERASE","event_id":"EvRemoved",
+                         "event":{"type":"app_uninstalled"}}
+                        """.getBytes(UTF_8)))
+                .isOne();
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(consumer.claimAndHandle())
+                .as("the pause holds every other event")
+                .isFalse();
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state FROM provider_event WHERE delivery_key = 'EvRemoved'", String.class))
+                .isEqualTo("DONE");
+        assertErased(conversation);
+        assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM provider_event WHERE id IN (?, ?, ?)",
+                        Long.class,
+                        queued,
+                        otherProvider,
+                        otherQueued))
+                .as("only the waiting Slack message of this workspace goes with the erased data")
+                .containsExactlyInAnyOrder(otherProvider, otherQueued);
+        assertThat(connectionRepository.findById(otherId))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(neighbour.getId(), CHANNEL, TS))
+                .isTrue();
+    }
+
+    @Test
+    void shouldCheckAndEraseEachWorkspaceOfTheTeamOnItsOwnWhenNoneIsActive() {
+        BoundConversation conversation = seedConversation();
+        var suspended = stored();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connectionRepository.saveAndFlush(suspended);
+        Workspace second = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-second"));
+        var secondToken = new BearerToken("xoxb-second", null);
+        var other = new Connection(
+                second, IntegrationKind.SLACK, TEAM, new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of()));
+        ConnectionFixtures.reachState(other, IntegrationState.SUSPENDED);
+        other.setCredentials(secondToken, credentialConverter);
+        long otherId = connectionRepository.saveAndFlush(other).getId();
+        new SlackThreadTestSupport(jdbcTemplate)
+                .seedMessage(second.getId(), TEAM, CHANNEL, TS, TS, "a message of the second workspace");
+        doThrow(new SlackOAuthException("invalid_auth"))
+                .doReturn(true)
+                .when(slackOAuthClient)
+                .isRevoked(any(), eq(secondToken));
+
+        assertThat(receiver.receive(
+                        IntegrationKind.SLACK,
+                        "slack.TERASE.workspace.app_uninstalled",
+                        "EvTeam",
+                        Map.of(),
+                        """
+                        {"type":"event_callback","team_id":"TERASE","event_id":"EvTeam",
+                         "event":{"type":"app_uninstalled"}}
+                        """.getBytes(UTF_8)))
+                .isEqualTo(2);
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(consumer.claimAndHandle()).isTrue();
+
+        assertErased(conversation);
+        assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(connectionRepository.findById(otherId))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(second.getId(), CHANNEL, TS))
+                .isTrue();
+
+        // Only the second workspace's row is left, so its retry cannot depend on the first erasure.
+        assertThat(jdbcTemplate.update(
+                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE workspace_id = ? AND state = 'QUEUED'",
+                        second.getId()))
+                .isOne();
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(connectionRepository.findById(otherId))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(second.getId(), CHANNEL, TS))
+                .isFalse();
     }
 
     @Test
