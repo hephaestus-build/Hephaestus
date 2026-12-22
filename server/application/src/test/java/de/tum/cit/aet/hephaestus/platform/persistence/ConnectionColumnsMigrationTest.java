@@ -99,7 +99,7 @@ class ConnectionColumnsMigrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before", "after"})
     void shouldMoveEachValueIntoItsColumnAndEachWebhookIntoOneRow(String release) throws Exception {
-        var owner = release.equals("baseline") ? copy(BASELINE) : copy();
+        var owner = release.equals("baseline") ? copyOfBaseline() : copy();
         if (release.equals("after")) {
             PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         }
@@ -184,10 +184,11 @@ class ConnectionColumnsMigrationTest {
     /** Two runs, because the check at the start of the changelog also runs before each later update. */
     @Test
     void shouldUpgradeAnOlderInstallationThatStoresNoServerAddressAndNoGroupId() throws Exception {
-        var owner = copy(BASELINE);
+        var owner = copyOfBaseline();
         PracticeMigrationFixture.execute(owner, """
-                INSERT INTO identity_provider (id, type, server_url) VALUES (971901, 'GITLAB', 'https://gitlab.com');
-                INSERT INTO organization (id, native_id, login, provider_id) VALUES (971901, 4711, 'columns-971901', 971901);
+                INSERT INTO organization (id, native_id, login, provider_id)
+                SELECT 971901, 4711, 'columns-971901', id FROM identity_provider
+                WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com';
                 UPDATE workspace SET organization_id = 971901 WHERE id = 971901;
                 INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
                 VALUES (971901, 971901, 'GITLAB', 'https://gitlab.com', 'ACTIVE',
@@ -233,7 +234,7 @@ class ConnectionColumnsMigrationTest {
             """)
     void shouldStopBeforeTheFirstChangeSetWhenTheNewShapeCannotHoldAConnection(
             String rule, String kind, String state, String config) throws Exception {
-        var owner = copy(BASELINE);
+        var owner = copyOfBaseline();
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
                 VALUES (971909, 971909, '%s', 'broken', '%s', '%s')
@@ -255,7 +256,7 @@ class ConnectionColumnsMigrationTest {
 
     @Test
     void shouldStopBeforeTheFirstChangeSetWhenTwoConnectionsHoldOneWebhook() throws Exception {
-        var owner = copy(BASELINE);
+        var owner = copyOfBaseline();
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
                 VALUES (971901, 971901, 'GITLAB', '1', 'ACTIVE',
@@ -536,11 +537,15 @@ class ConnectionColumnsMigrationTest {
     }
 
     private static TestDatabase copy() {
-        return copy(BEFORE);
+        return PostgreSQLTestContainer.asOwner(TestDatabaseCleanup.copyDatabase(name(), BEFORE));
     }
 
-    private static TestDatabase copy(TestDatabase template) {
-        return PostgreSQLTestContainer.asOwner(TestDatabaseCleanup.copyDatabase(name(), template));
+    /** A copy does not keep the owner of its template, and a change set after the baseline creates a schema. */
+    private static TestDatabase copyOfBaseline() {
+        String name = name();
+        var database = TestDatabaseCleanup.copyDatabase(name, BASELINE);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        return PostgreSQLTestContainer.asOwner(database);
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
