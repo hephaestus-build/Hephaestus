@@ -204,8 +204,10 @@ public class ScmItemService implements ItemSource {
         List<RoleHolder> roles = new ArrayList<>();
         // The descriptor declares these review-state dimensions; practices match reviewOn.state against them.
         Map<String, String> state = new HashMap<>(work.reviewState());
-        if (work instanceof PullRequest pull && !pull.getBaseRefName().isBlank())
-            state.put("baseBranch", pull.getBaseRefName());
+        // A comment can store its pull request first. The branches then come with the pull request's own payload.
+        if (work instanceof PullRequest pull
+                && pull.getBaseRefName() != null
+                && !pull.getBaseRefName().isBlank()) state.put("baseBranch", pull.getBaseRefName());
         ItemVersion version;
         String linkedContext = null;
         if (review != null) {
