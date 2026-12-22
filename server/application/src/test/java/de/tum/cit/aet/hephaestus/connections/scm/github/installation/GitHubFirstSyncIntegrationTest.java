@@ -260,6 +260,20 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL, "RECONCILIATION");
     }
 
+    /** GitHub ended the suspension while no server ran. The release requests no sync, because the start has its own. */
+    @Test
+    void shouldReconcileOnceWhenTheServerStartReleasesAPausedWorkspace() throws Exception {
+        event("created", false);
+        assertJobs(connected(), INITIAL);
+        event("suspend", true);
+        doReturn(true).when(appTokens).isAppConfigured();
+        doReturn("app-jwt").when(appTokens).generateAppJWT();
+
+        startServer(mock(WorkspaceProvisioning.class), reconciler());
+
+        assertJobs(connected(), INITIAL, "RECONCILIATION");
+    }
+
     @Test
     void shouldSyncOnceWhenTheServerStartConnectsAWorkspaceWithAGitHubToken() throws Exception {
         Workspace workspace = workspace();

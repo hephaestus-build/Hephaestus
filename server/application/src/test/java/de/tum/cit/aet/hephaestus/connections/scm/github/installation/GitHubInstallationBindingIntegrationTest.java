@@ -140,6 +140,14 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         assertThat(status()).isEmpty();
     }
 
+    /** Everyone may create a workspace here, so no instance admin has to decide. */
+    @Test
+    void shouldLeaveNoRequestForAFilteredInstallationWhenNoApprovalIsNeeded() {
+        requests.recordFiltered(installationId, accountId, login, AccountType.ORGANIZATION);
+
+        assertThat(status()).isEmpty();
+    }
+
     @Test
     void shouldLeaveNoWorkspaceConnectionOrRecordWhenTheRepositoriesCannotBeAdded() {
         var failing = mock(ProvisioningListener.class, delegatesTo(work));

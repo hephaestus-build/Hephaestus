@@ -81,6 +81,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     private GitHubInstallationRequestRepository requests;
 
     @Autowired
+    private GitHubInstallationRequests installationRequests;
+
+    @Autowired
     private GitHubInstallationRequestPersonDataCatalog privacy;
 
     @Autowired
@@ -140,6 +143,30 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request.getAccountLogin()).isEqualTo(login);
         assertThat(request.getAccountKind()).isEqualTo(ProvisioningListener.AccountType.USER);
         assertThat(request.getDecidedByAccountId()).isNull();
+    }
+
+    /** The organization filter holds back the sync, not the admin's decision. */
+    @Test
+    void shouldLetTheInstanceAdminDecideOnAnInstallationThatTheOrganizationFilterExcludes() {
+        installationRequests.recordFiltered(
+                installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION);
+
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationRequestStatus.PENDING);
+    }
+
+    @Test
+    void shouldAskForNoDecisionOnAFilteredInstallationThatHasAWorkspace() {
+        Workspace existing = createWorkspace(login, login, login, AccountType.ORG, persistUser("holder-" + accountId));
+        connections.save(new Connection(
+                existing.getId(),
+                IntegrationKind.GITHUB,
+                Long.toString(installationId),
+                new ConnectionConfig.GitHubAppConfig(installationId, login, null, Set.of())));
+
+        installationRequests.recordFiltered(
+                installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION);
+
+        assertThat(requests.findById(installationId)).isEmpty();
     }
 
     /** No attempt is open, so only the policy holds the installation back. */
