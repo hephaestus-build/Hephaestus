@@ -24,6 +24,7 @@ export interface RowReviewRequest {
 export const REQUEST_BLOCKED = {
 	active: "A review of this work is already queued or running.",
 	kind: "A review can be requested only for pull requests, merge requests and issues.",
+	repository: "Select Review repository above the list to review a repository again.",
 	noWork: "This review names no work to review again.",
 } as const;
 

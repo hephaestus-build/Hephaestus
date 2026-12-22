@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { COMPLETE_SCAN } from "@/areas/reviews/admin/practice-scans/fixtures";
+import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { openablePages } from "@/lib/page-tools/openable-pages";
@@ -193,14 +193,10 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews/results",
 		heading: "Practice reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/scans/": {
-		url: "/w/acme/admin/practices/scans",
-		heading: "Scans",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/scans/$scanId": {
-		url: `/w/acme/admin/practices/scans/${COMPLETE_SCAN.id}`,
-		// The page's heading is the repository of the scan that the fixtures serve for every scan id.
-		heading: COMPLETE_SCAN.repository.label,
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
+		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
+		// The page's heading is the repository of the review that the fixtures serve for this id.
+		heading: COMPLETE_REVIEW.item.label,
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

@@ -1,0 +1,134 @@
+---
+title: Repository reviews
+description: Review a repository's default branch against your practices, once or on a schedule, read the report, and export it as SARIF.
+page_type: feature
+---
+
+A repository review checks the default branch of a repository against your practices.
+It sends no feedback to anyone and judges no developer.
+Workspace admins and owners start it on **Practice reviews** and schedule it in **Review settings**, both under **Administration → Practices**.
+
+Hephaestus can review GitHub and GitLab repositories. It cannot review Slack or Outline this way.
+
+## How repository reviews work
+
+A repository review uses two kinds of practices:
+
+- A practice that reviews files judges each file that it covers.
+- A practice about the repository itself judges the repository once, for example that it states its license.
+
+A repository review needs at least one practice that reviews files.
+
+Each review reads the files at one commit of the default branch, so the branch cannot move during the review.
+Its observations are about a file or the repository, not about a developer.
+Binary files and files larger than 2 MiB are not eligible, and no practice reviews them.
+
+A workspace runs one repository review at a time.
+
+## Review a repository once
+
+1. Under **Administration → Practices**, open **Practice reviews**, then **Reviews**.
+2. Select **Review repository**.
+3. Choose the **Repository**.
+4. Enter a **Budget (USD)**.
+5. Select **Review repository**.
+
+The budget is the most that this review may spend on AI models.
+When the review has spent it, the review stops, and its report keeps what it recorded until then.
+
+To open the new review, select **View requested review**.
+
+## Review repositories on a schedule
+
+1. Under **Administration → Practices**, open **Review settings**.
+2. Under **Add a recurring check**, select **Repositories** in **Kind of work**.
+3. In **How often**, choose **Every day** or **Every week**.
+4. Enter **Budget for all repositories (USD)**.
+5. Select **Start checking repositories**.
+
+The check reviews the repositories in the workspace's review scope, one at a time, and shares one budget across them.
+The first check happens within the hour.
+To stop checking for a while, select **Pause** on the schedule, and **Resume** to continue.
+To delete the schedule and its settings, select **Delete**, then **Delete recurring check**.
+The schedule shows why the latest run skipped repositories, if any reasons were recorded.
+
+When a run spends its budget, **Run limit reached** appears beside the schedule.
+That run ends, and the repositories that it did not reach are not reviewed in that run.
+The next check starts a new run from the first repository.
+If later repositories stay unreached, raise the budget.
+
+A run also pauses when the workspace's monthly AI budget is used up, or when no review model can run.
+It continues from where it stopped when the budget resets, the cap is raised, or a review model is ready.
+If the month's spend shows **Unavailable cost**, raising the cap does not resume the run, as [Set a cap on your own provider](./ai-models.mdx#set-a-cap-on-your-own-provider) describes.
+
+## Read the report
+
+1. Under **Administration → Practices**, open **Practice reviews**, then **Reviews**.
+2. Open the review of the repository.
+3. Select **Open the report**.
+
+**Reviewed or reused** counts the practice and file pairs that the review judged.
+A practice about the repository itself counts as one pair.
+The review reuses an earlier observation when the file, its context, the practice, and the model are unchanged.
+
+The report separates these results:
+
+- **Reviewed**: judged in this review.
+- **Reused**: taken from an earlier review.
+- **Withheld**: refused with a reason, listed under **Why pairs were withheld**.
+- **Not reviewed**: not reached before the review ended, listed under **Why pairs were not reviewed**.
+
+**Files not eligible for review** lists binary and large files.
+They do not keep a review from being complete.
+
+A review is **Complete** when it listed all files and judged or reused every pair.
+Withheld or unreached work makes it **Partial**.
+A **Failed** or **Cancelled** review keeps the work that it reached.
+A review without problems shows only that the work it reached had none, not that the code is clean.
+
+### Compare with the earlier review
+
+Each problem shows how it compares with the previous review of the same repository and branch: **New**, **Unchanged**, **Updated**, or **Absent**.
+A comparison needs the same practice standard and the same model.
+After a change to either, the practice shows **Standard changed** or **Method changed**.
+
+A problem is **Absent** only when the new review read the changed file completely.
+A withheld pair, a mark, or a removed file does not prove that a problem went away.
+A renamed file counts as a new file.
+
+## Cancel a repository review
+
+1. On **Practice reviews**, open the running review.
+2. Select **Cancel review**.
+3. Select **Cancel review** in the confirmation.
+
+The review stops and cannot resume.
+Its report keeps the observations that it already recorded.
+
+## Export SARIF
+
+1. Open the report of a review that has ended.
+2. Select **Export SARIF**.
+
+Each visible problem in a file becomes one SARIF result.
+A problem of the repository itself has no file, so the export counts it and does not list it.
+A running review cannot export.
+The export of a partial review says that the review did not complete.
+
+SARIF export covers only repositories that are public on GitHub or GitLab.
+Hephaestus judges this from what it last recorded, not from the provider at the moment you export.
+If Hephaestus last recorded the repository as not public, **Export SARIF** is unavailable and says why.
+A sync, or on GitLab a system hook, must have confirmed in the last 48 hours that the repository is public.
+Otherwise, **Export SARIF** is unavailable until one confirms it.
+Your admin can change that period.
+
+GitHub usually tells Hephaestus at once when a repository becomes private.
+On GitLab, Hephaestus usually records the change at the next sync, or at once if your admin set up a system hook.
+
+After the feedback retention period, the review's details expire, and the report shows **Details no longer kept**.
+Its totals stay readable, but SARIF export is no longer available.
+
+## Repository reviews for a team
+
+A project team's review of a repository follows the rules of [Team reviews](./practice-reviews.mdx#team-reviews).
+Only current team members can see its observations, its report, and its SARIF export.

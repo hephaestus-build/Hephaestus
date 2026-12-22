@@ -77,12 +77,10 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
 	COMPLETE_REPORT,
-	COMPLETE_SCAN,
+	COMPLETE_REVIEW,
 	ITEM_ENTRIES,
 	PROBLEM_ENTRIES,
-	SCANS,
-	scanDetail,
-} from "@/areas/reviews/admin/practice-scans/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
@@ -489,7 +487,6 @@ const teamReview = {
 
 const teamReviewDetail = {
 	...teamReview,
-	evidence: [],
 	generatedPaths: null,
 	runtime: null,
 	usage: {
@@ -979,18 +976,17 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			HttpResponse.json(page(reviews)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans", () => HttpResponse.json(page(SCANS))),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId", () =>
-			HttpResponse.json(scanDetail(COMPLETE_SCAN)),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId/report", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report", () =>
 			HttpResponse.json(COMPLETE_REPORT),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId/report/items", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/items", () =>
 			HttpResponse.json({ content: ITEM_ENTRIES }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId/report/problems", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/problems", () =>
 			HttpResponse.json({ content: PROBLEM_ENTRIES }),
+		),
+		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${COMPLETE_REVIEW.id}`, () =>
+			HttpResponse.json(COMPLETE_REVIEW),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", ({ params }) =>
 			HttpResponse.json(reviewDetail(String(params.reviewId))),

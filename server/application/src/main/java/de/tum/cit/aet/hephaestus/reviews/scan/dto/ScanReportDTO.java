@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.scan.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
@@ -10,8 +12,21 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ScanReportDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ScanSummaryDTO scan,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean complete,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID reviewId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatus status,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The reviewed branch")
+        String ref,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Who requested the review; null for a recurring check")
+        @Nullable
+        AccountRefDTO requestedBy,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The review's cost limit in US dollars")
+        String budgetUsd,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean listingComplete,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable

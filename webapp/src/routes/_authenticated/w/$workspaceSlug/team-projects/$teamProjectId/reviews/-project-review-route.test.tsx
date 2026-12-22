@@ -105,7 +105,6 @@ function summary(
 function detail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
 	return {
 		...review,
-		evidence: [],
 		generatedPaths: null,
 		runtime: null,
 		usage: {

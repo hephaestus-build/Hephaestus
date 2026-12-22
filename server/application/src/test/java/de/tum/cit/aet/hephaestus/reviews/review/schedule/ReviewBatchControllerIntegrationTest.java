@@ -515,7 +515,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("Use the scan API to review a repository.");
+                .isEqualTo("Request a repository review to review a repository.");
         assertThat(batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(1)))
                 .isEmpty();
     }

@@ -61,8 +61,8 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 					Generated paths
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Mark intentionally committed generated output for each repository. Reviews and scans treat
-					it as generated content, not hand-written work. You can save generated paths only for
+					Mark intentionally committed generated output for each repository. Reviews treat it as
+					generated content, not hand-written work. You can save generated paths only for
 					repositories this workspace currently monitors. Review scope changes do not clear these
 					settings.
 				</p>

@@ -51,10 +51,10 @@ export const Empty = meta.story({
 			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
 		).toBeVisible();
 		await expect(canvas.getByText(/not just the first/iu)).toBeVisible();
-		// The scans a repository schedule starts are one link away.
-		await expect(canvas.getByRole("link", { name: "View scans" })).toHaveAttribute(
+		// The reviews a repository schedule starts are one link away.
+		await expect(canvas.getByRole("link", { name: "View repository reviews" })).toHaveAttribute(
 			"href",
-			"/w/aet/admin/practices/scans",
+			"/w/aet/admin/practices/reviews?kind=SCAN",
 		);
 		await expectNoPageOverflow();
 	},
@@ -203,7 +203,7 @@ export const EditAndResume = meta.story({
 	},
 });
 
-export const RepositoryScans = meta.story({
+export const RepositoryReviews = meta.story({
 	args: {
 		schedules: [
 			schedule({

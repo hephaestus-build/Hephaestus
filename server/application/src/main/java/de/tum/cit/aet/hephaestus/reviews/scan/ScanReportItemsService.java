@@ -301,7 +301,7 @@ public class ScanReportItemsService {
                     || typed.position() < 0) throw new IllegalArgumentException("Invalid cursor identity");
             return typed;
         } catch (RuntimeException failure) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The scan cursor is invalid.", failure);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The report cursor is invalid.", failure);
         }
     }
 

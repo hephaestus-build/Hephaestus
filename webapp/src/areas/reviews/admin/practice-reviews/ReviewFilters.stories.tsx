@@ -153,6 +153,23 @@ export const ResettingClearsTheQueueState = meta.story({
 	},
 });
 
+/**
+ * The link from the review settings opens the list at the repository reviews. The kind has no control
+ * in the row, so it shows as a pill that clears it alone.
+ */
+export const RepositoryReviewsFromTheSettingsLink = meta.story({
+	args: { search: { status: undefined, kind: "SCAN" }, total: 2 },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("Kind: Repository reviews")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Reset/u })).toBeVisible();
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Clear kind filter (Repository reviews)" }),
+		);
+		await expect(args.onPatch).toHaveBeenLastCalledWith({ kind: undefined });
+		await expect(canvas.queryByText("Kind: Repository reviews")).not.toBeInTheDocument();
+	},
+});
+
 export const SelectionApplies = meta.story({
 	args: {
 		search: {

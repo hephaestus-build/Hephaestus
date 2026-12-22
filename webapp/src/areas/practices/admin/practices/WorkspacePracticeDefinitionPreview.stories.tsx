@@ -58,7 +58,7 @@ export const Complete = meta.story({
 		await expect(row("Reviewed by")).toHaveTextContent("Hephaestus");
 		await expect(row("Reads")).toHaveTextContent("Pull request details (required)");
 		await expect(row("Script")).toHaveTextContent("Practice script");
-		await expect(row("Scan support")).toHaveTextContent("Not included in scans");
+		await expect(row("Repository reviews")).toHaveTextContent("Not used in repository reviews");
 		await expect(row("Version")).toHaveTextContent("Version 4");
 		await expect(canvas.queryByText(/definePracticeScript/u)).not.toBeInTheDocument();
 		// What a screen reader announces: a collapsed button in an `h3`, in Safari's Tab order.
@@ -104,7 +104,7 @@ export const BuiltInScript = meta.story({
 	},
 });
 
-export const IncludedInScans = meta.story({
+export const UsedInRepositoryReviews = meta.story({
 	args: { kind: "scm.pull_request", definition: { ...definition, scan: mockScan } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Include: **/*.ts, **/*.tsx")).toBeVisible();
@@ -112,11 +112,23 @@ export const IncludedInScans = meta.story({
 	},
 });
 
-export const ScansUnsupported = meta.story({
+export const NotForRepositoryReviews = meta.story({
 	args: { kind: "scm.issue", definition: definitionOf({ reviewOn: { events: [], state: {} } }) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Scans do not review this kind of work")).toBeVisible();
+		await expect(
+			canvas.getByText("Repository reviews do not cover this kind of work"),
+		).toBeVisible();
 		await expect(canvas.getByText("Only when someone asks")).toBeVisible();
+	},
+});
+
+export const AboutTheRepository = meta.story({
+	args: {
+		kind: "scm.repository",
+		definition: definitionOf({ reviewOn: { events: [], state: {} } }),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Judges the repository itself")).toBeVisible();
 	},
 });
 

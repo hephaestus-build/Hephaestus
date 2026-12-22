@@ -228,7 +228,7 @@ describe("traceBottleneck for the review itself", () => {
 			kind: "lost",
 			stage: "review",
 			title: "Partial review",
-			text: "The scan’s budget was used up. Its observations cover only the work it reached.",
+			text: "The review’s budget was used up. Its observations cover only the work it reached.",
 			tone: "warning",
 		});
 	});

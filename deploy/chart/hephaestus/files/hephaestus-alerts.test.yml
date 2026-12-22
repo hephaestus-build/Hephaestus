@@ -3199,9 +3199,9 @@ tests:
         values: "0+100x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/admin/audit/export",status="200",le="2.0"}'
         values: "0x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",status="200",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",status="200",le="+Inf"}'
         values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",status="200",le="2.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",status="200",le="2.0"}'
         values: "0x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="503",le="+Inf"}'
         values: "0+100x80"

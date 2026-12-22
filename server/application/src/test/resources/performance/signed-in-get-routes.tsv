@@ -26,7 +26,7 @@ countReviewFeedbackByReason	/workspaces/{workspaceSlug}/practices/reviews/feedba
 countWorkspaceConfigAuditEvents	/workspaces/{workspaceSlug}/config-audit/count
 downloadDataExport	/user/exports/{id}/download
 downloadPracticeFiles	/workspaces/{workspaceSlug}/practices/{practiceSlug}/files
-exportScanSarif	/workspaces/{scanWorkspaceSlug}/practices/scans/{scanId}/report/sarif
+exportReviewSarif	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/report/sarif
 getAccountAiChoice	/user/ai-choice
 getActivityFacets	/workspaces/{workspaceSlug}/activity/facets
 getActivityPeople	/workspaces/{workspaceSlug}/activity/people
@@ -101,8 +101,7 @@ getReviewProblem	/workspaces/{workspaceSlug}/practices/reviews/problems/{problem
 getReviewQueue	/workspaces/{workspaceSlug}/practices/reviews/queue
 getReviewResult	/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}
 getReviewTiming	/workspaces/{workspaceSlug}/practices/reviews/timing
-getScan	/workspaces/{scanWorkspaceSlug}/practices/scans/{scanId}
-getScanReport	/workspaces/{scanWorkspaceSlug}/practices/scans/{scanId}/report
+getReviewReport	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/report
 getSlackScopes	/workspaces/{workspaceSlug}/slack/scopes
 getSlackUserPreferences	/user/slack/preferences
 getStoppedGitLabProjects	/workspaces/{workspaceSlug}/repositories/stopped
@@ -155,9 +154,8 @@ listReviewResults	/workspaces/{workspaceSlug}/practices/reviews/results?size=25
 listReviewSchedules	/workspaces/{workspaceSlug}/practices/review-schedules
 listReviewedPractices	/workspaces/{workspaceSlug}/practices/reviewed
 listReviews	/workspaces/{workspaceSlug}/practices/reviews?size=25
-listScanReportItems	/workspaces/{scanWorkspaceSlug}/practices/scans/{scanId}/report/items
-listScanReportProblems	/workspaces/{scanWorkspaceSlug}/practices/scans/{scanId}/report/problems
-listScans	/workspaces/{scanWorkspaceSlug}/practices/scans
+listReviewReportItems	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/report/items
+listReviewReportProblems	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/report/problems
 listSessions	/user/sessions
 listSlackChannelCandidates	/workspaces/{workspaceSlug}/slack/channels/candidates
 listSlackChannelConsentEvents	/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events

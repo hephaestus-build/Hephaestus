@@ -71,8 +71,8 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     /** A staff member's own act on the item: whoever it names is not the person the outcome is about. */
     private static final Set<String> MARKED_BY = Set.of("ResultMarkDTO.createdBy", "ResultMarkDTO.removedBy");
 
-    /** Who asked for a scan, beside the counts of what it found: the staff member's own act. */
-    private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
+    /** Who asked for a repository review, beside the counts of what it found: the staff member's own act. */
+    private static final Set<String> REQUESTED_BY = Set.of("ScanReportDTO.requestedBy");
 
     /**
      * Open against decision 4: the detail of feedback on the work names its developer (decision 12) beside the results
@@ -88,11 +88,7 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
             "FeedbackReviewController.recheck", FEEDBACK_DETAIL,
             "FeedbackReviewController.retry", FEEDBACK_DETAIL,
             "PracticeReviewOutputController.result", MARKED_BY,
-            "ScanController.listScans", REQUESTED_BY,
-            "ScanController.startScan", REQUESTED_BY,
-            "ScanController.getScan", REQUESTED_BY,
-            "ScanController.cancelScan", REQUESTED_BY,
-            "ScanController.getScanReport", REQUESTED_BY);
+            "RepositoryReviewController.getReviewReport", REQUESTED_BY);
 
     @Test
     void shouldReturnNoAccountBesideAnOutcomeFromAStaffRoute() {

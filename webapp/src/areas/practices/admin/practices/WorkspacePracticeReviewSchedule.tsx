@@ -8,6 +8,7 @@ import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { reviewBudgetError } from "@/lib/review-budget";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -45,7 +46,7 @@ import { formatCapUsd } from "@/lib/money";
 import { hasText } from "@/lib/text";
 
 export interface WorkspacePracticeReviewScheduleProps {
-	/** Where its repository scans are listed. */
+	/** Where its repository reviews are listed. */
 	workspaceSlug: string;
 	schedules: ReviewSchedule[];
 	recentBatches: ReviewBatch[];
@@ -67,7 +68,7 @@ const ITEM_KIND_ITEMS = ITEM_KINDS.map((kind) => ({
 	label: itemKindLabel(kind, 2),
 }));
 
-const scans = (itemKind: string) => itemKind === ITEM_KIND.repository;
+const reviewsRepositories = (itemKind: string) => itemKind === ITEM_KIND.repository;
 
 type Cadence = ReviewScheduleInput["cadence"];
 
@@ -84,22 +85,12 @@ const lookbackItems = (cadence: Cadence) =>
 		return { value: String(days), label: days === 1 ? "The last day" : `The last ${days} days` };
 	});
 
-const BUDGET_PATTERN = /^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/u;
-
-function budgetError(text: string): string | null {
-	if (!BUDGET_PATTERN.test(text.trim())) {
-		return "Enter an amount in US dollars with at most four decimal places, such as 25 or 12.50.";
-	}
-	const value = Number(text);
-	return value < 0.0001 || value > 100_000 ? "Enter an amount from $0.0001 to $100,000." : null;
-}
-
 const describeSchedule = (schedule: ReviewSchedule) => {
 	const every = schedule.cadence === "DAILY" ? "Every day" : "Every week";
-	if (scans(schedule.itemKind)) {
+	if (reviewsRepositories(schedule.itemKind)) {
 		const budget =
 			schedule.budgetUsd === null ? "no budget" : formatCapUsd(Number(schedule.budgetUsd));
-		return `${every}, scanning each repository in the review scope, up to ${budget} for all repositories`;
+		return `${every}, reviewing each repository in the review scope, up to ${budget} for all repositories`;
 	}
 	const window =
 		schedule.lookbackDays === 1 ? "the last day" : `the last ${schedule.lookbackDays ?? 0} days`;
@@ -151,7 +142,7 @@ export function WorkspacePracticeReviewSchedule({
 					<EmptyTitle>Nothing is checked on a schedule</EmptyTitle>
 					<EmptyDescription>
 						Work that never raised a notification is never reviewed, and nothing says so. Add a
-						check below to review the last few days again, or to scan repositories regularly.
+						check below to review the last few days again, or to review repositories regularly.
 					</EmptyDescription>
 				</EmptyHeader>
 			</Empty>
@@ -184,15 +175,19 @@ export function WorkspacePracticeReviewSchedule({
 					Reviews normally start the moment work happens. When a notification is lost, nothing ever
 					arrives, and nothing records the review that did not happen. A recurring check looks again
 					over the last few days, so anything missed still gets reviewed. A repository schedule
-					scans each repository instead. Scans never send feedback to developers.
+					reviews each repository instead. A repository review never sends feedback to developers.
 				</p>
 				<p className="text-sm">
 					<InlineLink
 						render={
-							<Link to="/w/$workspaceSlug/admin/practices/scans" params={{ workspaceSlug }} />
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews"
+								params={{ workspaceSlug }}
+								search={{ kind: "SCAN" }}
+							/>
 						}
 					>
-						View scans
+						View repository reviews
 					</InlineLink>
 				</p>
 			</div>
@@ -378,8 +373,8 @@ function ScheduleForm({
 	const [enabled, setEnabled] = useState(initial?.enabled ?? true);
 	const [budgetTouched, setBudgetTouched] = useState(false);
 
-	const scan = scans(itemKind);
-	const budgetProblem = scan ? budgetError(budget) : null;
+	const ofRepositories = reviewsRepositories(itemKind);
+	const budgetProblem = ofRepositories ? reviewBudgetError(budget) : null;
 	const showBudgetError = budgetTouched && budgetProblem !== null;
 	const chosenKind = itemKindNoun(itemKind, 2);
 
@@ -398,8 +393,8 @@ function ScheduleForm({
 		onSubmit({
 			itemKind,
 			cadence,
-			lookbackDays: scan ? null : Number(lookbackDays),
-			budgetUsd: scan ? budget.trim() : null,
+			lookbackDays: ofRepositories ? null : Number(lookbackDays),
+			budgetUsd: ofRepositories ? budget.trim() : null,
 			enabled,
 		});
 	};
@@ -450,12 +445,12 @@ function ScheduleForm({
 					</Select>
 				</Field>
 
-				{scan ? (
+				{ofRepositories ? (
 					<Field orientation="responsive" invalid={showBudgetError}>
 						<FieldContent>
 							<FieldLabel>Budget for all repositories (USD)</FieldLabel>
 							<FieldDescription>
-								Each scheduled check scans one repository at a time, up to this amount in total.
+								Each scheduled check reviews one repository at a time, up to this amount in total.
 								Spending it ends only that run.
 							</FieldDescription>
 							{showBudgetError ? <FieldError match>{budgetProblem}</FieldError> : null}

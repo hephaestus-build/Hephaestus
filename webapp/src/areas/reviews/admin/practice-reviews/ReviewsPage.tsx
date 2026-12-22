@@ -18,7 +18,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { itemName } from "@/lib/item-kinds";
+import { ITEM_KIND, itemName } from "@/lib/item-kinds";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { REQUEST_BLOCKED, type RowReviewRequest } from "./RequestReviewAction";
@@ -49,7 +49,11 @@ export function rowReviewRequest(
 ): RowReviewRequest {
 	const work = itemName(item);
 	if (!actions.canRequest(item)) {
-		return { work, blocked: REQUEST_BLOCKED.kind };
+		return {
+			work,
+			blocked:
+				item.kind === ITEM_KIND.repository ? REQUEST_BLOCKED.repository : REQUEST_BLOCKED.kind,
+		};
 	}
 	return {
 		work,
@@ -72,6 +76,7 @@ export interface ReviewsPageProps {
 	onSearchChange: (patch: Partial<ReviewsSearch>) => void;
 	reviews: PagedListState<ReviewSummary>;
 	requestReview?: ReviewRequestActions;
+	onReviewRepository: () => void;
 	/**
 	 * The answer to the last ask from a row, drawn by the route: why it started nothing, or the way to
 	 * the review it created, which the filtered list may not show.
@@ -95,6 +100,7 @@ export function ReviewsPage({
 	onSearchChange,
 	reviews,
 	requestReview,
+	onReviewRepository,
 	requestOutcome,
 	record,
 	groups,
@@ -156,7 +162,7 @@ export function ReviewsPage({
 								<EmptyDescription>
 									{hasFilter
 										? "Change or clear the filters to see more."
-										: "Reviews appear when an event on the work starts one or someone requests one."}
+										: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."}
 								</EmptyDescription>
 							</EmptyHeader>
 							{hasFilter && (
@@ -176,7 +182,12 @@ export function ReviewsPage({
 
 	return (
 		<section aria-label="Practice reviews" className="space-y-4">
-			<ReviewTabIntro tab="reviews" />
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<ReviewTabIntro tab="reviews" />
+				<Button type="button" variant="outline" size="sm" onClick={onReviewRepository}>
+					Review repository
+				</Button>
+			</div>
 			<ReviewFilters
 				record={record}
 				search={search}

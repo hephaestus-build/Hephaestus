@@ -103,9 +103,7 @@ export interface ReviewLevelProps {
 }
 
 function kindLabel(review: ReviewDetail): string {
-	return review.kind === "SCAN"
-		? "Scan"
-		: `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
+	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
 }
 
 export const RUNTIME_EXPIRED = "Timing details are no longer available.";
@@ -505,11 +503,11 @@ function ReviewWhat({
 			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
 				<ReviewFact label="Report">
 					<Link
-						to="/w/$workspaceSlug/admin/practices/scans/$scanId"
-						params={{ workspaceSlug, scanId: review.id }}
+						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
+						params={{ workspaceSlug, reviewId: review.id }}
 						className={buttonVariants({ variant: "link", size: "inline" })}
 					>
-						Open the scan report
+						Open the report
 					</Link>
 				</ReviewFact>
 			)}

@@ -99,7 +99,7 @@ public class ReviewBatchService {
         var descriptor = requireKind(request.itemKind());
         // A scan enumerates its root through a lister. Graph members, such as a pull request's reviews, do not.
         if (listers.stream().anyMatch(lister -> lister.containerKind().equals(descriptor.kind())))
-            throw new InvalidInputException("Use the scan API to review a repository.");
+            throw new InvalidInputException("Request a repository review to review a repository.");
         validateWindow(request.from(), request.to());
         if (request.budgetUsd() != null)
             throw new InvalidInputException("A dated-work batch does not take a scan budget.");

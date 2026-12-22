@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanController;
+import de.tum.cit.aet.hephaestus.reviews.scan.RepositoryReviewController;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanQueryService;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportQueryService;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanRequestService;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.StartScanRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.RepositoryReviewRequestService;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.net.URI;
@@ -75,28 +75,28 @@ class PublicAsyncLocationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPublishTheScanStatusOnTheConfiguredApiOrigin() {
-        var requests = mock(ScanRequestService.class);
-        var request = mock(StartScanRequestDTO.class);
-        var summary = mock(ScanSummaryDTO.class);
-        UUID scan = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    void shouldPublishTheRepositoryReviewOnTheConfiguredApiOrigin() {
+        var requests = mock(RepositoryReviewRequestService.class);
+        var request = mock(RepositoryReviewRequestDTO.class);
+        var accepted = mock(ReviewDTO.class);
+        UUID review = UUID.fromString("11111111-1111-4111-8111-111111111111");
         UUID key = UUID.fromString("22222222-2222-4222-8222-222222222222");
         var workspace = new WorkspaceContext(7L, "workspace", "Workspace", null, null, Set.of());
-        when(summary.id()).thenReturn(scan);
-        when(requests.start(7L, 41L, key, request)).thenReturn(summary);
-        var controller = new ScanController(
-                mock(ScanQueryService.class),
+        when(accepted.id()).thenReturn(review);
+        when(requests.start(7L, 41L, key, request)).thenReturn(accepted);
+        var controller = new RepositoryReviewController(
+                mock(ScanReportQueryService.class),
                 urls(),
                 mock(ScanExportService.class),
                 requests,
                 mock(ScanReportItemsService.class));
 
-        var response = controller.startScan(workspace, key, request);
+        var response = controller.reviewRepository(workspace, key, request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getHeaders().getLocation())
-                .isEqualTo(URI.create("https://public.example.test/api/workspaces/workspace/practices/scans/" + scan));
-        assertThat(response.getBody()).isSameAs(summary);
+                .isEqualTo(URI.create("https://public.example.test/api/workspaces/workspace/practices/reviews/" + review));
+        assertThat(response.getBody()).isSameAs(accepted);
     }
 
     private static PublicApiUrls urls() {

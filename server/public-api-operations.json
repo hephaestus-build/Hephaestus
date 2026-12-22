@@ -1077,27 +1077,19 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/problems",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",
 		"access": "internal"
 	},
 	{
@@ -1352,10 +1344,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/review-settings",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practices/scans/{scanId}/status",
 		"access": "internal"
 	},
 	{
@@ -1848,6 +1836,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews",
+		"access": "reserved"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
 		"access": "internal"
 	},
@@ -1866,10 +1858,6 @@
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
 		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/scans",
-		"access": "reserved"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check",

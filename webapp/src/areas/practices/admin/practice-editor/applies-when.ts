@@ -25,7 +25,7 @@ export function pathPatternProblem(pattern: string): string | undefined {
 		return `A pattern cannot leave the repository: remove “..” from “${pattern}”.`;
 	}
 	if (components.includes(".git")) {
-		return `A scan never reads the .git folder: remove it from “${pattern}”.`;
+		return `A review never reads the .git folder: remove it from “${pattern}”.`;
 	}
 	return undefined;
 }

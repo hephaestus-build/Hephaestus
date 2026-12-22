@@ -702,12 +702,12 @@ export const ScanWithManyRuns = meta.story({
 	args: { review: ready(reviewDetailScanManyJobs), onRequestReview: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("Scan");
+		panel.getByText("Review of the repository");
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
 		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
-		await expect(panel.getByRole("link", { name: "Open the scan report" })).toHaveAttribute(
+		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`/admin/practices/scans/${reviewDetailScanManyJobs.id}`),
+			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
 		);
 		const runs = within(panel.getByRole("list", { name: "Timing" })).getAllByRole("listitem");
 		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
@@ -832,7 +832,7 @@ export const CancelledOnBudget = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		within(panel.getByRole("list", { name: "History" })).getByText(
-			"The scan’s budget was used up.",
+			"The review’s budget was used up.",
 		);
 	},
 });

@@ -73,12 +73,7 @@ export const ExpandedNavigation = meta.story({
 			"Practice reviews",
 			"Practice setup",
 			"Review settings",
-			"Scans",
 		]);
-		await expect(canvas.getByRole("link", { name: "Scans" })).toHaveAttribute(
-			"href",
-			"/w/aet/admin/practices/scans",
-		);
 		canvas.getByRole("link", { name: "Overview" });
 		canvas.getByRole("link", { name: "GitHub" });
 	},
@@ -131,9 +126,9 @@ export const OwnerNavigationFolded = meta.story({
 
 /** On a page inside a section, its entry is the one current page. */
 export const CurrentPageInSection = meta.story({
-	parameters: { router: { initialUrl: "/w/aet/admin/practices/scans" } },
+	parameters: { router: { initialUrl: "/w/aet/admin/practices/review" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Scans" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Review settings" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -143,12 +138,12 @@ export const CurrentPageInSection = meta.story({
 
 /** Closing the section hides the current entry, so the section itself becomes the current page. */
 export const CurrentPageInClosedSection = meta.story({
-	parameters: { router: { initialUrl: "/w/aet/admin/practices/scans" } },
+	parameters: { router: { initialUrl: "/w/aet/admin/practices/review" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Practices" }));
 
 		await waitFor(async () =>
-			expect(canvas.queryByRole("link", { name: "Scans" })).not.toBeInTheDocument(),
+			expect(canvas.queryByRole("link", { name: "Review settings" })).not.toBeInTheDocument(),
 		);
 		await expect(canvas.getByRole("button", { name: "Practices" })).toHaveAttribute(
 			"aria-current",
@@ -161,7 +156,7 @@ export const CurrentPageInClosedSection = meta.story({
 /** Folded to icons, the section's link is the current page on every page inside it. */
 export const CurrentPageInSectionFolded = meta.story({
 	parameters: {
-		router: { initialUrl: "/w/aet/admin/practices/scans" },
+		router: { initialUrl: "/w/aet/admin/practices/review" },
 		sidebarCollapsed: true,
 	},
 	play: async ({ canvas }) => {

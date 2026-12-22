@@ -127,7 +127,7 @@ export const ReviewedByNobody = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: /^Nobody/u }));
 		await expect(
 			canvas.getByText(
-				"Hephaestus keeps the read sources, the practice script and the scan settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+				"Hephaestus keeps the read sources, the practice script and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));

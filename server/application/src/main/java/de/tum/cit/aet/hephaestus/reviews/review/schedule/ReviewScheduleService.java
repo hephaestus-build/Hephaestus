@@ -163,8 +163,6 @@ public class ReviewScheduleService {
                                 .accounts(s.getWorkspaceId(), List.of(s.getCreatedByAccountId()))
                                 .get(s.getCreatedByAccountId()),
                 s.getCreatedAt(),
-                s.getUpdatedAt(),
-                // No setup schedules a review, so a recurring check belongs to none (ADR 0167 decision 9).
-                null);
+                s.getUpdatedAt());
     }
 }

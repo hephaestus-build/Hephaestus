@@ -38,26 +38,26 @@ export const SCAN_BASELINE_DEFS: StatusDefs<ProblemBaselineState> = {
 		label: "New",
 		icon: SparklesIcon,
 		badgeVariant: "warning",
-		description: "The earlier scan did not record this problem.",
+		description: "The earlier review did not record this problem.",
 	},
 	UNCHANGED: {
 		label: "Unchanged",
 		icon: EqualIcon,
 		badgeVariant: "secondary",
-		description: "The earlier scan recorded the same problem.",
+		description: "The earlier review recorded the same problem.",
 	},
 	UPDATED: {
 		label: "Updated",
 		icon: PencilLineIcon,
 		badgeVariant: "secondary",
-		description: "The earlier scan recorded this problem with different details.",
+		description: "The earlier review recorded this problem with different details.",
 	},
 	ABSENT: {
 		label: "Absent",
 		icon: CircleDotDashedIcon,
 		badgeVariant: "outline",
 		description:
-			"The earlier scan recorded this problem and this scan did not. That alone does not prove a fix.",
+			"The earlier review recorded this problem and this review did not. That alone does not prove a fix.",
 	},
 };
 
@@ -83,7 +83,7 @@ export function baselineDef(
 }
 
 export const METHOD_CHANGED_SENTENCE =
-	"The review method changed. This scan cannot show which problems were fixed.";
+	"The review method changed. This review cannot show which problems were fixed.";
 
 export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 	COMPARABLE: {
@@ -91,14 +91,14 @@ export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 		icon: GitCompareArrowsIcon,
 		badgeVariant: "secondary",
 		description:
-			"Compared with the earlier scan of this repository under the same standard and method.",
+			"Compared with the earlier review of this repository under the same standard and method.",
 	},
 	FIRST_SCAN: {
-		label: "First scan",
+		label: "First review",
 		icon: FlagIcon,
 		badgeVariant: "outline",
 		description:
-			"No earlier scan of this repository to compare with. Every problem is new to this baseline.",
+			"No earlier review of this repository to compare with. Every problem is new to this baseline.",
 	},
 	METHOD_CHANGED: {
 		label: "Method changed",
@@ -111,21 +111,21 @@ export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 		icon: ScaleIcon,
 		badgeVariant: "warning",
 		description:
-			"A practice changed what it asks for since the earlier scan. This scan cannot show which problems were fixed.",
+			"A practice changed what it asks for since the earlier review. This review cannot show which problems were fixed.",
 	},
 	INCOMPLETE: {
 		label: "Not comparable",
 		icon: HourglassIcon,
 		badgeVariant: "warning",
 		description:
-			"This scan or the earlier one did not cover every file. Problems it did not reach stay as they were, not fixed.",
+			"This review or the earlier one did not cover every file. Problems it did not reach stay as they were, not fixed.",
 	},
 	MIXED: {
 		label: "Partly compared",
 		icon: SplitIcon,
 		badgeVariant: "warning",
 		description:
-			"Some practices can be compared with the earlier scan and some cannot. Each practice says which.",
+			"Some practices can be compared with the earlier review and some cannot. Each practice says which.",
 	},
 	NOT_COMPARABLE: {
 		label: "No comparison",
@@ -136,7 +136,7 @@ export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 };
 
 /**
- * Whether files missing from this scan's listing were recorded as removed from the repository.
+ * Whether files missing from this review's listing were recorded as removed from the repository.
  * A removed file is report history, not a fixed problem.
  */
 export const REMOVAL_GUARD_DEFS: StatusDefs<RemovalGuardState> = {
@@ -151,14 +151,14 @@ export const REMOVAL_GUARD_DEFS: StatusDefs<RemovalGuardState> = {
 		label: "No files removed",
 		icon: ShieldCheckIcon,
 		badgeVariant: "outline",
-		description: "Every file of the earlier scan is still in the repository.",
+		description: "Every file of the earlier review is still in the repository.",
 	},
 	INCOMPLETE_LISTING: {
 		label: "Listing incomplete",
 		icon: ListXIcon,
 		badgeVariant: "warning",
 		description:
-			"The scan could not list every file, so no file was recorded as removed. Missing files are not counted as fixed.",
+			"The review could not list every file, so no file was recorded as removed. Missing files are not counted as fixed.",
 	},
 	SUSPECT_LISTING: {
 		label: "Listing not trusted",

@@ -140,7 +140,7 @@ describe("keptUnused", () => {
 		});
 		expect(
 			keptUnused({ ...value, reviewedBy: { ...value.reviewedBy, by: "NOBODY" } }),
-		).toStrictEqual(["the read sources", "the practice script", "the scan settings"]);
+		).toStrictEqual(["the read sources", "the practice script", "the repository review settings"]);
 	});
 });
 

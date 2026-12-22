@@ -60,7 +60,7 @@ public record FrozenScanReport(
      * How this report's scan differs from {@code baseline}, the report of the review that {@link #baselineScanId}
      * names (ADR 0167 decision 6). The setup changed when the practices differ, or when a practice's selector, review
      * digest or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the
-     * freeze. Nothing pins evidence from outside the commit yet, so the evidence is unknown.
+     * freeze.
      */
     public ReviewChangeDTO changeSince(UUID baselineId, boolean sameVersion, FrozenScanReport baseline) {
         boolean sameSetup = practiceIds().equals(baseline.practiceIds())
@@ -68,7 +68,6 @@ public record FrozenScanReport(
         return new ReviewChangeDTO(
                 baselineId,
                 sameVersion ? ReviewDifference.SAME : ReviewDifference.CHANGED,
-                ReviewDifference.UNKNOWN,
                 sameSetup ? ReviewDifference.SAME : ReviewDifference.CHANGED);
     }
 

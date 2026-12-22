@@ -72,7 +72,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "The scan did not review the complete selected scope."
+                "text": "The review did not cover the complete selected scope."
               }
             }
           ]
@@ -86,7 +86,7 @@
       ],
       "properties": {
         "hephaestus": {
-          "scanId": "00000000-0000-4000-8000-000000000001",
+          "reviewId": "00000000-0000-4000-8000-000000000001",
           "repositoryItemId": "2",
           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "listingComplete": true,

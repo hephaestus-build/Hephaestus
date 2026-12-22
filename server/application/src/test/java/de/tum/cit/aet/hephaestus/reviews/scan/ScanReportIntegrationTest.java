@@ -37,11 +37,11 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -61,7 +61,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ReusedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -154,7 +153,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     ResultRetentionService retention;
 
     @Autowired
-    ScanQueryService query;
+    ScanReportQueryService query;
 
     @Autowired
     ScanReportItemsService reportItems;
@@ -276,7 +275,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     void shouldReturnTheActiveScanAsAStandardProblemResponse() {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         http.post()
-                .uri("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans")
+                .uri("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -290,41 +289,32 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Conflict")
                 .jsonPath("$.status")
                 .isEqualTo(409)
-                .jsonPath("$.activeScanId")
+                .jsonPath("$.activeReviewId")
                 .isEqualTo(scan.getId().toString());
     }
 
     @Test
-    void shouldListScopedScanCountsAndRecheckCurrentEvidencePermission() {
+    void shouldCountOpenProblemsByCurrentEvidencePermissionAndReportNoForeignScan() {
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
         data.result(scenario, scan);
-        var foreign = data.scenario();
-        var foreignScan =
-                data.scan(foreign, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
-        data.result(foreign, foreignScan);
-        var page = query.list(scan.getWorkspaceId(), null, null, PageRequest.of(0, 20));
-        assertThat(page.getContent()).singleElement().satisfies(summary -> {
-            assertThat(summary.id()).isEqualTo(scan.getId());
-            assertThat(summary.practiceCount()).isOne();
-            assertThat(summary.counts()).isEqualTo(query.summary(scan).counts());
-            assertThat(Objects.requireNonNull(summary.counts()).openProblems()).isEqualTo(2);
-        });
+        var foreign = data.scan(data.scenario(), ReviewStatus.COMPLETE, Instant.now());
+        assertThat(query.report(scan.getWorkspaceId(), scan.getId()).counts().openProblems())
+                .isEqualTo(2);
+        assertThatThrownBy(() -> query.report(scan.getWorkspaceId(), foreign.getId()))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
         when(authorization.permitsAll(anyLong(), anyCollection(), any())).thenReturn(Set.of());
-        assertThat(query.list(scan.getWorkspaceId(), null, null, PageRequest.of(0, 20))
-                        .getContent())
-                .singleElement()
-                .satisfies(summary -> {
-                    var counts = Objects.requireNonNull(summary.counts());
-                    assertThat(counts.openProblems()).isZero();
-                    assertThat(counts.problems()).isEqualTo(2);
-                });
+
+        var counts = query.report(scan.getWorkspaceId(), scan.getId()).counts();
+        assertThat(counts.openProblems()).isZero();
+        assertThat(counts.problems()).isEqualTo(2);
     }
 
-    /**
-     * Scan setup and progress are visible to workspace administrators. Reading its report requires team membership.
-     */
+    /** Reading a team scan's report requires current team membership, also for a workspace administrator. */
     @Test
-    void shouldShowTeamScanMetadataToAdministratorsAndTheReportToTeamMembers() {
+    void shouldShowATeamScansReportToAnAdministratorOnlyAsATeamMember() {
         var baseline = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(180));
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
@@ -338,43 +328,25 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/";
 
-        var outsideDetail = scanJson(root + scan.getId());
-        assertThat(outsideDetail.path("contentState").asString()).isEqualTo("HIDDEN");
-        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
-            assertThat(outsideDetail.hasNonNull(field)).as(field).isFalse();
-        assertThat(outsideDetail.path("practices")).isEmpty();
-        assertThat(outsideDetail.path("progress").path("terminalPairs").asInt()).isOne();
         for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
             ownerGet(root + scan.getId() + path).expectStatus().isNotFound().expectBody(Void.class);
         rows.join(ws, team, scenarioAccountId);
 
-        var staffDetail = scanJson(root + scan.getId());
-        assertThat(staffDetail.get("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(staffDetail.get("counts").isNull()).isFalse();
-        assertThat(staffDetail.get("practices")).isNotEmpty();
-        var staffRow = StreamSupport.stream(
-                        scanJson(root.substring(0, root.length() - 1) + "?size=20")
-                                .get("content")
-                                .spliterator(),
-                        false)
-                .filter(item -> item.get("id").asString().equals(scan.getId().toString()))
-                .findFirst()
-                .orElseThrow();
-        assertThat(staffRow.get("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(staffRow.get("requestedBy").isNull()).isFalse();
-        for (var shown : List.of(staffDetail, staffRow)) {
-            assertThat(shown.path("ref").asString()).isEqualTo("main");
-            assertThat(shown.path("itemVersion").asString()).isEqualTo(scan.getItemVersion());
-            assertThat(shown.path("baselineScanId").asString())
-                    .isEqualTo(baseline.getId().toString());
-        }
+        var report = scanJson(root + scan.getId() + "/report");
+        assertThat(report.path("status").asString()).isEqualTo("COMPLETE");
+        assertThat(report.path("ref").asString()).isEqualTo("main");
+        assertThat(report.get("requestedBy").isNull()).isFalse();
+        assertThat(report.path("baselineScanId").asString())
+                .isEqualTo(baseline.getId().toString());
         assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
                 .as("the team scan's items")
                 .isNotEmpty();
-        for (var path : List.of("/report", "/report/problems"))
-            ownerGet(root + scan.getId() + path).expectStatus().isOk();
+        ownerGet(root + scan.getId() + "/report/problems")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         // The export passes the guard first; this fixture's repository has no source, so it then answers 409, not 404.
         ownerGet(root + scan.getId() + "/report/sarif")
                 .expectStatus()
@@ -386,32 +358,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
                 .param("team", team)
                 .update();
-        var listed = scanJson(root.substring(0, root.length() - 1) + "?size=20");
-        var row = StreamSupport.stream(listed.get("content").spliterator(), false)
-                .filter(item -> item.get("id").asString().equals(scan.getId().toString()))
-                .findFirst()
-                .orElseThrow();
-        assertThat(row.get("contentState").asString()).isEqualTo("HIDDEN");
-        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
-            assertThat(row.hasNonNull(field)).as(field).isFalse();
-        assertThat(row.path("counts").isMissingNode() || row.get("counts").isNull())
-                .isTrue();
-        assertThat(row.get("repository").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
-        assertThat(row.path("requestedBy").isMissingNode()
-                        || row.get("requestedBy").isNull())
-                .isTrue();
-        var detail = scanJson(root + scan.getId());
-        assertThat(detail.get("contentState").asString()).isEqualTo("HIDDEN");
-        assertThat(detail.get("practices")).isEmpty();
-        assertThat(detail.get("progress").get("terminalPairs").asInt()).isOne();
         for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
             for (var id : List.of(scan.getId(), UUID.randomUUID()))
                 ownerGet(root + id + path).expectStatus().isNotFound().expectBody(Void.class);
-        http.patch()
-                .uri(root + running.getId() + "/status")
+        http.post()
+                .uri(root + running.getId() + "/cancel")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("status", "CANCELLED"))
                 .exchange()
                 .expectStatus()
                 .isNotFound()
@@ -432,7 +384,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, rows.team(ws, scenarioAccountId));
         String token = "mock-jwt-member-" + members.member(ws).getId();
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/";
         for (var path : List.of("", "/report", "/report/sarif"))
             http.get()
                     .uri(root + scan.getId() + path)
@@ -440,72 +392,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .exchange()
                     .expectStatus()
                     .isForbidden();
-    }
-
-    /**
-     * R9, R10 and the scan list's order: an administrator outside the team reads each time of a team scan as its UTC
-     * day, and the list sorts the scan by that day (ADR 0125 decision 14). A team member reads the exact times.
-     */
-    @Test
-    void shouldShowATeamScansTimesAsUtcDaysAndSortItByThatDayOutsideTheTeam() {
-        var day = Instant.parse("2026-11-20T00:00:00Z");
-        var hiddenAt = day.plusSeconds(10 * 3600 + 30);
-        var later = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(12 * 3600));
-        var ofTeam = data.scan(scenario, ReviewStatus.COMPLETE, hiddenAt);
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(8 * 3600));
-        long ws = ofTeam.getWorkspaceId();
-        var rows = new TeamReviewRows(jdbc);
-        rows.teamMentoring(ws, true);
-        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
-        rows.audience(ofTeam.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
-        when(runtime.usage(anyLong(), any()))
-                .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans";
-        var ofDay = List.of(
-                later.getId().toString(),
-                ofTeam.getId().toString(),
-                earlier.getId().toString());
-
-        var outside = scanJson(root + "?size=100");
-        assertThat(scanIds(outside, ofDay))
-                .containsExactly(
-                        later.getId().toString(),
-                        earlier.getId().toString(),
-                        ofTeam.getId().toString());
-        var row = scanRow(outside, ofTeam.getId());
-        var detail = scanJson(root + "/" + ofTeam.getId());
-        for (var hidden : List.of(row, detail)) {
-            assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
-            for (var field : List.of("createdAt", "startedAt", "completedAt"))
-                assertThat(Instant.parse(hidden.get(field).asString()))
-                        .as(field)
-                        .isEqualTo(day);
-        }
-        assertThat(Instant.parse(
-                        scanRow(outside, later.getId()).get("createdAt").asString()))
-                .isEqualTo(day.plusSeconds(12 * 3600));
-
-        rows.join(ws, team, scenarioAccountId);
-        var member = scanJson(root + "?size=100");
-        assertThat(scanIds(member, ofDay)).containsExactly(ofDay.toArray(String[]::new));
-        for (var shown : List.of(scanRow(member, ofTeam.getId()), scanJson(root + "/" + ofTeam.getId())))
-            for (var field : List.of("createdAt", "startedAt", "completedAt"))
-                assertThat(Instant.parse(shown.get(field).asString())).as(field).isEqualTo(hiddenAt);
-    }
-
-    private static List<String> scanIds(JsonNode page, List<String> of) {
-        return StreamSupport.stream(page.get("content").spliterator(), false)
-                .map(scan -> scan.get("id").asString())
-                .filter(of::contains)
-                .toList();
-    }
-
-    private static JsonNode scanRow(JsonNode page, UUID id) {
-        return StreamSupport.stream(page.get("content").spliterator(), false)
-                .filter(scan -> scan.get("id").asString().equals(id.toString()))
-                .findFirst()
-                .orElseThrow();
     }
 
     /**
@@ -521,7 +407,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
         rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
-        String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+        String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report/sarif";
 
         ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
@@ -570,7 +456,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report";
         assertThat(scanJson(root)
                         .path("availability")
@@ -607,7 +493,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report";
         jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now() - interval '3 days',"
                         + " public_observation_at=now() - interval '3 days' WHERE name_with_owner='course-org/scanned'")
@@ -636,7 +522,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report";
         jdbc.sql(
                         "UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
@@ -672,29 +558,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(ReviewStatus.class)
-    void shouldReportEachPersistedScanStateInItsListFilterAndDetail(ReviewStatus status) {
+    void shouldReportEachPersistedScanState(ReviewStatus status) {
         var scan = data.scan(scenario, status, Instant.now());
-        if (!status.isTerminal())
-            invocation(scan.getWorkspaceId(), scan.getId(), ReviewJobStatus.valueOf(status.name()));
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
-        when(runtime.jobCounts(anyLong(), anyCollection()))
-                .thenAnswer(call -> adapter.jobCounts(call.getArgument(0), call.getArgument(1)));
-        when(runtime.usage(scan.getWorkspaceId(), scan.getId()))
-                .thenAnswer(call -> adapter.usage(scan.getWorkspaceId(), scan.getId()));
 
-        assertThat(query.list(scan.getWorkspaceId(), null, status, PageRequest.of(0, 20))
-                        .getContent())
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.id()).isEqualTo(scan.getId());
-                    assertThat(row.status()).isEqualTo(status);
-                });
-        var excluded = status == ReviewStatus.QUEUED ? ReviewStatus.RUNNING : ReviewStatus.QUEUED;
-        assertThat(query.list(scan.getWorkspaceId(), null, excluded, PageRequest.of(0, 20))
-                        .getContent())
-                .isEmpty();
-        assertThat(query.detail(scan.getWorkspaceId(), scan.getId()).summary().status())
-                .isEqualTo(status);
+        assertThat(query.report(scan.getWorkspaceId(), scan.getId()).status()).isEqualTo(status);
     }
 
     @Test
@@ -769,9 +636,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(adapter.runtime(scan.getWorkspaceId() + 1, scan.getId())).isEmpty();
         assertThat(adapter.activeJobIds(scan.getWorkspaceId() + 1, scan.getId()))
                 .isEmpty();
-        var progress = query.detail(scan.getWorkspaceId(), scan.getId()).progress();
-        assertThat(progress.activeJobs()).isOne();
-        assertThat(progress.queuedJobs()).isZero();
         RuntimeJobTestData.moveJob(
                 jdbcTemplate,
                 active,
@@ -780,13 +644,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .param("ws", scan.getWorkspaceId())
                         .param("id", active)
                         .update());
-        var queued = query.detail(scan.getWorkspaceId(), scan.getId()).progress();
-        assertThat(queued.activeJobs()).isZero();
-        assertThat(queued.queuedJobs()).isOne();
-        assertThat(query.list(scan.getWorkspaceId(), null, null, PageRequest.of(0, 20))
-                        .getContent())
-                .extracting(summary -> summary.id())
-                .contains(scan.getId());
+        assertThat(adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId()))
+                        .get(scan.getId()))
+                .containsEntry(ReviewJobStatus.QUEUED, 1L)
+                .doesNotContainKey(ReviewJobStatus.RUNNING);
         assertThat(query.report(scan.getWorkspaceId(), scan.getId()).counts().reviewed())
                 .isOne();
         assertThat(reportItems
@@ -977,7 +838,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 new ReviewCompletion(
                         ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, Instant.now(), scan.getOrderedAt()));
         var report = query.report(workspaceId, reviewId);
-        assertThat(report.scan().status()).isEqualTo(ReviewStatus.CANCELLED);
+        assertThat(report.status()).isEqualTo(ReviewStatus.CANCELLED);
         var recorded = report.recordedCounts();
         assertThat(recorded).isNotNull();
         assertThat(recorded.withheld()).isOne();
@@ -1176,7 +1037,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(query.report(later.getWorkspaceId(), later.getId()).comparison())
                 .isEqualTo(Comparison.MIXED);
 
-        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                         + later.getId() + "/report/sarif")
                 .path("runs")
                 .path(0);
@@ -1291,7 +1152,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         2_097_153)));
         data.terminal(scan, ReviewStatus.COMPLETE, null);
         var report = query.report(scan.getWorkspaceId(), scan.getId());
-        assertThat(report.complete()).isTrue();
+        assertThat(report.status()).isEqualTo(ReviewStatus.COMPLETE);
         assertThat(report.counts().files()).isZero();
         assertThat(report.counts().practiceItemPairs()).isZero();
         assertThat(report.counts().met()).isZero();
@@ -1460,7 +1321,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         // The same practice of the same commit as the scan it compares with.
         assertThat(summary.change())
                 .isEqualTo(new ReviewChangeDTO(
-                        original.getId(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.SAME));
+                        original.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
         assertThat(summary.practices()).extracting(ReviewPracticeDTO::level).containsOnly(PracticeLevel.MEMBER);
         // The one planned pair is reviewed, and it is the reused one.
         assertThat(summary.coverage())

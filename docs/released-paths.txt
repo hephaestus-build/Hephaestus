@@ -203,3 +203,6 @@
 /contributor/practice-review-glossary#legacy-history-reasons
 /contributor/release-management#current-migration-guide-instructions
 /contributor/release-management#cut-100
+# v1.0.0-rc.31: the scans page and the anchor that files of the release link to
+/user/scans
+/user/scans#export-sarif

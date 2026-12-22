@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	knownReasonSentence,
 	withheldSentence,
-} from "@/areas/reviews/admin/practice-scans/scan-display";
+} from "@/areas/reviews/admin/practice-reviews/report/report-display";
 
 import { ITEM_EVENT_REASON_SENTENCES } from "./item-event-defs";
 import { REVIEW_STOP_REASON_SENTENCES, reviewReasonSentence } from "./review-status-defs";

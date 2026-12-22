@@ -6,6 +6,7 @@ import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
+	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	ACTIVE_REVIEW_POLL_MS,
@@ -14,11 +15,15 @@ import {
 	reviewsQuery,
 	reviewsSearchSchema,
 } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ReviewRepositoryDialog } from "@/areas/reviews/admin/practice-reviews/ReviewRepositoryDialog";
 import { ReviewsPage } from "@/areas/reviews/admin/practice-reviews/ReviewsPage";
+import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
+import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
-import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
@@ -59,31 +64,47 @@ function ReviewsRoute() {
 	const reviews = pagedListState(reviewsResult, (row) => row.id, pausedNextPage);
 
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
+	const repositoryReview = useReviewRepository(workspaceSlug);
 	const record = useScopeRecordFilter(workspaceSlug, search);
 	const front = parsePracticeReviewLevels(search.detail).at(-1);
 
 	return (
-		<ReviewsPage
-			search={search}
-			onSearchChange={updateSearch}
-			reviews={reviews}
-			requestReview={{
-				canRequest: (item) => REVIEWABLE_ON_DEMAND.has(item.kind),
-				onRequest: (itemId) => review.ask(itemId),
-				isRequesting: (itemId) => review.asking === itemId,
-			}}
-			// Any row may have asked; the new review may sit outside the filters or finish before a read.
-			requestOutcome={
-				<RequestOutcome
-					workspaceSlug={workspaceSlug}
-					refusal={review.refusal?.outcome}
-					accepted={review.accepted}
-				/>
-			}
-			groups={groups}
-			practices={practices}
-			record={record}
-			openReviewId={front?.kind === "review" ? front.id : undefined}
-		/>
+		<>
+			<ReviewsPage
+				search={search}
+				onSearchChange={updateSearch}
+				reviews={reviews}
+				requestReview={{
+					canRequest: (item) => REVIEWABLE_ON_DEMAND.has(item.kind),
+					onRequest: (itemId) => {
+						repositoryReview.forget();
+						review.ask(itemId);
+					},
+					isRequesting: (itemId) => review.asking === itemId,
+				}}
+				// Any row may have asked; the new review may sit outside the filters or finish before a read.
+				requestOutcome={
+					repositoryReview.startedReviewId === undefined ? (
+						<RequestOutcome
+							workspaceSlug={workspaceSlug}
+							refusal={review.refusal?.outcome}
+							accepted={review.accepted}
+						/>
+					) : (
+						<ReviewRequestedNotice
+							review={
+								<DetailStackLink entry={reviewLevel(repositoryReview.startedReviewId)} single />
+							}
+						/>
+					)
+				}
+				onReviewRepository={repositoryReview.onOpen}
+				groups={groups}
+				practices={practices}
+				record={record}
+				openReviewId={front?.kind === "review" ? front.id : undefined}
+			/>
+			<ReviewRepositoryDialog workspaceSlug={workspaceSlug} {...repositoryReview.dialog} />
+		</>
 	);
 }

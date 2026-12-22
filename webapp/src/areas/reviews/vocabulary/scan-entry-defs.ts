@@ -20,20 +20,21 @@ export const SCAN_ENTRY_STATUSES = [
 	"NOT_REVIEWED",
 ] as const satisfies readonly ScanEntryStatus[];
 
-// Only reviewed and reused pairs carry this scan's result; withheld and not reviewed imply no verdict.
+// Only reviewed and reused pairs carry this review's result; withheld and not reviewed imply no verdict.
 export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 	JUDGED: {
 		label: "Reviewed",
 		icon: FileCheck2Icon,
 		badgeVariant: "secondary",
-		description: "Reviewed in this scan. The outcome beside it comes from this scan’s observation.",
+		description:
+			"Reviewed in this review. The outcome beside it comes from this review’s observation.",
 	},
 	REUSED: {
 		label: "Reused",
 		icon: RecycleIcon,
 		badgeVariant: "secondary",
 		description:
-			"The file and the practice are unchanged since an earlier review, so this scan reused its observation.",
+			"The file and the practice are unchanged since an earlier review, so this review reused its observation.",
 	},
 	WITHHELD: {
 		label: "Withheld",
@@ -46,13 +47,13 @@ export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 		label: "Waiting",
 		icon: ClockIcon,
 		badgeVariant: "outline",
-		description: "Listed for review. The scan has not reached it yet.",
+		description: "Listed for review. The review has not reached it yet.",
 	},
 	NOT_REVIEWED: {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description: "The scan ended before this file was reviewed. This is not an observation.",
+		description: "The review ended before this file was reviewed. This is not an observation.",
 	},
 };
 
@@ -64,7 +65,7 @@ export const REMOVED_FILE_DEF: StatusDef = {
 	description: "The file is no longer in the repository. Earlier observations stay as history.",
 };
 
-export const NOT_REVIEWED_SENTENCE = "The scan ended before this file was reviewed.";
+export const NOT_REVIEWED_SENTENCE = "The review ended before this file was reviewed.";
 
 // Excluded files were never eligible, so they do not keep a scan from being complete.
 export const SCAN_EXCLUSION_SENTENCES = {

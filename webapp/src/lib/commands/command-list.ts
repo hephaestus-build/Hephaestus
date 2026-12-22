@@ -224,12 +224,6 @@ export function commandList({
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
 			);
 			page(
-				"scans",
-				"Scans",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/practices/scans", params }),
-			);
-			page(
 				"members",
 				"Members",
 				"Administration",

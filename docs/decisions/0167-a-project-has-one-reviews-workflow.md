@@ -261,8 +261,8 @@ It would also put their new observations in another setup lineage, and the last 
 - In § Consequences: the line on a scheduled and a requested review of one setup, and the line on the proofs of the cutover.
 - In § Confirmation: the proof of the cutover, and "with other CI evidence" in the parity proof.
 
-**Order of the work.** The first change deletes the setup scheduler. Later changes of [#5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) build decisions 4, 5 and 6 as this amendment states them.
-Until then, the scan routes answer, a practice of the repository waits for a setup, and the comparison shows the unknown evidence.
+**Order of the work.** The first change deletes the setup scheduler. The second builds decisions 4, 5 and 6 as this amendment states them.
+The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) lets a team request the review of its repository from its project page.
 
 **Confirmation of this amendment:** `RepositoryReviewHistoryIntegrationTest`.
 The recurring check and a request review one commit. Both judge it alike and share one history.

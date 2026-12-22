@@ -22,16 +22,18 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
-import de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
+import de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanRequestService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.StartScanRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -124,7 +126,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /** A repository that a workspace monitors, on a local upstream at {@code source}, and the admin who scans it. */
     protected record Upstream(Workspace workspace, User admin, ItemRef repository, Path source, String commit) {}
 
-    /** A scan that {@link ScanRequestService} started. */
+    /** A scan that {@link ReviewService} started. */
     protected record Scan(long workspaceId, UUID id) {}
 
     @Autowired
@@ -143,7 +145,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     private GitHubScmTokenSource tokens;
 
     @Autowired
-    private ScanRequestService scans;
+    private ReviewService reviewService;
 
     @Autowired
     private SetupReviewRequests setupReviews;
@@ -363,8 +365,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * Requests a scan of the default branch through today's {@link ScanRequestService}, as an admin does: of the
-     * {@code selected} practices, or of every scan practice when none is selected.
+     * Requests a scan of the default branch as an admin does: of the {@code selected} practices, or of
+     * every scan practice when none is selected. Without {@code reuse} the sandbox judges every file again.
      */
     protected Scan scan(Upstream upstream, boolean reuse, Practice... selected) {
         return scan(upstream, reuse, new BigDecimal("10"), selected);
@@ -372,20 +374,20 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** As {@link #scan(Upstream, boolean, Practice...)}, with the budget {@code budgetUsd}. */
     protected Scan scan(Upstream upstream, boolean reuse, BigDecimal budgetUsd, Practice... selected) {
-        var summary = scans.start(
-                upstream.workspace().getId(),
-                accountId(upstream.admin()),
-                UUID.randomUUID(),
-                new StartScanRequestDTO(
-                        Long.toString(upstream.repository().itemId()),
-                        null,
-                        null,
-                        selected.length == 0
-                                ? null
-                                : Arrays.stream(selected).map(Practice::getSlug).toList(),
-                        budgetUsd,
-                        reuse));
-        return new Scan(upstream.workspace().getId(), summary.id());
+        long workspace = upstream.workspace().getId();
+        var id = reviewService.request(ReviewRequest.builder()
+                        .workspaceId(workspace)
+                        .itemId(upstream.repository().itemId())
+                        .kind(ReviewKind.SCAN)
+                        .origin(ReviewOrigin.REQUEST)
+                        .requestedById(accountId(upstream.admin()))
+                        .budgetUsd(budgetUsd)
+                        .requestKey(UUID.randomUUID())
+                        .practiceIds(
+                                Arrays.stream(selected).map(Practice::getId).toList())
+                        .reuse(reuse)
+                        .build());
+        return new Scan(workspace, id);
     }
 
     /**
@@ -537,7 +539,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         var sarif = (ObjectNode) mapper.readTree(rawSarif(scan));
         for (var run : sarif.path("runs")) {
             var facts = run.path("properties").path("hephaestus");
-            if (facts instanceof ObjectNode hephaestus && hephaestus.has("scanId")) hephaestus.put("scanId", "scanId");
+            if (facts instanceof ObjectNode hephaestus && hephaestus.has("reviewId"))
+                hephaestus.put("reviewId", "reviewId");
             if (run instanceof ObjectNode node && node.has("baselineGuid")) node.put("baselineGuid", "baselineGuid");
             for (var result : run.path("results")) {
                 if (result instanceof ObjectNode node && node.has("baselineState"))

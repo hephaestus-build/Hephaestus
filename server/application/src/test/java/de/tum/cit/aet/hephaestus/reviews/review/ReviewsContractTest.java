@@ -7,7 +7,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.RepositoryCommitRequestItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.RepositoryCommitVersionDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
@@ -15,12 +14,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewEvidenceState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStage;
@@ -28,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewedVersionDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.SubmittedVersionDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.SubmittedVersionRequestItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewComparisonDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemChangeDTO;
@@ -62,13 +57,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.exc.InvalidTypeIdException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The Reviews contract of ADR 0167 as JSON: the request and the read model of a requested and a scheduled review, for a
- * repository at a commit and for a submitted version. {@code reviews-contract.json} is what the request writer and the
- * project page build against. A change to it is a change of the contract.
+ * The Reviews contract of ADR 0167 as JSON: the read model of a requested and a scheduled review, for a
+ * repository at a commit and for a submitted version. {@code reviews-contract.json} is what the project
+ * page builds against. A change to it is a change of the contract.
  */
 @Tag("unit")
 class ReviewsContractTest {
@@ -88,7 +82,7 @@ class ReviewsContractTest {
     private static final String COMMIT = "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b";
 
     @Test
-    void shouldSerializeTheRequestAndTheReadModelOfEachKindOfItemAndOriginAsTheFixtureHoldsThem() throws IOException {
+    void shouldSerializeTheReadModelOfEachKindOfItemAndOriginAsTheFixtureHoldsThem() throws IOException {
         // Parsed back from its text, as a client reads it: a tree built from values keeps a long as a long node.
         var actual = JSON.readTree(JSON.writeValueAsString(contract()));
         var expected = fixture();
@@ -102,18 +96,6 @@ class ReviewsContractTest {
         assertThat(actual.equals(expected))
                 .as("the contract as serialized, beside the build")
                 .isTrue();
-    }
-
-    @Test
-    void shouldReadEachRequestOfTheFixtureAsItsKindOfItem() throws IOException {
-        var requests = fixture().get("requests");
-        var commit = JSON.treeToValue(requests.get("repositoryCommit"), ReviewRequestDTO.class);
-        var version = JSON.treeToValue(requests.get("submittedVersion"), ReviewRequestDTO.class);
-
-        assertThat(commit.item()).isInstanceOf(RepositoryCommitRequestItemDTO.class);
-        assertThat(version.item()).isEqualTo(new SubmittedVersionRequestItemDTO("SUBMITTED_VERSION", VERSION));
-        JsonNode written = JSON.readTree(JSON.writeValueAsString(commit));
-        assertThat(written.equals(requests.get("repositoryCommit"))).isTrue();
     }
 
     /** The fixture's reviews are closed and none is a trial, so these hold for every entry, as on the server. */
@@ -169,31 +151,10 @@ class ReviewsContractTest {
     }
 
     @Test
-    void shouldRefuseARequestItemOfAnUnknownKind() {
-        var body = "{\"setupId\":\"" + SETUP + "\",\"requestKey\":\"" + UUID.randomUUID()
-                + "\",\"item\":{\"kind\":\"ITEM_REVISION\",\"itemId\":\"7\"}}";
-
-        assertThatThrownBy(() -> JSON.readValue(body, ReviewRequestDTO.class))
-                .isInstanceOf(InvalidTypeIdException.class);
-    }
-
-    @Test
     void shouldNameATeamProjectOnlyForATeamAudience() {
         assertThatThrownBy(() -> new ReviewAudienceDTO(ReviewAudience.TEAM, null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, TEAM))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldKnowTheVersionAndTheSetupOfEveryComparison() {
-        var baseline = UUID.randomUUID();
-
-        assertThatThrownBy(() -> new ReviewChangeDTO(
-                        baseline, ReviewDifference.UNKNOWN, ReviewDifference.SAME, ReviewDifference.SAME))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ReviewChangeDTO(
-                        baseline, ReviewDifference.SAME, ReviewDifference.SAME, ReviewDifference.UNKNOWN))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -224,14 +185,6 @@ class ReviewsContractTest {
     }
 
     private static Map<String, Object> contract() {
-        var repositoryRequest = new ReviewRequestDTO(
-                SETUP,
-                new RepositoryCommitRequestItemDTO("REPOSITORY_COMMIT", "4711", "main", COMMIT),
-                UUID.fromString("4e9e0000-0000-4000-8000-000000000004"));
-        var versionRequest = new ReviewRequestDTO(
-                SETUP,
-                new SubmittedVersionRequestItemDTO("SUBMITTED_VERSION", VERSION),
-                UUID.fromString("4e9e0000-0000-4000-8000-000000000005"));
         var requested = repositoryReview(
                 "aaaa0000-0000-4000-8000-000000000011", ReviewOrigin.REQUEST, ReviewStatus.COMPLETE, null);
         var scheduled = repositoryReview(
@@ -241,7 +194,6 @@ class ReviewsContractTest {
                 new ReviewChangeDTO(
                         requested.summary().id(),
                         ReviewDifference.SAME,
-                        ReviewDifference.CHANGED,
                         ReviewDifference.SAME));
         Map<String, Object> reviews = new LinkedHashMap<>();
         reviews.put("repositoryCommitRequest", requested);
@@ -258,10 +210,8 @@ class ReviewsContractTest {
                         new ReviewChangeDTO(
                                 submitted.summary().id(),
                                 ReviewDifference.CHANGED,
-                                ReviewDifference.SAME,
                                 ReviewDifference.SAME)));
         Map<String, Object> contract = new LinkedHashMap<>();
-        contract.put("requests", Map.of("repositoryCommit", repositoryRequest, "submittedVersion", versionRequest));
         reviews.put("itemRevisionOlder", olderItemReview());
         reviews.put("submittedVersionHidden", notShown(submitted, ReviewContentState.HIDDEN));
         reviews.put("submittedVersionUnavailable", notShown(submitted, ReviewContentState.UNAVAILABLE));
@@ -274,7 +224,6 @@ class ReviewsContractTest {
                 new ReviewChangeDTO(
                         submitted.summary().id(),
                         ReviewDifference.CHANGED,
-                        ReviewDifference.SAME,
                         ReviewDifference.SAME));
         reviews.put("submittedVersionNextRequest", next);
         reviews.put("submittedVersionRefused", refusedReview());
@@ -310,10 +259,6 @@ class ReviewsContractTest {
                 new RepositoryCommitVersionDTO("REPOSITORY_COMMIT", "main", COMMIT),
                 practices,
                 change,
-                List.of(
-                        new ReviewEvidenceDTO("ci.configured", ReviewEvidenceState.PRESENT, created(origin)),
-                        new ReviewEvidenceDTO("ci.observed", ReviewEvidenceState.PRESENT, created(origin)),
-                        new ReviewEvidenceDTO("merge-rule", ReviewEvidenceState.MISSING, null)),
                 TEAM_SETUP,
                 TEAM_AUDIENCE);
     }
@@ -339,7 +284,6 @@ class ReviewsContractTest {
                 new SubmittedVersionDTO("SUBMITTED_VERSION", version, number),
                 List.of(practice("flows-name-their-goal", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0))),
                 change,
-                List.of(),
                 TEAM_SETUP,
                 TEAM_AUDIENCE);
     }
@@ -439,7 +383,7 @@ class ReviewsContractTest {
                 ReviewSummaryQueryService.coverage(practices),
                 null);
         return new ReviewCase(
-                summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of()), List.of()));
+                summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of())));
     }
 
     /** An event review of a pull request that no setup started. */
@@ -466,7 +410,6 @@ class ReviewsContractTest {
                 null,
                 List.of(practice("small-pull-requests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0))),
                 null,
-                List.of(),
                 null,
                 new ReviewAudienceDTO(ReviewAudience.PERSONAL, null));
     }
@@ -485,8 +428,7 @@ class ReviewsContractTest {
                 Instant.parse("2026-11-30T02:00:00Z"),
                 null,
                 Instant.parse("2026-11-02T10:00:00Z"),
-                Instant.parse("2026-11-02T10:00:00Z"),
-                null);
+                Instant.parse("2026-11-02T10:00:00Z"));
     }
 
     /** One review as its history entry and as its detail. */
@@ -530,7 +472,7 @@ class ReviewsContractTest {
                 null,
                 coverage,
                 null);
-        return new ReviewCase(summary, detailOf(summary, shown.detail().usage(), List.of()));
+        return new ReviewCase(summary, detailOf(summary, shown.detail().usage()));
     }
 
     private static ReviewCase detail(
@@ -544,7 +486,6 @@ class ReviewsContractTest {
             @Nullable ReviewedVersionDTO reviewedVersion,
             List<ReviewPracticeDTO> practices,
             @Nullable ReviewChangeDTO change,
-            List<ReviewEvidenceDTO> evidence,
             @Nullable ReviewSetupRefDTO setup,
             ReviewAudienceDTO audience) {
         var summary = new ReviewSummaryDTO(
@@ -581,11 +522,11 @@ class ReviewsContractTest {
                 change);
         return new ReviewCase(
                 summary,
-                detailOf(summary, new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of()), evidence));
+                detailOf(summary, new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of())));
     }
 
     private static ReviewDetailDTO detailOf(
-            ReviewSummaryDTO summary, ReviewUsageDTO usage, List<ReviewEvidenceDTO> evidence) {
+            ReviewSummaryDTO summary, ReviewUsageDTO usage) {
         return new ReviewDetailDTO(
                 summary.id(),
                 summary.contentState(),
@@ -616,8 +557,7 @@ class ReviewsContractTest {
                 summary.audience(),
                 summary.reviewedVersion(),
                 summary.coverage(),
-                summary.change(),
-                evidence);
+                summary.change());
     }
 
     /** A practice whose every reviewed pair is Met. */

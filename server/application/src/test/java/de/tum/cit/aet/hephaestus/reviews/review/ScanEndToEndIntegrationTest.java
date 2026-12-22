@@ -95,8 +95,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                 .isEqualTo(upstream.commit());
         assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
                 .isTrue();
-        assertThat(run.path("properties").path("hephaestus").path("scanId").asString())
-                .isEqualTo("scanId");
+        assertThat(run.path("properties").path("hephaestus").path("reviewId").asString())
+                .isEqualTo("reviewId");
         assertThat(run.path("results")).singleElement().satisfies(result -> {
             assertThat(result.path("ruleId").asString()).isEqualTo("clear-files");
             assertThat(result.path("message").path("text").asString()).isEqualTo("Name what the helper is for");
@@ -335,7 +335,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         }
 
         private static String reportPath(Scan scan) {
-            return "/practices/scans/" + scan.id() + "/report";
+            return "/practices/reviews/" + scan.id() + "/report";
         }
 
         private <T> T read(Upstream upstream, String path, Class<T> type) {
