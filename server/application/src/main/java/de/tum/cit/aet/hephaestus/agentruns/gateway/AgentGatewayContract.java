@@ -45,6 +45,8 @@ final class AgentGatewayContract implements OpenApiCustomizer {
     private static final String MODEL_ROUTES = "/internal/llm/";
     private static final String RUN_ROUTES = "/internal/agent/runs/{runId}/";
 
+    private static final String TURN_ROUTES = RUN_ROUTES + "turn/";
+
     private static final String TOKEN = "sandboxToken";
     private static final String PROBLEM = "Problem";
 
@@ -119,18 +121,21 @@ final class AgentGatewayContract implements OpenApiCustomizer {
                     problem("The run is not one of this sandbox, a run header is missing or does not agree with the"
                             + " path, or the run is of a kind that does not have this route"));
         var conflict = problem("The claim no longer holds the run, the run's authority changed, or another write came"
-                + " first. A sandbox stops the run");
+                + " first. A sandbox stops the run"
+                + (path.startsWith(TURN_ROUTES)
+                        ? ". With the member stop, the turn stopped: the sandbox may only end it"
+                        : ""));
         if (model) conflict.getContent().addMediaType("text/plain", new MediaType().schema(new StringSchema()));
         add(answers, 409, conflict);
         add(
                 answers,
                 429,
                 problem("Too many requests, or too many body bytes in flight")
-                        .addHeaderObject(
-                                HttpHeaders.RETRY_AFTER,
-                                new Header().description("Seconds to wait").schema(new IntegerSchema())));
+                        .addHeaderObject(HttpHeaders.RETRY_AFTER, seconds("Seconds to wait")));
         add(answers, 500, problem("An error of the server"));
-        add(answers, 503, problem("The server cannot answer now. A sandbox calls again"));
+        add(answers, 503, problem("The server cannot answer now. A sandbox calls again")
+                        .addHeaderObject(
+                                HttpHeaders.RETRY_AFTER, seconds("Seconds to wait, when the server names them")));
         var limit = bodyLimit(path);
         if (limit != null && operation.getRequestBody() != null) {
             add(answers, 411, empty("The body has no Content-Length"));
@@ -157,8 +162,8 @@ final class AgentGatewayContract implements OpenApiCustomizer {
     private @Nullable BodyLimit bodyLimit(String path) {
         if (path.equals(RUN_ROUTES + "runtime/result"))
             return new BodyLimit(SandboxOutputArchive.MAX_OUTPUT_BYTES, false);
-        if (path.equals(RUN_ROUTES + "turn/partial")) return new BodyLimit(GatewayLimits.MAX_TURN_UPDATE_BYTES, false);
-        if (path.startsWith(RUN_ROUTES + "turn/") || path.startsWith(MODEL_ROUTES))
+        if (path.equals(TURN_ROUTES + "partial")) return new BodyLimit(GatewayLimits.MAX_TURN_UPDATE_BYTES, false);
+        if (path.startsWith(TURN_ROUTES) || path.startsWith(MODEL_ROUTES))
             return new BodyLimit(limits.maxRequestBytes(), true);
         return null;
     }
@@ -188,6 +193,10 @@ final class AgentGatewayContract implements OpenApiCustomizer {
 
     private static Schema<?> text(Pattern whole) {
         return new StringSchema().pattern("^" + whole.pattern() + "$");
+    }
+
+    private static Header seconds(String description) {
+        return new Header().description(description).schema(new IntegerSchema());
     }
 
     private static ApiResponse empty(String description) {

@@ -897,9 +897,10 @@ A sandbox can be older than the server that it calls. Thus, read the diff of thi
 After you change a sandbox route or one of its fields, run `vp run generate:api`. [Generated API drift](./ci-cd.mdx#generated-api-drift) fails a pull request whose file differs from the code.
 `AgentGatewayContract` adds the answers that all the routes share. A controller declares the answers of its own routes with `@ApiResponse`. No gate compares those status codes with the code, so check them when you change what a route answers.
 
-The file does not describe two kinds of body, because the code does not fix their shape:
+The file does not describe the fields of these bodies, because the controllers do not fix them:
 
 - The answer of `GET …/context`. Each run kind writes its own JSON.
+- The answer of `POST …/turn/sandbox/document`, and the refusal of `POST …/turn/sandbox/load`.
 - The request and the answer of a model route. They are in the protocol of the model's provider, and the gateway also passes on the provider's error status.
 
 ### Sandbox dispatch

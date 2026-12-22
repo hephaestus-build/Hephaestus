@@ -78,8 +78,10 @@ final class DeclaredFields {
             throw new IllegalStateException("Two records of the sandbox routes have the schema name " + name + ": "
                     + other.getName() + " and " + type.getName() + ". Give one @Schema(name = ...).");
         Schema<?> schema = schemas.get(name);
-        if (schema == null || schema.getProperties() == null)
-            throw new IllegalStateException("The description has no fields for " + type.getName());
-        return schema;
+        if (schema != null && schema.getProperties() != null) return schema;
+        // A subtype keeps its own fields in an allOf branch beside the reference to its parent.
+        if (schema != null && schema.getAllOf() != null)
+            for (Schema<?> branch : schema.getAllOf()) if (branch.getProperties() != null) return branch;
+        throw new IllegalStateException("The description has no fields for " + type.getName());
     }
 }

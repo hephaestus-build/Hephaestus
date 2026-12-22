@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("specs")
-class AgentGatewayDescription {
+class AgentGatewayDescriptionConfiguration {
 
     static final String GROUP = "agent-gateway";
 
@@ -72,7 +72,7 @@ class AgentGatewayDescription {
                 .filter(Objects::nonNull)
                 .sorted()
                 .<Class<?>>map(name ->
-                        ClassUtils.resolveClassName(name, AgentGatewayDescription.class.getClassLoader()))
+                        ClassUtils.resolveClassName(name, AgentGatewayDescriptionConfiguration.class.getClassLoader()))
                 .toList();
     }
 

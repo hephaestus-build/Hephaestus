@@ -73,5 +73,5 @@ springdoc:
     swagger-ui:
         enabled: true
     # Replaces the list of application.yml: this run also describes /internal/**, as the group of
-    # AgentGatewayDescription, which keeps those routes out of the public description.
+    # AgentGatewayDescriptionConfiguration, which keeps those routes out of the public description.
     paths-to-exclude: /webhooks/**

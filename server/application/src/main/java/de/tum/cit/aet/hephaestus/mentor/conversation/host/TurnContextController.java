@@ -76,6 +76,10 @@ public class TurnContextController {
     /** An item listed in the context index is read on demand, then staged in the sandbox for Pi's read tool. */
     @PostMapping("/document")
     @ApiResponse(
+            responseCode = "404",
+            description = "The turn has no such document, or the gateway hides the run",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
+    @ApiResponse(
             responseCode = "200",
             description = "The document, as the context index names it",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = JsonNode.class)))
@@ -97,6 +101,10 @@ public class TurnContextController {
      * refusal as JSON.
      */
     @PostMapping("/load")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The turn may not load context, or the gateway hides the run",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(
             responseCode = "200",
             description = "The item as an archive, or as JSON the refusal that the model reads",

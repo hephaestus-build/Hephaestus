@@ -13,7 +13,7 @@ import { executableJar, serverDirectory } from "./lib/application-jar.ts";
 import { asRecord, parseJson } from "./lib/json.ts";
 
 const specification = path.join(serverDirectory, "openapi.yaml");
-/** The routes that a sandbox calls (AgentGatewayDescription), kept apart from the public API. */
+/** The routes that a sandbox calls (AgentGatewayDescriptionConfiguration), kept apart from the public API. */
 const agentGateway = path.join(serverDirectory, "agent-gateway.yaml");
 const startupBudgetMs = 180_000;
 

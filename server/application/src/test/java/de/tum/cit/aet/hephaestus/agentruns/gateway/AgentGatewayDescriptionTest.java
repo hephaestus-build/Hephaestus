@@ -61,7 +61,7 @@ class AgentGatewayDescriptionTest extends BaseUnitTest {
     /** Each handler of the application's sandbox controllers by its method and path; the stubs of other tests are out. */
     private static Map<String, Method> mapped() {
         var routes = new TreeMap<String, Method>();
-        for (Class<?> controller : AgentGatewayDescription.controllers()) {
+        for (Class<?> controller : AgentGatewayDescriptionConfiguration.controllers()) {
             if (!origin(controller).equals(origin(AgentRunController.class))) continue;
             String prefix = Objects.requireNonNull(
                             AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class))

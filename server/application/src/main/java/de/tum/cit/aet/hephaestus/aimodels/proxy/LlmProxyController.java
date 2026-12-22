@@ -83,19 +83,51 @@ public class LlmProxyController {
                 @Content(mediaType = "text/event-stream", schema = @Schema(type = "string")),
                 @Content(mediaType = "application/json", schema = @Schema(type = "object"))
             })
-    @ApiResponse(responseCode = "400", description = "The body is missing, is no JSON object or asks for no stream", content = @Content)
+    @ApiResponse(
+            responseCode = "400",
+            description =
+                    "The body is missing or no JSON object, asks for no stream or for more output than the run may"
+                            + " take, or the request has query parameters. The body is text",
+            content = @Content)
     @ApiResponse(responseCode = "402", description = "The budget of the scan does not permit the call", content = @Content)
     @ApiResponse(responseCode = "403", description = "This sandbox may not make this call", content = @Content)
-    @ApiResponse(responseCode = "404", description = "The model of the run uses another protocol", content = @Content)
-    @ApiResponse(responseCode = "504", description = "The provider did not answer in time", content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description =
+                    "The model of the run uses another protocol",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(ref = "Problem")))
+    @ApiResponse(
+            responseCode = "429",
+            description =
+                    "A budget is spent or held, a draft allowance is used up, or too many requests or calls are in"
+                            + " flight. The body is text, JSON or a problem",
+            content = @Content)
+    @ApiResponse(
+            responseCode = "502",
+            description =
+                    "The model is not configured, or its provider is not reachable. The body is text",
+            content = @Content)
+    @ApiResponse(
+            responseCode = "503",
+            description =
+                    "The model has no capacity or is paused, or the server cannot answer now. The body is text, JSON or a"
+                            + " problem, or is empty",
+            content = @Content)
+    @ApiResponse(
+            responseCode = "504",
+            description =
+                    "The provider did not answer in time. The body is JSON with the member error",
+            content = @Content)
     @ApiResponse(
             responseCode = "4XX",
             description = "Another status of the provider",
             headers =
                     @Header(
                             name = LlmProxyService.REFUSAL_HEADER,
-                            description = "On any error status: the rule of a refusal by the gateway. The provider's own"
-                                    + " answer does not have it",
+                            description = "On any error status, when a rule of the gateway refused the call: that rule",
                             schema = @Schema(implementation = ProxyRefusal.class)),
             content = @Content)
     @ApiResponse(responseCode = "5XX", description = "Another status of the provider", content = @Content)
