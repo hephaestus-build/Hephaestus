@@ -385,7 +385,8 @@ final class RouteCases {
                      'itemId':'${teamItem}','sourceKey':'${source}','title':'A board'}""")
                     .alike("sourceKey", "The preview shows the document. The key is a mark of the editor."),
             on("POST /host/teams/{teamProjectId}/reviews").body("{'versionId':'${version}'}"),
-            on("POST /host/teams/{teamProjectId}/submissions").body("""
+            on("POST /host/teams/{teamProjectId}/submissions")
+                    .body("""
                     {'document':'${document}','kind':'team.board','normalizer':'figma-selection/1',
                      'itemId':'${teamItem}','sourceKey':'${source}','title':'A board','requestKey':'${new}'}""")
                     .alike("sourceKey", "A new version stores the key, which is a mark of the editor."),

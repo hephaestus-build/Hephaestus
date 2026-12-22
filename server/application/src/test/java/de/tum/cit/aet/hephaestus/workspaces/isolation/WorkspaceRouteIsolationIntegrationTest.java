@@ -179,7 +179,6 @@ class WorkspaceRouteIsolationIntegrationTest extends WorkspaceRouteFixture {
     /** The routes that kept an id of the other workspace, of those that {@link RouteCases#KEEPS_THE_ID} lists. */
     private final Set<String> kept = new TreeSet<>();
 
-
     @BeforeEach
     void permitEveryResult() {
         doAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
@@ -577,7 +576,8 @@ class WorkspaceRouteIsolationIntegrationTest extends WorkspaceRouteFixture {
 
     /** The seed, and the sign-ins that the requests use: made later, they would be a change of the first request. */
     private void begin() {
-        // Each test counts its ids from the same number, so a cache may hold a row of the last test under an id of this.
+        // Each test counts its ids from the same number, so a cache may hold a row of the last test under an id of
+        // this.
         forgetCachedRows();
         seedTwins();
         hostToken(owner);
@@ -622,8 +622,8 @@ class WorkspaceRouteIsolationIntegrationTest extends WorkspaceRouteFixture {
             for (Probe unknown : unknowns) {
                 // Without the value that it asked for: an answer that only repeats it proves nothing.
                 boolean same = comparable(own, unknown.own()).equals(unknown.answer());
-                boolean listed = unknown.probed().stream()
-                        .allMatch(input -> one.alike().containsKey(input.name()));
+                boolean listed =
+                        unknown.probed().stream().allMatch(input -> one.alike().containsKey(input.name()));
                 if (same && !listed)
                     failures.add("%s%n  the own %s gets the answer for an unknown one: %s"
                             .formatted(label, unknown.probed(), own.start()));
@@ -668,7 +668,11 @@ class WorkspaceRouteIsolationIntegrationTest extends WorkspaceRouteFixture {
             return changed;
         });
         Answer answer = comparable(send(request), sent);
-        return new Probe(probed, replaced, answer, settle(label, probed + " = " + sent, sent).traces());
+        return new Probe(
+                probed,
+                replaced,
+                answer,
+                settle(label, probed + " = " + sent, sent).traces());
     }
 
     /** The other workspace is as it was. Then the next request finds the same rows. */

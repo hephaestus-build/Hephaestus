@@ -56,7 +56,7 @@ Provider mirror rows are shared, so they cannot carry one workspace.
 8. **SQL lives in repository methods.** Spring JDBC is allowed only in `core.database`, in configuration and at the person-data boundary.
    Enforced by: `CodeQualityTest#rawSqlLivesInRepositories`.
 9. **Every workspace endpoint is a `@WorkspaceScopedController`.** Its filter resolves the slug before the controller runs. For a signed-in account, an unknown slug and a non-member get the same 404. Thus nobody can probe which workspaces exist. An object of another workspace answers 404.
-   Enforced by: `WorkspaceScopedControllerIntegrationTest`, `CrossTenantIsolationIntegrationTest#shouldAnswerNotFoundWhenNonMemberCallsScopedEndpoint` and `CrossTenantIsolationIntegrationTest` for each domain. `MultiTenancyArchitectureTest#dataEndpointsReceiveWorkspaceContext` checks the annotation by name only. No test calls every endpoint across workspaces.
+   Enforced by: `WorkspaceScopedControllerIntegrationTest`, `CrossTenantIsolationIntegrationTest#shouldAnswerNotFoundWhenNonMemberCallsScopedEndpoint` and `CrossTenantIsolationIntegrationTest` for each domain. `MultiTenancyArchitectureTest#dataEndpointsReceiveWorkspaceContext` checks the annotation by name only. `WorkspaceRouteIsolationIntegrationTest` calls the endpoints across two workspaces, within the limits of the [route sweep update](#update--2026-12-22-a-sweep-calls-each-workspace-endpoint-across-two-workspaces).
 10. **An unknown statement or a failed analysis stops the query.** The inspector counts each analysis failure in `tenancy.parse_failure.total`.
     Enforced by `WorkspaceStatementInspectorTest#shouldCountEveryRefusalOfAnUnrecognizedStatement`.
 
@@ -91,7 +91,7 @@ The inspector checks the shape of the text. These shapes pass, and authorization
 
 Each rule above names its test or gate.
 `DataIsolationArchitectureTest` checks entity mapping and allowlists. It does not check SQL. The runtime guard is the inspector with `RepositoryMethodsTenancyIntegrationTest`.
-The endpoint sweep of rule 9 is not enforced. Code review catches it.
+The endpoint sweep of rule 9 is `WorkspaceRouteIsolationIntegrationTest`.
 
 ## Revisit trigger
 
@@ -151,3 +151,22 @@ A new call fails the build until its author resolves the ID with `WorkspaceMirro
 
 The test does not check that a listed reason is true. Review checks it.
 It passes over `work.scm.github` and `work.scm.gitlab`, which key on what the provider sent, and refuses a workspace endpoint there.
+
+## Update — 2026-12-22: A sweep calls each workspace endpoint across two workspaces
+
+Rule 9 was tested for each domain, and no test covered every endpoint.
+`WorkspaceRouteIsolationIntegrationTest` reads the endpoints and their inputs from the running application.
+Its two workspaces have one owner and hold the same records, so a refusal cannot come from a missing role.
+For each input that can name a record, the test sends an ID of the other workspace and an ID that names nothing.
+
+- The two answers are equal, and the owner's own ID gets another answer. `RouteCases` gives the exceptions.
+- No row outside the workspace changes.
+- A new row can hold an ID of the other workspace only if an unknown ID is also stored. `RouteCases` gives the exceptions.
+- No answer to the owner holds a text or an ID of the other workspace.
+- A member of the other workspace alone gets the answer for an unknown slug.
+
+An input whose name the test does not know fails the build until `RouteCases` says what it names.
+`RouteCases` lists each endpoint below `/workspaces/{workspaceSlug}` that the test does not call, and each request that the owner cannot complete in the test, with the reason.
+The test calls an endpoint outside that path only if `RouteCases` has a case for it.
+It fails for an endpoint outside that path that names a workspace and has no case and no reason, but not below `/admin/`.
+The test does not cover the MCP tools, the Slack events, the event streams or the jobs.

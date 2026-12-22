@@ -319,3 +319,19 @@ void canListTeams() {
 ```
 
 See `AbstractWorkspaceIntegrationTest` for helper methods.
+
+### A new route or a new input
+
+`WorkspaceRouteIsolationIntegrationTest` calls the workspace routes across two workspaces that hold the same records.
+It finds the routes and their inputs itself.
+[ADR 0084 § the route sweep](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md#update--2026-12-22-a-sweep-calls-each-workspace-endpoint-across-two-workspaces) says what it proves.
+
+- A read whose inputs have known names, such as `reviewId`, needs no case.
+  Its answer shows a record of the first workspace.
+  `NOTHING_TO_SEE` lists a read that shows only numbers or settings, with the reason.
+- A route with a body needs a case in `RouteCases`. The case sends a request that succeeds for the owner.
+- An input that names no record, such as a text or a page, is in `NO_IDS` with its reason.
+- A new kind of record is seeded in `WorkspaceRouteFixture`, in the first workspace only.
+  `WorkspaceTwins` writes the same record in the second workspace.
+- `NOT_SENT` lists a route that the test does not call, with the reason.
+  For a route that is only hard to seed, name the test that covers another workspace.
