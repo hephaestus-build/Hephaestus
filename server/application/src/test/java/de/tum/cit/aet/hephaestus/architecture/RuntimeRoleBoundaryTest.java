@@ -227,7 +227,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY),
             // Outline admin/connect surface — server-only, mirroring the Slack entries above.
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionAdminController",

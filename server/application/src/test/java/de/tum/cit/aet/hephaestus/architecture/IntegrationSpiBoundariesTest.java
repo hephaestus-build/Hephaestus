@@ -13,7 +13,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener;
 import java.util.List;
 import org.junit.jupiter.api.Test;
