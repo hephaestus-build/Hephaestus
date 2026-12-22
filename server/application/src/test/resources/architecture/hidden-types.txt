@@ -92,7 +92,6 @@ de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission$C
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x6
 de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.work.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
@@ -192,7 +191,7 @@ de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission -
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$OutlineConfig x8
 de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$OutlineConfig x2
 de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineResourceAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$OutlineConfig x6
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$OutlineConfig x6
+de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$OutlineConfig x5
 de.tum.cit.aet.hephaestus.work.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$OutlineConfig x5
 
 # Connections has no interface with connections.connection.ConnectionConfig$SlackConfig yet.
@@ -247,7 +246,6 @@ de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission -
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
 de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x5
 de.tum.cit.aet.hephaestus.work.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3

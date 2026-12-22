@@ -122,7 +122,7 @@ public class OutlineConnectionAdminService {
     public OutlineTokenStatusDTO tokenStatus(long workspaceId) {
         var install = resolver.require(workspaceId);
         String serverUrl = install.serverUrl();
-        // A disconnect after the read above removes the key. That is not a refusal by Outline.
+        // A missing key is not a refusal by Outline.
         String token = install.requireToken();
         try {
             install.grant().call(resolver, () -> apiClient.validateToken(serverUrl, token));
