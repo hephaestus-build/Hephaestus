@@ -4,19 +4,14 @@
 
 # A managed row of the owner. Publish a record with the facts that the caller needs, and a command for each change.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent is an entity
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent$Id is an entity
 de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider is an entity
 de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest is an entity
 de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventRow is an entity
 de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStep is an entity
-de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStep$Id is an entity
 de.tum.cit.aet.hephaestus.delivery.action.AgentAction is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge$Key is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge$Key is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$Key is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.Conversation is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn is an entity
@@ -31,7 +26,6 @@ de.tum.cit.aet.hephaestus.practices.model.PracticeVersion is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Result is an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation is an entity
-de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation$Id is an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityEvent is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor is an entity
@@ -44,20 +38,15 @@ de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer is an entity
-de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$Id is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedTeam is an entity
-de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedTeam$Id is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator is an entity
-de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator$Id is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.Team is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership is an entity
-de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership$Id is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission is an entity
-de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission$Id is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.user.User is an entity
 de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPosition is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamContext is an entity
@@ -68,16 +57,29 @@ de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamSnapshot is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetention is an entity
 de.tum.cit.aet.hephaestus.workspaces.Membership is an entity
-de.tum.cit.aet.hephaestus.workspaces.Membership$Id is an entity
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor is an entity
 de.tum.cit.aet.hephaestus.workspaces.ResourceReader is an entity
 de.tum.cit.aet.hephaestus.workspaces.Workspace is an entity
-de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures is an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistory is an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservation is an entity
-de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders is an entity
-de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is an entity
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository is an entity
+
+# Columns of a managed row. Publish a record with the values, or the ID.
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent$Id is a part of an entity
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStep$Id is a part of an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge$Key is a part of an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge$Key is a part of an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$Key is a part of an entity
+de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedTeam$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission$Id is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.Membership$Id is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is a part of an entity
 
 # A repository gives every caller the owner's rows. Publish a query interface of the owner.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository is a repository

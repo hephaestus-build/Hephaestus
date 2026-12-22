@@ -144,7 +144,7 @@ The `conversation` nested module still reads that data only through the assessme
 
 A named interface of a module holds records, interfaces, enumerations, annotations and exceptions.
 It never holds an entity, a repository or a persistence projection.
-It also never holds a controller, a Spring bean or a type that an entity stores as a JSON column.
+It also never holds a controller, a Spring bean or a type, other than an enumeration, that an entity stores as a JSON column.
 A caller in another module reads facts as records through a query interface, and changes them through a command interface of the owner.
 
 The four seams above go first: Connections for Work, Reviews for the Mentor, Practices for Reviews, and Accounts for Work.
