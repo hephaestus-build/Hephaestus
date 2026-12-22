@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
@@ -73,6 +74,8 @@ public class RepositoryReviewController {
 
     @GetMapping("/{reviewId}/report")
     @Operation(operationId = "getReviewReport", summary = "Read the report of a repository review")
+    @ApiResponse(responseCode = "200", description = "The report of the review")
+    @PracticeSelectionLimitResponse
     public ScanReportDTO getReviewReport(WorkspaceContext context, @PathVariable UUID reviewId) {
         return report.report(context.id(), reviewId);
     }
@@ -88,6 +91,8 @@ public class RepositoryReviewController {
 
     @GetMapping("/{reviewId}/report/problems")
     @Operation(operationId = "listReviewReportProblems", summary = "List the problems in a review report")
+    @ApiResponse(responseCode = "200", description = "A page of problems in the report")
+    @PracticeSelectionLimitResponse
     public CursorPageDTO<ScanReportProblemDTO> listReviewReportProblems(
             WorkspaceContext context,
             @PathVariable UUID reviewId,
@@ -114,6 +119,7 @@ public class RepositoryReviewController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
+    @PracticeSelectionLimitResponse
     public ResponseEntity<byte[]> exportReviewSarif(WorkspaceContext context, @PathVariable UUID reviewId) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/sarif+json"))

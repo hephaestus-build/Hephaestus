@@ -16,6 +16,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -29,6 +30,7 @@ public class ResultQueryService {
     private final ResultPresentation presentation;
     private final EvidenceAuthorization authorization;
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ResultListDTO> listOwnResults(long workspaceId, ResultFeedQuery query, Pageable page) {
         long developer = this.developer.currentDeveloperIdElseThrow();
         var filter = new ResultQueryFilter(

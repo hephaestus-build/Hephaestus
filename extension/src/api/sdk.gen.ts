@@ -37,6 +37,9 @@ import type {
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
+	AdminCompleteLlmModelPriceData,
+	AdminCompleteLlmModelPriceErrors,
+	AdminCompleteLlmModelPriceResponses,
 	AdminCountAuthEventsData,
 	AdminCountAuthEventsErrors,
 	AdminCountAuthEventsResponses,
@@ -115,6 +118,9 @@ import type {
 	AdminListConfigAuditEventsData,
 	AdminListConfigAuditEventsErrors,
 	AdminListConfigAuditEventsResponses,
+	AdminListIncompleteLlmModelPricesData,
+	AdminListIncompleteLlmModelPricesErrors,
+	AdminListIncompleteLlmModelPricesResponses,
 	AdminListLlmCallPoolModelsData,
 	AdminListLlmCallPoolModelsErrors,
 	AdminListLlmCallPoolModelsResponses,
@@ -2299,6 +2305,62 @@ export const adminUpdateLlmModelPrice = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/llm/models/{id}/price",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List prices with missing cache rates, newest first
+ */
+export const adminListIncompleteLlmModelPrices = <ThrowOnError extends boolean = false>(
+	options: Options<AdminListIncompleteLlmModelPricesData, ThrowOnError>,
+): RequestResult<
+	AdminListIncompleteLlmModelPricesResponses,
+	AdminListIncompleteLlmModelPricesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		AdminListIncompleteLlmModelPricesResponses,
+		AdminListIncompleteLlmModelPricesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/models/{id}/prices/incomplete",
+		...options,
+	});
+
+/**
+ * Fill missing cache rates on a current or past price
+ */
+export const adminCompleteLlmModelPrice = <ThrowOnError extends boolean = false>(
+	options: Options<AdminCompleteLlmModelPriceData, ThrowOnError>,
+): RequestResult<
+	AdminCompleteLlmModelPriceResponses,
+	AdminCompleteLlmModelPriceErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminCompleteLlmModelPriceResponses,
+		AdminCompleteLlmModelPriceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/models/{id}/prices/{priceId}/cache-rates",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

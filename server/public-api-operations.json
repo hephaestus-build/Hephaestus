@@ -315,6 +315,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/llm/models/{id}/prices/incomplete",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/llm/personal",
 		"access": "internal"
 	},
@@ -1912,6 +1916,10 @@
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/price",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/models/{id}/prices/{priceId}/cache-rates",
 		"access": "internal"
 	},
 	{

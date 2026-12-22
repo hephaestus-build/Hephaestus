@@ -6,7 +6,6 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
@@ -55,9 +54,6 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackRepository feedback;
-
-    @Autowired
-    private FeedbackBasisRepository bases;
 
     @Autowired
     private FeedbackQueryRepository queries;
@@ -253,7 +249,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         jdbc.sql("UPDATE review SET origin = 'EVENT', requested_by_id = NULL WHERE id IN (:ids)")
                 .param("ids", List.of(shown.getReviewId(), ofTeam.getReviewId()))
                 .update();
-        assertThat(bases.findLaterOpportunities(
+        assertThat(results.findLaterOpportunities(
                         ws,
                         new Long[] {developer},
                         new Long[] {scm.practice().getId()},

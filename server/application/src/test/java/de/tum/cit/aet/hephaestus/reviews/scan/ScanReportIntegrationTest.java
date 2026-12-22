@@ -1233,7 +1233,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var original = versions.definitionOf(practice.getCurrentVersion());
         versions.append(practice, DefinitionTestFixtures.withCriteria(original, "Check the new rule."), null);
 
-        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                         + later.getId() + "/report/sarif")
                 .path("runs")
                 .path(0);

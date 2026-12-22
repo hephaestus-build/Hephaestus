@@ -14,9 +14,6 @@ src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java | 
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:98 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 
-# src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/IdentityRestrictionService.java:212 s.provider_user_key=i.provider_user_key
-src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/IdentityRestrictionService.java | s.provider_user_key=i.provider_user_key | a999c9544ddaeb73e3a192a4df0723c2cf93b6ff19343d368082c45463d846a1
-
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java:114 rm.native_id=
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java | rm.native_id= | e14fc9d806cad218ef4fac1370f0f76bb32010d538bc8030297090e7705558fc
 

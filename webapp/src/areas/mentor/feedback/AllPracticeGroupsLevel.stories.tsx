@@ -1,13 +1,13 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
-import { ALL_PRACTICE_GROUPS_LEVEL } from "./practice-profile-search";
 
 /**
  * Every practice group as a level over the practice profile. The route draws the table into it;

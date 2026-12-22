@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -61,6 +62,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_PATH,
         MANIFEST_READ,
         MANIFEST_VERSION,
+        RESTORE_POINT_FORMAT,
         MANIFEST_INVALID,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
@@ -183,6 +185,12 @@ final class PersonDataRecovery implements SmartLifecycle {
                     || tree.path("version").intValue() != PrivacyJournalManifest.VERSION) {
                 throw new IllegalStateException();
             }
+            // Jackson also reads epoch numbers and quoted decimal seconds, and both can round. PostgreSQL keeps
+            // microseconds, so a finer point would no longer match the manifest after it is stored.
+            reason = FailureReason.RESTORE_POINT_FORMAT;
+            if (!tree.path("restorePoint").isString()) throw new IllegalStateException();
+            Instant point = Instant.parse(tree.path("restorePoint").stringValue());
+            if (!point.truncatedTo(ChronoUnit.MICROS).equals(point)) throw new IllegalStateException();
             reason = FailureReason.MANIFEST_INVALID;
             ObjectReader strict = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -258,8 +266,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("event.name", "person_data.recovery.failed")
                     .addKeyValue("person_data.recovery.reason", reason)
                     .log("Erasure recovery blocked startup: {}", reason);
-            throw new IllegalStateException("Erasure recovery is incomplete (" + reason
-                    + "). Keep all other roles stopped and check the private manifest and erasure receipts.");
+            String advice = reason == FailureReason.RESTORE_POINT_FORMAT
+                    ? "Give restorePoint as an ISO 8601 time, to the microsecond at most."
+                    : "Check the private manifest and erasure receipts.";
+            throw new IllegalStateException(
+                    "Erasure recovery is incomplete (" + reason + "). Keep all other roles stopped. " + advice);
         }
     }
 

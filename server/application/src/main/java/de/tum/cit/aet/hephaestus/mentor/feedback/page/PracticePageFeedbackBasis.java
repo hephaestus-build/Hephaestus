@@ -10,10 +10,11 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews.OpportunityRequest;
+import de.tum.cit.aet.hephaestus.reviews.result.PageResults;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -43,10 +44,11 @@ public class PracticePageFeedbackBasis {
 
     private final FeedbackBasisRepository basis;
     private final ResultFactsQuery results;
+    private final PageResults pageResults;
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final ResultVisibilityPolicy visibility;
-    private final ResultViewQuery views;
+    private final FeedbackViews views;
     private final WorkspaceReviewDefaultsProvider defaults;
 
     /** The feedback mode of a practice that sets none of its own. */
@@ -189,37 +191,22 @@ public class PracticePageFeedbackBasis {
                 .filter(support -> !support.isEmpty())
                 .map(support -> support.getFirst().practiceId())
                 .collect(Collectors.toSet());
-        var later = basis
-                .findLaterOpportunities(
-                        workspaceId,
-                        developers.toArray(Long[]::new),
-                        practiceIds.toArray(Long[]::new),
-                        oldest.get(),
-                        now)
-                .stream()
-                .map(Result::facts)
-                .toList();
+        var later = pageResults.later(workspaceId, developers, practiceIds, oldest.get(), now);
         var allowed = visibility.permitsAll(workspaceId, later, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        // The check above already required current sources; the resolution reads no freshness of its own.
-        var opportunities = views.viewsOnDemand(
-                workspaceId,
-                later.stream().filter(row -> allowed.contains(row.id())).toList());
-        Map<UUID, WorkResolution> resolved = new LinkedHashMap<>();
+        List<OpportunityRequest> requests = new ArrayList<>();
         for (Feedback piece : withEvidence) {
             List<ResultFacts> support = evidence.get(piece.getId());
             if (support == null || support.isEmpty() || practiceChangedAt.containsKey(piece.getId())) {
                 continue;
             }
-            long practiceId = support.getFirst().practiceId();
-            var current = opportunities.stream()
-                    .filter(view -> view.result().practiceId() == practiceId)
-                    .filter(view -> Objects.equals(view.result().developerId(), piece.getDeveloperId()))
-                    .toList();
-            resolved.put(
-                    piece.getId(),
-                    WorkResolution.Opportunities.of(current, Instant.EPOCH).resolve(piece.getCreatedAt()));
+            requests.add(new OpportunityRequest(
+                    piece.getId(), support.getFirst().practiceId(), piece.getDeveloperId(), piece.getCreatedAt()));
         }
-        return resolved;
+        // The check above already required current sources; the resolution reads no freshness of its own.
+        return views.opportunities(
+                workspaceId,
+                later.stream().filter(row -> allowed.contains(row.id())).toList(),
+                requests);
     }
 
     public Map<UUID, Instant> resolvedByWorkAt(long workspaceId, Collection<Feedback> feedback, Instant now) {
