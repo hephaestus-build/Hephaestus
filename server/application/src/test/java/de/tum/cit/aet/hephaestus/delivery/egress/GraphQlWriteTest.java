@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlTransportException;
@@ -47,7 +48,7 @@ class GraphQlWriteTest extends BaseUnitTest {
     }
 
     /** With {@code lost}, silent mode starts while the first attempt runs, and the answer to that attempt is lost. */
-    private ClientGraphQlResponse send(boolean lost) {
+    private @Nullable ClientGraphQlResponse send(boolean lost) {
         var write = new GraphQlWrite(EgressGuards.of(silent::get, () -> false));
         var factory = new ProviderGraphQlClientFactory();
         var client = factory.create(
