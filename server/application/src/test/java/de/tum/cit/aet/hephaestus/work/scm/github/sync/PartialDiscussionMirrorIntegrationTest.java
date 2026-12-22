@@ -552,7 +552,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         metadata.put("repository_full_name", repositoryName);
         metadata.put("pull_request_id", id);
         metadata.put("pr_number", NUMBER);
-        var capture = ScmCaptureFixtures.context(metadata, workspaceId, false);
+        long connectionId = Objects.requireNonNull(
+                connections.findByWorkspaceId(workspaceId).getFirst().getId());
+        var capture = ScmCaptureFixtures.withConnection(
+                ScmCaptureFixtures.context(metadata, workspaceId, false), connectionId);
         var sources = ScmDiscussionSource.PULL_REQUEST;
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var inline = context.getBean(PullRequestContentSource.class)

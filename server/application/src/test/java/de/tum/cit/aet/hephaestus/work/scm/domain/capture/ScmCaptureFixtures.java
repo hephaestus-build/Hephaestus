@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -100,6 +101,24 @@ public final class ScmCaptureFixtures {
         var preparation = new ScmCapturePreparation();
         preparation.fetch(() -> {});
         return preparation;
+    }
+
+    /** As {@link #context}, but it pins a stored connection of the workspace. */
+    public static ScmCaptureContext withConnection(ScmCaptureContext context, long connectionId) {
+        var previous = context.pinned();
+        var named = Objects.requireNonNull(previous.integration());
+        return new ScmCaptureContext(
+                ItemFixtures.snapshot(previous.item(), previous.state())
+                        .version(previous.version())
+                        .integration(new IntegrationRef(
+                                named.kind(), named.workspaceId(), named.instanceKey(), connectionId))
+                        .roles(previous.roles())
+                        .label(previous.label())
+                        .build(),
+                context.request(),
+                context.work(),
+                context.preparation(),
+                context.capturedAt());
     }
 
     public static ScmCaptureContext withVersion(ScmCaptureContext context, ItemVersion version) {
