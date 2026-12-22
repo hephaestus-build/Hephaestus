@@ -39,8 +39,8 @@ describe("the review a chain tells", () => {
 		}
 	});
 
-	it("is none once the review's record is gone", () => {
-		expect(chainReview(stateRecords("record-gone"))).toBeUndefined();
+	it("is none when the trace lists no review", () => {
+		expect(chainReview(stateRecords("no-review-listed"))).toBeUndefined();
 	});
 
 	it("leaves out a result an earlier review recorded", () => {

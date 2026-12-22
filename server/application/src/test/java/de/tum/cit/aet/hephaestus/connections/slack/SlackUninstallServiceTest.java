@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedE
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -84,7 +84,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     private Connection connection;
 
     @Mock
-    private IntegrationAttentionService attention;
+    private IntegrationAttention attention;
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 

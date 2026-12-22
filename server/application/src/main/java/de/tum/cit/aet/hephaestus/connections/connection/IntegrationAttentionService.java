@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 @WorkspaceAgnostic("Each connection lookup includes its owning workspace")
-public class IntegrationAttentionService {
+public class IntegrationAttentionService implements IntegrationAttention {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -31,16 +32,14 @@ public class IntegrationAttentionService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    @Override
     @Transactional
     public void report(
             long connectionId, long workspaceId, IntegrationAttentionChangedEvent.Problem problem, boolean recovered) {
         recordChange(connectionId, workspaceId, problem, recovered);
     }
 
-    /**
-     * Raises {@code problem} unless the connection already shows another one, which stays the one the admin acts on
-     * first; recovery clears only {@code problem}.
-     */
+    @Override
     @Transactional
     public void reportUnlessOther(
             long connectionId, long workspaceId, IntegrationAttentionChangedEvent.Problem problem, boolean recovered) {
@@ -53,10 +52,7 @@ public class IntegrationAttentionService {
         recordChange(connectionId, workspaceId, problem, recovered);
     }
 
-    /**
-     * Records whether the provider accepted the stored token that made a call. The observation is scoped to that
-     * token, not just its workspace: an old in-flight request must not degrade (or recover) a replacement token.
-     */
+    @Override
     @Transactional
     public void observeCredential(IntegrationKind kind, long workspaceId, String token, boolean refused) {
         connectionService.findActive(workspaceId, kind).ifPresent(connection -> {
@@ -144,6 +140,7 @@ public class IntegrationAttentionService {
                 });
     }
 
+    @Override
     @Transactional(readOnly = true)
     public boolean isCurrent(IntegrationAttentionChangedEvent event) {
         return connections

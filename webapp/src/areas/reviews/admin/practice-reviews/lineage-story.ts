@@ -91,6 +91,13 @@ export interface RailStage {
 	items: RailItem[];
 }
 
+/**
+ * Said wherever a trace lists no review. The server withholds a personal review exactly as it does an
+ * unknown one, so the words hold for both and never say that a record is gone.
+ */
+export const TRACE_COVERS =
+	"You can trace operational reviews and reviews of teams you belong to. Personal reviews stay off this trace.";
+
 /** The siblings the simple story folds into one line. */
 export interface StorySiblings {
 	results: number;
@@ -121,7 +128,7 @@ export function storyRail(
 					},
 				];
 	const reviewStage: RailItem[] = [
-		// No review to stand on: its step says the record is gone.
+		// No review to stand on: its step says what a trace covers.
 		{ kind: "review", key: "review", at: review?.createdAt },
 		{
 			kind: "results",

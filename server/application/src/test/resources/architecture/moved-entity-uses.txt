@@ -81,16 +81,13 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.a
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.reviews.model.Result x34
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService -> de.tum.cit.aet.hephaestus.reviews.model.Result x22
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter -> de.tum.cit.aet.hephaestus.reviews.model.Result x13
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader$Selection -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolver -> de.tum.cit.aet.hephaestus.reviews.model.Result x4
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 
 # Reviews owns reviews.review.model.Review. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
@@ -98,7 +95,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.a
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
 # Work owns work.scm.domain.issue.Issue. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue x13

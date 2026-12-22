@@ -7,12 +7,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
@@ -53,7 +53,7 @@ class SlackUninstallService implements SlackRemoval {
     private final CredentialReader credentials;
     private final SlackTokenCheck tokens;
     private final ConnectionStrategy connectionStrategy;
-    private final IntegrationAttentionService attention;
+    private final IntegrationAttention attention;
     private final PrivacyJournal journal;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -65,7 +65,7 @@ class SlackUninstallService implements SlackRemoval {
             CredentialReader credentials,
             SlackTokenCheck tokens,
             List<ConnectionStrategy> strategies,
-            IntegrationAttentionService attention,
+            IntegrationAttention attention,
             PrivacyJournal journal,
             TransactionTemplate transactions,
             Clock clock) {

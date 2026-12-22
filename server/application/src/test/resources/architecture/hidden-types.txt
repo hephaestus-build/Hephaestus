@@ -355,13 +355,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResoluti
 de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException x1
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException x3
 
-# Connections has no interface with connections.connection.IntegrationAttentionService yet.
-de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x3
-de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x3
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x4
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService x4
-
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
 de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
 de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces x3
@@ -380,17 +373,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.t
 
 # Connections has no interface with connections.connection.repair.ProviderResourceRepairs yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs x3
-
-# Connections has no interface with connections.figma.client.FigmaClient$Node yet.
-de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter -> de.tum.cit.aet.hephaestus.connections.figma.client.FigmaClient$Node x3
-de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter$Omissions -> de.tum.cit.aet.hephaestus.connections.figma.client.FigmaClient$Node x4
-
-# Connections has no interface with connections.figma.client.FigmaClient$Nodes yet.
-de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter -> de.tum.cit.aet.hephaestus.connections.figma.client.FigmaClient$Nodes x2
-
-# Connections has no interface with connections.graphql.FragmentMergingDocumentSource yet.
-de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig -> de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig -> de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource x1
 
 # Connections has no interface with connections.oauth.state.OAuthStateService yet.
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService x3
@@ -699,4 +681,3 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.a
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
-de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
