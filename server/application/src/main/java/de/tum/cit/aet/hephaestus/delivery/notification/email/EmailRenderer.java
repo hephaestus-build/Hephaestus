@@ -42,8 +42,14 @@ public class EmailRenderer {
         if (kind == EmailKind.PRODUCT_FEEDBACK_UPDATE) {
             subjectKey += "." + model.get("updateKind");
         }
-        Object[] arguments =
-                kind == EmailKind.PRODUCT_FEEDBACK_UPDATE ? new Object[] {model.getOrDefault("detail", "")} : null;
+        if (kind == EmailKind.WORKSPACE_ALERT) {
+            subjectKey += "." + model.get("alert");
+        }
+        Object[] arguments = switch (kind) {
+            case PRODUCT_FEEDBACK_UPDATE -> new Object[] {model.getOrDefault("detail", "")};
+            case WORKSPACE_ALERT -> new Object[] {model.get("integration"), model.get("workspaceName")};
+            default -> null;
+        };
         String subject = messages.getMessage(subjectKey, arguments, LOCALE);
         variables.put("subject", subject);
         Context context = new Context(LOCALE, variables);

@@ -525,6 +525,17 @@ jobs:
               - '!server/**/AGENTS.md'
               - '!server/**/CLAUDE.md'
             tooling:
+              # The checks of this leg read the whole repository. check-affected.test.ts proves that each file selects
+              # the leg that runs its checks. `*` names the files in the root.
+              - '*'
+              - '.github/**'
+              - '.vscode/**'
+              - 'android/**'
+              - 'deploy/**'
+              - 'docker/**'
+              - 'ios/**'
+              - 'patches/**'
+              - 'security/**'
               - '.github/ci-tools/**'
               - 'tsconfig.agent-runtime.json'
               - '.vale/**'
@@ -562,6 +573,11 @@ jobs:
               - 'server/application/src/main/resources/practices/default-catalog.json'
               - 'server/application/src/main/resources/practices/default-catalog.schema.json'
               - 'server/application/src/main/resources/practices/guidance/**'
+              # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
+              - 'server/**/*.{js,ts}'
+              - 'webapp/tools/**'
+              # The docs use these colors.
+              - 'webapp/src/styles/theme-tokens.css'
               - 'docs/**'
               # The docs build checks the web app's docs targets against its output.
               - 'webapp/src/lib/doc-targets.ts'

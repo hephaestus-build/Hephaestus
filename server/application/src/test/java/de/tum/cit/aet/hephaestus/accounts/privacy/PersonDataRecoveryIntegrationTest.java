@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -107,6 +108,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
@@ -625,8 +627,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * database left unfinished finishes before the first read, also when no replayed fact names the person.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"FAILED", "ERASING"})
-    void shouldFinishAnUnfinishedRestoredErasureBeforeTheFirstRead(String state) throws Exception {
+    @CsvSource({"FAILED,STORE_ERASURE_FAILED", "FAILED,OPEN_WRITES_NOT_ENDED", "ERASING,STORE_ERASURE_FAILED"})
+    void shouldFinishAnUnfinishedRestoredErasureBeforeTheFirstRead(String state, String failureCode) throws Exception {
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -635,8 +637,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var request = service.preview(administratorId, personId, List.of()).request();
         service.requestErasure(request.getId(), administratorId, false, false);
         jdbc.update(
-                "UPDATE person_data_request SET state = ?, failure_code = 'STORE_ERASURE_FAILED' WHERE id = ?",
+                "UPDATE person_data_request SET state = ?, failure_code = ? WHERE id = ?",
                 state,
+                failureCode,
                 request.getId());
         resumable.add(request.getId());
         Path manifest = noFacts();
@@ -704,13 +707,17 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waitingForAdministrator(events)).isEqualTo(0);
     }
 
-    /** A named account whose frozen selection lacked data resumes with the rebuilt selection, as Resume does. */
-    @Test
-    void shouldResumeANamedAccountWhoseSelectionWasIncomplete() throws Exception {
+    /**
+     * A named account whose frozen selection lacked data, or whose wait for open writes reached its limit, resumes with
+     * the rebuilt selection, as Resume does.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {PersonDataSelectionIncomplete.FAILURE_CODE, PersonDataOpenWrites.NOT_ENDED})
+    void shouldResumeANamedAccountThatStoppedForAReasonThatResumeSettles(String failureCode) throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
         store.add("before admission", null);
-        var stopped = stoppedErasure(growing, "FAILED", PersonDataSelectionIncomplete.FAILURE_CODE);
+        var stopped = stoppedErasure(growing, "FAILED", failureCode);
         store.add("after admission", null);
 
         // The request is newer than the recovery point, so only the fact reaches it, through the account's admission.
@@ -755,16 +762,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A replayed resolution covers a copy that recovery's rebuild found: the copy predates the fact, and the
-     * administrator's Resume listed it before that confirmation. Without a resolution, the erasure waits for one.
+     * A replayed resolution covers a copy that recovery's rebuild found, also in an erasure that waited for an
+     * administrator before the restore. Without a resolution, the erasure waits for one.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldApplyAReplayedResolutionToACopyThatTheRebuildFound(boolean resolved) throws Exception {
+    @CsvSource({
+        "STORE_ERASURE_FAILED,true",
+        "STORE_ERASURE_FAILED,false",
+        RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR + ",true"
+    })
+    void shouldApplyAReplayedResolutionToACopyThatTheRebuildFound(String failureCode, boolean resolved)
+            throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
         store.add("before admission", null);
-        var stopped = stoppedErasure(growing, "FAILED", "STORE_ERASURE_FAILED");
+        var stopped = stoppedErasure(growing, "FAILED", failureCode);
         store.add("delivered after admission", "https://chat.example.test/copy/2");
 
         var events = recover(manifest("""
@@ -881,18 +893,20 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Only a store failure and an incomplete selection resume through the rebuild. A restored erasure that is still
-     * erasing finishes on its frozen selection, as on main. One stopped for another reason stays as it is.
+     * A restored erasure that is still erasing selects the person's data again before its first step, once (#6793).
+     * One that did so before the recovery point finishes on its frozen selection. One that stopped for an
+     * administrator stays as it is.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"ERASING", "FAILED"})
-    void shouldRebuildOnlyTheStopsThatRecoveryResumes(String state) throws Exception {
+    @CsvSource({"ERASING,false", "ERASING,true", "FAILED,false"})
+    void shouldSelectAgainOnceForARestoredErasureThatStillErases(String state, boolean selectedAgain) throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
         store.add("before admission", null);
         boolean erasing = state.equals("ERASING");
         var stopped = stoppedErasure(growing, state, erasing ? null : RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
         resumable.add(stopped.request());
+        if (selectedAgain) ErasureFixtures.pastTheOpenWrites(jdbc, stopped.request());
         store.add("after admission", null);
 
         recover(noFacts(), growing);
@@ -900,7 +914,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (erasing) {
             assertThat(store.erased())
                     .extracting(row -> row.columns().get("key"))
-                    .containsExactly("before admission");
+                    .containsExactlyElementsOf(
+                            selectedAgain
+                                    ? List.of("before admission")
+                                    : List.of("before admission", "after admission"));
             assertStopped(stopped, "COMPLETE", null, false);
         } else {
             assertThat(store.erased()).isEmpty();

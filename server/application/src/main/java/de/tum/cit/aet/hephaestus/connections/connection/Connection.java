@@ -312,6 +312,8 @@ public class Connection {
         state = next;
         stateReason = reason;
         lifecycleGeneration++;
+        // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
+        if (next == IntegrationState.UNINSTALLED) attentionRevision++;
     }
 
     public void setConfig(ConnectionConfig config) {
