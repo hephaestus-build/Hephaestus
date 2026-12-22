@@ -59,6 +59,7 @@ class CredentialReaderTest extends BaseUnitTest {
                 TEAM_ID,
                 new ConnectionConfig.SlackConfig(TEAM_ID, "hephaestus-test", null, Set.of()));
         ReflectionTestUtils.setField(connection, "id", 55L);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
     }
 
     /** Runs each record where the assertion can see it; the pool that runs it in production is wiring. */
