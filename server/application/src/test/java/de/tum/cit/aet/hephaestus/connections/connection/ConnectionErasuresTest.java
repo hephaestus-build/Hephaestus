@@ -34,7 +34,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
     /** The beans come in another order than the erasure needs. */
     @Test
     void shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources() {
-        erasures(List.of(IntegrationKind.OUTLINE), documents, messages, results).erase(REF);
+        erasures(List.of(), documents, messages, results).erase(REF);
 
         assertThat(steps)
                 .containsExactly("hold results", "hold documents", "fence 7", "erase results", "erase documents");
@@ -46,7 +46,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
     @Test
     void shouldRecordNothingWhenTheLastOwnerFails() {
         documents.failure = new IllegalStateException("the documents stay");
-        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+        var erasures = erasures(List.of(), documents, results);
 
         assertThatThrownBy(() -> erasures.erase(REF)).hasMessage("the documents stay");
 

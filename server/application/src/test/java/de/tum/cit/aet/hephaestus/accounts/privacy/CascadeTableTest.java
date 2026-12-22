@@ -501,9 +501,7 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentor.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheErasedThreadsWhenASlackChannelIsErased",
-                            DERIVED_RESULTS + "shouldEraseOnlyTheThreadRowsWhenSlackIsDisconnected",
-                            DERIVED_RESULTS + "shouldEraseOnlyTheDocumentRowsWhenOutlineDisconnects",
-                            DERIVED_RESULTS + "shouldEraseOnlyThePullRequestRowsWhenTheScmMirrorIsErased"),
+                            DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
                             + " delete the results about their work, with the feedback based on them and the"
                             + " scan-report members that name them (DerivedResultEraser). An Outline collection removal"
