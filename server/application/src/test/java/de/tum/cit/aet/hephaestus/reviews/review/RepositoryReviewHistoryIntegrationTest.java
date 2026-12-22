@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageFileDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairDTO;
@@ -106,9 +106,9 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var accepted = requestReview(upstream, key, body)
                 .expectStatus()
                 .isAccepted()
-                .expectBody(ReviewDTO.class)
+                .expectBody(ReviewRequestedDTO.class)
                 .returnResult();
-        var id = Objects.requireNonNull(accepted.getResponseBody()).id();
+        var id = Objects.requireNonNull(accepted.getResponseBody()).reviewId();
         assertThat(Objects.requireNonNull(accepted.getResponseHeaders().getLocation())
                         .getPath())
                 .endsWith("/workspaces/" + upstream.workspace().getWorkspaceSlug() + "/practices/reviews/" + id);
@@ -128,7 +128,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .expectStatus()
                 .isAccepted()
                 .expectBody()
-                .jsonPath("$.id")
+                .jsonPath("$.reviewId")
                 .isEqualTo(id.toString());
         assertThat(reviewIds(upstream)).containsExactly(id);
 

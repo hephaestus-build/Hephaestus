@@ -785,7 +785,8 @@ public class OpenAPIConfiguration {
         Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderIdentityRef");
         if (identity == null || identity.getProperties() == null) return;
         Schema<String> provider = new StringSchema();
-        provider.setEnum(
+        NamedEnumModelConverter.openWireSchema(
+                provider,
                 Stream.of(IntegrationKind.values()).map(IntegrationKind::name).toList());
         identity.addProperty("provider", provider);
     }

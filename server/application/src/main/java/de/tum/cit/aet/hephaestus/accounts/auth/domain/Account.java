@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -218,6 +219,7 @@ public class Account {
 
     /** The trigger {@code guard_account} keeps a deletion moving forward in the database too. */
     @NamedInterface("auth-types")
+    @OpenWireCode
     public enum Status implements Lifecycle<Status> {
         UNCLAIMED,
         ACTIVE,

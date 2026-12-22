@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
+
+@OpenWireCode
 public enum ReviewStopReason {
     TIMED_OUT,
     EXECUTION_FAILED,

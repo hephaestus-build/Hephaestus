@@ -140,7 +140,8 @@ class OpenAPIConfigurationTest {
         Schema<?> identity =
                 Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderIdentityRef"));
         Schema<?> provider = Objects.requireNonNull(identity.getProperties().get("provider"));
-        assertThat(provider.getEnum())
+        assertThat(provider.getEnum()).isNull();
+        assertThat(provider.getExamples())
                 .isEqualTo(Stream.of(IntegrationKind.values())
                         .map(IntegrationKind::name)
                         .toList());
