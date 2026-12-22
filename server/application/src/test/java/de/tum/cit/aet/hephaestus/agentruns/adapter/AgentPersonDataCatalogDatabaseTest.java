@@ -22,11 +22,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -101,6 +101,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(FeedbackCopyCleanupCustody.class),
                 mock(PersonFeedbackAnswerRedaction.class),
                 mock(PersonConversationReplies.class),
+                mock(FeedbackCopyLocations.class),
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
@@ -109,7 +110,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(ScanReferenceErasure.class),
                 mock(AdviceRedaction.class),
                 lateFeedback,
-                mock(AgentActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());

@@ -208,6 +208,19 @@ erDiagram
         TEXT edited_url
     }
 
+    FeedbackCopyLocation {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID copy_id "NOT NULL"
+        TEXT locator "NOT NULL"
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        BIGINT person_account_id FK
+        VARCHAR(16) provider_type
+        VARCHAR(1024) provider_origin
+        VARCHAR(255) subject
+        VARCHAR(255) team_id
+    }
+
     FeedbackDecision {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -827,6 +840,8 @@ erDiagram
     ConversationTurn ||--o{ FeedbackCopy : has
     Feedback ||--o{ FeedbackCopy : has
     Workspace ||--o{ FeedbackCopy : has
+    Account ||--o{ FeedbackCopyLocation : has
+    Workspace ||--o{ FeedbackCopyLocation : has
     Account ||--o{ FeedbackDecision : has
     Feedback ||--o{ FeedbackDecision : has
     Workspace ||--o{ FeedbackDecision : has

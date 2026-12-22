@@ -546,6 +546,9 @@ Hephaestus deletes its own Slack replies itself, and the account deletion waits 
 It stops for a reply that Hephaestus could not delete, and for answers that Slack never confirmed.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
+Hephaestus can also have deleted the feedback before, for example after its retention.
+The request then lists the place of the copy.
+
 **Fix:**
 
 1. Open the request, and remove each listed copy.

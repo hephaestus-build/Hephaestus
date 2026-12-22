@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactionSeeds;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
@@ -11,16 +10,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -33,14 +32,16 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     private final NamedParameterJdbcTemplate jdbc;
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
-    private final PersonConversationReplies replies;
+    private final FeedbackCopyLocations locations;
     private final ConversationContextLocks context;
+    private final FeedbackCopyLocationPersonDataStore keptPlaces;
 
     ExternalFeedbackPersonDataStore(
             FeedbackCopyCleanupCustody custody,
             PersonFeedbackAnswerRedaction answers,
-            PersonConversationReplies replies,
+            FeedbackCopyLocations locations,
             ConversationContextLocks context,
+            FeedbackCopyLocationPersonDataStore keptPlaces,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
             PersonBindings bindings,
@@ -54,21 +55,28 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         this.jdbc = jdbc;
         this.custody = custody;
         this.answers = answers;
-        this.replies = replies;
+        this.locations = locations;
         this.context = context;
+        this.keptPlaces = keptPlaces;
     }
 
     /**
      * Redacts the answers that each copy names, then deletes the copies, in one transaction. A copy names its answer
      * by the receipt's entry and by the turn that claimed it, also when no receipt bound an entry (#5150). It holds the
      * context fence of the copies' workspaces before it reads the answers, as a channel erasure does before it reads
-     * the copies, so the two never lock the trees and the copies in opposite orders.
+     * the copies, so the two never lock the trees and the copies in opposite orders. Before the redaction it keeps where
+     * the copies are for the other people whose words they can hold, because their own erasure finds no copy any more
+     * (#5584).
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         context.exclude(selection.rows().stream()
                 .map(row -> Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))))
                 .toList());
+        copyIds(selection).forEach((workspace, copies) -> {
+            locations.keep(workspace, copies);
+            keptPlaces.forgetPerson(copies, frozenScope);
+        });
         var claimed = claimedAnswers(selection, null);
         if (!claimed.isEmpty()) answers.redact(claimed);
         return super.erase(selection, frozenScope);
@@ -124,58 +132,21 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                         .toList()));
     }
 
-    /**
-     * The conversation copies whose words may be in a Slack reply, by copy id, with their claim: a copy that a receipt
-     * delivered, and one that it settled without posting or proving absent (#5447, #5440). A receipt that does not post a
-     * copy always records why; a claim leaves {@code last_error} empty. The revision of a selection reads
-     * {@link #inspectionRows} only, so a replica without this rule computes the same one.
-     */
-    private Map<String, Settled> settledConversationCopies(PersonDataSelection selection) {
-        var settled = new LinkedHashMap<String, Settled>();
-        for (var row : querySelected(
-                "jsonb_build_object('id',t.id,'workspaceId',t.workspace_id,'kind',t.kind,'turn',t.conversation_turn_id,"
-                        + "'claimedAt',t.write_started_at,'posted',t.posted_at IS NOT NULL,"
-                        + "'absent',COALESCE(t.readback,'')='ABSENT','settled',t.last_error IS NOT NULL)::text",
-                "feedback_copy t",
-                selection)) {
-            if (FeedbackCopyKind.CHAT_TURN.name().equals(row.path("kind").asString())
-                    && !row.path("absent").booleanValue()
-                    && (row.path("posted").booleanValue() || row.path("settled").booleanValue())
-                    && row.path("turn").isString()
-                    && row.path("claimedAt").isString())
-                settled.put(
-                        row.path("id").asString(),
-                        new Settled(
-                                row.path("workspaceId").longValue(),
-                                new PersonConversationReplies.Claim(
-                                        UUID.fromString(row.path("turn").asString()),
-                                        OffsetDateTime.parse(
-                                                        row.path("claimedAt").asString())
-                                                .toInstant())));
-        }
-        return settled;
+    /** Where each selected copy is, by copy ID. A copy that is gone is absent. */
+    private Map<UUID, FeedbackCopyLocations.Place> places(PersonDataSelection selection) {
+        var places = new LinkedHashMap<UUID, FeedbackCopyLocations.Place>();
+        copyIds(selection).forEach((workspace, copies) -> places.putAll(locations.of(workspace, copies)));
+        return places;
     }
 
-    private record Settled(long workspaceId, PersonConversationReplies.Claim claim) {}
-
-    /**
-     * The Slack reply that may hold each settled copy's words, by copy id. A copy whose words stayed in Hephaestus is
-     * absent.
-     */
-    private Map<String, String> slackReplies(Map<String, Settled> settled) {
-        var byWorkspace = new LinkedHashMap<Long, List<PersonConversationReplies.Claim>>();
-        settled.values()
-                .forEach(copy -> byWorkspace
-                        .computeIfAbsent(copy.workspaceId(), workspace -> new ArrayList<>())
-                        .add(copy.claim()));
-        var located = new HashMap<Long, Map<PersonConversationReplies.Claim, String>>();
-        byWorkspace.forEach((workspace, claims) -> located.put(workspace, replies.slackReplies(workspace, claims)));
-        var byCopy = new HashMap<String, String>();
-        settled.forEach((copy, claim) -> {
-            String reply = located.getOrDefault(claim.workspaceId(), Map.of()).get(claim.claim());
-            if (reply != null) byCopy.put(copy, reply);
-        });
-        return byCopy;
+    private static Map<Long, List<UUID>> copyIds(PersonDataSelection selection) {
+        return selection.rows().stream()
+                .map(PersonDataSelection.RowKey::columns)
+                .collect(Collectors.groupingBy(
+                        row -> Long.valueOf(Objects.requireNonNull(row.get("workspace_id"))),
+                        TreeMap::new,
+                        Collectors.mapping(
+                                row -> UUID.fromString(Objects.requireNonNull(row.get("id"))), Collectors.toList())));
     }
 
     /**
@@ -183,15 +154,14 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
      * erasure freezes them in their own store, so a later change of the conversation rows does not change them.
      */
     List<ExternalDelivery> deletableSlackReplies(PersonDataSelection selection) {
-        var settled = settledConversationCopies(selection);
-        var located = slackReplies(settled);
-        var replies = new ArrayList<ExternalDelivery>();
-        settled.forEach((copy, claim) -> {
-            String reply = located.get(copy);
-            if (reply != null && SlackReplyDeletion.namesMessage(reply))
-                replies.add(new ExternalDelivery(claim.workspaceId(), reply));
-        });
-        return replies.stream().distinct().toList();
+        var deletable = new ArrayList<ExternalDelivery>();
+        copyIds(selection)
+                .forEach((workspace, copies) -> locations.of(workspace, copies).values().stream()
+                        .map(FeedbackCopyLocations.Place::slackReply)
+                        .filter(reply -> reply != null && SlackReplyDeletion.namesMessage(reply))
+                        .forEach(reply ->
+                                deletable.add(new ExternalDelivery(workspace, Objects.requireNonNull(reply)))));
+        return deletable.stream().distinct().toList();
     }
 
     /**
@@ -205,9 +175,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         var deliveries = new ArrayList<ExternalDelivery>();
         @Nullable PersonDataCopyUnresolved refusal = null;
-        var settled = settledConversationCopies(selection);
-        var slack = slackReplies(settled);
-        var edited = editedComments(selection);
+        var places = places(selection);
         for (var row : inspectionRows(selection)) {
             boolean absent = FeedbackCopyReadback.ABSENT
                     .name()
@@ -215,15 +183,11 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
             boolean uncertain = !absent
                     && !row.path("writeStartedAt").isNull()
                     && row.path("postedAt").isNull();
-            String copy = row.path("id").asString();
-            String locator = locator(row.path("externalUrl"), row.path("externalRef"));
-            if (locator == null && uncertain) locator = edited.get(copy);
-            String reply = slack.get(copy);
+            var place = places.get(UUID.fromString(row.path("id").asString()));
+            String locator = place == null ? null : place.locator();
             if (locator != null)
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
-            else if (reply != null)
-                deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), reply));
-            else if (uncertain && !settled.containsKey(copy)) {
+            else if (uncertain && (place == null || !place.settledAnswer())) {
                 var unresolvedCopy = unresolved(row);
                 if (refusal == null) refusal = unresolvedCopy;
                 deliveries.addAll(unresolvedCopy.copies());
@@ -232,27 +196,6 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         var listed = deliveries.stream().distinct().toList();
         if (refusal != null) throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed);
         return listed;
-    }
-
-    /**
-     * The comment that each edit names, by copy id. It is not in {@link #inspectionRows}: the revision of a selection
-     * reads only those, so a replica of the previous release computes the same one.
-     */
-    private Map<String, String> editedComments(PersonDataSelection selection) {
-        var edited = new HashMap<String, String>();
-        for (var row : querySelected(
-                "jsonb_build_object('id',t.id,'url',t.edited_url,'ref',t.edited_ref)::text",
-                "feedback_copy t",
-                selection)) {
-            String locator = locator(row.path("url"), row.path("ref"));
-            if (locator != null) edited.put(row.path("id").asString(), locator);
-        }
-        return edited;
-    }
-
-    private static @Nullable String locator(JsonNode url, JsonNode ref) {
-        if (url.isString() && !url.asString().isBlank()) return url.asString();
-        return ref.isString() && !ref.asString().isBlank() ? ref.asString() : null;
     }
 
     /** The refusal that every waiter on a copy's cleanup receipt gives, with the review of the copy's feedback. */

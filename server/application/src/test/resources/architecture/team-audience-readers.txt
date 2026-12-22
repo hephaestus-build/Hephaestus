@@ -25,6 +25,8 @@ FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a 
 FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
 FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamFeedbackAudience.feedbackShown, the gate and readback the pieces they write; ids only
+FeedbackCopyLocationRepository#copyIds ALL_ROWS NEVER_SERVED retention and source erasure find the copy ids of the feedback they delete
+FeedbackCopyLocationRepository#places ALL_ROWS NEVER_SERVED retention and erasure keep the external copy references to request removal after deleting feedback
 FeedbackCopyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes

@@ -2296,7 +2296,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "workspace_onboarding_settings",
                 // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
                 // UnconfirmedConversationCopyErasureIntegrationTest erases a person with frozen replies.
-                SlackReplyDeletion.STORE);
+                SlackReplyDeletion.STORE,
+                // An administrator must resolve a place outside Hephaestus, so this erasure holds none.
+                // FeedbackCopyLocationIntegrationTest erases a person with one.
+                "feedback_copy_location");
         assertThat(counts.entrySet().stream()
                         .filter(entry -> !nonPersonalProjections.contains(entry.getKey()) && entry.getValue() == 0)
                         .map(Map.Entry::getKey)

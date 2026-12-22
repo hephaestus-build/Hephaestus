@@ -58,6 +58,16 @@ public class FeedbackResultErasure {
         return feedback.deleteByWorkspaceIdAndIds(workspaceId, citing.toArray(UUID[]::new));
     }
 
+    /**
+     * Ends the hold that the uncertain writes of these feedback have on later sends, also of feedback that is gone
+     * already. A person's erasure calls it after {@link #delete}, because its selection can name feedback that an
+     * earlier pass deleted.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseWrites(long workspaceId, Collection<UUID> feedbackIds) {
+        ErasedFeedbackWrites.release(actions, workspaceId, feedbackIds);
+    }
+
     private static UUID[] distinct(Collection<UUID> ids) {
         return ids.stream().distinct().toArray(UUID[]::new);
     }

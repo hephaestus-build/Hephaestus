@@ -738,6 +738,7 @@ class CascadeTableTest extends BaseUnitTest {
             "feedback_basis",
             "feedback_copied_identity",
             "feedback_copy",
+            "feedback_copy_location",
             "feedback_decision",
             "feedback_decision_actor",
             "feedback_response",

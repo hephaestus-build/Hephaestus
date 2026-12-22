@@ -14,11 +14,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
-import de.tum.cit.aet.hephaestus.mentor.feedback.ErasedFeedbackWrites;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
@@ -56,6 +55,8 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_basis.person_account_id",
     "review_item_copied_identity.subject",
     "feedback_copied_identity.subject",
+    "feedback_copy_location.person_account_id",
+    "feedback_copy_location.subject",
     "work_copy_generation.account_id"
 })
 @PersonDataStores({
@@ -66,6 +67,7 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_thread_resolution_actor",
     "feedback_copy",
     "work_copy_generation",
+    "feedback_copy_location",
     "slack_reply_deletion",
     "feedback_basis",
     "feedback_decision",
@@ -211,11 +213,11 @@ public class PracticesPersonDataCatalog
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
+    private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
     private final ScanReferenceErasure reports;
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
-    private final AgentActions actions;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
 
@@ -248,11 +250,13 @@ public class PracticesPersonDataCatalog
 
     @Override
     public List<PersonDataContributor> contributors() {
+        var places = new FeedbackCopyLocationPersonDataStore(jdbc, mapper, bindings);
         var copies = new ExternalFeedbackPersonDataStore(
                 custody,
                 answers,
-                replies,
+                locations,
                 context,
+                places,
                 jdbc,
                 mapper,
                 bindings,
@@ -392,8 +396,9 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "actor=NULL",
                                 -216),
-                        new SlackReplyDeletionPersonDataStore(copies, replies, slackReplyDeletion),
+                        new SlackReplyDeletionPersonDataStore(copies, replies, places, slackReplyDeletion),
                         copies,
+                        places,
                         new FeedbackPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -443,7 +448,7 @@ public class PracticesPersonDataCatalog
                                 long erased = 0;
                                 for (var group : byWorkspace(selection).entrySet()) {
                                     erased += lateFeedback.delete(group.getKey(), Set.of(), group.getValue());
-                                    ErasedFeedbackWrites.release(actions, group.getKey(), group.getValue());
+                                    lateFeedback.releaseWrites(group.getKey(), group.getValue());
                                 }
                                 return erased;
                             }

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -153,6 +154,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     @Autowired
     private MeterRegistry meters;
+
+    @Autowired
+    private ResultRetentionService retention;
 
     /** Slack's next answers to the deletes of Hephaestus's own replies; "deleted" when none is left. */
     private final Deque<SlackReplyDeletion.Outcome> slack = new ArrayDeque<>();
@@ -377,6 +381,27 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         request))
                 .containsExactly(developer + " [\""
                         + PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)) + "\"]");
+    }
+
+    /** #5584: the feedback and its copy passed the retention, and the reply that showed them is still in Slack. */
+    @Test
+    void shouldDeleteASlackReplyWhoseFeedbackRetentionDeletedBefore() {
+        Asked asked = delivered(main);
+        retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
+                .isZero();
+
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
     }
 
     /**

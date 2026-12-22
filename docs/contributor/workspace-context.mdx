@@ -73,6 +73,13 @@ A person-data request keeps its account binding across workspaces.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
+For `feedback_copy_location`, each writer and reader crosses the workspace policy through an owner function.
+`keep_feedback_copy_locations` takes the people from the stored feedback, never from its caller.
+`person_feedback_copy_locations` compares the bound account and the provider identities of the request.
+The erasure deletes only rows that this function returns.
+For retention, `workspaces_with_expired_copy_locations` returns only the workspace IDs with locations past the cutoff.
+The job deletes expired locations in each workspace separately.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

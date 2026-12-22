@@ -117,6 +117,7 @@ enum TableScope {
                         "feedback_basis",
                         "feedback_copied_identity",
                         "feedback_copy",
+                        "feedback_copy_location",
                         "feedback_decision",
                         "feedback_response",
                         "feedback_thread_resolution",

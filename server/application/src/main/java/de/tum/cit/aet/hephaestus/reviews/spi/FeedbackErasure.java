@@ -21,28 +21,35 @@ public interface FeedbackErasure {
     /** Call it before the results are deleted. It locks them in id order and refuses to run without a transaction. */
     void beforeResultsDeleted(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause);
 
-    /** The workspaces with feedback whose retention ended at {@code cutoff} or earlier, in id order. */
+    /**
+     * The workspaces with feedback or kept copy locations whose retention ended at {@code cutoff} or earlier, in id
+     * order.
+     */
     List<Long> workspacesWithExpired(Instant cutoff);
 
     /**
-     * Deletes each quiet-edit lineage whose newest revision passed {@code cutoff}, in transactions of its own
-     * (ADR 0184), and ends the hold of its uncertain writes. A lineage waits while a copy of one of its revisions may
-     * still be written, or one of its sends or thread changes has not ended.
+     * Deletes expired copy locations and each quiet-edit lineage whose newest revision passed {@code cutoff}
+     * (ADR 0184), and ends the hold of the lineage's uncertain writes. Each batch has its own transaction. A lineage
+     * waits while a copy of one of its revisions may still be written, or one of its sends or thread changes has not
+     * ended. The places of its copies outside Hephaestus stay for one more retention period (#5584).
      */
     void deleteExpired(long workspaceId, Instant cutoff);
 
     /**
      * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, each with its
      * whole quiet-edit lineage (ADR 0184), and returns the rows deleted. It locks and checks their copies as {@link
-     * #requireAcknowledged} does, runs {@link #beforeResultsDeleted}, and, unless {@code cause} is {@link
-     * AdviceStaleCause#RETENTION}, redacts the answers that showed the feedback in a conversation. It refuses to run
-     * without a transaction.
+     * #requireAcknowledged} does, keeps where they are outside Hephaestus (#5584), runs {@link #beforeResultsDeleted},
+     * and, unless {@code cause} is {@link AdviceStaleCause#RETENTION}, redacts the answers that showed the feedback in a
+     * conversation. It refuses to run without a transaction.
      */
     int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause);
 
     /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */
     void requireWorkspaceAcknowledged(long workspaceId);
 
-    /** Deletes all feedback of the workspace and returns the rows deleted. It refuses to run without a transaction. */
+    /**
+     * Deletes all feedback of the workspace and the kept places of its deleted copies, and returns the feedback rows
+     * deleted. It refuses to run without a transaction.
+     */
     int deleteWorkspaceFeedback(long workspaceId);
 }

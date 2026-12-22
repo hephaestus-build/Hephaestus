@@ -14,6 +14,7 @@ public class FeedbackAccountAbsorptionContributor implements AccountAbsorptionCo
 
     private final FeedbackRepository feedback;
     private final FeedbackBasisRepository basis;
+    private final FeedbackCopyLocationRepository copyLocations;
 
     @Override
     public void beforeAbsorb(long claimedAccountId, long unclaimedAccountId) {
@@ -24,6 +25,7 @@ public class FeedbackAccountAbsorptionContributor implements AccountAbsorptionCo
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
         feedback.absorbDeveloper(claimedAccountId, unclaimedAccountId);
         basis.absorbDeveloper(claimedAccountId, unclaimedAccountId);
+        copyLocations.absorb(claimedAccountId, unclaimedAccountId);
     }
 
     @Override
