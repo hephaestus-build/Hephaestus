@@ -131,21 +131,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     boolean isAdministrator(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    /**
-     * {@code AccountMembershipQuery.holdWorkspaceAdmin}: a block, an erasure or a lost instance role waits. The status
-     * keeps the row of an account being erased unlocked: its erasure steps hold that row while they wait for others.
-     */
-    @Query(value = """
-        SELECT a.id FROM account a JOIN workspace w ON w.id = :workspaceId
-        WHERE a.id = :accountId AND a.status = 'ACTIVE'
-          AND ((a.app_role = 'APP_ADMIN' AND w.kind = 'TEAM')
-            OR EXISTS (SELECT FROM membership m WHERE m.workspace_id = w.id AND m.account_id = a.id
-                AND m.left_at IS NULL AND m.role IN ('ADMIN', 'OWNER')))
-        FOR SHARE OF a
-        """, nativeQuery = true)
-    Optional<Long> lockWorkspaceAdminAccount(
-            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
-
     @Query("""
         SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityNotFoundException;
@@ -64,6 +65,7 @@ public class OAuthCallbackService {
     private final SourceProviderNamespaces sourceNamespaces;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceRoots workspaceRoots;
+    private final WorkspaceAdmins workspaceAdmins;
     private final StoreCredential storedCredentials;
     private final AccountMembershipQuery membershipQuery;
     private final TransactionTemplate transactionTemplate;
@@ -82,6 +84,7 @@ public class OAuthCallbackService {
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
             WorkspaceRoots workspaceRoots,
+            WorkspaceAdmins workspaceAdmins,
             StoreCredential storedCredentials,
             AccountMembershipQuery membershipQuery,
             PlatformTransactionManager transactionManager,
@@ -100,6 +103,7 @@ public class OAuthCallbackService {
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.workspaceRoots = workspaceRoots;
+        this.workspaceAdmins = workspaceAdmins;
         this.storedCredentials = storedCredentials;
         this.membershipQuery = membershipQuery;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -117,7 +121,7 @@ public class OAuthCallbackService {
     /** Locks the workspace, then the account. A removed workspace, which may have no connection to show it, is refused. */
     private void holdAdmin(long workspaceId, long actorAccountId) {
         workspaceRoots.beginConnection(workspaceId);
-        if (!membershipQuery.holdWorkspaceAdmin(workspaceId, actorAccountId)) throw new NotAllowedException();
+        if (!workspaceAdmins.hold(workspaceId, actorAccountId)) throw new NotAllowedException();
     }
 
     private RedirectConnectionStrategy strategy(IntegrationKind kind) {
@@ -261,8 +265,10 @@ public class OAuthCallbackService {
             Supplier<Connection> chosen) {
         // The activation waits for the copy fence, which comes before the connection row.
         sourceNamespaces.holdBeforeConnection();
-        Supplier<Connection> store = () -> store(strategy, workspaceId, completed, actorAccountId, chosen);
-        Connection connection = strategy.complete(workspaceId, completed, store);
+        Connection connection = strategy.complete(workspaceId, completed, () -> {
+            Connection stored = store(strategy, workspaceId, completed, actorAccountId, chosen);
+            return connectionLifecycle.connect(stored, completed, actorAccountId);
+        });
         log.info(
                 "OAuth complete: kind={} workspace={} connection={} instanceKey={} actor={}",
                 connection.getKind(),
@@ -290,10 +296,8 @@ public class OAuthCallbackService {
         Connection connection = resolveCompletionTarget(strategy, current, completed, actorAccountId);
         if (completed.exchangeAttemptId() != null) exchangeRepairs.discard(completed.exchangeAttemptId());
         applyVendorMetadata(strategy, connection, completed);
-        connection = storedCredentials.store(
+        return storedCredentials.store(
                 connection, completed.credentials(), Cause.credentialReplaced(connection.getId(), actorAccountId));
-
-        return connectionLifecycle.connect(connection, completed, actorAccountId);
     }
 
     /** Callback hints are unverified: preflight checks only this workspace's target before exchange. */

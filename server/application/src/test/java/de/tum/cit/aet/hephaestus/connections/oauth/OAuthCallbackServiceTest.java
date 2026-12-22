@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
@@ -74,6 +75,9 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private AccountMembershipQuery membershipQuery;
 
     @Mock
+    private WorkspaceAdmins workspaceAdmins;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     @Mock
@@ -101,7 +105,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .when(registrations.prepareCredentialCompletion(any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        lenient().when(membershipQuery.holdWorkspaceAdmin(anyLong(), anyLong())).thenReturn(true);
+        lenient().when(workspaceAdmins.hold(anyLong(), anyLong())).thenReturn(true);
 
         lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
@@ -115,6 +119,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 connectionLifecycle,
                 workspaces,
                 workspaceRoots,
+                workspaceAdmins,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
                 membershipQuery,
                 transactionManager,
@@ -148,12 +153,12 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThat(result.getCredentialsAlg()).isEqualTo("aesgcm-v2");
 
         // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
-        var order = inOrder(namespaces, slack, workspaceRoots, membershipQuery, registrations, connectionLifecycle);
+        var order = inOrder(namespaces, slack, workspaceRoots, workspaceAdmins, registrations, connectionLifecycle);
         order.verify(namespaces).holdBeforeConnection();
         order.verify(slack).complete(eq(42L), eq(completed), any());
         // The role is asked under the workspace row, which each role change locks first.
         order.verify(workspaceRoots).beginConnection(42L);
-        order.verify(membershipQuery).holdWorkspaceAdmin(42L, 42L);
+        order.verify(workspaceAdmins).hold(42L, 42L);
         order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
         order.verify(connectionLifecycle).connect(unconnected, completed, 42L);
     }
@@ -161,7 +166,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Test
     void shouldChangeNoConnectionWhenTheAccountMayNoLongerConnect() {
         Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", IntegrationState.ACTIVE);
-        when(membershipQuery.holdWorkspaceAdmin(42L, 5L)).thenReturn(false);
+        when(workspaceAdmins.hold(42L, 5L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.completeConnection(active, slackCompletion(), 5L))
                 .isInstanceOf(OAuthCallbackService.NotAllowedException.class);

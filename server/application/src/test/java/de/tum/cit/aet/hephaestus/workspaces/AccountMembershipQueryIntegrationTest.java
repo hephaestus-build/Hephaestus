@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
@@ -46,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountMembershipQuery query;
+
+    @Autowired
+    private WorkspaceAdmins admins;
 
     @Autowired
     private AccountMembershipWorkspaces membershipWorkspaces;
@@ -370,7 +374,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean holds(long workspaceId, Account account) {
-        return query.holdWorkspaceAdmin(workspaceId, Objects.requireNonNull(account.getId()));
+        return admins.hold(workspaceId, Objects.requireNonNull(account.getId()));
     }
 
     @Test
