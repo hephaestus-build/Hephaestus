@@ -24,6 +24,8 @@ export interface PracticeTotals {
 	} | null;
 	/** What the Feedback delivered column adds up to over every practice, hidden or shown. */
 	feedbackDeliveredInRows: ShownSum;
+	/** The same for what it is out of. */
+	feedbackComposedInRows: ShownSum;
 	hidden: { practices: number; results: ShownSum };
 }
 
@@ -63,6 +65,9 @@ const resultsOf = ({ results }: ReviewPracticeCounts) =>
 const deliveredOf = ({ feedback }: ReviewPracticeCounts) =>
 	feedback === null ? withheldSplit : familyCount(feedback, "DELIVERED");
 
+const composedOf = ({ feedback }: ReviewPracticeCounts) =>
+	feedback === null ? withheldSplit : feedbackComposed(feedback);
+
 /** The totals of the range, with the rows on screen to tell how much the filters hide. */
 export function practiceTotals(
 	overview: ReviewOverview,
@@ -84,6 +89,7 @@ export function practiceTotals(
 			composed: feedbackComposed(feedback),
 		},
 		feedbackDeliveredInRows: shownSum(overview.practices.map(deliveredOf)),
+		feedbackComposedInRows: shownSum(overview.practices.map(composedOf)),
 		hidden: {
 			practices: hiddenRows.length,
 			results: shownSum(hiddenRows.map(resultsOf)),
@@ -102,6 +108,20 @@ function hiddenResultsNote({ count, missing }: ShownSum): string {
 	return `, with ${missing > 0 ? "at least " : ""}${results}`;
 }
 
+/** How the rows and the total differ, which only two whole numbers can be said to do. */
+function feedbackDifference(
+	what: "delivered" | "composed",
+	rows: ShownSum,
+	total: ShownSum | null,
+): string | undefined {
+	const inRows = exactCount(rows);
+	const pieces = exactCount(total);
+	if (inRows === undefined || pieces === undefined || inRows === pieces) {
+		return undefined;
+	}
+	return `Feedback ${what} adds up to ${inRows} across the practices, but ${plural(pieces, "piece was", "pieces were")} ${what}.`;
+}
+
 /**
  * Where the rows and the totals row differ, and why, one sentence each: nothing when the rows add up
  * to the totals.
@@ -113,12 +133,20 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 			`The totals include ${plural(totals.hidden.practices, "practice", "practices")} that the filters hide${hiddenResultsNote(totals.hidden.results)}.`,
 		);
 	}
-	// Only two whole numbers can be said to differ.
-	const inRows = exactCount(totals.feedbackDeliveredInRows);
-	const delivered = exactCount(totals.feedback?.delivered ?? null);
-	if (inRows !== undefined && delivered !== undefined && inRows !== delivered) {
+	const difference =
+		feedbackDifference(
+			"delivered",
+			totals.feedbackDeliveredInRows,
+			totals.feedback?.delivered ?? null,
+		) ??
+		feedbackDifference(
+			"composed",
+			totals.feedbackComposedInRows,
+			totals.feedback?.composed ?? null,
+		);
+	if (difference !== undefined) {
 		notes.push(
-			`Feedback delivered adds up to ${inRows} across the practices, but ${plural(delivered, "piece was", "pieces were")} delivered. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.`,
+			`${difference} A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.`,
 		);
 	}
 	return notes;

@@ -159,7 +159,7 @@ export function PracticeReviewOverviewPage({
 					title="Practices"
 					size="lg"
 					foldKey={`${OVERVIEW_FOLD}practices`}
-					description={`How the reviews judged each practice ${rangeDef.during}, the ones that need a look first. Personal reviews are not counted.`}
+					description={`How the reviews judged each practice ${rangeDef.during}, the ones that need a look first. The practice rows leave out personal reviews.`}
 				>
 					<PracticeCountsTable state={overview} practices={practices} filter={practicesFilter} />
 				</Section>

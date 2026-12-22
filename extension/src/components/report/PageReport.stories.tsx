@@ -483,7 +483,7 @@ export const MetWithoutSummary = meta.story({
 	},
 });
 
-/** Admins see only their own results here; Review details opens all developers' records in the web app. */
+/** Admins see only their own results here; Review details opens what the workspace's admins may read in the web app. */
 export const WorkspaceAdmin = meta.story({
 	args: { state: ADMIN_ON_GITHUB, expanded: true },
 	play: async ({ canvas }) => {
