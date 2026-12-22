@@ -1,0 +1,601 @@
+# debt: shrink-only
+# The types that a module publishes against ADR 0188 § Published interfaces, each with what it is.
+# No change can add an entry, with or without a reason. Remove a line when the module stops publishing the type.
+
+# A managed row of the owner. Publish a record with the facts that the caller needs, and a command for each change.
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent is an entity
+de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider is an entity
+de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest is an entity
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventRow is an entity
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStep is an entity
+de.tum.cit.aet.hephaestus.delivery.action.AgentAction is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.Conversation is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessage is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageSource is an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
+de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
+de.tum.cit.aet.hephaestus.operations.release.ReleaseStart is an entity
+de.tum.cit.aet.hephaestus.practices.model.Practice is an entity
+de.tum.cit.aet.hephaestus.practices.model.PracticeGroup is an entity
+de.tum.cit.aet.hephaestus.practices.model.PracticeVersion is an entity
+de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
+de.tum.cit.aet.hephaestus.reviews.model.Result is an entity
+de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation is an entity
+de.tum.cit.aet.hephaestus.work.activity.ActivityEvent is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.label.Label is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedTeam is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.Team is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission is an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.user.User is an entity
+de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPosition is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamContext is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamElement is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamItem is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersion is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamSnapshot is an entity
+de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetention is an entity
+de.tum.cit.aet.hephaestus.workspaces.Membership is an entity
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor is an entity
+de.tum.cit.aet.hephaestus.workspaces.ResourceReader is an entity
+de.tum.cit.aet.hephaestus.workspaces.Workspace is an entity
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistory is an entity
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservation is an entity
+de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository is an entity
+
+# Columns of a managed row. Publish a record with the values, or the ID.
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent$Id is a part of an entity
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStep$Id is a part of an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge$Key is a part of an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge$Key is a part of an entity
+de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$Key is a part of an entity
+de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedTeam$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership$Id is a part of an entity
+de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission$Id is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.Membership$Id is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is a part of an entity
+
+# A repository gives every caller the owner's rows. Publish a query interface of the owner.
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository is a repository
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a repository
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository is a repository
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository is a repository
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository is a repository
+de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository is a repository
+de.tum.cit.aet.hephaestus.practices.PracticeRepository is a repository
+de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository is a repository
+de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository is a repository
+de.tum.cit.aet.hephaestus.reviews.result.ResultRepository is a repository
+de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository is a repository
+de.tum.cit.aet.hephaestus.work.activity.ActivityAutomationRepository is a repository
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository is a repository
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository is a repository
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository is a repository
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository is a repository
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository is a repository
+de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPositionRepository is a repository
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository is a repository
+de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndRepository is a repository
+de.tum.cit.aet.hephaestus.work.submission.TeamSubmissionRepository is a repository
+de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository is a repository
+de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository is a repository
+
+# A view of a row that Spring Data fills. Publish a record.
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$CopyingToolResult is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DueEntry is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$EntryPlace is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$EntryRef is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$Head is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$MessageSpan is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$ModelAnchor is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$OwnMessage is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$SearchHit is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$ShownLinkCall is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$ThreadSummary is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$ToolCallRow is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$ToolOutcome is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$UnredactedEntry is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$QueuedTurn is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$RunAttempt is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$RunningAttempt is a projection
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$TurnStatus is a projection
+de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$Proposal is a projection
+de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$ScanKind is a projection
+de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection is a projection
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository$ChildRollup is a projection
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository$Holding is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$ElementLines is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$ElementText is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$MainDocument is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$SnapshotContent is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$SnapshotId is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$SnapshotLine is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$Submitter is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$TeamSubmission is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionEnd is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionItem is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionNumber is a projection
+de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionTitle is a projection
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository$AvailableMonitorRow is a projection
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$MonitorPolicy is a projection
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a projection
+
+# The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
+de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
+de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig is a stored JSON type
+de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
+de.tum.cit.aet.hephaestus.practices.GroupDefinition is a stored JSON type
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type
+de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod is a stored JSON type
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns is a stored JSON type
+
+# An HTTP endpoint that no other module calls. Move it to a subpackage without @NamedInterface.
+de.tum.cit.aet.hephaestus.accounts.AccountController is a controller
+de.tum.cit.aet.hephaestus.accounts.PersonalGoalController is a controller
+de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController is a controller
+de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController is a controller
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController is a controller
+de.tum.cit.aet.hephaestus.connections.consumer.ConsumerDeadLetterController is a controller
+de.tum.cit.aet.hephaestus.connections.consumer.InstallationDeadLetterController is a controller
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController is a controller
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookController is a controller
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamDiscussionController is a controller
+de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController is a controller
+de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController is a controller
+de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController is a controller
+de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
+de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeCatalogController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeDraftController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeFeedbackModeController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeFileController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeGroupController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeGroupPlacementController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeGuidanceController is a controller
+de.tum.cit.aet.hephaestus.practices.PracticeReleaseController is a controller
+de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
+de.tum.cit.aet.hephaestus.work.contributors.ContributorController is a controller
+de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
+de.tum.cit.aet.hephaestus.work.submission.TeamVersionController is a controller
+de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionController is a controller
+de.tum.cit.aet.hephaestus.workspaces.McpClientGrantController is a controller
+de.tum.cit.aet.hephaestus.workspaces.MembershipController is a controller
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminController is a controller
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceController is a controller
+de.tum.cit.aet.hephaestus.workspaces.WorkspacePasskeyPolicyController is a controller
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController is a controller
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSupportResourcesAdminController is a controller
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSupportResourcesController is a controller
+
+# An implementation. Publish the interface that the other modules call, and move the bean to a subpackage without @NamedInterface.
+de.tum.cit.aet.hephaestus.accounts.AccountPreferencesQueryAdapter is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.PersonalGoals is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventSequence is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitConfig is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.mcp.McpProperties is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties is a Spring bean
+de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.LlmProperties is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory is a Spring bean
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.ConversationCallProperties is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
+de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ConsumerDeadLetterReplayService is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ConsumerDeadLetterService is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ConsumerInboxPurge is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.EventTraceContext is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.IntegrationConsumerHealthIndicator is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageDispatcher is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageMeters is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.IntegrationPoisonHandler is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventBacklogSampler is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventClaimers is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumer is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumerProperties is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventIntake is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventNotifications is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore is a Spring bean
+de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventWriteFence is a Spring bean
+de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard is a Spring bean
+de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory is a Spring bean
+de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor is a Spring bean
+de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer is a Spring bean
+de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding is a Spring bean
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackProperties is a Spring bean
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService is a Spring bean
+de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient is a Spring bean
+de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientConfig is a Spring bean
+de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitTracker is a Spring bean
+de.tum.cit.aet.hephaestus.connections.outline.client.OutlineResilienceConfig is a Spring bean
+de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting is a Spring bean
+de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver is a Spring bean
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookHttpConfiguration is a Spring bean
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline is a Spring bean
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.AgentActions is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.AccountSecurityEmailListener is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.NotificationPublicationConfiguration is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailListener is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailPreparation is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailListener is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailPreparation is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.RoleChangeEmailListener is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.RoleChangeEmailPreparation is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener is a Spring bean
+de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailPreparation is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationConcurrentWriteAdvice is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationControllerAdvice is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationHistoryRemoval is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSupportQuery is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnWaits is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.TeamQuestionWithdrawals is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationReceiptAnswers is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker is a Spring bean
+de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts is a Spring bean
+de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient is a Spring bean
+de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bean
+de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean
+de.tum.cit.aet.hephaestus.operations.release.ReleaseProperties is a Spring bean
+de.tum.cit.aet.hephaestus.operations.release.RunningRelease is a Spring bean
+de.tum.cit.aet.hephaestus.practices.BundledStandards is a Spring bean
+de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter is a Spring bean
+de.tum.cit.aet.hephaestus.practices.ConversationPracticeQueryService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeCatalogInstallationManager is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeDefinitionOptionsService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeDraftService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeDrafts is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeFileService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeFiles is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeGroupService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeItemOptions is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeReleaseService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticeVersionService is a Spring bean
+de.tum.cit.aet.hephaestus.practices.PracticesControllerAdvice is a Spring bean
+de.tum.cit.aet.hephaestus.practices.SourceContractPins is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ProviderOutages is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTerminal is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.profile.ProfileChangeQuery is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService is a Spring bean
+de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget is a Spring bean
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventListener is a Spring bean
+de.tum.cit.aet.hephaestus.work.activity.ActivityEventService is a Spring bean
+de.tum.cit.aet.hephaestus.work.activity.ActivityFactDelivery is a Spring bean
+de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerReconciler is a Spring bean
+de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission is a Spring bean
+de.tum.cit.aet.hephaestus.work.activity.CommitIdentityCorrectionListener is a Spring bean
+de.tum.cit.aet.hephaestus.work.api.ItemEventService is a Spring bean
+de.tum.cit.aet.hephaestus.work.api.ItemIndexService is a Spring bean
+de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution is a Spring bean
+de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor is a Spring bean
+de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties is a Spring bean
+de.tum.cit.aet.hephaestus.work.contributors.ContributorService is a Spring bean
+de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource is a Spring bean
+de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor is a Spring bean
+de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.DeclaredItemEventCoverage is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.ItemSourceRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator is a Spring bean
+de.tum.cit.aet.hephaestus.work.framework.ScanScopes is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubMisfiledWork is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncScheduler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabMemberMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserService is a Spring bean
+de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
+de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionProperties is a Spring bean
+de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.AccountMembershipQueryAdapter is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.MembershipAbsorptionContributor is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.MembershipByLink is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.MembershipReviewSelectionService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.MembershipRosterService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.MembershipService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.OwnerAppointmentService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceErasureOverdueMeter is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSettingsService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceSupportResourcesService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceSecurityExpressions is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.context.ElevationRefusingRoutes is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility is a Spring bean
+
+# A class with behavior, neither a contract nor a value. Publish an interface or a record, or move the class.
+de.tum.cit.aet.hephaestus.accounts.IanaTimeZone$Validator is a class
+de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder is a class
+de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils is a class
+de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext is a class
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger$Draft is a class
+de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitBucketSweeper is a class
+de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter is a class
+de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.RateLimitResponse is a class
+de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentifierClaim is a class
+de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount is a class
+de.tum.cit.aet.hephaestus.accounts.auth.web.PublicActivityReadRequestMatcher is a class
+de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher is a class
+de.tum.cit.aet.hephaestus.accounts.mcp.McpTools is a class
+de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore is a class
+de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore is a class
+de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct is a class
+de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore is a class
+de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer is a class
+de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier is a class
+de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits is a class
+de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints is a class
+de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems is a class
+de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector is a class
+de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver is a class
+de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry is a class
+de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry$Running is a class
+de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile is a class
+de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller is a class
+de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript$Replay is a class
+de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide is a class
+de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest is a class
+de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout is a class
+de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive is a class
+de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxEnvBlocklist is a class
+de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxGitHardening is a class
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes is a class
+de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber is a class
+de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerStreamAnswer is a class
+de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokenAuthenticationFilter is a class
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits$Permit is a class
+de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
+de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
+de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
+de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath is a class
+de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle is a class
+de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler is a class
+de.tum.cit.aet.hephaestus.connections.spi.ProviderReply$Exchange is a class
+de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys is a class
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookInFlightBudget is a class
+de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter is a class
+de.tum.cit.aet.hephaestus.delivery.action.ActionVariants is a class
+de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys is a class
+de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline is a class
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents is a class
+de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime is a class
+de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch is a class
+de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy is a class
+de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics is a class
+de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog is a class
+de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField is a class
+de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
+de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService$BoundRoute is a class
+de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
+de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
+de.tum.cit.aet.hephaestus.practices.CanonicalDigest is a class
+de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge is a class
+de.tum.cit.aet.hephaestus.practices.PracticeGuidanceRules is a class
+de.tum.cit.aet.hephaestus.practices.model.EvidenceSources is a class
+de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange is a class
+de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
+de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
+de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
+de.tum.cit.aet.hephaestus.reviews.review.TeamAudience is a class
+de.tum.cit.aet.hephaestus.reviews.review.TeamContent is a class
+de.tum.cit.aet.hephaestus.reviews.review.TeamReviewCriteria is a class
+de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification is a class
+de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest$ReviewRequestBuilder is a class
+de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings is a class
+de.tum.cit.aet.hephaestus.work.activity.ActivityEvent$ActivityEventBuilder is a class
+de.tum.cit.aet.hephaestus.work.api.OccasionSettlement is a class
+de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution$Read is a class
+de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents is a class
+de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents is a class
+de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters is a class
+de.tum.cit.aet.hephaestus.work.evidence.NumberWords is a class
+de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog is a class
+de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint is a class
+de.tum.cit.aet.hephaestus.work.evidence.StrictJson is a class
+de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a class
+de.tum.cit.aet.hephaestus.work.framework.CronSchedules is a class
+de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent is a class
+de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity is a class
+de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.BaseGitHubProcessor is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector is a class
+de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper$PaginationRequest$Builder is a class
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabFieldUtils is a class
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
+de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWatermarks is a class
+de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion is a class
+de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class
+de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd$Key is a class
+de.tum.cit.aet.hephaestus.workspaces.ProviderSync is a class
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission is a class
+de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextArgumentResolver is a class
+de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextExecutor is a class
+de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder is a class
+de.tum.cit.aet.hephaestus.workspaces.framework.MonitoredRepositoryScope is a class
+de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository$Key is a class

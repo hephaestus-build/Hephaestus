@@ -190,6 +190,37 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
+    void shouldKeepMatchingOrganizationIdsSeparateWhenAnotherGitHubInstanceSendsAnUpdate() {
+        var other = gitProviderRepository.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.organization.example.test"));
+        var dto = new GitHubOrganizationEventDTO.GitHubOrganizationDTO(
+                testOrganization.getNativeId(),
+                "O_123",
+                "second",
+                "",
+                null,
+                "https://github.organization.example.test/second",
+                null,
+                null);
+        var created = organizationProcessor.process(dto, required(other.getId()));
+        assertNotNull(created);
+
+        var renamed = new GitHubOrganizationEventDTO.GitHubOrganizationDTO(
+                dto.id(), dto.nodeId(), "renamed", "", null, null, null, null);
+        var updated = organizationProcessor.process(renamed, required(other.getId()));
+
+        assertNotNull(updated);
+        assertThat(updated.getId()).isEqualTo(created.getId()).isNotEqualTo(testOrganization.getId());
+        assertThat(updated.getLogin()).isEqualTo("renamed");
+        assertThat(updated.getHtmlUrl()).isEqualTo(dto.htmlUrl());
+        assertThat(organizationRepository
+                        .findById(testOrganization.getId())
+                        .orElseThrow()
+                        .getLogin())
+                .isEqualTo("HephaestusTest");
+    }
+
+    @Test
     void shouldHandleMemberAddedEvent() throws Exception {
         GitHubOrganizationEventDTO event = loadPayload("organization.member_added");
 

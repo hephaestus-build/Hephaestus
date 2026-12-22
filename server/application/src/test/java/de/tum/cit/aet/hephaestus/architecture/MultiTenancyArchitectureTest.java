@@ -334,7 +334,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             OAuthCallbackController.class,
             // The Slack request signature: the workspace is the one active connection of the signed team. An unbound
             // team resolves to none (SlackWorkspaceResolverIntegrationTest), and so do two matches
-            // (ConnectionServiceTest), which the database refuses to store.
+            // (ActiveConnectionGuardTest), which the database refuses to store.
             SlackInteractivityController.class,
             // GitHub's own authorization: the caller's linked GitHub user must reach the installation in the path.
             GitHubInstallationClaimController.class,
@@ -708,6 +708,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // The @WorkspaceAgnostic sweeper reprices calls that share one instance price.
+                                        "LlmModelPriceCompletedEvent",
                                         // An account-wide security change; an unlink ends the account's Slack grants
                                         // in every workspace of that link.
                                         "AccountSecurityChangedEvent",

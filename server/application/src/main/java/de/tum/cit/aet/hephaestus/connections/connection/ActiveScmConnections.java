@@ -1,14 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * workspace, so two active SCM rows are corrupt data and every read fails loud.
  */
 @Component
-public class ActiveScmConnections {
+public class ActiveScmConnections implements ActiveScmCredentials {
 
     static final List<IntegrationKind> SCM_KINDS = List.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
 
@@ -34,12 +38,27 @@ public class ActiveScmConnections {
         return active(workspaceId).map(Connection::getKind);
     }
 
-    /** The connection's configuration, without its credential. */
+    /** The configuration of the active connection to {@code kind}, without its credential. */
     @Transactional(readOnly = true)
-    public Optional<ConnectionConfig> config(long workspaceId) {
-        return active(workspaceId).map(Connection::getConfig);
+    public Optional<ScmConnection> settings(long workspaceId, IntegrationKind kind) {
+        return active(workspaceId)
+                .filter(connection -> connection.getKind() == kind)
+                .map(connection -> settings(connection.getConfig()));
     }
 
+    private static ScmConnection settings(ConnectionConfig config) {
+        return switch (config) {
+            case ConnectionConfig.GitHubAppConfig app ->
+                new ScmConnection(AuthMode.INSTALLATION_APP, app.installationId(), app.serverUrl());
+            case ConnectionConfig.GitHubPatConfig pat ->
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, pat.serverUrl());
+            case ConnectionConfig.GitLabConfig gitlab ->
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, gitlab.serverUrl());
+            default -> ScmConnection.NONE;
+        };
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public boolean isCurrent(long workspaceId, ActiveScm credential) {
         return activeForRequests(workspaceId)
@@ -48,11 +67,7 @@ public class ActiveScmConnections {
                 .isPresent();
     }
 
-    /**
-     * The connection with its personal access token. Only a GitHub PAT or GitLab connection has its credential read:
-     * an App connection stores installation identity that nothing runs on. An unreadable credential is a recorded
-     * state of the connection, so it leaves the caller's transaction usable.
-     */
+    @Override
     @Transactional(
             readOnly = true,
             noRollbackFor = {CredentialUnreadableException.class, MissingCredentialKeyException.class})
@@ -60,7 +75,7 @@ public class ActiveScmConnections {
         return withToken(workspaceId, credentials::credentialsOf);
     }
 
-    /** The restore barrier can read a credential without recording a credential transition. */
+    @Override
     @Transactional(readOnly = true)
     public Optional<ActiveScm> withReadOnlyToken(long workspaceId) {
         return withToken(workspaceId, credentials::readWithoutRecording);
@@ -69,20 +84,16 @@ public class ActiveScmConnections {
     private Optional<ActiveScm> withToken(
             long workspaceId, Function<Connection, Optional<CredentialBundle>> readCredential) {
         return activeForRequests(workspaceId).map(connection -> {
-            boolean token = connection.getConfig() instanceof ConnectionConfig.GitHubPatConfig
-                    || connection.getConfig() instanceof ConnectionConfig.GitLabConfig;
-            BearerToken bearer = token
+            connection.assertKindMatchesConfigSubtype();
+            var settings = settings(connection.getConfig());
+            BearerToken bearer = settings.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN
                     ? readCredential
                             .apply(connection)
                             .flatMap(b -> b instanceof BearerToken read ? Optional.of(read) : Optional.empty())
                             .orElse(null)
                     : null;
             return new ActiveScm(
-                    connection.getId(),
-                    connection.getCredentialsGeneration(),
-                    connection.getKind(),
-                    connection.getConfig(),
-                    bearer);
+                    connection.getId(), connection.getCredentialsGeneration(), connection.getKind(), settings, bearer);
         });
     }
 
@@ -102,12 +113,4 @@ public class ActiveScmConnections {
         }
         return active.stream().findFirst();
     }
-
-    /** The configuration of the active SCM connection and its personal access token, if any. */
-    public record ActiveScm(
-            long connectionId,
-            long credentialsGeneration,
-            IntegrationKind kind,
-            ConnectionConfig config,
-            @Nullable BearerToken bearer) {}
 }

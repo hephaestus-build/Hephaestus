@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 
@@ -160,27 +159,6 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .dependOnClassesThat()
                     .resideInAnyPackage("..activity..", "..conversation..", "..work.scm.sync..")
                     .because("Validation should be pure logic without external service dependencies");
-            rule.check(classes);
-        }
-
-        /**
-         * Workspace context should be accessed via proper patterns.
-         *
-         * <p>The workspace context provides tenant isolation. Direct access
-         * to context internals should be limited.
-         */
-        @Test
-        void workspaceContextInternalsAreProtected() {
-            ArchRule rule = classes()
-                    .that()
-                    .resideInAPackage("..workspaces.context..")
-                    .and()
-                    .areNotMemberClasses()
-                    .should()
-                    .bePublic()
-                    .orShould()
-                    .bePackagePrivate()
-                    .because("Workspace context classes should have proper visibility (inner classes excluded)");
             rule.check(classes);
         }
     }

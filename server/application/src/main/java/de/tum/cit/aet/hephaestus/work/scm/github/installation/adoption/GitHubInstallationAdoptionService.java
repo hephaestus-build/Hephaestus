@@ -94,7 +94,7 @@ public class GitHubInstallationAdoptionService {
             if (adopted == null) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Hephaestus cannot create a workspace for this installation. A deleted workspace used its GitHub account, or the installation is suspended.");
+                        "Hephaestus cannot adopt this installation. A deleted workspace used its GitHub account, an admin of its workspace disconnected or suspended it, or GitHub suspended it.");
             }
             request.adopt(adminAccountId, accountId, live.account().login(), adopted.getId(), Instant.now());
             if (!audit.adopted(adminAccountId, installationId, adopted.getId())) {

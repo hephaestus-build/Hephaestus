@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -56,6 +55,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -64,44 +64,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Tag("unit")
 class ConnectionServiceTest extends BaseUnitTest {
-
-    private static ConnectionRepository.LiveOwner live(long workspaceId, IntegrationState state) {
-        return new ConnectionRepository.LiveOwner(workspaceId, state);
-    }
-
-    @Test
-    void shouldResolveExactlyOneActiveWorkspaceAndRefuseAnAmbiguousProviderInstance() {
-        when(connectionRepository.findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any()))
-                .thenReturn(List.of())
-                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE)))
-                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE), live(2L, IntegrationState.ACTIVE)))
-                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED)));
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
-                .isEmpty();
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
-                .contains(1L);
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
-                .isEmpty();
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldDecideWhoOwnsAnInstanceWithOneReadIncludingASuspendedConnection() {
-        when(connectionRepository.findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any()))
-                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED)))
-                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE), live(3L, IntegrationState.SUSPENDED)))
-                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED), live(4L, IntegrationState.SUSPENDED)));
-
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
-                .contains(3L);
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
-                .contains(1L);
-        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
-                .isEmpty();
-        // Each decision is one read: no second read can see another state.
-        verify(connectionRepository, times(3)).findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any());
-    }
 
     @Mock
     private ConnectionRepository connectionRepository;
@@ -439,6 +401,18 @@ class ConnectionServiceTest extends BaseUnitTest {
         verify(eventPublisher).publishEvent(new AgentContextChangedEvent(7L));
     }
 
+    @Test
+    void shouldEraseNothingWhenTheConnectionWasNeverActive() {
+        Connection connection = pendingConnection();
+        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
+
+        service.disconnect(connection, disconnectRequest(), strategy);
+
+        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        verify(strategy, never()).eraseLocalData(any());
+        assertThat(journal.facts()).isEmpty();
+    }
+
     /** A suspended connection keeps its stored content, so a turn that started after the suspension can hold it. */
     @Test
     void disconnect_ofASuspendedConnection_tellsRunningTurnsTheContextChanged() {
@@ -515,6 +489,49 @@ class ConnectionServiceTest extends BaseUnitTest {
         verify(auditRepository, never()).save(any());
         verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
         verify(connectionRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldAskForANewCheckWhenTheCredentialChangedAfterTheProviderRefusedIt() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        var refused = fence(connection);
+        connection.setCredentials(null, credentialConverter);
+
+        assertThatThrownBy(() -> service.uninstallFromProvider(connection, uninstallRequest("queued"), refused))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        verify(connectionRepository).acquireLifecycleLock(55L, 7L);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+        verify(connectionRepository, never()).save(any(Connection.class));
+    }
+
+    @Test
+    void aReplayedUninstallCannotAuthorizeCleanupAfterReconnect() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        when(auditRepository.containsEvent(55L, 7L, "UNINSTALL", "again")).thenReturn(true);
+
+        assertThat(service.uninstallFromProvider(connection, uninstallRequest("again"), fence(connection)))
+                .isEmpty();
+
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+        verify(connectionRepository, never()).save(any(Connection.class));
+    }
+
+    @Test
+    void authorizesLocalCleanupOnlyOnceForTheCurrentInstallation() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        var refused = fence(connection);
+        var request = uninstallRequest("current");
+
+        assertThat(service.uninstallFromProvider(connection, request, refused)).contains(connection);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(service.uninstallFromProvider(connection, request, refused)).isEmpty();
+        verify(connectionRepository).save(any(Connection.class));
+    }
+
+    private static ConnectionService.CredentialFence fence(Connection connection) {
+        return new ConnectionService.CredentialFence(
+                connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration());
     }
 
     @Test

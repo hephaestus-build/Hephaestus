@@ -40,7 +40,7 @@ public class OAuthStateNonce {
     @Column(name = "workspace_id", nullable = false, updatable = false)
     private Long workspaceId;
 
-    /** {@link de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind} name, kept as string to dodge enum-DB coupling. */
+    /** An {@code IntegrationKind} with a workspace connection callback: {@code ck_oauth_state_nonce_kind} lists them. */
     @Column(name = "kind", length = 48, nullable = false, updatable = false)
     private String kind;
 

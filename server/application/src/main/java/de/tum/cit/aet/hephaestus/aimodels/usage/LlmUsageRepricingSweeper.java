@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -15,6 +16,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Retries missing prices for verified usage in every month, oldest first, a bounded batch for each pass.
@@ -75,6 +79,17 @@ public class LlmUsageRepricingSweeper {
         // A full page resumes after its last row next time; a short one reached the end, so the next pass starts over.
         resumeAfter =
                 unpriced.size() < MAX_ROWS_PER_PASS ? null : unpriced.getLast().id();
+        return repriceBatch(unpriced);
+    }
+
+    /** The scheduled pass picks up any overflow and calls measured after the repair. */
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void onPriceCompleted(LlmModelService.LlmModelPriceCompletedEvent event) {
+        repriceBatch(usageRepository.findUnpricedForPrice(event.priceId(), PageRequest.of(0, MAX_ROWS_PER_PASS)));
+    }
+
+    private Map<LlmUsageRepricer.ResultOutcome, Integer> repriceBatch(List<UnpricedLedgerRow> unpriced) {
         Map<LlmUsageRepricer.ResultOutcome, Integer> tally = new EnumMap<>(LlmUsageRepricer.ResultOutcome.class);
         for (LlmUsageRepricer.ResultOutcome outcome : LlmUsageRepricer.ResultOutcome.values()) {
             tally.put(outcome, 0);

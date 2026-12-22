@@ -168,13 +168,23 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                     .filter(provider -> provider.id() == identity.providerId())
                     .findFirst()
                     .orElseThrow(() -> invalid("The provider instance id does not exist"));
-            if (ProviderNamespace.of(selected.type(), selected.serverUrl()).isEmpty())
+            var origin = ProviderNamespace.of(selected.type(), selected.serverUrl());
+            if (origin.isEmpty())
                 throw conflict("The provider instance has no valid origin. Repair its exact instance key.");
-            for (var candidate : instances) {
-                if (candidate.type().equals(selected.type())
-                        && ProviderNamespace.same(selected.type(), selected.serverUrl(), candidate.serverUrl())) {
-                    identities.add(new PersonIdentity(candidate.id(), identity.subject(), identity.teamId()));
-                }
+            // Copies of a person's words are keyed by origin. Two paths can address the same copies
+            // even if no login ever registered the bare origin.
+            var aliases = instances.stream()
+                    .filter(candidate -> candidate.type().equals(selected.type())
+                            && origin.equals(ProviderNamespace.of(candidate.type(), candidate.serverUrl())))
+                    .toList();
+            if (aliases.stream()
+                    .anyMatch(alias -> aliases.stream()
+                            .anyMatch(other ->
+                                    !ProviderNamespace.same(selected.type(), alias.serverUrl(), other.serverUrl())))) {
+                throw conflict("The login origin matches multiple paths. Check the stored provider URLs.");
+            }
+            for (var alias : aliases) {
+                identities.add(new PersonIdentity(alias.id(), identity.subject(), identity.teamId()));
             }
         }
     }

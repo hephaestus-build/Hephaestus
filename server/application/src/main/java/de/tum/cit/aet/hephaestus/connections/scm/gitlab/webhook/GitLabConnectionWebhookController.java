@@ -63,7 +63,7 @@ public class GitLabConnectionWebhookController {
         }
         String instance = header(headers, "x-gitlab-instance");
         if (instance != null
-                && !ScmOrigin.of(instance).equals(Optional.of(route.get().providerOrigin()))) {
+                && !ScmOrigin.serverUrl(instance).equals(Optional.of(route.get().providerOrigin()))) {
             log.warn("Rejected GitLab connection webhook: reason=instanceMismatch, connectionId={}", connectionId);
             return WebhookIngestPipeline.problem(HttpStatus.UNAUTHORIZED, "invalid");
         }

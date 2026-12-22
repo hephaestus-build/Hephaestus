@@ -82,9 +82,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.privacy.spi.OwnerScope",
             // The evaluation harness. Its own condition keeps it out of every deployment.
             "operations.evaluation.EvaluationConfiguration",
-            "operations.evaluation.EvaluationController",
-            "operations.evaluation.EvaluationObserver",
-            "operations.evaluation.EvaluationSnapshot");
+            "operations.evaluation.EvaluationController");
 
     @Test
     void shouldGateEveryPilotBeanOnTheServerRoleExceptTheListedOnes() {

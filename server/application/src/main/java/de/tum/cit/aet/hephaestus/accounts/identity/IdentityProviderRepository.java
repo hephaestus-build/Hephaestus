@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -20,6 +21,13 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
             FROM IdentityProvider p WHERE p.id = :providerId
             """)
     Optional<IdentityProviderLookup.Provider> findViewById(long providerId);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
+                p.id, p.type, p.serverUrl)
+            FROM IdentityProvider p WHERE p.id IN :providerIds
+            """)
+    List<IdentityProviderLookup.Provider> findViewsByIdIn(Set<Long> providerIds);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(

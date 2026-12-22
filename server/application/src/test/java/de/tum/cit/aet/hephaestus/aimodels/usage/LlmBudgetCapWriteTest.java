@@ -37,6 +37,9 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     private LlmUsageEventRepository usageRepository;
 
     @Mock
+    private LlmBudgetRepository budgetRepository;
+
+    @Mock
     private WorkspaceRepository workspaceRepository;
 
     @Mock
@@ -58,7 +61,12 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adminService = new LlmUsageAdminService(
-                usageRepository, WorkspacePortFixtures.commands(workspaceRepository), configAudit, runs, fxRateLookup);
+                usageRepository,
+                budgetRepository,
+                WorkspacePortFixtures.commands(workspaceRepository),
+                configAudit,
+                runs,
+                fxRateLookup);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),

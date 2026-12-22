@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -14,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class SourceProviderNamespaces {
-    private final IdentityProviderRepository providers;
     private final PersonDataCopyFence copies;
     private final IdentityProviderLookup.Registration registration;
 
@@ -35,11 +32,5 @@ public class SourceProviderNamespaces {
         var namespace = config.sourceNamespace(kind)
                 .orElseThrow(() -> new IllegalStateException("An active source requires its exact provider instance"));
         registration.ensureSource(namespace);
-    }
-
-    /** Resolves the association in the current writer's persistence context, including REQUIRES_NEW writers. */
-    @Transactional(readOnly = true)
-    public IdentityProvider referenceForMirror(long providerId) {
-        return providers.getReferenceById(providerId);
     }
 }

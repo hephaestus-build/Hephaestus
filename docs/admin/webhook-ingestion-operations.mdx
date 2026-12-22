@@ -33,6 +33,7 @@ A workspace handles the events of one resource, such as a repository or a Slack 
 | --- | --- | --- |
 | `202` | The inbox stored the delivery. A duplicate, or a delivery that no active connection admits, adds no event. | `Stored <kind> webhook`, or `Webhook admission refused` with the reason |
 | `202` with `status: dropped` | No handler reads the event, or the Slack channel has no consent to ingest messages. The inbox adds no event. | For an unhandled event, `webhook.unhandled` increases. |
+| `401` with the detail `invalid` | No configured signing secret made the signature. | `Webhook rejected for kind=<kind>`. `webhook.rejected` counts `reason=unverified`, but not for the press of a button in Slack. |
 | `503` with the detail `store-failed` | PostgreSQL did not store the delivery in time. | `event.name=webhook.publish.failed`. The message names the exception class. |
 | `503` with the detail `gate-unavailable` | The publish gate of the provider could not read the database. | `Publish gate for kind=<kind> unavailable` |
 | `503` with the detail `busy` and `Retry-After: 30` | Large deliveries fill the memory that the receiver holds for them. See [Payload size](#payload-size). | None. `webhook.rejected` counts `reason=busy`. |
@@ -70,7 +71,7 @@ How far a run reads back:
 
 - A run reads back 2 hours from the start of the previous run.
   It reads further back for an event that it still redelivers.
-- A run that cannot read the deliveries changes nothing, so the next run reads the whole gap.
+- A run that cannot read a page of the list changes nothing, so the next run reads the whole gap.
   This also covers a database outage: the run then does not start, because its lock is in the database.
 - The database stores how far the next run reads back.
   A server that starts reads from that point, so a restart or an upgrade does not read old deliveries again.
@@ -81,11 +82,14 @@ How far a run reads back:
   GitHub keeps deliveries for 3 days, and a redelivery requested an hour before that limit is still accepted.
 - A run never reads back more than 71 hours.
   Thus, a server that stops on a Friday evening recovers the deliveries of the weekend when it starts on Monday.
-- A run reads at most 10,000 deliveries. Older ones are not redelivered, and the run counts `outcome=truncated`.
+- A run reads the newest deliveries first, at most 30,000.
+  It starts no page of the list after 5 minutes.
+  If older ones remain unread at one of these limits, the run counts `outcome=truncated`.
+  Their failed events can then stay without a redelivery.
 
 How a run redelivers:
 
-- One run at a time works across all server replicas. A run sends requests for at most 5 minutes, and at most 5 each second.
+- One run at a time works across all server replicas. A run first reads the list. Then it requests redeliveries for at most about 5 minutes, and at most 5 each second.
 - A run stops after GitHub refuses 5 requests in a row, or after GitHub answers `403` or `429`. The other events wait for the next run, the oldest first.
 - If the newest 10 redeliveries all failed, a run sends only 3 redeliveries as probes and counts `outcome=paused`.
 - An event whose latest answer was a `4xx` is not redelivered. The receiver refused it on purpose, for example for a bad signature.
@@ -118,14 +122,15 @@ The server exports these meters on its private management listener.
 | Meter | Type | What it counts | Shipped alert |
 | --- | --- | --- | --- |
 | `webhook.publish` | counter | Deliveries that the inbox stored (`outcome=success`) or did not store (`outcome=failure`), by `stream`, which names the provider. | `HephaestusWebhookPublishFailing` |
-| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`) |
+| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
 | `integration.consumer.oldest.due.seconds` | gauge (s) | Seconds since the oldest due event of a `provider` became due. 0 when none is due. | `HephaestusProviderEventsWaiting` |
 | `integration.message.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |
 | `integration.message.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusConsumerHandlerTimedOut` (`outcome=timed_out`) |
 | `integration.consumer.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
 | `integration.consumer.backlog.sampler.failures` | counter | Passes that could not read the backlog. The gauges keep their last values. | `HephaestusProviderEventBacklogUnsampled` |
 | `integration.consumer.retry` | counter | Attempts that failed and wait for a retry, by `kind`. | `HephaestusConsumerRetryStalled` |
-| `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | `HephaestusConsumerPoison` |
+| `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | None |
+| `integration.consumer.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusConsumerPoison` |
 | `integration.message.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
 | `integration.consumer.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
 | `webhook.unhandled` | counter | Verified deliveries skipped because no handler reads them, by `provider` and `event_type`. Unknown event names count as `other`. | None |
@@ -136,6 +141,7 @@ The server exports these meters on its private management listener.
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
 
 The events of a suspended workspace are not claimed, but they count in `integration.consumer.oldest.due.seconds`.
+A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
 ## How long the inbox keeps an event
@@ -144,7 +150,7 @@ An `erased-during-processing` drop is the expected result of an erasure while a 
 | --- | --- |
 | Handled | 3 days after its handling |
 | Dead letter | 30 days after its failure |
-| Queued or leased | Until it is handled or becomes a dead letter |
+| Queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.

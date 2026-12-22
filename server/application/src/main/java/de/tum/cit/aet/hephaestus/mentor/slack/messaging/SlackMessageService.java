@@ -21,12 +21,14 @@ import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
@@ -74,7 +76,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @OutboundEgressGateway
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
-public class SlackMessageService implements AutoCloseable {
+public class SlackMessageService implements CapabilityImplementation, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(SlackMessageService.class);
     private static final JsonMapper MEMBERSHIP_JSON = JsonMapper.builder().build();
@@ -138,6 +140,16 @@ public class SlackMessageService implements AutoCloseable {
         this.egressGuard = egressGuard;
         this.metrics = metrics;
         this.time = time;
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.MESSAGING;
     }
 
     /**

@@ -117,7 +117,7 @@ class LlmUsageRepricerTest extends BaseUnitTest {
                 UsageFundingSource.INSTANCE,
                 1_000_000L,
                 100_000L,
-                0,
+                1_000_000L,
                 0,
                 0,
                 11L,
@@ -130,12 +130,15 @@ class LlmUsageRepricerTest extends BaseUnitTest {
                 null);
         var changed = price(PricingMode.PRICED, new BigDecimal("20.00"));
         changed.setPer1mOutputUsd(new BigDecimal("8.00"));
+        changed.setPer1mCacheReadUsd(BigDecimal.ONE);
         when(priceRepository.findById(11L)).thenReturn(Optional.of(changed));
         repriceSucceeds();
         assertThat(repricer.reprice(incomplete)).isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
         var applied = appliedPrice();
         assertThat(applied.per1mInputUsd()).isEqualByComparingTo("2.00");
         assertThat(applied.per1mOutputUsd()).isEqualByComparingTo("8.00");
+        assertThat(applied.appliedPriceId()).isEqualTo(11L);
+        assertThat(applied.per1mCacheReadUsd()).isEqualByComparingTo("1");
     }
 
     @Test

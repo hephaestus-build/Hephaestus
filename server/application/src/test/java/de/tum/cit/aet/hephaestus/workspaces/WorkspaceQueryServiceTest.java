@@ -20,6 +20,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 class WorkspaceQueryServiceTest extends BaseUnitTest {
 
@@ -75,6 +77,30 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldListTheInstanceHostWithTheConnectionHostsOfEachWorkspace() {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
+                        .header("alg", "none")
+                        .subject("42")
+                        .build()));
+        when(workspaceMembershipRepository.findListedWorkspaceIdsByAccountId(42L))
+                .thenReturn(List.of(1L, 2L));
+        when(workspaceRepository.findListDataByIds(List.of(1L, 2L)))
+                .thenReturn(
+                        List.of(listData(workspace(1L, "a", "A", false)), listData(workspace(2L, "b", "B", false))));
+        when(connectionSummaries.listings(List.of(1L, 2L)))
+                .thenReturn(Map.of(
+                        1L,
+                        new WorkspaceConnectionSummaries.Listing(IntegrationKind.GITHUB, Set.of("github.com")),
+                        2L,
+                        new WorkspaceConnectionSummaries.Listing(null, Set.of())));
+
+        assertThat(newService().findAccessibleWorkspaceListItems())
+                .extracting(WorkspaceListItemDTO::linkHosts)
+                .containsExactly(Set.of("localhost", "github.com"), Set.of("localhost"));
+    }
+
+    @Test
     void disabledWorkspaceHostsDoNotAuthorizeSubdomains() {
         var local = new ModelLinkHosts(
                 connectionSummaries, "https://app.example.org", new PublicWorkspaceHostProperties(false, ""));
@@ -112,22 +138,22 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     private boolean publishes(Workspace workspace, boolean instanceAllows) {
         return WorkspaceListItemDTO.from(
-                        new WorkspaceListData(
-                                workspace.getId(),
-                                workspace.getWorkspaceSlug(),
-                                workspace.getDisplayName(),
-                                workspace.getStatus(),
-                                workspace.getClosingAt(),
-                                workspace.getEraseAfter(),
-                                workspace.getAccountLogin(),
-                                Instant.EPOCH,
-                                workspace.getFeatures().getPracticesEnabled(),
-                                workspace.getPublicActivityEnabled()),
-                        null,
-                        "/w/" + workspace.getWorkspaceSlug(),
-                        instanceAllows,
-                        Set.of())
+                        listData(workspace), null, "/w/" + workspace.getWorkspaceSlug(), instanceAllows, Set.of())
                 .publishesPublicActivity();
+    }
+
+    private static WorkspaceListData listData(Workspace workspace) {
+        return new WorkspaceListData(
+                workspace.getId(),
+                workspace.getWorkspaceSlug(),
+                workspace.getDisplayName(),
+                workspace.getStatus(),
+                workspace.getClosingAt(),
+                workspace.getEraseAfter(),
+                workspace.getAccountLogin(),
+                Instant.EPOCH,
+                workspace.getFeatures().getPracticesEnabled(),
+                workspace.getPublicActivityEnabled());
     }
 
     private Workspace workspace(Long id, String slug, String displayName, boolean publiclyViewable) {

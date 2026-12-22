@@ -4,6 +4,7 @@ import type {
 	AcceptPracticeReleaseResponse,
 	AddLabelToTeamResponse,
 	AdminCheckReleaseResponse,
+	AdminCompleteLlmModelPriceResponse,
 	AdminCreateLlmCallPoolResponse,
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
@@ -17,6 +18,7 @@ import type {
 	AdminGetRestoreBarrierResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
+	AdminListIncompleteLlmModelPricesResponse,
 	AdminListLlmCallPoolsResponse,
 	AdminListLlmConnectionsResponse,
 	AdminListLlmModelsResponse,
@@ -469,6 +471,25 @@ export const adminUpdateLlmModelPriceResponseTransformer = async (
 	return data;
 };
 
+const offsetPageDtoLlmModelPriceSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => llmModelPriceSchemaResponseTransformer(item));
+	return data;
+};
+
+export const adminListIncompleteLlmModelPricesResponseTransformer = async (
+	data: any,
+): Promise<AdminListIncompleteLlmModelPricesResponse> => {
+	data = offsetPageDtoLlmModelPriceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminCompleteLlmModelPriceResponseTransformer = async (
+	data: any,
+): Promise<AdminCompleteLlmModelPriceResponse> => {
+	data = llmModelPriceSchemaResponseTransformer(data);
+	return data;
+};
+
 export const adminUpdateLlmModelSharingResponseTransformer = async (
 	data: any,
 ): Promise<AdminUpdateLlmModelSharingResponse> => {
@@ -481,10 +502,18 @@ const fxRateInfoSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const installationUsageSchemaResponseTransformer = (data: any) => {
+	if (data.resetsAt) {
+		data.resetsAt = new Date(data.resetsAt);
+	}
+	return data;
+};
+
 const adminLlmUsageReportSchemaResponseTransformer = (data: any) => {
 	if (data.fx) {
 		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
 	}
+	data.installation = installationUsageSchemaResponseTransformer(data.installation);
 	return data;
 };
 

@@ -182,6 +182,27 @@ export const EveryRowNamesItsLocation = meta.story({
 	},
 });
 
+/** Personal feedback matches no practice, so a list narrowed to one says what stays off it. */
+export const FilteredByPractice = meta.story({
+	args: {
+		search: {
+			practiceSlug: ["thin-controllers"],
+			state: undefined,
+			destination: undefined,
+			withheldFamily: undefined,
+			location: undefined,
+		},
+	},
+	parameters: { chromatic: { viewports: [1440] } },
+	play: async ({ canvas, userEvent }) => {
+		const note =
+			"Feedback from personal reviews stays off this list while you filter by practice or group.";
+		await expect(await canvas.findByText(note)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Clear scope" }));
+		await waitFor(async () => expect(canvas.queryByText(note)).toBeNull());
+	},
+});
+
 export const FilterToOneDestination = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {

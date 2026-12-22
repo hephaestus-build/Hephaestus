@@ -97,7 +97,7 @@ Connections registers the adapters and checks their contracts.
 Check the actual grant, scope and destination again at use. An advertised operation grants no permission.
 A tool can supply selected evidence without a connection or a writer.
 The Mentor holds its rows, its rules and the code that hosts its runs. This replaces the split of ADR 0138 rule 3.
-Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and only the modules that `MentoringModules` lists may depend on it.
+Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and no other module may depend on it.
 AI Models and Reviews are closed. Neither depends on the Mentor or on the other.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
 
@@ -142,8 +142,9 @@ The `conversation` nested module still reads that data only through the assessme
 
 ### Published interfaces
 
-A named interface of a module holds records, interfaces, enumerations and exceptions.
+A named interface of a module holds records, interfaces, enumerations, annotations and exceptions.
 It never holds an entity, a repository or a persistence projection.
+It also never holds a controller, a Spring bean or a type, other than an enumeration, that an entity stores as a JSON column.
 A caller in another module reads facts as records through a query interface, and changes them through a command interface of the owner.
 
 The four seams above go first: Connections for Work, Reviews for the Mentor, Practices for Reviews, and Accounts for Work.
@@ -201,6 +202,7 @@ All twelve modules are closed. The gate checks the remaining exceptions against 
 | --- | --- |
 | `open-modules.txt` | Empty. No module may open. `ModulithVerificationTest` checks every module's declared dependencies on the Mentor. |
 | `hidden-types.txt` | Each use of a type that its closed module does not expose. This list now covers all twelve verticals and can only shrink. |
+| `published-types.txt` | Each entity, repository, projection, stored JSON type, controller, Spring bean or class with behavior that a module publishes. A projection is an interface that Spring Data fills, and a stored JSON type is the declared type of a column. `PublishedTypesArchTest` refuses a new one. It does not read generated client models. |
 | `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
 | `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |
 | `moved-cycle-modules.txt` | Each closed module that shares a cycle with an open one. A module can enter only from `open-modules.txt`, in the change that closes it. |
@@ -216,7 +218,7 @@ Review each remaining event subscription and shared writer before removing its e
 The amendment of 2026-12-20 adds these checks:
 
 - A test fails when a class outside its owner writes one of the owner's tables, also in native SQL.
-- A test fails when a named interface holds an entity, a repository or a persistence projection.
+- `PublishedTypesArchTest` fails when a named interface holds a new entity, repository, persistence projection or other type that § Published interfaces forbids.
 - A platform test fails for a dependency on a module, an HTTP endpoint or a table outside its list. It also fails for an empty scan and for a product term in a type name. The product terms come from the practice feedback language.
 - A test fails when the committed module view differs from the model.
 - The table-writer test starts with a debt list of the present cross writes, such as the erasure of Reviews in `feedback`.
