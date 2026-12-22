@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabC
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabProjectHook;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.ResourceType;
@@ -89,7 +89,7 @@ public class GitLabWebhookService {
     private final ProviderResourceRegistrations registrations;
     private final ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
     private final WorkspaceRepositoryMonitors monitors;
-    private final IntegrationAttentionService attention;
+    private final IntegrationAttention attention;
     private final ObjectProvider<LockProvider> locks;
     private final Counter deliveryFailures;
 
@@ -102,7 +102,7 @@ public class GitLabWebhookService {
             ProviderResourceRegistrations registrations,
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
             WorkspaceRepositoryMonitors monitors,
-            IntegrationAttentionService attention,
+            IntegrationAttention attention,
             ObjectProvider<LockProvider> locks,
             MeterRegistry meters) {
         this.webhookClientProvider = webhookClientProvider;

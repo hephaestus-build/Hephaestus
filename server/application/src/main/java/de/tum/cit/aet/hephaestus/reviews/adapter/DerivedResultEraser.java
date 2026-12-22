@@ -34,8 +34,9 @@ class DerivedResultEraser {
     private final ConversationContextLocks context;
 
     /**
-     * Erases {@code ids} and the feedback based on them in the caller's transaction; returns the rows erased. The cause
-     * tells the conversation side whether the answers that read advice from them go too.
+     * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's
+     * transaction; returns the rows erased. The cause tells the conversation side whether the answers that read advice
+     * from them go too.
      */
     int erase(long ws, List<UUID> ids, AdviceStaleCause cause) {
         if (cause != AdviceStaleCause.RETENTION) context.requireExcluded(ws);

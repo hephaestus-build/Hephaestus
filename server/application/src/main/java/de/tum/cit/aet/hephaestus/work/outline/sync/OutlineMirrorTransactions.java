@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -14,16 +16,17 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 /**
  * The Outline mirror's only write transactions: short {@code REQUIRES_NEW} units that touch nothing but the
@@ -42,6 +45,7 @@ public class OutlineMirrorTransactions {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
+    private final OutlineAccess access;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
@@ -51,10 +55,12 @@ public class OutlineMirrorTransactions {
     private @Nullable EntityManager entityManager;
 
     public OutlineMirrorTransactions(
+            OutlineAccess access,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
             OutlineRosterIdentityResolver people,
             ApplicationEventPublisher events) {
+        this.access = access;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.people = people;
@@ -65,15 +71,17 @@ public class OutlineMirrorTransactions {
      * Upserts one mirrored document. The row is re-read inside this transaction rather than carried in from the
      * caller's diff, so the write applies to current state and the {@code @Version} window stays narrow.
      *
-     * @return the body-free snapshot of the row as written, so the caller's diff map stays current
+     * <p>The grant is checked first, and held only at the end: author admission takes its own ordered locks.
+     *
+     * @return the body-free snapshot of the row as written, so the caller's diff map stays current, or {@code
+     *         null} when the grant ended
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            long workspaceId,
-            long connectionId,
-            String documentId,
-            @Nullable Instant sourceUpdatedAt,
-            Consumer<OutlineDocument> mutator) {
+            Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
+        if (access.current(grant).isEmpty()) return null;
+        long workspaceId = grant.workspaceId();
+        long connectionId = grant.connectionId();
         boolean claimed = DeliveryInbox.claim("outline.document.upsert." + connectionId + "." + documentId);
         var existing =
                 documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(workspaceId, connectionId, documentId);
@@ -85,23 +93,33 @@ public class OutlineMirrorTransactions {
             fresh.setDocumentId(documentId);
             return fresh;
         });
-        if (ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt())) {
-            return OutlineDocumentSnapshot.of(doc);
+        boolean older = ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt());
+        if (!older) {
+            // Roster admission can flush the persistence context. Keep the document out of it until
+            // the collection is held. saveAndFlush merges it with its original optimistic version.
+            if (existing.isPresent() && entityManager != null) entityManager.detach(doc);
+            mutator.accept(doc);
+            people.admitAuthors(doc);
+            // The roster takes the authors' ownership keys, workspace and account rows. Purge
+            // takes the workspace before the connection, so never wait for the roster after either share.
+            people.recordAuthors(doc);
         }
-
-        mutator.accept(doc);
-        // Before the row is written: a person under an erasure restriction gets no field back.
-        people.admitAuthors(doc);
+        // Disconnect locks the connection before the collection. Take the nonblocking share in that
+        // order too, before an insert can wait for the connection through its foreign key.
+        if (!access.tryHold(grant)) {
+            throw new ObjectOptimisticLockingFailureException(OutlineDocument.class, documentId);
+        }
+        // Even a stale delivery can commit an inbox claim.
+        if (older) return OutlineDocumentSnapshot.of(doc);
         String collectionId = doc.getCollectionId();
         if (collectionId != null
                 && collectionRepository
                         .shareForWrite(workspaceId, connectionId, collectionId)
                         .isEmpty()) {
-            // A removed collection's documents are erased; writing this one would leave a row that no sync visits.
-            if (existing.isPresent()) Objects.requireNonNull(entityManager).detach(doc);
+            // Losing the registration must also undo any author admissions and the inbox claim.
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return null;
         }
-        people.recordAuthors(doc);
         return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
     }
 
@@ -110,32 +128,15 @@ public class OutlineMirrorTransactions {
      * never conjure a row for a document the mirror does not have. A write that tombstones the row publishes {@link
      * OutlineDocumentsErasedEvent} after it, while this transaction holds the row.
      *
-     * @return the snapshot as written, or {@code null} when the row is gone (hard-deleted by a concurrent
-     *         collection erase); the caller treats that as "nothing left to do"
+     * @return the snapshot as written, or {@code null} when the grant ended or the row is gone (hard-deleted by a
+     *         concurrent collection erase); the caller treats that as "nothing left to do"
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            long workspaceId, long connectionId, String documentId, Consumer<OutlineDocument> mutator) {
-        return updateDocument(workspaceId, connectionId, documentId, null, mutator);
-    }
-
-    /** A lifecycle payload applies only while its provider version is newer than the current snapshot. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public @Nullable OutlineDocumentSnapshot updateDocumentAtVersion(
-            long workspaceId,
-            long connectionId,
-            String documentId,
-            Instant sourceUpdatedAt,
-            Consumer<OutlineDocument> mutator) {
-        return updateDocument(workspaceId, connectionId, documentId, sourceUpdatedAt, mutator);
-    }
-
-    private @Nullable OutlineDocumentSnapshot updateDocument(
-            long workspaceId,
-            long connectionId,
-            String documentId,
-            @Nullable Instant sourceUpdatedAt,
-            Consumer<OutlineDocument> mutator) {
+            Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
+        if (!access.hold(grant)) return null;
+        long workspaceId = grant.workspaceId();
+        long connectionId = grant.connectionId();
         return documentRepository
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(workspaceId, connectionId, documentId)
                 .filter(doc -> sourceUpdatedAt == null
@@ -162,11 +163,10 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void updateCollection(
-            long workspaceId,
-            long connectionId,
-            String collectionId,
-            String purpose,
-            Consumer<OutlineCollection> mutator) {
+            Grant grant, String collectionId, String purpose, Consumer<OutlineCollection> mutator) {
+        if (!access.hold(grant)) return;
+        long workspaceId = grant.workspaceId();
+        long connectionId = grant.connectionId();
         if (!DeliveryInbox.claim("outline.collection." + purpose + "." + connectionId + "." + collectionId)) return;
         collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
@@ -176,9 +176,17 @@ public class OutlineMirrorTransactions {
                             collectionRepository.saveAndFlush(row);
                         },
                         () -> log.debug(
-                                "outline.sync: collection {} vanished from the registry mid-pass (workspaceId={}) — skipping its bookkeeping write",
+                                "outline.sync: collection {} vanished from the registry mid-pass (workspaceId={}) —"
+                                        + " skipping its bookkeeping write",
                                 collectionId,
                                 workspaceId));
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean evictBodies(Grant grant, List<Long> ids) {
+        if (!access.hold(grant)) return false;
+        documentRepository.evictBodies(grant.workspaceId(), ids);
+        return true;
     }
 
     /**
@@ -189,7 +197,9 @@ public class OutlineMirrorTransactions {
      * @return rows deleted
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public long dropStaleTombstones(long workspaceId, Instant cutoff) {
+    public long dropStaleTombstones(Grant grant, Instant cutoff) {
+        if (!access.hold(grant)) return 0;
+        long workspaceId = grant.workspaceId();
         if (!DeliveryInbox.claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }

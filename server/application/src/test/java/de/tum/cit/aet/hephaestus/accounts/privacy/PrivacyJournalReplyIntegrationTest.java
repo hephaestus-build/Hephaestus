@@ -115,7 +115,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldNotWaitForAnUnreachableBucketOnACorrection() {
         when(bucket.store(any(), any())).thenReturn(false);
         var scenario = reviews.scenario();
-        var result = reviews.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = reviews.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
 
         client.post()
                 .uri(

@@ -657,6 +657,29 @@ void test("ports of the former core and of product feedback have one owner each"
 	}
 });
 
+void test("telemetry and evaluation move directly from both previous homes", () => {
+	for (const owner of ["core", "operations"]) {
+		for (const [pkg, recorder, dtos] of [
+			["browserfaults", "BrowserFaultRecorder", "BrowserFaultsDTOs"],
+			["webvitals", "WebVitalsMetrics", "WebVitalsDTOs"],
+		] as const) {
+			const from = `${owner}/${pkg}`;
+			assert.equal(home(`${from}/${recorder}`), "platform/telemetry");
+			assert.equal(home(`${from}/${dtos}`), "platform/telemetry");
+			assert.equal(home(`${from}/${recorder}Test`, "test"), "platform/telemetry");
+		}
+		for (const type of ["EvaluationObserver", "EvaluationProperties", "EvaluationSnapshot"]) {
+			assert.equal(home(`${owner}/evaluation/${type}`), "platform/evaluation");
+		}
+		assert.equal(
+			home(`${owner}/browserfaults/BrowserFaultsController`),
+			"operations/browserfaults",
+		);
+		assert.equal(home(`${owner}/webvitals/WebVitalsController`), "operations/webvitals");
+		assert.equal(home(`${owner}/evaluation/EvaluationController`), "operations/evaluation");
+	}
+});
+
 void test("a split retains the source interface and a repeat does not replace generated metadata", () => {
 	const files = new Map([
 		[

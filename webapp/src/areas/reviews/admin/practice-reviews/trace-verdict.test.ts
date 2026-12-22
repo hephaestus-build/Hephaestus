@@ -109,8 +109,8 @@ describe("traceVerdict on a review", () => {
 		expect(sentence).not.toMatch(/object Object|undefined/u);
 	});
 
-	it("says it cannot tell when the record of the review is gone", () => {
-		expect(verdictOf("record-gone").end.label).toBe("Not known");
+	it("says it cannot tell when the trace lists no review", () => {
+		expect(verdictOf("no-review-listed").end.label).toBe("Not known");
 	});
 
 	it("never calls the reviews of work with several of them gone", () => {
@@ -126,7 +126,7 @@ describe("traceVerdict on a review", () => {
 			feedback: [],
 		});
 		expect(traceVerdict(lineage, { kind: "work" })).toMatchObject({
-			sentence: "This work has 2 reviews, so open one to see what it did.",
+			sentence: "This trace lists 2 reviews, so open one to see what it did.",
 			end: { kind: "none", label: "Several reviews" },
 		});
 	});

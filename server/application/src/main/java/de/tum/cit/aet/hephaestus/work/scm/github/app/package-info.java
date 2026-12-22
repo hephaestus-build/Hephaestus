@@ -3,8 +3,7 @@
  * and the SPI installation-token bridge.
  *
  * <p>Named interface: {@code app}. {@code GitHubAppTokenService} is the single source
- * of truth for installation token minting (JWT sign + caffeine token cache); workspace
- * adapters and the SPI {@code TokenRefresher} both consume it. Everything else under
+ * of truth for installation token minting (JWT sign + caffeine token cache). Everything else under
  * {@code app/} stays internal.
  */
 @org.springframework.modulith.NamedInterface("github-app")

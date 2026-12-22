@@ -2,12 +2,20 @@ package de.tum.cit.aet.hephaestus.connections.outline.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Install;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
@@ -60,6 +68,44 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                 Retry.ofDefaults("outlineRestApi"),
                 WebClient.builder().exchangeFunction(exchange).build(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+    }
+
+    @Test
+    void shouldStopBeforePageTwoWhenTheGrantChanges() {
+        var calls = new AtomicInteger();
+        var client = clientAnswering(page -> page == 0 ? fullPage(0) : "{\"data\":[]}", calls);
+        assertStopsAfterFirstAttempt(client, calls);
+        // An independent request must not inherit the previous check.
+        assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)).isEmpty();
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    void shouldStopBeforeRetryingAnUnavailableProviderAfterRotation() {
+        var calls = new AtomicInteger();
+        ExchangeFunction exchange = request -> {
+            calls.incrementAndGet();
+            return Mono.just(
+                    ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build());
+        };
+        var client = new OutlineApiClient(
+                CircuitBreaker.ofDefaults("outlineRestApi"),
+                new OutlineResilienceConfig().outlineRestApiRetry(),
+                WebClient.builder().exchangeFunction(exchange).build(),
+                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        assertStopsAfterFirstAttempt(client, calls);
+    }
+
+    private static void assertStopsAfterFirstAttempt(OutlineApiClient client, AtomicInteger calls) {
+        var access = mock(OutlineAccess.class);
+        var grant = new Grant(new IntegrationRef(IntegrationKind.OUTLINE, 42L, "team", 71L), SERVER_URL, 2L, 3L);
+        var install = new Install(grant, Optional::empty);
+        when(access.current(grant))
+                .thenAnswer(invocation -> calls.get() == 0 ? Optional.of(install) : Optional.empty());
+
+        assertThatThrownBy(() -> grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)))
+                .isInstanceOf(ConnectionModeConflictException.class);
+        assertThat(calls).hasValue(1);
     }
 
     @Test

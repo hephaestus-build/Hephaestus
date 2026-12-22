@@ -76,13 +76,16 @@ interface ReviewLineageRepository extends Repository<Result, UUID> {
 
     @Query(value = """
         SELECT b.feedback_id AS "feedbackId", b.result_id AS "resultId", b.problem_id AS "problemId"
-        FROM feedback_basis b JOIN feedback f ON f.id = b.feedback_id AND f.workspace_id = b.workspace_id
-        WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds)
+        FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
+        WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds) AND\s""" + TeamAudience.STAFF_RESULT + """
         GROUP BY b.feedback_id, b.result_id, b.problem_id
         ORDER BY b.feedback_id, min(b.ordinal), b.result_id, b.problem_id
         """, nativeQuery = true)
     List<BindingRow> findBindings(
-            @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackIds") Collection<UUID> feedbackIds,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     interface BindingRow {
         UUID getFeedbackId();

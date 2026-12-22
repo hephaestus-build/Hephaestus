@@ -13,11 +13,21 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Feedback and the results it cites are erased once the feedback retention has passed, and not a day before. */
 class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
@@ -35,6 +45,9 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Test
     void shouldEraseFeedbackAndItsResultsAt401DaysAndKeepThemAt399() {
@@ -100,6 +113,209 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                         deliveredLongAgo,
                         undeliveredOld))
                 .isZero();
+    }
+
+    /**
+     * ADR 0184 rule 2: the versions of an edited feedback go together once the newest passed the retention. A feedback
+     * that replaced one of them without editing it has its own retention.
+     */
+    @Test
+    void shouldKeepEveryRevisionOfALineageUntilItsNewestExpires() {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID result = result(scenario, days(now, 10));
+        UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
+        UUID middle = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
+        UUID newest = edit(feedback(scenario, result, days(now, 4), days(now, 4)), middle);
+        UUID unsent = edit(feedback(scenario, result, days(now, 7), null), original);
+        UUID replacement = feedback(scenario, result, days(now, 1), days(now, 1));
+        jdbc.update("UPDATE feedback SET replaces_id=? WHERE id=?", middle, replacement);
+
+        retention.purgeWorkspace(workspace, days(now, 5));
+        assertThat(List.of(original, middle, newest, unsent, replacement))
+                .allSatisfy(id -> assertThat(exists("feedback", id)).isTrue());
+
+        retention.purgeWorkspace(workspace, days(now, 3));
+        assertThat(List.of(original, middle, newest, unsent))
+                .allSatisfy(id -> assertThat(exists("feedback", id)).isFalse());
+        assertThat(exists("feedback", replacement)).isTrue();
+        assertThat(exists("result", result)).isTrue();
+    }
+
+    /** ADR 0184 rule 4: one revision that Hephaestus still writes holds the whole lineage, and no other one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepALineageWhileOneRevisionStillHasAWrite(boolean thread) {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID result = result(scenario, days(now, 10));
+        UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
+        UUID edit = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
+        UUID other = feedback(scenario, result, days(now, 8), days(now, 8));
+        UUID copy = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,?,?,?)",
+                copy,
+                workspace,
+                original,
+                thread ? "POSTED" : "WRITE_STARTED",
+                Timestamp.from(days(now, 9)),
+                thread ? Timestamp.from(days(now, 9)) : null);
+        if (thread)
+            jdbc.update(
+                    "INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,resolved,state,"
+                            + "generation,resolve_written,changed_at) VALUES(?,?,?,'thread',?,true,'PENDING',1,false,now())",
+                    UUID.randomUUID(),
+                    workspace,
+                    scenario.item().getId(),
+                    copy);
+
+        retention.purgeWorkspace(workspace, days(now, 5));
+
+        assertThat(exists("feedback", original)).isTrue();
+        assertThat(exists("feedback", edit)).isTrue();
+        assertThat(exists("feedback", other)).isFalse();
+
+        jdbc.update("DELETE FROM feedback_copy WHERE id=?", copy);
+        retention.purgeWorkspace(workspace, days(now, 5));
+        assertThat(exists("feedback", original)).isFalse();
+        assertThat(exists("feedback", edit)).isFalse();
+    }
+
+    /**
+     * ADR 0184 rule 3: an edit that commits while retention waits for the original's lock keeps the lineage. The edit
+     * shares the original's key, so retention sees it once it holds the lock.
+     */
+    @Test
+    void shouldKeepALineageThatGetsAnEditWhileRetentionWaits() throws Exception {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID result = result(scenario, days(now, 10));
+        UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
+        var holder = new AtomicInteger();
+        var edited = new AtomicReference<UUID>();
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var editing = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                edited.set(edit(feedback(scenario, result, now, now), original));
+                held.countDown();
+                awaitRelease(release);
+            }));
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            var purging = threads.submit(() -> retention.purgeWorkspace(workspace, days(now, 5)));
+            try {
+                awaitWaiter(holder.get());
+            } finally {
+                release.countDown();
+            }
+            editing.get(30, TimeUnit.SECONDS);
+            purging.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT replaces_id FROM feedback WHERE id=?",
+                        UUID.class,
+                        Objects.requireNonNull(edited.get())))
+                .isEqualTo(original);
+    }
+
+    /**
+     * ADR 0184 rule 4: a thread change that has not committed yet when retention runs keeps the lineage, and retention
+     * does not wait for it. The first resolve of a thread adds its row, a later reopen changes that row.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepALineageWhoseThreadChangesWhileRetentionRuns(boolean reopen) {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID result = result(scenario, days(now, 10));
+        UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
+        UUID edit = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
+        UUID other = feedback(scenario, result, days(now, 8), days(now, 8));
+        UUID copy = UUID.randomUUID();
+        UUID thread = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,'POSTED',?,?)",
+                copy,
+                workspace,
+                original,
+                Timestamp.from(days(now, 9)),
+                Timestamp.from(days(now, 9)));
+        if (reopen) resolution(scenario, thread, copy, "DONE");
+
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            transactions.executeWithoutResult(status -> {
+                if (reopen)
+                    jdbc.update(
+                            "UPDATE feedback_thread_resolution SET resolved=false,state='PENDING',generation=2 WHERE id=?",
+                            thread);
+                else resolution(scenario, thread, copy, "PENDING");
+                assertThat(threads.submit(() -> retention.purgeWorkspace(workspace, days(now, 5))))
+                        .as("retention ends while the thread change is still open")
+                        .succeedsWithin(Duration.ofSeconds(30));
+            });
+        }
+
+        assertThat(exists("feedback", original)).isTrue();
+        assertThat(exists("feedback", edit)).isTrue();
+        assertThat(exists("feedback_thread_resolution", thread)).isTrue();
+        assertThat(exists("feedback", other)).isFalse();
+
+        jdbc.update("UPDATE feedback_thread_resolution SET state='DONE' WHERE id=?", thread);
+        retention.purgeWorkspace(workspace, days(now, 5));
+        assertThat(exists("feedback", original)).isFalse();
+        assertThat(exists("feedback", edit)).isFalse();
+    }
+
+    private void resolution(Scenario scenario, UUID id, UUID copy, String state) {
+        jdbc.update(
+                "INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,resolved,state,"
+                        + "generation,resolve_written,changed_at) VALUES(?,?,?,'thread',?,true,?,1,false,now())",
+                id,
+                scenario.workspace().getId(),
+                scenario.item().getId(),
+                copy,
+                state);
+    }
+
+    private void awaitWaiter(int holder) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < deadline) {
+            if (Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))",
+                    Boolean.class,
+                    holder))) return;
+            Thread.sleep(20); // NOPMD - poll interval of a bounded wait
+        }
+        throw new AssertionError("retention did not wait for the edit");
+    }
+
+    private static void awaitRelease(CountDownLatch release) {
+        try {
+            if (!release.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("release latch timed out");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Makes the feedback a quiet edit of {@code of}: both name the same work and the same provider comment. */
+    private UUID edit(UUID id, UUID of) {
+        jdbc.update("UPDATE feedback SET destination='ON_WORK' WHERE id IN (?,?)", id, of);
+        jdbc.update(
+                "UPDATE feedback SET replaces_id=?,composition=jsonb_build_object('editOf',CAST(? AS text)) WHERE id=?",
+                of,
+                of.toString(),
+                id);
+        return id;
     }
 
     private static Instant days(Instant now, int days) {

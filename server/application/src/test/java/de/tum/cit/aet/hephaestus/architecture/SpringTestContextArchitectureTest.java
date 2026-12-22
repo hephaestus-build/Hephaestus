@@ -92,6 +92,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("connections.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
+            assignment("delivery.framework.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
             assignment(
@@ -208,7 +209,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real workspace creation and purge, persisted group identity and endpoint validation with only the provider group confirmation controlled"),
             Map.entry(
                     "erasure-recovery",
-                    "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
+                    "real production recovery, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
                     "team-question-answers",
                     "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
@@ -437,6 +438,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "testconfig.RealAuthIntegrationTest");
 
     private static final Set<String> PROPERTY_SOURCE_TESTS = names(
+            "delivery.framework.DeclaredWebhookRoutesIntegrationTest",
             "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
             "accounts.auth.webauthn.TestInstanceAssuranceIntegrationTest",
             "accounts.auth.webauthn.PasskeyLifecycleIntegrationTest",
@@ -455,6 +457,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "reviews.project.HostReviewControllerIntegrationTest",
             "work.project.HostSubmissionControllerIntegrationTest",
             "work.project.HostSubmissionRateLimitIntegrationTest",
+            "accounts.privacy.PersonDataRecoveryStartupIntegrationTest",
             "accounts.privacy.PersonOutlineCopiesIntegrationTest",
             "accounts.privacy.LeftoverOutlineErasureIntegrationTest",
             "mentor.conversation.OutlineSourceErasureIntegrationTest",
@@ -539,7 +542,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "accounts.privacy.S3PrivacyJournalStoreIntegrationTest",
             "mentor.feedback.FeedbackRecipientRowSecurityIntegrationTest",
             "practices.repository.PracticeRepositorySyncIntegrationTest",
-            "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
             "platform.logging.ScrapeContractIntegrationTest",
             "operations.productfeedback.AbstractProductFeedbackFilingIntegrationTest",
             "operations.productfeedback.PrivateDestinationOutOfWorkspacesIntegrationTest",

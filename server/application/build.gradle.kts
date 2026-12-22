@@ -275,6 +275,14 @@ require(!providers.gradleProperty("testSelection").isPresent) {
 val testJvmArgs = providers.gradleProperty("testJvmArgs").orElse("")
 val releaseVersion = providers.gradleProperty("hephaestus.releaseVersion")
 val integrationShard = providers.environmentVariable("HEPHAESTUS_INTEGRATION_SHARD").orElse("")
+// The comma-separated classes of the `affected` shard.
+// scripts/affected-integration-tests.ts selects them for a ready pull request.
+val affectedIntegrationTests =
+    providers.environmentVariable("HEPHAESTUS_INTEGRATION_AFFECTED").orElse("").map { names ->
+        names.split(',').map(String::trim).filter(String::isNotEmpty).onEach {
+            require(Regex("[A-Za-z_][\\w.]*").matches(it)) { "Not a class name: '$it'" }
+        }
+    }
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
 // Stable catalogue case IDs for live checks and their credential-free staging proof.
@@ -504,10 +512,19 @@ fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
     when (shard) {
         "" -> Unit
         "review" -> filter { reviewShardTests.forEach(::includeTestsMatching) }
+        "affected" -> {
+            val names = affectedIntegrationTests.get()
+            require(names.isNotEmpty()) {
+                "The affected shard needs HEPHAESTUS_INTEGRATION_AFFECTED"
+            }
+            filter { names.forEach(::includeTestsMatching) }
+        }
         else -> {
             val index =
                 shard.toIntOrNull()?.takeIf { it in 1..shards.count }
-                    ?: error("Unknown integration shard: $shard (review or 1 to ${shards.count})")
+                    ?: error(
+                        "Unknown integration shard: $shard (review, affected or 1 to ${shards.count})"
+                    )
             filter { reviewShardTests.forEach(::excludeTestsMatching) }
             include(IntegrationShardSpec(index, shards))
         }

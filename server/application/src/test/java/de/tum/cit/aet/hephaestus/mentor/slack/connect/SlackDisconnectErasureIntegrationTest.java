@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -14,14 +19,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport.BoundConversation;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -35,13 +43,19 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.handler.IntegrationDispatchScope;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** A Slack disconnect and a Slack app uninstall erase the same data, the conversation-derived practice rows included. */
 class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
@@ -60,7 +74,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private SlackConnectionStrategy slackStrategy;
 
     @Autowired
-    private SlackUninstallService uninstallService;
+    private SlackRemoval uninstallService;
+
+    @Autowired
+    private SlackOAuthClient slackOAuthClient;
+
+    @Autowired
+    private CredentialBundleConverter credentialConverter;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -107,6 +127,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
     private long workspaceId;
     private long memberId;
     private Practice practice;
@@ -128,7 +151,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         Connection slack = new Connection(
                 workspace, IntegrationKind.SLACK, TEAM, new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of()));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
+        when(slackOAuthClient.isRevoked(any(), any())).thenReturn(true);
+    }
+
+    @AfterEach
+    void resetSlack() {
+        reset(slackOAuthClient);
     }
 
     @Test
@@ -182,17 +212,174 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @Test
-    void shouldEraseTheSameRowsWhenTheSlackAppIsUninstalled() {
+    @ParameterizedTest
+    @CsvSource({"app_uninstalled, tokens_revoked", "tokens_revoked, app_uninstalled"})
+    void shouldEraseTheSameRowsAndReportOnceForBothNoticesInAnyOrder(String first, String second) {
         BoundConversation conversation = seedConversation();
 
-        uninstallService.onUninstall(TEAM, "app_uninstalled", "EvErase");
+        uninstall(TEAM, first, "EvFirst");
+        uninstall(TEAM, second, "EvSecond");
 
         assertErased(conversation);
+        assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(stored().getAttentionRevision()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepAReconnectedInstallationWhenAnOldNoticeArrives() {
+        var conversation = seedConversation();
+        when(slackOAuthClient.isRevoked(any(), any())).thenReturn(false);
+
+        uninstall(TEAM, "app_uninstalled", "EvLate");
+
+        assertKept(conversation);
+        assertThat(stored().getAttentionProblem()).isNull();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT event_type FROM connection_audit WHERE connection_id = ?",
+                        String.class,
+                        connection.getId()))
+                .containsExactly("REMOVAL_NOT_CONFIRMED");
+    }
+
+    @Test
+    void shouldKeepEverythingWhenSlackGivesNoClearAnswer() {
+        var conversation = seedConversation();
+        when(slackOAuthClient.isRevoked(any(), any())).thenThrow(new SlackOAuthException("invalid_auth"));
+
+        assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvUnclear"))
+                .isInstanceOf(SlackOAuthException.class);
+
+        assertKept(conversation);
+    }
+
+    @Test
+    void shouldAskAgainWhenAReconnectStoresANewTokenDuringTheCheck() {
+        var conversation = seedConversation();
+        when(slackOAuthClient.isRevoked(any(), any()))
+                .thenAnswer(call -> {
+                    var reconnected = stored();
+                    reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
+                    connectionRepository.saveAndFlush(reconnected);
+                    return true;
+                })
+                .thenReturn(false);
+
+        // The inbox tries the notice again after any transient failure, and the second check asks about the new token.
+        assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvRace"))
+                .isInstanceOf(TransientDataAccessException.class);
+        assertKept(conversation);
+
+        uninstall(TEAM, "app_uninstalled", "EvRace");
+        verify(slackOAuthClient).isRevoked(TEAM, new BearerToken("xoxb-reconnected", null));
+        assertKept(conversation);
+    }
+
+    @Test
+    void shouldKeepTheReconnectedInstallationWhenTheSameUninstallIsDeliveredAgain() {
+        uninstall(TEAM, "app_uninstalled", "EvRepeated");
+        var removed = connectionRepository.findById(connection.getId()).orElseThrow();
+        assertThat(removed.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        connectionService.transition(
+                removed,
+                ConnectionService.TransitionRequest.byAccount(
+                        IntegrationState.ACTIVE, "OAUTH_COMPLETE", "USER", memberId, "oauth-reconnected", null));
+        var reconnected = stored();
+        reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
+        connectionRepository.saveAndFlush(reconnected);
+        new SlackThreadTestSupport(jdbcTemplate)
+                .seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message after the reconnect");
+
+        // Even if Slack refuses the new token too, an event that already ended the connection cannot end it again.
+        uninstall(TEAM, "app_uninstalled", "EvRepeated");
+
         assertThat(connectionRepository.findById(connection.getId()))
                 .get()
                 .extracting(Connection::getState)
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(IntegrationState.ACTIVE);
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isTrue();
+    }
+
+    @Test
+    void shouldLeaveTheWorkspaceIntactWhenAnUnknownTeamUninstalls() {
+        var conversation = seedConversation();
+
+        uninstall("TUNKNOWN", "app_uninstalled", "EvUnknown");
+
+        assertThat(connectionRepository.findById(connection.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
+        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+    }
+
+    @Test
+    void shouldLeaveBothBindingsAndTheWorkspaceIntactWhenAnotherTeamIsActive() {
+        var conversation = seedConversation();
+        var suspended = new Connection(
+                workspaceRepository.findById(workspaceId).orElseThrow(),
+                IntegrationKind.SLACK,
+                "TOLD",
+                new ConnectionConfig.SlackConfig("TOLD", null, null, Set.of()));
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        suspended.setCredentials(new BearerToken("xoxb-old-team", null), credentialConverter);
+        long oldId = connectionRepository.saveAndFlush(suspended).getId();
+
+        assertThatThrownBy(() -> uninstall("TOLD", "app_uninstalled", "EvOld"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("multiple live Slack connections");
+        assertThat(connectionRepository.findById(oldId))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(connectionRepository.findById(connection.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
+        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isTrue();
+    }
+
+    @Test
+    void shouldRollBackTheUninstallAndItsErasureTogether() {
+        BoundConversation conversation = seedConversation();
+        transactions.executeWithoutResult(status -> {
+            uninstall(TEAM, "app_uninstalled", "EvRollback");
+            assertErased(conversation);
+            status.setRollbackOnly();
+        });
+
+        assertThat(connectionRepository.findById(connection.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
+        assertThat(results.findById(conversation.resultId())).isPresent();
+        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isTrue();
+    }
+
+    /** The consumer runs each event in the scope of its workspace. */
+    private void uninstall(String team, String eventType, String eventId) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            uninstallService.onUninstall(team, eventType, eventId);
+            return null;
+        });
+    }
+
+    private Connection stored() {
+        return connectionRepository.findById(connection.getId()).orElseThrow();
+    }
+
+    private void assertKept(BoundConversation conversation) {
+        assertThat(stored().getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(stored().hasCredentials()).isTrue();
+        assertThat(results.findById(conversation.resultId())).isPresent();
+        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isTrue();
     }
 
     private BoundConversation seedConversation() {
@@ -223,8 +410,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertErased(BoundConversation conversation) {
-        assertThat(results.findById(conversation.resultId())).isEmpty();
-        assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
+        // Bulk erasure does not evict managed objects. Check the rows inside the transaction too.
+        assertThat(results.existsById(conversation.resultId())).isFalse();
+        assertThat(feedbacks.existsById(conversation.feedbackId())).isFalse();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();
     }

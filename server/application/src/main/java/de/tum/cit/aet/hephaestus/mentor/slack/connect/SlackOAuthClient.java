@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -34,7 +36,7 @@ import org.springframework.web.client.RestClientException;
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
-public class SlackOAuthClient {
+public class SlackOAuthClient implements SlackTokenCheck {
 
     private static final Logger log = LoggerFactory.getLogger(SlackOAuthClient.class);
 
@@ -187,6 +189,22 @@ public class SlackOAuthClient {
         if (identity.teamId() == null || identity.userId() == null)
             throw new SlackOAuthException("bot_identity_unavailable");
         return identity;
+    }
+
+    @Override
+    public boolean isRevoked(String teamId, BearerToken token) {
+        BotIdentity identity;
+        try {
+            identity = botIdentity(token.token());
+        } catch (SlackOAuthException refused) {
+            // Slack does not tie invalid_auth to a removal, so it proves none.
+            return switch (refused.error()) {
+                case "token_revoked", "account_inactive" -> true;
+                default -> throw refused;
+            };
+        }
+        if (!teamId.equals(identity.teamId())) throw new SlackOAuthException("token_of_another_team");
+        return false;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
