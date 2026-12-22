@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.scm.github;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,13 +15,19 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class StoredInstallationConnections implements InstallationConnections {
     private final GitHubConnectionRepository connections;
+    private final WorkspaceSummaryQuery workspaces;
 
     @Override
     @Transactional(readOnly = true)
     @WorkspaceAgnostic(
             "Installation reconciliation captures its workspace before provider I/O and revalidates before writes")
     public Optional<InstallationSnapshot> findActiveInstallationSnapshot(long installationId) {
-        return connections.findActiveInstallationSnapshot(Long.toString(installationId));
+        return connections
+                .findActiveInstallationSnapshot(Long.toString(installationId))
+                .filter(installation -> workspaces
+                        .findState(installation.workspaceId())
+                        .filter(WorkspaceState::active)
+                        .isPresent());
     }
 
     @Override

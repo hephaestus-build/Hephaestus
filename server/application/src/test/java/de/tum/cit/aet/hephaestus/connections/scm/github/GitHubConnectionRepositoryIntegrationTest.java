@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitHubConnectionRepository installations;
+
+    @Autowired
+    private InstallationConnections activeInstallations;
 
     @Autowired
     private ConnectionRepository connections;
@@ -59,6 +63,28 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(new QueryPlans(environment)
                         .fullScans(List.of(GitHubConnectionRepository.ACTIVE_INSTALLATION_SNAPSHOT_SQL.replace(
                                 ":instanceKey", "?"))))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldFindNoInstallationWhileItsWorkspaceIsSuspended() {
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("installation-" + UUID.randomUUID()));
+        long installationId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        var connection = new Connection(
+                workspace.getId(),
+                IntegrationKind.GITHUB,
+                Long.toString(installationId),
+                new GitHubAppConfig(installationId, "org", null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        assertThat(activeInstallations.findActiveInstallationSnapshot(installationId))
+                .isPresent();
+
+        workspace.setStatus(WorkspaceStatus.SUSPENDED);
+        workspaces.saveAndFlush(workspace);
+
+        assertThat(activeInstallations.findActiveInstallationSnapshot(installationId))
                 .isEmpty();
     }
 }

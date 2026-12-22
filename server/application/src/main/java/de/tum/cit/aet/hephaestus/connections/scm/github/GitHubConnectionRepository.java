@@ -27,9 +27,9 @@ interface GitHubConnectionRepository extends Repository<Connection, Long> {
 
     String ACTIVE_INSTALLATION_SNAPSHOT_SQL = """
         SELECT c.id, c.workspace_id, c.lifecycle_generation, c.version
-        FROM connection c JOIN workspace w ON w.id=c.workspace_id
+        FROM connection c
         WHERE c.kind='GITHUB' AND c.state='ACTIVE' AND c.instance_key=:instanceKey
-          AND c.config->>'type'='GITHUB_APP' AND w.status='ACTIVE'
+          AND c.config->>'type'='GITHUB_APP'
         """;
 
     /** The JSON discriminator repeats the partial installation-ownership index predicate. No credentials are read. */
